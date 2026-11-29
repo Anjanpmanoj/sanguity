@@ -607,7 +607,6 @@ function journalGroupForm(g, back) {
     el("div", {class: "jwhen"}, jRow2("Date", date), jRow2("Time (optional)", time)),
     ...rows.map(r => r.node), jRow2("Note for all of them (optional)", note),
     el("div", {class: "btns"}, el("button", {class: "btn primary", type: "submit", text: "Add to journal"}), el("button", {class: "btn", type: "button", text: "Cancel", onclick: () => back()})), msg);
-  const reopen = isNew ? {created: true} : {entry: j.id, stale: said => jStale(j, msg, back, said, () => ({title: title.value, note: note.value}))};
   form.onsubmit = ev => {
     ev.preventDefault();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) { sayIn(msg, "Pick a date.", true); date.focus(); return; }
