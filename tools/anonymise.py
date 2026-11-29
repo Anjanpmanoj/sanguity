@@ -32,7 +32,7 @@ Standard library only, and the input is treated as hostile: zip limits (files, s
 paths outside the copy, no symbolic links, no XML entity declarations. Nothing is sent anywhere.
 Exit status: 0 done, 2 refused (a format it can't clean, or unsafe input), 1 an unexpected error.
 """
-import argparse, base64, collections, csv, hashlib, hmac, io, json, os, random, re, secrets, shutil, stat, struct
+import argparse, base64, collections, csv, hashlib, hmac, io, json, os, random, re, secrets, shutil, stat, struct, time
 import sys, tempfile, unicodedata, zipfile, zlib
 import xml.parsers.expat
 from datetime import date, timedelta
@@ -132,15 +132,15 @@ DATES = [   # (group name, pattern): every form moves by the run's offset and ke
     ("D2", rf"(?<!\d)(?<!\d\.)(?P<y2>{YEAR})(?P<m2>0[1-9]|1[0-2])(?P<d2>0[1-9]|[12]\d|3[01])(?P<t2>(?:\d\d){{0,3}}(?:\.\d+)?)(?!\d|\.\d)"),
     # after a hyphen only when a word or a four-digit year is before it ("My_Chart-11-28-2026", the end of
     # "11/28/2026-12/02/2026"), never a run of numbers ("pg 12-13-14", "1-2-3-2026")
-    ("D3", rf"(?:(?<![\d/:-])|(?<=[^\d/:-]-)|(?<=(?:19|20|21)\d\d-))(?<!\d\.)(?P<a3>\d{{1,2}})(?P<s3>[/._-])(?P<b3>\d{{1,2}})(?P=s3)(?P<y3>{YEAR}|(?<=/)\d\d)(?![\d/]|\.\d)"),
+    ("D3", rf"(?:(?<![\d/:-])|(?<=[^\d/:-]-)|(?<=(?:19|20|21)\d\d-)|(?<=[A-Za-z]:)|(?<=/\d\d-))(?<!\d\.)(?P<a3>\d{{1,2}})(?P<s3>[/._-])(?P<b3>\d{{1,2}})(?P=s3)(?P<y3>{YEAR}|(?<=/)\d\d)(?![\d/]|\.\d)"),
     ("D8", rf"(?<![A-Za-z\d])(?P<d8>[0-3]?\d)(?P<n8>(?i:{MON}))(?P<y8>{YEAR})(?!\d)"),   # 28Nov2026
     ("D7", rf"(?<![A-Za-z])(?P<n7>(?i:{MON}))(?P<s7>[-_/.])(?P<d7>[0-3]?\d)(?P=s7)(?P<y7>{YEAR})(?!\d)"),
     ("D9", rf"(?<![\d.])(?P<y9>{YEAR})(?P<s9>[-_/.])(?P<n9>(?i:{MON}))(?P=s9)(?P<d9>[0-3]?\d)(?!\d)"),   # 2026-Nov-28
-    ("D4", rf"(?<![A-Za-z])(?P<n4>(?i:{MON}))(?P<p4>\.?\s+|[_-])(?P<y4>{YEAR})(?!\d|[-_]\d)"),
+    ("D4", rf"(?<![A-Za-z])(?P<n4>(?i:{MON}))(?P<p4>\.?\s+|[_-])(?P<y4>{YEAR})(?!\d)(?:(?<!-\d\d\d\d)|(?!-\d{{3}}))"),
     ("D5", rf"(?<![A-Za-z])(?P<n5>(?i:{MON}))(?P<p5>\.?\s+)(?P<d5>[0-3]?\d)(?P<o5>(?i:st|nd|rd|th))?(?!\d)"
            rf"(?:(?P<c5>,?\s+)(?P<y5>{YEAR})(?!\d))?"),
     ("D6", rf"(?<![\d.])(?P<d6>[0-3]?\d)(?P<o6>(?i:st|nd|rd|th))?(?P<s6>[\s_/.-])(?P<n6>(?i:{MON}))(?![A-Za-z])"
-           rf"(?:(?P<p6>\.?[\s,_-]+|[./])(?P<y6>{YEAR}|\d\d)(?!\d))?(?(y6)|(?![-_]\d))"),   # 28 Nov 2026, 28/Nov/2026, 28th November
+           rf"(?:(?P<p6>\.?[\s,_-]+|[./])(?P<y6>{YEAR}|\d\d)(?!\d))?(?(y6)|(?![-_]\d{{3}}))"),   # 28 Nov 2026, 28/Nov/2026, 28th November
 ]
 NAMEWORD = r"[A-Z][a-zA-Z'’]*[a-zA-Z](?:-[A-Z][a-zA-Z'’]*)?"
 NAMES = rf"{NAMEWORD}(?:\s+(?:[A-Z]\.|{NAMEWORD})){{0,2}}"
@@ -165,7 +165,7 @@ ORG_KINDS = "(?:" + "|".join(k.replace(" ", r"\s+") for k in sorted(_KINDS + [k.
                                                                      reverse=True)) + r")(?![A-Za-z])"
 TEXT_RULES = [
     ("URI", r"(?i:data):[A-Za-z0-9.+/-]*(?:;[A-Za-z0-9=.+-]+)*,[A-Za-z0-9+/=%._~-]*"),   # an inline picture or file
-    ("EM", r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"),
+    ("EM", r"(?:(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+|[A-Za-z0-9._%+-]{1,64})@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"),
     ("KPH", None),   # known addresses and other phrases (pass 2 only)
     ("IP", r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)"),   # IPv4
     ("SSN", r"(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])"),
@@ -174,7 +174,7 @@ TEXT_RULES = [
     # a hyphenated name that runs into a date of other separators ("Visit-Summary-11.28.2026", "scan-2026.11.28",
     # "lab-results-11-28-2026_2"), which the code rule below would take as a whole; the prefix can't backtrack over the
     # splits of a long run of letters and digits (a hex field), so the rule stays linear
-    ("HYD", rf"(?<![A-Za-z0-9_-])(?P<hyd_p>(?=[A-Za-z0-9-]*[A-Za-z])(?:[A-Za-z0-9]+-)+)(?P<hyd_d>"
+    ("HYD", rf"(?<![A-Za-z0-9_-])(?![0-3]?\d-(?i:{MON})-)(?P<hyd_p>(?=[A-Za-z0-9-]*[A-Za-z])(?:[A-Za-z0-9]+-)+)(?P<hyd_d>"
             rf"[0-3]?\d(?P<hyd_s>[._/])(?:[0-3]?\d|(?i:{MON}))(?P=hyd_s){YEAR}(?!\d)"
             rf"|{YEAR}(?P<hyd_t>[._/])(?:[01]?\d|(?i:{MON}))(?P=hyd_t)[0-3]?\d(?!\d)"
             rf"|[0-3]?\d-[0-3]?\d-{YEAR}(?=_)|{YEAR}-[01]?\d-[0-3]?\d(?=_))"),
@@ -191,7 +191,7 @@ TEXT_RULES = [
     ("KNM", r"(?<![A-Za-z])[A-Za-z][A-Za-z'’]*(?![A-Za-z])"),   # a word: replaced if it's a known name (pass 2)
 ]
 DATE_RE = re.compile("|".join(f"(?P<{n}>{p})" for n, p in DATES))
-DATEISH = re.compile(rf"(?i)^\s*(?:\d|[-/.,:+T ]|Z|AM|PM|UTC|GMT|{MON}|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*|st|nd|rd|th)+\s*$")
+DATEISH = re.compile(rf"(?i)^\s*(?:\d|[-/.,:+T ]|Z|AM|PM|UTC|GMT|{MON}(?![a-z])|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*(?![a-z])|st|nd|rd|th)+\s*$")
 HL7_TS = re.compile(r"^(?P<y>(?:19|20|21)\d\d)(?:(?P<m>0[1-9]|1[0-2])(?P<d>0[1-9]|[12]\d|3[01])?)?(?P<rest>(?:\d\d){0,3}(?:\.\d+)?(?:[+-]\d{4})?)$")
 UNIT_NUMBER = re.compile(r"^\d+(?:\.\d+)?[A-Za-z%/]{1,6}$")
 NUMBER = re.compile(r"^(\s*[<>]=?\s*)?(-?)(\d+)(?:([.,])(\d+))?(\s*)$")
@@ -494,7 +494,8 @@ CANT_FIND = (
     "dates it can't read: \"last Tuesday\", a year on its own, month names in other languages, six digits with no "
     "separators, a two-digit year after a dot or hyphen (02.03.26, 03-02-26), \"mar 2\" in lower case, a day and month in text "
     "written other than \"2 Mar\" or \"2nd May\" (2/Mar, 2-Mar, 2 MAR, 2 May), a date held "
-    "as a number under a key that doesn't say it is one, a birth date in seconds within 115 days of 1970, a Unix time in a JSON list that doesn't start with one or "
+    "as a number under a key that doesn't say it is one, a birth date in seconds within 115 days of 1970 or in milliseconds from 29 Nov 1969 to 21 Jan 1970, "
+    "a date right after a number and a hyphen (the end of 3/2-3/9/2026, Labs_v2-03-02-2026), a Unix time in a JSON list that doesn't start with one or "
     "used as a key, a month and year after a slash (Mar/2026); one left beside a moved date shows the shift",
     "web addresses and IPv6 addresses in text, which are kept",
     "rare diagnoses, treatments, exact times or long series of values that could identify you with other facts",
@@ -1124,7 +1125,7 @@ class Anonymiser:
             if y is None:   # "28 Nov", "28th November": as D5's month and day
                 mo, d = self._month_no(g("n6")), int(g("d6"))
                 n6 = g("n6").rstrip(".")
-                whole = self.whole_field and not m.string[:m.start()].strip() and not m.string[m.end():].strip()
+                whole = self.whole_field == m.span()   # the field's own text, found once in date_value
                 # in text, only with a space between and a month that reads as one: not "2 may", "28/Nov", "3-June",
                 # "X 3 MAY CAUSE", "30\nMay refill" (May needs an ordinal), "20/20 OCT" (a capitals abbreviation);
                 # a field that holds nothing else (a date column's "28-Nov") is a date
@@ -1172,7 +1173,9 @@ class Anonymiser:
             return None
         if not self.date_rx.search(s):
             return None
-        self.whole_field = True
+        core = s.strip()
+        at = s.index(core)
+        self.whole_field = (at, at + len(core))
         try:
             return self.dates(s, dayfirst)
         finally:
@@ -1275,7 +1278,7 @@ class Anonymiser:
         A day outside 1880 to 2100 (.NET's empty date, 0001-01-01) is a placeholder and kept."""
         if x in (-62135596800, -62135596800000):   # 0001-01-01 in seconds would read as 1968 in milliseconds
             return x
-        unit = 1000 if abs(x) >= 5 * 10 ** 9 else 1
+        unit = 1 if -2840140800 <= x <= time.time() + 86400 else 1000   # 1880 to today in seconds; else ms
         try:
             day = date(1970, 1, 1) + timedelta(seconds=x / unit)
             new_year = (day + self.offset).year
@@ -1517,6 +1520,25 @@ class Anonymiser:
         if not isinstance(d, dict):
             return self._field(key, d, {}, path, rt)
         rt = d.get("resourceType") if isinstance(d.get("resourceType"), str) else rt
+        try:
+            out = self._known_shape(d, path, rt, key)
+        except RecursionError:   # "nested too deeply" refuses the file
+            raise
+        except Exception:   # an odd name, address, contact, attachment or identifier: left out, as an odd value is
+            if self.collecting:
+                return d
+            self.report.uncleaned[self.rel] += 1
+            return None
+        if out is not None:
+            return out
+        out = {}
+        for k, v in d.items():
+            out[self._key(k)] = self._field(k, v, d, path + (k,), rt)
+        return out
+
+    def _known_shape(self, d, path, rt, key):
+        """A dict of a shape it knows (a name, an address, a contact point, an attachment, an identifier, a FHIR
+        text), cleaned as that; None for any other."""
         kl = (key or "").lower() if isinstance(key, str) else ""
         keys = set(d)
         if keys & {"given", "family"} and keys <= {"use", "text", "family", "given", "prefix", "suffix", "period", "id",
@@ -1557,10 +1579,7 @@ class Anonymiser:
             out = dict(d)
             out["div"] = self.note(d["div"], self._where(path + ("div",)))
             return out
-        out = {}
-        for k, v in d.items():
-            out[self._key(k)] = self._field(k, v, d, path + (k,), rt)
-        return out
+        return None
 
     def _human_name(self, d, path, rt):
         out = {}
@@ -1597,7 +1616,8 @@ class Anonymiser:
 
     def _attachment(self, d, path, rt):
         out = {}
-        kind = media_kind(d.get("contentType"))
+        ct = d.get("contentType")
+        kind = media_kind(ct if isinstance(ct, str) else None)
         for k, v in d.items():
             if k == "data" and isinstance(v, str) and v:
                 out[k] = self._data(v, kind, path + (k,))
@@ -1616,7 +1636,7 @@ class Anonymiser:
         if "data" in out and "size" in out and not self.collecting:
             try:
                 out["size"] = len(base64.b64decode(out["data"]))
-            except ValueError:
+            except (ValueError, TypeError):
                 pass
         return out
 
@@ -1716,7 +1736,15 @@ class Anonymiser:
             return self._walk(x, path, rt, k)
         if isinstance(x, list):
             out = [self._field(k, v, parent, path + (i,), rt) for i, v in enumerate(x)]
-            return self._times_after(x, out)
+            try:
+                return self._times_after(x, out)
+            except RecursionError:
+                raise
+            except Exception:   # a time beside a number too large to compare ([1e999, 10**400]): the list is left out
+                if self.collecting:
+                    return x
+                self.report.uncleaned[self.rel] += 1
+                return None
         try:
             return self._value(k, x, parent, path, rt)
         except Exception:   # one odd value never stops the run: it is left out (null) and the report names its file

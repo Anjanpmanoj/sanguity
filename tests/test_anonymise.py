@@ -589,7 +589,7 @@ class DateShift(unittest.TestCase):
         self.assertEqual(out["dobF"], float(f"{y}0101"))
         self.assertEqual([out["birthYear"], out["birthWeight"]], [1978, 3400], "not a day")
         self.assertEqual(an.text("born 1978-06-23"), f"born {y}-01-01", "the same day in text, kept to the year")
-        for born in (date(1967, 5, 5), date(1971, 6, 23), date(1950, 2, 1)):   # milliseconds below 10^11 too
+        for born in (date(1967, 5, 5), date(1971, 6, 23), date(1950, 2, 1), date(1970, 2, 10)):   # milliseconds below 10^11 too
             ms = (born - date(1970, 1, 1)).days * 86400000
             an = A.Anonymiser(seed=SEED)
             doc = {"dob": ms, "birth": ms, "birthTs": ms // 1000, "birthMs": ms, "seen": "2026-11-28"}
@@ -597,7 +597,8 @@ class DateShift(unittest.TestCase):
             an.finish_collecting()
             out = an.json_doc(doc)
             s = (date((born + an.offset).year, 1, 1) - date(1970, 1, 1)).days * 86400
-            self.assertEqual([out["dob"], out["birth"], out["birthTs"], out["birthMs"]], [s * 1000, s * 1000, s, s * 1000],
+            ts = s if born.year != 1970 else ms // 1000   # in seconds within 115 days of 1970: kept, as the guide says
+            self.assertEqual([out["dob"], out["birth"], out["birthTs"], out["birthMs"]], [s * 1000, s * 1000, ts, s * 1000],
                              born)
         an = A.Anonymiser(seed=SEED)   # .NET's empty date (0001-01-01), in ms or seconds: a placeholder, no crash
         doc = {"dob": -62135596800000, "dateOfBirth": -62135596800, "birthTime": 10 ** 13 * 9, "seen": "2026-11-28"}
@@ -628,6 +629,19 @@ class DateShift(unittest.TestCase):
             out = json.load(f)
         self.assertIsNone(out["phone"])
         self.assertTrue(os.path.exists(os.path.join(self.work, "out", "b.json")))
+        self.assertEqual(rep["uncleaned"], {"a.json": 1})
+
+    def test_odd_json_shapes_are_left_out_and_the_run_finishes(self):
+        self.write("doc.json", json.dumps({"resourceType": "DocumentReference", "date": "2026-11-28", "content": [
+            {"attachment": {"contentType": "application/pdf", "url": "Binary/abc123", "data": None, "size": 2048}}]}))
+        self.write("a.json", '{"seen": "2026-11-28", "photo": {"contentType": 5, "data": "AAAA"}, '
+                             '"samples": [1e999, 1' + "0" * 400 + ']}')
+        self.write("b.json", json.dumps({"seen": "2026-11-29"}))
+        rep = run(os.path.join(self.work, "in"), os.path.join(self.work, "out"))
+        with open(os.path.join(self.work, "out", "a.json")) as f:
+            self.assertIsNone(json.load(f)["samples"])
+        for name in ("doc.json", "b.json"):
+            self.assertTrue(os.path.exists(os.path.join(self.work, "out", name)), name)
         self.assertEqual(rep["uncleaned"], {"a.json": 1})
 
     def test_free_text_under_a_birth_key_is_listed_as_kept(self):
@@ -1002,6 +1016,7 @@ class Pieces(unittest.TestCase):
             self.assertIn(s, out)
         self.assertNotIn("Smith", again, "a surname found once is replaced everywhere")
         self.assertEqual(out, self.an.text(note), "the same text gives the same result")
+        self.assertNotIn("john@", self.an.text("11/28/2026-john@example.com"), "an address straight after a date")
 
     def test_identifiers(self):
         self.an.finish_collecting()
@@ -1037,7 +1052,8 @@ class Pieces(unittest.TestCase):
     def test_more_spellings_of_a_date_move(self):
         texts_ = ("Visit-Summary-11.28.2026.csv", "scan-2026.11.28.csv", "Export-11_28_2026.csv", "Befund-28.11.2026.csv",
                   "lab-results-11-28-2026_2.csv", "labs-20261128a.csv", "Nov-2026", "statement-Nov-2026.csv",
-                  "28/Nov/2026", "28.Nov.2026", "seen 28 Nov", "28th November", "anchor 2026-11-28")
+                  "28/Nov/2026", "28.Nov.2026", "seen 28 Nov", "28th November", "anchor 2026-11-28",
+                  "EOB Nov 2026-1.pdf", "Statement Nov 2026_2.pdf", "28 Nov-2 Dec 2026")
         out = self.done(*texts_)
         n = self.moved(2026, 11, 28)
         for t, o in zip(texts_, out):
@@ -1051,6 +1067,9 @@ class Pieces(unittest.TestCase):
         self.assertEqual(out[8], f"{n.day:02d}/{n:%b}/{n.year}")
         self.assertNotIn("28 Nov", out[10])
         self.assertNotIn("November", out[11])
+        my = self.an.text("Nov 2026")   # a month and year moves as one
+        self.assertEqual(out[13:15], [f"EOB {my}-1.pdf", f"Statement {my}_2.pdf"])
+        self.assertNotIn("Dec 2026", out[15])
         for t in ("v1.2.3", "pg 12-13-14", "BP 120/80", "2 may", "28/Nov", "1-2-3-2026", "tablet 2-3-26",
                   "DISSOLVE 1 TAB X 3 MAY CAUSE HEADACHE", "TAKE 1-2 MAY REPEAT IN 2 HOURS", "Qty: 30\nMay refill",
                   "Refills: 2\nMay substitute", "VA 20/20 OCT normal", "WBC 5 DEC from prior", "seen 5 May"):
@@ -1062,7 +1081,8 @@ class Pieces(unittest.TestCase):
     def test_a_date_after_a_hyphen_or_with_a_month_name_between_moves(self):
         texts_ = ("My_Chart-11-28-2026.csv", "lab_results-11.28.2026.csv", "Scan (1)-11.28.2026.csv",
                   "Café-28.11.2026.pdf", "11/28/2026-12/31/2026", "Nov/28/2026", "Nov.28.2026", "2026-Nov-28",
-                  "2026/Nov/28", "scan-28.Nov.2026.pdf", "anchor 2026-11-28")
+                  "2026/Nov/28", "scan-28.Nov.2026.pdf", "anchor 2026-11-28", "DOS:11/28/2026", "11/28/26-11/28/26",
+                  "Labs 28-Nov-2026.10.30.pdf")
         out = self.done(*texts_)
         n, e = self.moved(2026, 11, 28), self.moved(2026, 12, 31)
         self.assertEqual(out[:5], [f"My_Chart-{n:%m-%d-%Y}.csv", f"lab_results-{n:%m.%d.%Y}.csv",
@@ -1070,6 +1090,8 @@ class Pieces(unittest.TestCase):
         self.assertEqual(out[5:10], [f"{n:%b}/{n.day:02d}/{n.year}", f"{n:%b}.{n.day:02d}.{n.year}",
                                      f"{n.year}-{n:%b}-{n.day:02d}", f"{n.year}/{n:%b}/{n.day:02d}",
                                      f"scan-{n.day:02d}.{n:%b}.{n.year}.pdf"])
+        self.assertEqual(out[11:14], [f"DOS:{n:%m/%d/%Y}", f"{n:%m/%d/%y}-{n:%m/%d/%y}",
+                                      f"Labs {n.day:02d}-{n:%b}-{n.year}.10.30.pdf"], "after a label, a range's end, a day and month")
 
     def test_a_long_run_of_letters_and_digits_is_cleaned_in_linear_time(self):
         import time
@@ -1082,6 +1104,10 @@ class Pieces(unittest.TestCase):
             t = time.perf_counter()
             self.an.json_doc({"x": run_})
             self.assertLess(time.perf_counter() - t, 1.5, run_[:4])
+        for field in ("28 Nov / " * 100000, "1 Sept, " * 4000 + "(approx)"):   # a long field that looks like dates
+            t = time.perf_counter()
+            self.an.date_value(field)
+            self.assertLess(time.perf_counter() - t, 1.5, field[:8])
 
     def test_a_year_is_never_an_identifier(self):
         """A year in a code (Nov-2026, INV-2026-0042) or a resource's id "2026" leaves ISO dates of that year whole."""
