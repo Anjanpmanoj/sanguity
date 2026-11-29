@@ -863,6 +863,7 @@ print(next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.sta
         finally:
             db.close()
         c = self.c["robin"]
+        self.addCleanup(self._drop_uploads, pid)
 
         def finish(body):
             up = c.post(f"/api/profiles/{pid}/uploads", headers=H).json()["id"]
@@ -905,6 +906,7 @@ print(next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.sta
             theirs = prof.create_profile(db, "Kim (fictional)", owner_id=self.uid["kim"])
         finally:
             db.close()
+        self.addCleanup(self._drop_uploads, mine, theirs)
 
         def finish(c, pid, body, took):
             up = c.post(f"/api/profiles/{pid}/uploads", headers=H).json()["id"]
@@ -939,6 +941,7 @@ print(next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.sta
             theirs = prof.create_profile(db, "Kim 2 (fictional)", owner_id=self.uid["kim"])
         finally:
             db.close()
+        self.addCleanup(self._drop_uploads, *mine, theirs)
 
         def finish(c, pid, body, took):
             up = c.post(f"/api/profiles/{pid}/uploads", headers=H).json()["id"]
@@ -1043,6 +1046,18 @@ print(next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.sta
         finally:
             db.close()
 
+
+    def _drop_uploads(self, *pids):
+        """Remove the profiles' uploads: the crafted exports of 9d3-9d5, each left as it came, would otherwise be read
+        again by a later test's strip_old (9e: every ready upload, #1205) at the child's full time limit, 10 minutes."""
+        from server import uploads
+        db = dbm.connect()
+        try:
+            for pid in pids:
+                for (up,) in db.execute("SELECT id FROM uploads WHERE profile_id=? AND state='ready'", (pid,)).fetchall():
+                    uploads.discard(db, pid, up)
+        finally:
+            db.close()
 
     def _upload(self, pid, files, zipped=False):
         """Upload files as the page does (zipped: as one zip, unpacked as it's finished); the upload's id."""
