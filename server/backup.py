@@ -763,19 +763,55 @@ def _other_slots(live, other):
             if r["id"] not in ids:
                 shared.add(watch_keys._slot_for(con, r["id"]))
                 shared |= {s for s in theirs if watch_keys._same(r["watch_file"], watch_keys.summary_path(s))}
-        return sorted(theirs - shared, key=lambda s: (s != "", int(s) if s.isdigit() else 0))
+        return _slot_order(theirs - shared)
     except (sqlite3.Error, ValueError):
         return []
     finally:
         con.close()
 
 
+def _slot_order(slots):
+    return sorted(slots, key=lambda s: (s != "", int(s) if s.isdigit() else 0))
+
+
+def _hold_earlier_stage():
+    """(#1189) An earlier restore's staging in the receiver's keys folder that the receiver hasn't taken yet, moved to
+    restore.old/ while this restore runs: put back if it fails (_put_earlier_back), removed once it's done (this one
+    replaces it, carrying over the slots it asked to set aside: _earlier_aside). One left there by a restore stopped
+    part-way is the earlier one still. Returns its folder, or None."""
+    stage = os.path.join(os.path.dirname(config.WATCH_KEYS), WATCH_STAGE)
+    held = stage + ".old"
+    if os.path.isdir(stage) and not os.path.islink(stage):
+        if os.path.isdir(held) and not os.path.islink(held):
+            shutil.rmtree(held)
+        os.rename(stage, held)
+    return held if os.path.isdir(held) and not os.path.islink(held) else None
+
+
+def _earlier_aside(held):
+    """The slots an earlier restore's staging (held) asks the receiver to set aside: [] for none, or one that can't be read."""
+    try:
+        with open(os.path.join(held, "restore.json"), encoding="utf-8") as f:
+            slots = json.load(f).get("aside") or []
+        return [s for s in slots if isinstance(s, str) and (s == "" or s.isdigit())]
+    except (TypeError, OSError, ValueError, AttributeError):
+        return []
+
+
+def _put_earlier_back(held):
+    if held:
+        stage = held[:-len(".old")]
+        with contextlib.suppress(OSError):
+            if not os.path.lexists(stage):
+                os.rename(held, stage)
+
+
 def _stage_watch(archive, manifest, stamp, aside=()):
     """The receiver's data from a backup (#227), where the receiver takes it from when it starts: its keys folder's
     restore/ (written as restore.part/ first, renamed by restore() once the rest is restored), or, when that folder
     can't be written here, DATA_DIR/watch-restored-<time>/ for the operator to move in by hand (listed with what restores
-    replaced, and deleted as they are, #603). An earlier restore's
-    that the receiver hasn't taken yet goes (this one replaces it). A backup with no receiver data leaves the receiver's
+    replaced, and deleted as they are, #603). An earlier restore's that the receiver hasn't taken yet is held aside by
+    restore() first (_hold_earlier_stage) and goes once this one is done (this one replaces it). A backup with no receiver data leaves the receiver's
     as it is, but for the slots in aside (#1189, _other_slots): a restore.json alone asks the receiver to set those aside
     as it starts (watch/receiver.py apply_restore); where its keys folder can't be written, nothing is staged. Returns
     (folder, staged) or (None, False)."""
@@ -1178,6 +1214,7 @@ def restore(archive):
     except OSError as e:
         raise BackupError(_unwritable(e)) from None
     live, ready = os.path.join(config.DATA_DIR, "sanguity.db"), os.path.join(aside, ".restoring.db")
+    earlier = None
     try:   # the backup's database, brought up to date and given today's access, before anything is replaced
         with tarfile.open(archive, "r:gz") as tar:
             _extract(tar, tar.getmember("sanguity.db"), ready)
@@ -1189,9 +1226,14 @@ def restore(archive):
         manifest["access"] = _ready(ready, live if os.path.isfile(live) else None)
         # the receiver's data, once the restore will go ahead (#958): a restore that fails before leaves none of it
         others = _other_slots(live if os.path.isfile(live) else None, manifest["access"].get("other"))
+        earlier = _hold_earlier_stage()
+        if earlier and not any(n.startswith(WATCH + "/") for n in manifest.get("files") or {}):
+            # (#1189) the slots an earlier restore asked the receiver to set aside, not taken yet: still asked
+            others = _slot_order(set(others) | set(_earlier_aside(earlier)))
         watch, staged = _stage_watch(archive, manifest, stamp, aside=others)
     except BaseException:
         shutil.rmtree(aside, ignore_errors=True)
+        _put_earlier_back(earlier)
         raise
     # (#1055) today's files moved aside, the backup's extracted and its database put in place: one guarded step. On any
     # failure (the disk filling while profiles/ is extracted, say) what was extracted goes and today's files are put back
@@ -1219,6 +1261,7 @@ def restore(archive):
     except BaseException as e:
         if watch:   # the receiver's data staged for this restore (#958): none of it is left for a restore that didn't happen
             shutil.rmtree(watch, ignore_errors=True)
+        _put_earlier_back(earlier)   # (#1189) an earlier restore's, still for the receiver
         said = _put_back(aside, moved, existed, moving, step, e)
         if not isinstance(e, Exception):   # stopped (Ctrl-C): put back, and stopped as asked
             raise
@@ -1237,6 +1280,8 @@ def restore(archive):
             cycle_tracking.restored(db)
         finally:
             db.close()
+    if earlier:   # replaced by this one
+        shutil.rmtree(earlier, ignore_errors=True)
     if staged:   # complete: the receiver takes it when it next starts
         os.replace(watch, watch[:-len(".part")])
         watch = watch[:-len(".part")]

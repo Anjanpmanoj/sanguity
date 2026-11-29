@@ -1003,7 +1003,9 @@ the receiver puts it back when it starts, moving what it had to `WATCH_DIR/befor
 30 days later (`RESTORE_KEEP_DAYS` on the receiver; it may hold a profile deleted since); if the receiver
 was left running, `docker compose restart receiver`. On the all-in-one container (Unraid), stop it, run the restore
 with the same folders, and start it again. A backup from before #227 has no phone and watch data, and the receiver's
-is left as it is. Where the app can't write `WATCH_DIR/keys/`, the restore leaves the phone and watch data in
+is left as it is, but for a profile today's data and the backup give the same number to while they are two people: the
+receiver moves today's one's phone and watch data to `before-restore-<time>/` as it starts (a second restore before
+then still asks it to). Where the app can't write `WATCH_DIR/keys/`, the restore leaves the phone and watch data in
 `DATA_DIR/watch-restored-<time>/` and says how to move it in by hand; **Settings → Install → Backups** lists it beside the
 `before-restore-<time>/` folders, and the app deletes it 30 days after the restore too, or sooner with **Delete now**
 (the backup still has it).

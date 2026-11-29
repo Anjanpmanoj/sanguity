@@ -1164,6 +1164,25 @@ class Backups(unittest.TestCase):
         self.assertIn("when it starts it moves that to before-restore-<time>/", said)
         with open(os.path.join(where, "keys", "restore", "restore.json")) as f:
             self.assertEqual(json.load(f)["aside"], [str(mom)])
+        # the same backup restored again before the receiver starts (today's database is the backup's now), once
+        # failing part-way and once done: the receiver is still asked to set Kid's slot aside
+        real_replace = os.replace
+
+        def replacing(src, dst):   # the backup's database can't be put in place
+            if src.endswith(".restoring.db"):
+                raise OSError(5, "Input/output error")
+            return real_replace(src, dst)
+        with mock.patch.object(config, "WATCH_KEYS", keys), mock.patch.object(backup.os, "replace", side_effect=replacing), \
+                self.assertRaises(SystemExit):
+            self.restore_into(os.path.join(TMP, "restored-1189-slot-failed"), path, today=True)
+        with open(os.path.join(where, "keys", "restore", "restore.json")) as f:
+            self.assertEqual(json.load(f)["aside"], [str(mom)], "a restore that failed leaves the earlier request")
+        with mock.patch.object(config, "WATCH_KEYS", keys):
+            said, _ = self.restore_into(os.path.join(TMP, "restored-1189-slot-again"), path, today=True)
+        self.assertIn(f"but for what it keeps for today's profile {mom}, another profile than the backup's", said)
+        with open(os.path.join(where, "keys", "restore", "restore.json")) as f:
+            self.assertEqual(json.load(f)["aside"], [str(mom)], "a second restore carries the request over")
+        self.assertNotIn("restore.old", os.listdir(os.path.join(where, "keys")))
 
         saved = (rx.DATA, rx.KEYS_FILE)
         self.addCleanup(lambda: setattr(rx, "DATA", saved[0]) or setattr(rx, "KEYS_FILE", saved[1]))
