@@ -158,6 +158,13 @@ def _say_access(a, created, aside):
               f"python -m server.manage share {pid} USERNAME owner.")
     for pid, name in a.get("gone") or ():
         print(f"Profile {pid} ({name}) was made after the backup and isn't in it: its records are in {aside}.")
+    for pid, then, now in a.get("other") or ():   # (#1189) the same number, another profile
+        print(f"Profile {pid} in the backup ({then}) isn't today's profile {pid} ({now}): it is another profile with the "
+              f"same number (made on another copy of this install, or a number given again by an older version). "
+              f"{now}'s members, share links, calendar feeds, notifications, phone upload secret, cycle tracking and "
+              f"connected sources weren't given to {then}, and {now}'s records are in {aside}. {then} is back with "
+              "nobody given access to it: an admin gives it an owner under Settings → Install → Accounts (Profiles "
+              f"without an owner), or with python -m server.manage share {pid} USERNAME owner.")
 
 
 WHERE = {"environment": "set by the container", "install": "saved in the app", "file": "changed on the page, applied at start",

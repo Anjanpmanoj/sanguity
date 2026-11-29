@@ -474,7 +474,7 @@ PLAIN = {
     "passkeys": {"credential_id", "public_key", "rp_id", "name", "transports"},
     "notify_optins": {"kind"}, "notify_sent": {"key", "kind", "state"},   # (#1130) ids, a kind and a state: never a message
     "oidc_identities": {"issuer", "subject"},   # (#1109) the provider's address and its id for the person: looked up by, as a credential id
-    "profiles": {"name", "build_mtime", "watch_file"}, "recovery_codes": {"code_hash"}, "same_results": {"pair"},
+    "profiles": {"name", "build_mtime", "watch_file", "uid"}, "recovery_codes": {"code_hash"}, "same_results": {"pair"},
     "series": {"key_hash"}, "sessions": {"token_hash", "ip", "agent"}, "settings": {"key", "value"},
     "share_links": {"created_name", "token_hash", "revoked_name"}, "signin_failures": {"ip", "step"},
     "smart_clients": {"name", "vendor", "issuer", "client_id", "auth", "scopes", "discovery"},

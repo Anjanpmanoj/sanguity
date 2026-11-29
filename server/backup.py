@@ -782,8 +782,8 @@ def _stage_watch(archive, manifest, stamp):
 # tokens, _keep_sources). Everyone is signed out. Each profile's cycle tracking is today's too, on or off (#964, as the
 # owner's decision extends: its settings row, none where today's database has none, a profile deleted since among
 # them), and the cycle records the backup holds aren't brought back where today's choice doesn't keep them (_cycle_gone).
-# ACCESS_TABLES: tables taken whole from today's database, for the profiles the backup has (a row's profile_id) and the
-# accounts kept (user_id). A new table of access state (who may get in, or how) belongs here; a new column of users
+# ACCESS_TABLES: tables taken whole from today's database, for the profiles the backup has that are today's too (a row's
+# profile_id; the same id and uid, #1189: _same_profiles) and the accounts kept (user_id). A new table of access state (who may get in, or how) belongs here; a new column of users
 # (as totp_fails, #928) is today's with the rest of the row (_merge). labmaps, a profile's own lab-name matches since
 # #927, are records: what an import of the profile chose, forgotten with its Undo, so the backup's.
 ACCESS_TABLES = ("devices", "recovery_codes", "passkeys", "signin_failures", "memberships", "share_links", "calendar_feeds",
@@ -844,6 +844,25 @@ def _merge(con, table, key, now_tables):
     _copy(con, table, f' WHERE id NOT IN (SELECT id FROM main."{table}")')
 
 
+KEPT = "temp.kept_profiles"   # (#1189) the profiles today's access is kept for: _same_profiles
+IN_KEPT = f" WHERE profile_id IN (SELECT id FROM {KEPT})"
+
+
+def _same_profiles(con, now_tables):
+    """(#1189) The profiles the backup has that are today's too: the same id AND the same identity (profiles.uid,
+    schema version 59; 'p<id>.<created>' for one made before, worked out the same for a database of today's still
+    without the column). Only these get today's access (memberships, links, feeds, notifications, phone secret,
+    cycle tracking, connections): a profile with the same number that is another person's (made on another copy of
+    this install, or a number given again before version 39) gets nobody's, and the restore names both. Kept in
+    KEPT for the rest of the restore's transaction."""
+    con.execute(f"DROP TABLE IF EXISTS {KEPT}")
+    con.execute(f"CREATE TEMP TABLE {KEPT.split('.')[1]}(id INTEGER PRIMARY KEY)")
+    if "profiles" in now_tables:
+        theirs = "n.uid" if "uid" in _columns(con, "now", "profiles") else "'p' || n.id || '.' || n.created"
+        con.execute(f"INSERT INTO {KEPT}(id) SELECT p.id FROM main.profiles p JOIN now.profiles n ON n.id = p.id "
+                    f"AND {theirs} = p.uid")
+
+
 def _keep_sources(con, now_tables):
     """Connected sources: the vendors' apps (smart_clients, with their client secrets) as they are now, and each
     connection's sign-in. One in both takes today's tokens, state and choices, and keeps the backup's PULLED (the
@@ -855,14 +874,15 @@ def _keep_sources(con, now_tables):
     if "connections" in now_tables:
         have = set(_columns(con, "now", "connections"))
         cols = [c for c in _columns(con, "main", "connections") if c not in ("id", "profile_id") + PULLED and c in have]
-        same = "SELECT 1 FROM now.connections n WHERE n.id = connections.id AND n.profile_id = connections.profile_id"
+        same = ("SELECT 1 FROM now.connections n WHERE n.id = connections.id AND n.profile_id = connections.profile_id "
+                f"AND connections.profile_id IN (SELECT id FROM {KEPT})")
         con.execute("UPDATE main.connections SET " + ", ".join(
             f'"{c}" = (SELECT n."{c}" FROM now.connections n WHERE n.id = connections.id)' for c in cols) + f" WHERE EXISTS({same})")
         con.execute(f"""UPDATE main.connections SET state='disconnected', secret=NULL, patient=NULL, expires=NULL, next_sync=NULL,
                         pending_cursor=NULL, disconnected=COALESCE(disconnected, ?) WHERE NOT EXISTS({same})""", (dbm.now(),))
         new = ",".join(str(int(r[0])) for r in con.execute(
             "SELECT id FROM now.connections WHERE id NOT IN (SELECT id FROM main.connections) "
-            "AND profile_id IN (SELECT id FROM main.profiles)"))
+            f"AND profile_id IN (SELECT id FROM {KEPT})"))
         if new:
             _copy(con, "connections", f" WHERE id IN ({new})", [c for c in _columns(con, "main", "connections") if c not in PULLED])
             con.execute(f"UPDATE main.connections SET next_sync=? WHERE state='active' AND id IN ({new})", (dbm.now(),))
@@ -887,9 +907,10 @@ def _cycle_gone(con, now_tables):
     (today's latest isn't the backup's). restore() deletes them as turning tracking off does (cycle_tracking.
     drop_imported: an uploaded export's, every upload's); the watch receiver deletes its copy when it starts, as for
     any profile with tracking off, or a deletion it hasn't done."""
-    rows = lambda schema: {r[0]: _cycle_of(r[1]) for r in con.execute(   # noqa: E731
-        f"SELECT profile_id, sealed FROM {schema}.settings WHERE key=? AND user_id IS NULL AND profile_id IS NOT NULL", (CYCLE,))}
-    then, now = rows("main"), rows("now") if "settings" in now_tables else {}
+    rows = lambda schema, where="": {r[0]: _cycle_of(r[1]) for r in con.execute(   # noqa: E731
+        f"SELECT profile_id, sealed FROM {schema}.settings WHERE key=? AND user_id IS NULL AND profile_id IS NOT NULL{where}", (CYCLE,))}
+    # (#1189) today's choice is only for the same profile: another person's with the same number is as one deleted since
+    then, now = rows("main"), rows("now", f" AND profile_id IN (SELECT id FROM {KEPT})") if "settings" in now_tables else {}
     return sorted(p for p, v in then.items() if v.get("on") and (not now.get(p, {}).get("on") or now[p].get("purge") not in (None, v.get("purge"))))
 
 
@@ -899,6 +920,7 @@ def _keep_access(con, now_tables):
     # accounts by id and name: gone since, they go, as a removed account does (its records kept, nameless); there both,
     # as they are now; made since, added
     _merge(con, "users", "username", now_tables)
+    _same_profiles(con, now_tables)   # (#1189) today's access is only for the same profiles, not the same numbers
     stores = _keep_sources(con, now_tables)
     # (#964) the profiles whose cycle records the backup holds and today's tracking doesn't keep: noted, sealed, for
     # cycle_tracking.restored to delete once the files are back (or at the next start, a stop between)
@@ -907,7 +929,7 @@ def _keep_access(con, now_tables):
     con.execute("DELETE FROM main.meta WHERE k=?", (RESTORED,))
     if cycle:
         con.execute("INSERT INTO main.meta(k, v) VALUES(?, ?)", (RESTORED, crypto.enc(json.dumps(cycle))))
-    profiles = " WHERE profile_id IN (SELECT id FROM main.profiles)"   # a profile made since isn't in the backup
+    profiles = IN_KEPT   # a profile made since isn't in the backup, nor is another person's with the same number (#1189)
     for t in ACCESS_TABLES:
         con.execute(f'DELETE FROM main."{t}"')
         if t in now_tables:
@@ -957,11 +979,14 @@ def _ready(path, now_path):
     everyone signed out either way. Returns what happened, for the restore to say: {"kept", "why" (None, "none",
     "unreadable" or "other"), "sessions" (ended), "back" ([[id,
     name]]: profiles the backup has that today's database hasn't, deleted since, back with nobody's access), "gone" (
-    [[id, name]]: profiles made since, not in the backup), "stores" ([[profile, connection]]: disconnected sources whose
+    [[id, name]]: profiles made since, not in the backup), "other" ([[id, the backup's name, today's name]]: #1189, a
+    number both have for different profiles, by profiles.uid: the backup's back with nobody's access, today's
+    records aside, its access given to nobody), "stores" ([[profile, connection]]: disconnected sources whose
     store of what they read the restore removes once it has put the files back), "cycle" ([profile]: those whose cycle
     records the backup holds and today's tracking doesn't keep, #964, deleted once the files are back), "settings"
     ([names]: the install settings taken from the backup, where today's weren't kept, #1005)}."""
-    out = {"kept": False, "why": "none", "sessions": 0, "back": [], "gone": [], "stores": [], "cycle": [], "settings": []}
+    out = {"kept": False, "why": "none", "sessions": 0, "back": [], "gone": [], "other": [], "stores": [], "cycle": [],
+           "settings": []}
     con = sqlite3.connect(path, isolation_level=None)
     try:
         con.execute("PRAGMA foreign_keys=ON")
@@ -990,11 +1015,15 @@ def _ready(path, now_path):
                 stores, out["cycle"] = _keep_access(con, now_tables)
                 out["stores"] = [list(x) for x in stores]
                 out["kept"] = True
-                if "profiles" in now_tables:
+                if "profiles" in now_tables:   # (#1189) by identity: KEPT, the same profiles; a number in both is "other"
                     out["back"] = [list(r) for r in con.execute(
                         "SELECT id, name FROM main.profiles WHERE id NOT IN (SELECT id FROM now.profiles) ORDER BY id")]
                     out["gone"] = [list(r) for r in con.execute(
                         "SELECT id, name FROM now.profiles WHERE id NOT IN (SELECT id FROM main.profiles) ORDER BY id")]
+                    out["other"] = [list(r) for r in con.execute(
+                        f"SELECT p.id, p.name, n.name FROM main.profiles p JOIN now.profiles n ON n.id = p.id "
+                        f"WHERE p.id NOT IN (SELECT id FROM {KEPT}) ORDER BY p.id")]
+                con.execute(f"DROP TABLE IF EXISTS {KEPT}")
             else:   # (#1005) the install's settings are the backup's: named
                 out["settings"] = _install_settings(con)
             out["sessions"] = con.execute("DELETE FROM main.sessions").rowcount   # everyone signs in again

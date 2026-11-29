@@ -527,6 +527,25 @@ class Schema(unittest.TestCase):
                          [0, 0, 0, 0, 0])
         db.close()
 
+    def test_version_59_a_profiles_own_identity(self):   # #1189
+        """A profile's uid, which a restore matches today's access by: one made before version 59 gets the same one on
+        every copy of the install (two copies upgraded apart agree), one made after a random one of its own."""
+        copies = []
+        for _ in range(2):
+            db = sqlite3.connect(":memory:", isolation_level=None)
+            for v, sql in enumerate(dbm.SCHEMA[:58], start=1):
+                db.executescript("BEGIN;" + sql + f"PRAGMA user_version={v};COMMIT;")
+            db.execute("INSERT INTO profiles(id, name, created) VALUES(2, 'Before (fictional)', 1700000000)")
+            dbm.upgrade(db)
+            self.addCleanup(db.close)
+            copies.append(db)
+        uid = lambda db, pid: db.execute("SELECT uid FROM profiles WHERE id=?", (pid,)).fetchone()[0]   # noqa: E731
+        self.assertEqual([uid(db, 2) for db in copies], ["p2.1700000000"] * 2)
+        made = [db.execute("INSERT INTO profiles(name, created) VALUES('After (fictional)', 1700000000)").lastrowid for db in copies]
+        self.assertEqual(made, [3, 3], "the same number on both copies...")
+        self.assertRegex(uid(copies[0], 3), r"^[0-9a-f]{32}$")
+        self.assertNotEqual(uid(copies[0], 3), uid(copies[1], 3), "...but not the same profile")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

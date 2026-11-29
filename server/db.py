@@ -1416,6 +1416,19 @@ SCHEMA = [
         body TEXT);
     CREATE INDEX document_text_state ON document_text(state);
     """,
+    # version 59: a profile's own identity (#1189), kept in its row and so in every backup: a restore keeps today's
+    # access (backup._keep_access) only for a profile whose id AND uid are the backup's, so profile number N's members,
+    # links, feeds and phone secret never go to another person's profile N (made on another copy of this install, or a
+    # number given again before version 39). A profile made from now on gets a random one (the trigger); one made
+    # before gets 'p<id>.<created>', worked out the same on every copy, so two copies of one install agree on it.
+    """
+    ALTER TABLE profiles ADD COLUMN uid TEXT;
+    UPDATE profiles SET uid = 'p' || id || '.' || created;
+    CREATE UNIQUE INDEX profiles_uid ON profiles(uid);
+    CREATE TRIGGER profiles_uid_made AFTER INSERT ON profiles WHEN NEW.uid IS NULL BEGIN
+        UPDATE profiles SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    """,
 ]
 
 

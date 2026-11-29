@@ -1082,6 +1082,56 @@ class Backups(unittest.TestCase):
             accounts.remove(db, db.execute("SELECT id FROM users WHERE username=?", (n,)).fetchone()[0])
         db.close()
 
+    def test_13b_another_profile_with_the_same_number(self):   # #1189
+        """Today's access is kept for the same profile, not the same number: where today's profile N is another one
+        (made on another copy of this install from the same backup, or a number given again before schema version 39),
+        its members, share links, calendar feeds, notifications and phone secret don't go to the backup's profile N,
+        which comes back with nobody's access; the restore names both. A profile both have keeps today's access."""
+        robin = self.uids["robin"]
+        db = dbm.connect()
+        mom = prof.create_profile(db, "Mom (fictional)", owner_id=robin)
+        db.close()
+        r = self.robin.post(f"/api/profiles/{mom}/journal", json={"kind": "note", "t": "2026-04-03",
+                                                                  "note": "Mom's private note (fictional)"}, headers=H)
+        self.assertEqual(r.status_code, 201)
+        path = backup.create(os.path.join(TMP, "backups-1189"))
+        db = dbm.connect()
+        sitter = accounts.create(db, "sitter", password="the sitter's fictional passphrase, long")[0]
+        db.close()
+
+        def kid(con):   # today's profile number mom is Kid, another copy's, shared with the sitter
+            con.execute("PRAGMA foreign_keys=ON")
+            created = con.execute("SELECT created FROM profiles WHERE id=?", (mom,)).fetchone()[0]
+            con.execute("DELETE FROM profiles WHERE id=?", (mom,))
+            con.execute("INSERT INTO profiles(id, name, created) VALUES(?, 'Kid (fictional)', ?)", (mom, created + 7))
+            con.executemany("INSERT INTO memberships(user_id, profile_id, role) VALUES(?, ?, ?)",
+                            ((robin, mom, "owner"), (sitter, mom, "viewer")))
+            con.execute("INSERT INTO share_links(profile_id, created_by, created_name, token_hash, scope, created, expires) "
+                        "VALUES(?, ?, 'robin', 'kid-link-1189', '{}', 0, 9999999999)", (mom, robin))
+            con.execute("INSERT INTO calendar_feeds(profile_id, user_id, token_hash, created) VALUES(?, ?, 'kid-feed-1189', 0)",
+                        (mom, sitter))
+            con.execute("INSERT INTO notify_optins(user_id, profile_id, kind, created) VALUES(?, ?, 'visit', 0)", (sitter, mom))
+            con.execute("INSERT INTO settings(key, profile_id, sealed, changed) VALUES('_watch.receiver', ?, ?, 0)",
+                        (mom, crypto.enc(json.dumps({"secret": "kid's", "slot": str(mom), "created": 0, "by": robin}))))
+        said, con = self.restore_into(os.path.join(TMP, "restored-1189"), path, today=True, change=kid)
+        self.assertEqual(con.execute("SELECT name FROM profiles WHERE id=?", (mom,)).fetchone(), ("Mom (fictional)",))
+        for t in ("memberships", "share_links", "calendar_feeds", "notify_optins"):
+            self.assertEqual(con.execute(f"SELECT COUNT(*) FROM {t} WHERE profile_id=?", (mom,)).fetchone()[0], 0,
+                             f"Kid's {t} aren't given to Mom")
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM settings WHERE key='_watch.receiver' AND profile_id=?",
+                                     (mom,)).fetchone()[0], 0, "nor Kid's phone secret")
+        self.assertEqual(con.execute("SELECT role FROM memberships WHERE profile_id=? AND user_id=?", (self.pid, robin)).fetchone(),
+                         ("owner",), "a profile both have keeps today's access")
+        self.assertIn(f"Profile {mom} in the backup (Mom (fictional)) isn't today's profile {mom} (Kid (fictional))", said)
+        self.assertIn("Kid (fictional)'s members, share links, calendar feeds", said)
+        self.assertIn("Mom (fictional) is back with nobody given access to it", said)
+        self.assertNotIn(f"Profile {mom} (Mom (fictional)) was deleted after", said)
+        self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
+        db = dbm.connect()
+        prof.delete_profile(db, mom)
+        accounts.remove(db, sitter)
+        db.close()
+
     def test_14_a_restore_keeps_todays_connected_sources(self):
         """A connected source's sign-in is access too (#917): a restore takes the connections and the vendors' apps as
         they are now. One disconnected since stays so, its refresh token not brought back and what it read (its store)
