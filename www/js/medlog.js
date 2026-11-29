@@ -297,7 +297,7 @@ function todayDoses({id = "ovDoses", head = el("h3", {text: "Today's medication 
   rows.sort((a, b) => (a[0] > b[0]) - (a[0] < b[0]));
   let from = 0, n = rows.length;
   if (few && rows.length > few) {
-    const hm = now().slice(11), came = rows.filter(r => r[0].length === 5 && r[0] <= hm).at(-1);
+    const hm = doseHM({ts: Date.now()}), came = rows.filter(r => r[0].length === 5 && r[0] <= hm).at(-1);
     from = Math.min(came ? rows.findIndex(r => r[0] === came[0]) : 0, rows.length - few); n = few;
   }
   return el("div", {class: "card", id, "data-more": rows.length - n || null}, head,
