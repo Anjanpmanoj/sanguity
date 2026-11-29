@@ -53,18 +53,31 @@ def _results(s):
     return sorted(x for x in out if x[1])
 
 
+# A blood type result's words, read only when they say it plainly (#1192): every ABO letter standing alone must be the
+# same one, and the Rh reading must be one way only. "O Rh-positive" is positive (a hyphen joining a word is not a minus
+# sign); "O POS, antibody screen NEG" says both, so it's shown as reported, never guessed.
+_ABO_WORD = re.compile(r"(?<![A-Z])(AB|A|B|O)(?![A-Z])")
+_RHX = r"(?<![A-Z])RH\s*(?:\(D\)|D(?![A-Z]))?\s*"   # Rh, RhD, Rh(D)
+_SIGNED = r"(?<![A-Z])(?:AB|A|B|O|D)\s*"           # O-, AB +, D-
+_RH_NEG = re.compile(rf"(?<![A-Z])(?:RHD?)?NEG(?:ATIVE)?(?![A-Z])|(?:{_RHX}|{_SIGNED})-(?![\s-]*[A-Z0-9])|-\s*VE(?![A-Z])|-\s*$")
+_RH_POS = re.compile(rf"(?<![A-Z])(?:RHD?)?POS(?:ITIVE)?(?![A-Z])|(?:{_RHX}|{_SIGNED})\+|\+\s*VE(?![A-Z])|\+\s*$")
+
+
+def _upper(words):
+    return re.sub("[\u2010-\u2015\u2212]", "-", words.upper())
+
+
 def _abo(words):
-    m = re.search(r"(?<![A-Z])(AB|A|B|O)(?![A-Z])", words.upper())
-    return m.group(1) if m else None
+    """The ABO group the words say: "AB", "A", "B" or "O"; None when none; "?" when they name more than one."""
+    found = set(_ABO_WORD.findall(_upper(words)))
+    return found.pop() if len(found) == 1 else "?" if found else None
 
 
 def _rh(words):
-    w = words.upper()
-    if re.search(r"NEG|(?<![A-Z])RH\s*-|-\s*$|\bD-", w):
-        return "-"
-    if re.search(r"POS|(?<![A-Z])RH\s*\+|\+\s*$|\bD\+", w):
-        return "+"
-    return None
+    """"+" or "-" when the words say one Rh reading and not the other; None when they say none; "?" when both."""
+    w = _upper(words)
+    neg, pos = bool(_RH_NEG.search(w)), bool(_RH_POS.search(w))
+    return "?" if neg and pos else "-" if neg else "+" if pos else None
 
 
 def blood_from_labs(data):
@@ -93,8 +106,9 @@ def blood_from_labs(data):
     if not found:
         return None
     t, words, a, r = max(found, key=lambda x: x[0])
-    typ = f"{a}{r}" if a and r else None
-    said = person.BLOOD_TYPES[typ] if typ else f"{a} (Rh not in the result)" if a and not r else f"{words} (as reported)"
+    typ = f"{a}{r}" if a in ("A", "B", "AB", "O") and r in ("+", "-") else None
+    said = person.BLOOD_TYPES[typ] if typ else f"{a} (Rh not in the result)" if a not in (None, "?") and r is None \
+        else f"{words} (as reported)"
     return {"type": typ, "said": said, "date": t[:10], "reported": words}
 
 

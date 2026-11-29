@@ -110,6 +110,29 @@ class Rules(unittest.TestCase):
         self.assertIsNone(emergency.blood_from_labs({"labs": [{"name": "Antibody screen", "txt": [["2020-01-01", "Negative"]]},
                                                               {"name": "Hemoglobin", "loinc": "718-7", "pts": [["2020-01-01", 13, 12, 16, "", "13"]]}]}))
 
+    def test_blood_type_wordings(self):   # #1192: never a blood type the result doesn't say
+        said = {"O Rh-positive": "O+", "O Rh positive": "O+", "O POS": "O+", "O+": "O+", "O +": "O+", "O Pos": "O+",
+                "O POSITIVE": "O+", "O +ve": "O+", "A Rh-positive": "A+", "A RhD positive": "A+", "A Rh(D)+": "A+",
+                "Blood group O Rh(D) positive (finding)": "O+", "ABO: B  Rh: POS": "B+", "B RHPOS": "B+",
+                "A NEG": "A-", "A neg": "A-", "AB Rh(D) negative": "AB-", "A Rh-negative": "A-", "B Rh-": "B-",
+                "AB-": "AB-", "AB \u2212": "AB-", "O -ve": "O-", "Group A, Rh(D) Negative": "A-", "O Rh negative": "O-"}
+        unsure = ("O POS, antibody screen NEG", "A POSITIVE -", "O Rh-positive / Rh-negative", "A or B, Rh positive",
+                  "Rh positive", "See note", "Pending", "A1B negative")
+        for code in ("882-1", ""):
+            for words, typ in said.items():
+                got = emergency.blood_from_labs({"labs": [{"name": "Blood type", "loinc": code, "txt": [["2026-03-04", words]]}]})
+                self.assertEqual((got["type"], got["said"]), (typ, person.BLOOD_TYPES[typ]), words)
+            for words in unsure:
+                got = emergency.blood_from_labs({"labs": [{"name": "Blood type", "loinc": code, "txt": [["2026-03-04", words]]}]})
+                self.assertEqual((got["type"], got["said"]), (None, f"{words} (as reported)"), words)
+        for rh, typ in (("Rh-positive", "B+"), ("Negative", "B-"), ("POS", "B+"), ("Rh(D) neg", "B-")):
+            got = emergency.blood_from_labs({"labs": [{"name": "ABO group", "loinc": "883-9", "txt": [["2026-03-04", "B"]]},
+                                                      {"name": "Rh type", "loinc": "10331-7", "txt": [["2026-03-04", rh]]}]})
+            self.assertEqual(got["type"], typ, rh)
+        got = emergency.blood_from_labs({"labs": [{"name": "ABO group", "loinc": "883-9", "txt": [["2026-03-04", "B"]]},
+                                                  {"name": "Rh type", "loinc": "10331-7", "txt": [["2026-03-04", "POS, then NEG"]]}]})
+        self.assertEqual((got["type"], got["said"]), (None, "B, Rh POS, then NEG (as reported)"), "Rh both ways: not guessed")
+
     def test_allergies(self):
         allergies, nka = emergency._allergies(DATA)
         self.assertEqual([(a["name"], a["reactions"], a["severity"]) for a in allergies], [("Penicillin", ["Hives", "Wheezing"], "Severe")],

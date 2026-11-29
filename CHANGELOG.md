@@ -4179,8 +4179,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - An emergency contact added, moved or removed on About this person is no longer lost to a change made from a page that read the contacts before (#1206): the change is refused (409), saying so, and the contacts are shown again as saved, a contact being typed kept.
 - A double tap or double click on Save, Taken, Add or Enter pressed again no longer adds the entry twice (#1206: a schedule line, a dose, a bill, an insurance plan, your own medication, a follow-up, a journal entry, a family entry, a records request): the button is held while the change is on its way, on every page, and the server answers a create sent again with the same key, from the same sign-in, with the first one's reply, while the first is unanswered (the same typed again after it is answered is a new one).
 - Today's medication doses no longer log a dose a day early when the list was drawn before the person's midnight and tapped after it (#1206): the time is the tap's, day and time alike; a tap on a list whose day is over logs nothing and says so; and the list is drawn again when the day changes (the page left open, or brought back the next morning).
-
-### Fixed
 - A restore that keeps today's access no longer deletes every person's visit-summary questions draft: each is the
   backup's, kept for everyone who may still see the profile (#1189).
 - `server.manage reencrypt` writes the watch receiver's secrets file again with the newest key, as the app's start
@@ -4208,6 +4206,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Medications whose names differ only after a digit (Vitamin B12 and Vitamin B6), and a drug and its combination product (Amlodipine, Amlodipine-benazepril), are two medications, each current, no longer one with the other as an earlier dose; strengths of a name that starts with a form word (Potassium chloride ER 20 and 10 mEq) are one. Reminders, doses and your changes saved before are keyed as their medication is now, once at start-up and as an export from before is loaded (#1191).
 - Built-in HTTPS serves `/connect/return` (and the old `connect.html`) as nginx does: a connected source's sign-in
   on an install reached at that listener came back to a "Not Found" (#1188).
+- A blood type result is read only when its words say it plainly (#1192): "O Rh-positive" is O positive (it was read as O negative), and a result that says both Rh readings ("O POS, antibody screen NEG") or more than one ABO group is shown as reported, never guessed, under About this person and in the emergency card's suggestions.
+
 ### Security
 - An uploaded Apple Health export whose file isn't named export.xml (an iPhone in another language's, or a renamed one) is written again without sexual activity, and its cycle records while tracking is off, as an export.xml is (#1205).
 - Export everything with "Include the cycle records too" left unticked hands out each uploaded Apple Health export without its cycle records and basal body temperature, and its README says so: an upload kept while tracking is on held them (#1205).
