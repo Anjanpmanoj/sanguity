@@ -267,8 +267,9 @@ def strip_uploads(db, pid, upload_id=None, on=False, upto=None):
     how many records were left out. One that fails (no room for the copy, a file that can't be read or written) is
     no longer passed over (#1205): the others are done, then NotRewritten says so. upto: only uploads up to that id
     (a deletion's retry, drop_imported). The manifest is read once an upload, and only an .xml with <HealthData in its
-    head is written again (an upload of thousands of a portal's .xml files isn't read through rewrite each, #1205)."""
-    from .importers import apple_health
+    head is written again (an upload of thousands of a portal's .xml files isn't read through rewrite each, #1205).
+    The rewrite runs in a child process (_stripped, #1186), within its memory and time limit: one refused there is
+    left as it came, as one that can't be read is."""
     types = _left_out(on)
     failed = []
     q = "SELECT id FROM uploads WHERE profile_id=? AND state='ready'" + (" AND id=?" if upload_id is not None else "") + \
@@ -283,11 +284,11 @@ def strip_uploads(db, pid, upload_id=None, on=False, upto=None):
             try:
                 if not _is_health(os.path.join(uploads.folder(pid, uid), e["f"])):
                     continue
-                n += uploads.rewrite(db, pid, uid, rel, lambda pieces, write: apple_health.without(_health_data(pieces), write, types))
-            except ValueError:   # not Apple Health's, or not readable: its import refuses it (#547)
+                n += uploads.rewrite(db, pid, uid, rel, "server.cycle_tracking:_stripped", sorted(types))
+            except ValueError:   # not Apple Health's, not readable, or refused in the child: its import refuses it (#547)
                 continue
             except (uploads.UploadError, crypto.KeyError_, OSError) as e:
-                failed.append(type(e).__name__)
+                failed.append(getattr(e, "child_type", None) or type(e).__name__)
     if failed:
         raise NotRewritten(failed)
     return n
@@ -355,6 +356,13 @@ def _left_out(on):
     identifiers, lower-cased): sexual activity always, and without cycle tracking on (or, in an export, its box
     ticked) every cycle record and basal body temperature."""
     return cycle.HAE_NEVER | (set() if on else set(cycle.HAE) | cycle.HAE_ALSO)
+
+
+def _stripped(pieces, write, types):
+    """strip_uploads' rewrite of an Apple Health export, run in a child process (uploads.rewrite, #1186): its memory
+    and time are bounded there, as an import's are, whatever the file holds."""
+    from .importers import apple_health
+    return apple_health.without(_health_data(pieces), write, set(types))
 
 
 def _peek(pieces):

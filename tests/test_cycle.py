@@ -849,6 +849,49 @@ print(next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.sta
         self.assertEqual(said, ["refused", "refused"], r.stderr[-2000:])
         self.assertLess(int(peak), 150, "MB at its peak")
 
+    def test_9d3_the_rewrite_runs_in_a_child_bounded_in_memory_and_time(self):   # #1186
+        """An upload's export.xml is written again (strip_uploads) in a child process (server.sandbox), with its
+        memory and time limit, not in the server's: an 88 KB zip of '<a>' opened and never closed took the server up
+        by 810 MB (expat keeps each open element), and a DOCTYPE giving <Record> 400,000 default attributes held an
+        upload's finish, and every other upload's behind it, for 33 s per 500 records. Each is left as it came."""
+        import time
+        from unittest import mock
+        from server import sandbox
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Lee (fictional)", owner_id=self.uid["robin"])
+        finally:
+            db.close()
+        c = self.c["robin"]
+
+        def finish(body):
+            up = c.post(f"/api/profiles/{pid}/uploads", headers=H).json()["id"]
+            self.assertEqual(c.put(f"/api/profiles/{pid}/uploads/{up}/files", params={"path": "apple_health_export/export.xml"},
+                                   content=body, headers={**H, "Content-Type": "application/octet-stream"}).status_code, 200)
+            t = time.monotonic()
+            self.assertEqual(c.post(f"/api/profiles/{pid}/uploads/{up}/finish", headers=H).status_code, 200)
+            took = time.monotonic() - t
+            d = dbm.connect()
+            try:
+                (got,) = [crypto.read_file(p) for u, rel, p in uploads.stored_files(d, pid) if u == up]
+            finally:
+                d.close()
+            self.assertEqual(got, body, "left as it came")
+            return took
+
+        def rss():
+            return next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.startswith("VmRSS"))
+        from server import uploads
+        rec = b'<Record type="HKCategoryTypeIdentifierSexualActivity"/>\n'
+        dtd = b"<!DOCTYPE HealthData [\n<!ATTLIST Record\n" + b"".join(b' a%d CDATA "x"\n' % i for i in range(100_000)) + b">\n]>\n"
+        with mock.patch.object(sandbox, "SECONDS", 2):
+            took = finish(b'<?xml version="1.0"?>\n<!-- <HealthData -->\n' + dtd + b"<HealthData>\n" + rec * 1000 + b"</HealthData>\n")
+        self.assertLess(took, 8, "s: the rewrite stopped at its time limit")
+        before = rss()
+        with mock.patch.object(sandbox, "MEMORY", 400 * 1024 ** 2):
+            finish(b'<?xml version="1.0"?>\n<HealthData>' + b"<a>" * (16 * 1024 ** 2 // 3))
+        self.assertLess(rss() - before, 300, "MB the server grew by")
+
     def test_9e_an_older_versions_uploads_are_written_so_once_at_start(self):   # #555
         """An upload an older version kept as it came (before #555, or brought back by a backup made by one) held its
         sexual activity, and its cycle records whatever tracking was, until tracking was turned off: nothing wrote it

@@ -402,37 +402,67 @@ def no_room(need, free):
 _rewriting = threading.Lock()   # one file written again at a time (rewrite)
 
 
-def rewrite(db, pid, upload_id, rel, fn):
-    """One of a ready upload's files written again through fn(pieces, write) -> how many things it left out (#555: an
-    Apple Health export without its cycle records): the file's plaintext a piece at a time in, sealed out; with
-    nothing left out, the file is left as it was. The new copy takes the old one's name (os.replace: a reader already
-    reading it reads it as it was), and the manifest its size. Returns fn's count; fn's ValueError leaves it as it was."""
+def rewrite(db, pid, upload_id, rel, target, *args):
+    """One of a ready upload's files written again through the function named by target ("package.module:name"),
+    fn(pieces, write, *args) -> how many things it left out (#555: an Apple Health export without its cycle records):
+    the file's plaintext a piece at a time in, sealed out; with nothing left out, the file is left as it was. fn runs
+    in a child process (sandbox, #1186: rewritten), with its memory and time limit, since what it reads is a person's
+    file. The new copy takes the old one's name (os.replace: a reader already reading it reads it as it was), and the
+    manifest its size. Returns fn's count; fn's ValueError, or the child refused (sandbox.Refused), leaves it as it
+    was."""
+    from . import sandbox
     with _rewriting:
         r, entries = _entries(db, pid, upload_id)
         e = next((x for x in entries if x["p"] == rel), None) if r["state"] == "ready" else None
         if e is None:
             return 0
         path = os.path.join(folder(pid, upload_id), e["f"])
-        w = crypto.StreamWriter(path)
+        new = path + ".rewrite.tmp"   # (".tmp": the at-rest walk and backups leave it out)
         try:
-            n = fn(crypto.iter_file(path), w.write)
-        except BaseException:
-            w.abort()
-            raise
+            n, size = sandbox.run("server.uploads:rewritten", crypto.keyring.path, path, new, target, args)
+            if n:
+                os.replace(new, path)
+        finally:
+            for p in (new, new + ".tmp"):   # what a child stopped part-way left
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(p)
         if not n:
-            w.abort()
             return 0
-        w.close()
         with dbm.transaction(db):
             r = _row(db, pid, upload_id)
             if r["state"] == "ready" and r["manifest"]:
                 now = json.loads(crypto.dec(r["manifest"]))
                 for x in now:
                     if x["f"] == e["f"]:
-                        x["n"] = w.size
+                        x["n"] = size
                 db.execute("UPDATE uploads SET manifest=?, bytes=? WHERE id=?",
                            (crypto.enc(json.dumps(now, separators=(",", ":"))), sum(x["n"] for x in now), upload_id))
         return n
+
+
+def rewritten(send, key_file, path, new, target, args):
+    """In rewrite's child: path's plaintext through target's fn(pieces, write, *args), sealed to new (with nothing
+    left out, nothing is written). Returns (fn's count, the new copy's size). A file that can't be read (the key, or
+    the disk) is a ValueError, as fn's own are."""
+    import importlib
+    if crypto.keyring.path != key_file:
+        crypto.keyring = crypto.Keyring(key_file)
+    module, name = target.split(":")
+    fn = getattr(importlib.import_module(module), name)
+    try:
+        w = crypto.StreamWriter(new)
+        try:
+            n = fn(crypto.iter_file(path), w.write, *args)
+        except BaseException:
+            w.abort()
+            raise
+        if not n:
+            w.abort()
+            return 0, 0
+        w.close()
+    except (crypto.KeyError_, OSError):
+        raise ValueError("The file couldn't be read or written again.") from None
+    return n, w.size
 
 
 def stored_files(db, pid):
