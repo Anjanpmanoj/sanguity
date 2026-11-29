@@ -165,7 +165,7 @@ ORG_KINDS = "(?:" + "|".join(k.replace(" ", r"\s+") for k in sorted(_KINDS + [k.
                                                                      reverse=True)) + r")(?![A-Za-z])"
 TEXT_RULES = [
     ("URI", r"(?i:data):[A-Za-z0-9.+/-]*(?:;[A-Za-z0-9=.+-]+)*,[A-Za-z0-9+/=%._~-]*"),   # an inline picture or file
-    ("EM", r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"),
+    ("EM", r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"),
     ("KPH", None),   # known addresses and other phrases (pass 2 only)
     ("IP", r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)"),   # IPv4
     ("SSN", r"(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])"),

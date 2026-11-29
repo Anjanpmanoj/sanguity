@@ -1078,6 +1078,10 @@ class Pieces(unittest.TestCase):
         t = time.perf_counter()
         self.an.text(long)
         self.assertLess(time.perf_counter() - t, 1.5)
+        for run_ in ("q" + "f" * 120000, "q" + "a." * 60000):   # no "@": the email rule starts only at a run's start
+            t = time.perf_counter()
+            self.an.json_doc({"x": run_})
+            self.assertLess(time.perf_counter() - t, 1.5, run_[:4])
 
     def test_a_year_is_never_an_identifier(self):
         """A year in a code (Nov-2026, INV-2026-0042) or a resource's id "2026" leaves ISO dates of that year whole."""
