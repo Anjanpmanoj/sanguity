@@ -136,11 +136,11 @@ DATES = [   # (group name, pattern): every form moves by the run's offset and ke
     ("D8", rf"(?<![A-Za-z\d])(?P<d8>[0-3]?\d)(?P<n8>(?i:{MON}))(?P<y8>{YEAR})(?!\d)"),   # 28Nov2026
     ("D7", rf"(?<![A-Za-z])(?P<n7>(?i:{MON}))(?P<s7>[-_/.])(?P<d7>[0-3]?\d)(?P=s7)(?P<y7>{YEAR})(?!\d)"),
     ("D9", rf"(?<![\d.])(?P<y9>{YEAR})(?P<s9>[-_/.])(?P<n9>(?i:{MON}))(?P=s9)(?P<d9>[0-3]?\d)(?!\d)"),   # 2026-Nov-28
-    ("D4", rf"(?<![A-Za-z])(?P<n4>(?i:{MON}))(?P<p4>\.?\s+|[_-])(?P<y4>{YEAR})(?!\d)"),
+    ("D4", rf"(?<![A-Za-z])(?P<n4>(?i:{MON}))(?P<p4>\.?\s+|[_-])(?P<y4>{YEAR})(?!\d|[-_]\d)"),
     ("D5", rf"(?<![A-Za-z])(?P<n5>(?i:{MON}))(?P<p5>\.?\s+)(?P<d5>[0-3]?\d)(?P<o5>(?i:st|nd|rd|th))?(?!\d)"
            rf"(?:(?P<c5>,?\s+)(?P<y5>{YEAR})(?!\d))?"),
     ("D6", rf"(?<![\d.])(?P<d6>[0-3]?\d)(?P<o6>(?i:st|nd|rd|th))?(?P<s6>[\s_/.-])(?P<n6>(?i:{MON}))(?![A-Za-z])"
-           rf"(?:(?P<p6>\.?[\s,_-]+|[./])(?P<y6>{YEAR}|\d\d)(?!\d))?"),   # 28 Nov 2026, 28/Nov/2026, 28th November
+           rf"(?:(?P<p6>\.?[\s,_-]+|[./])(?P<y6>{YEAR}|\d\d)(?!\d))?(?(y6)|(?![-_]\d))"),   # 28 Nov 2026, 28/Nov/2026, 28th November
 ]
 NAMEWORD = r"[A-Z][a-zA-Z'’]*[a-zA-Z](?:-[A-Z][a-zA-Z'’]*)?"
 NAMES = rf"{NAMEWORD}(?:\s+(?:[A-Z]\.|{NAMEWORD})){{0,2}}"
@@ -1095,6 +1095,8 @@ class Anonymiser:
             s = g("s9")
             return f"{new[0]:04d}{s}{self._month(g('n9'), new[1])}{s}{self._pad(g('d9'), new[2])}"
         if g("D4") is not None:
+            if not self.collecting and m.group() in self.ids:   # an account "april-1990"
+                return self.ident(m.group())
             mid = self._move(int(g("y4")), self._month_no(g("n4")), 15)
             if mid is None:
                 return m.group()
@@ -1130,6 +1132,9 @@ class Anonymiser:
                         n6.islower() or g("s6") not in (" ", "\t")
                         or (n6.casefold() == "may" and not g("o6"))
                         or (n6.isupper() and n6.casefold() not in MONTHS)):
+                    if not self.collecting and g("n6") in self.ids:   # "dose 5 june": an account named for a month
+                        a, b = m.start("n6") - m.start(), m.end("n6") - m.start()
+                        return m.group()[:a] + self.ident(g("n6")) + m.group()[b:]
                     return m.group()
                 try:
                     new = date(2000 if (mo, d) == (2, 29) else 2001, mo, d) + self.offset

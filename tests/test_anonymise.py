@@ -800,6 +800,19 @@ class OwnExport(unittest.TestCase):
         said = an.text("dose logged by june 5 mg, tpomfrey agreed")
         self.assertNotIn("june", said)
         self.assertIn(" 5 mg, ", said)
+        an = A.Anonymiser(seed=SEED)   # and after one, and a code of a month and a year
+        an.json_doc({"journal": [{"by": "june"}, {"by": "april"}, {"by": "april-1990"}], "claimNumber": "SEP-2026-0042",
+                     "seen": "2026-11-28"})
+        an.finish_collecting()
+        for t in ("dose 5 june agreed", "note 12 april said ok", "seen 3-june", "see 3/june and 2.april", "by april-1990"):
+            said = an.text(t)
+            self.assertNotIn("june", said)
+            self.assertNotIn("april", said)
+            self.assertNotIn("may-", said)
+        self.assertIn(" 5 ", an.text("dose 5 june agreed"))
+        self.assertEqual(an.text("ref SEP-2026-0042 paid"), f"ref {an.ident('SEP-2026-0042')} paid")
+        for t, serial in (("DEC-2025-00917", "00917"), ("MAY-2026-123456", "123456"), ("28 Nov-0042", "0042")):
+            self.assertNotIn(serial, an.text(t), t)
         self.assertTrue(A.Run._known_json([{"resourceType": "Patient"}]))
         self.assertFalse(A.Run._known_json([{"at": 1, "who": "x"}]), "any list isn't a format it knows")
 
