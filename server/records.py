@@ -772,6 +772,7 @@ def _assemble(db, pid, raw=False):
     labs = [{**_dec(r["body"]), "imp": r["import_id"], "pts": pts.get(r["id"], []), **({"name": shown[r["id"]]} if r["id"] in shown else {})}
             for r in db.execute("SELECT id, import_id, body FROM series WHERE profile_id=? ORDER BY id", (pid,))]
     if raw:   # #589: the rows as stored, for an export to load again exactly
+        oop.stamp(out, pay_imps)   # (#1190) each payment with the import it came from, so an export's are still compared
         out = {**out, "events": events, "details": details, "labs": labs, "costs": costs}
     else:
         _panels(labs)   # (#994) a series whose report gave no panel: its name's from another report, else lab-aliases.json's

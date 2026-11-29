@@ -4195,6 +4195,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   without source keys (the setup build's, the demo's); one renamed or moved first can be marked (#1190).
 - A claim's HSA/FSA tag on Costs, a payment said to be for it and a bill lined up with it stay on the claim once it's
   renamed or its date fixed, on records without source keys (#1190).
+- A payment counted once because it arrived two ways (typed in and in a payments file) is still counted once after
+  Export everything is loaded into a profile: an export says which import each payment came from (#1190).
 
 ### Security
 - A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than

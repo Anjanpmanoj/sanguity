@@ -370,6 +370,33 @@ class Costs(unittest.TestCase):
             for b in self.data()["oop"]["bills"]:
                 if b["provider"] == CLINIC and b["service"] == "2026-07-01":
                     self.assertEqual(self.robin.delete(f"/api/profiles/{self.pid}/costs/bills/{b['id']}", headers=H).status_code, 200)
+    def test_92_a_payment_counted_once_is_counted_once_after_its_export_is_loaded(self):   # #1190
+        """A payment typed in, typed again in another sitting and then in a payments file uploaded is counted once; the
+        profile's Export everything loaded into another profile (one import) counts it once there too, and its export
+        loaded again adds nothing."""
+        from server import profiles as prof
+        db = dbm.connect()
+        uid = db.execute("SELECT id FROM users WHERE username='robin'").fetchone()[0]
+        a, b = (prof.create_profile(db, f"Moving {n} (fictional)", owner_id=uid) for n in ("from", "to"))
+        db.close()
+        self.pid = a
+        self.type_in([{"kind": "payment", "date": "2026-03-21", "payee": CLINIC, "amount": "$60.00"}])
+        self.type_in([{"kind": "payment", "date": "2026-03-22", "payee": CLINIC, "amount": "$60.00"}])
+        self.saved(self.job(self.upload("bank.csv", b"Date,Paid to,Amount,Paid with,Memo\n2026-03-21,LAKESIDE CLINIC 0423,60.00,Visa,\n"))[0])
+
+        def counted():
+            d, pays, _ = self.oop()
+            return sorted(d["outOfPocket"]["payments"][p["i"]]["amount"] for p in pays.values() if p["dup"] is None), len(pays)
+        self.assertEqual(counted(), ([60.0], 3))
+        r = self.robin.get(f"/api/profiles/{a}/export")
+        self.assertEqual(r.status_code, 200)
+        self.pid = b
+        for n in range(2):
+            jid, j = self.job(self.upload("export.zip", r.content))
+            self.assertEqual((j["state"], j["importer"], bool(j.get("new"))), ("preview", "sanguity", n == 0), j)
+            if n == 0:
+                self.saved(jid)
+            self.assertEqual(counted(), ([60.0], 3))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

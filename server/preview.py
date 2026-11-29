@@ -59,7 +59,7 @@ One rule for a result already here (#868), an upload's, a sync's and Type them i
 import collections, copy, json, re
 from datetime import datetime, timezone
 
-from . import crossmatch, ranges, records
+from . import crossmatch, oop, ranges, records
 from .importers import common
 
 ROWS = records.ROWS
@@ -111,7 +111,11 @@ def _text_read(t):
 
 
 def _entry(x):
-    return "k:" + x["key"] if isinstance(x, dict) and isinstance(x.get("key"), str) and x["key"].strip() else "c:" + _canon(x)
+    """A list entry's identity: its key, else its content, not the import an export said a payment came from
+    (oop.VIA, #1190)."""
+    if isinstance(x, dict) and isinstance(x.get("key"), str) and x["key"].strip():
+        return "k:" + x["key"]
+    return "c:" + _canon({k: v for k, v in x.items() if k != oop.VIA} if isinstance(x, dict) else x)
 
 
 def _labdays(data):

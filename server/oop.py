@@ -18,7 +18,9 @@ The same money can arrive two of those ways, so annotate() works out, for every 
 
   dup       a payment that is another one, arrived from another import: the same amount, within DUP_DAYS days, to
             a payee with a word in common (or no payee). The one from the earlier import is counted; this one is
-            listed beside it but not counted. A mark {"same": false} says they are two payments.
+            listed beside it but not counted. A mark {"same": false} says they are two payments. In an export
+            loaded (one import), payments are of another import where the export says so (VIA, stamp) or they were
+            recorded another way (typed, a file), so a payment counted once there is counted once here (#1190).
   claim     the claim a payment paid. Typed or marked links first (a mark {"claim": <claim's key>}); then, for
             payments with no link and no mark {"claim": ""} ("no claim"), the claim whose share is the same
             amount, dated from MATCH_BEFORE days before to MATCH_AFTER days after it, with a payee sharing a word
@@ -80,6 +82,28 @@ def payment_key(p):
     amount = p.get("amount")
     return "pay:h:" + _h(p.get("d"), p.get("payee"), f"{amount:.2f}" if isinstance(amount, (int, float)) else amount,
                          p.get("account"), p.get("memo"))
+
+
+VIA = "via"   # (#1190) a payment's import, as an export stamps it: "<import id>", after an earlier one "<id>/<earlier>"
+
+
+def stamp(data, imps):
+    """For Export everything (records._assemble raw), in place: each payment of data's outOfPocket.payments with the
+    import it came from here (imps[i], payment i's) in VIA, before the one an earlier export gave it, so once the export
+    is loaded as one import, payments that came from two imports are still two to compare (annotate's dup), and those
+    of one import still never are. Never the payments' other fields, nor their keys."""
+    pays = (data.get("outOfPocket") or {}).get("payments") if isinstance(data.get("outOfPocket"), dict) else None
+    if not isinstance(pays, list):
+        return
+    data["outOfPocket"] = {**data["outOfPocket"], "payments": [
+        {**p, VIA: "/".join(str(x) for x in (imps[i], p.get(VIA)) if x not in (None, ""))} if isinstance(p, dict) and i < len(imps) else p
+        for i, p in enumerate(pays)]}
+
+
+def _came(p):
+    """Where a payment of annotate()'s came from, for the same-payment check: its import, the import an export said it
+    came from (VIA), and how it was recorded (typed, a file, other records: an export made before #1190 says no VIA)."""
+    return p["imp"], str(p["_p"].get(VIA) or ""), p["src"]
 
 
 def source(fmt, key):
@@ -201,7 +225,7 @@ def annotate(db, pid, data, imps=()):
         if a["dup"] is not None or a["_m"].get("same") is False or a["_day"] is None:
             continue
         for b in out_p[a_n + 1:]:
-            if b["dup"] is not None or b["_m"].get("same") is False or b["_day"] is None or b["imp"] == a["imp"]:
+            if b["dup"] is not None or b["_m"].get("same") is False or b["_day"] is None or _came(b) == _came(a):
                 continue
             if abs(a["_amt"] - b["_amt"]) < 0.005 and abs(a["_day"] - b["_day"]) <= DUP_DAYS and _alike(a["_p"].get("payee"), b["_p"].get("payee")):
                 first, second = (a, b) if (a["imp"] or 0) <= (b["imp"] or 0) else (b, a)
