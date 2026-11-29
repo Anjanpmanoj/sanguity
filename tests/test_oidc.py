@@ -449,6 +449,37 @@ class OIDC(unittest.TestCase):
         c, r = self.oidc_sign_in()
         self.assertLessEqual(verified(), int(time.time()))
 
+    def test_made_up_returns_dont_count_and_a_known_browser_counts_on_its_own(self):   # #1187
+        """Everyone behind one reverse proxy has its address: a return whose state matches nothing isn't counted (it
+        never reached the provider, and a state can't be guessed), and a browser that has signed in here before counts
+        its own failures, so a stranger's 20 real starts with a bad code hold up only browsers not known here."""
+        self.set_up()
+        self.link("kim", "kim-subject-1")
+        kim, r = self.oidc_sign_in()   # kim's browser has signed in once: it's known (sg_device)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertTrue(any(ck.name == "sg_device" for ck in kim.cookies.jar))
+        main.sec.throttle._fails.clear()
+        stranger = client()
+        for i in range(25):
+            r = stranger.post("/api/login/oidc/return", json={"state": f"made-up-{i}", "code": "x"}, headers=H)
+            self.assertEqual(r.status_code, 401, r.text)
+        self.assertEqual(self.oidc_sign_in()[1].status_code, 200, "made-up states aren't counted: a new browser still gets in")
+        before = len(self.idp.requests)
+        for _ in range(20):   # real starts, back with a code the provider never gave
+            c, url = self.start(client())
+            back = q(self.idp.authorize(url))
+            self.assertEqual(c.post("/api/login/oidc/return", json={"code": "made-up", "state": back["state"]}, headers=H).status_code, 401)
+        self.assertGreater(len(self.idp.requests), before)
+        self.assertEqual(self.oidc_sign_in()[1].status_code, 429, "a browser not known here: held up with its address")
+        c, url = self.start(kim)
+        self.assertEqual(self.come_back(c, url).status_code, 200, "kim's own browser: counted on its own")
+        for _ in range(5):   # and its own failures still wait
+            c, url = self.start(kim)
+            back = q(self.idp.authorize(url))
+            self.assertEqual(kim.post("/api/login/oidc/return", json={"code": "made-up", "state": back["state"]}, headers=H).status_code, 401)
+        c, url = self.start(kim)
+        self.assertEqual(self.come_back(c, url).status_code, 429)
+
     # ------------------------------------------------------------ the provider's settings
     def test_the_client_secret_is_encrypted_and_never_given_to_a_page(self):
         ada = self.set_up()

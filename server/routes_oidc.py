@@ -26,8 +26,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from . import accounts, activity, config, crypto, db as dbm, general, oidc, security as sec
-from .main import (_audit, _client_ip, _password, _remember_device, _request_host, _same_site, _secure, _session,
-                   _start_session, _verified, admin, fresh, get_db, must_change, second_step, settled)
+from .main import (_audit, _client_ip, _known_device, _password, _remember_device, _request_host, _same_site, _secure,
+                   _session, _start_session, _verified, admin, fresh, get_db, must_change, second_step, settled)
 
 router = APIRouter()
 
@@ -86,7 +86,7 @@ class Return(BaseModel):
 @router.post("/api/login/oidc/return")
 def login_return(body: Return, request: Request, response: Response, db=Depends(get_db)):
     ip = _client_ip(request)
-    keys = (sec.key("ip", "oidc", ip),)
+    keys = sec.oidc_keys(ip, _known_device(request, db, None, any_account=True))
     if (w := sec.throttle.wait(*keys)):
         _audit("login.throttled", request, step="oidc")
         raise HTTPException(429, f"Too many failed sign-ins. Try again in {w} seconds.", headers={"Retry-After": str(w)})
@@ -95,7 +95,7 @@ def login_return(body: Return, request: Request, response: Response, db=Depends(
     try:
         entry, claims, mfa = oidc.finish(db, (body.state or "")[:200], body.code, request.cookies.get(name), body.error, ip=ip)
     except oidc.OidcError as e:
-        if e.status < 500:   # (a provider that didn't answer isn't the person's wrong try)
+        if e.status < 500 and e.counted:   # (a provider that didn't answer isn't the person's wrong try; nor a made-up state)
             sec.throttle.fail(*keys)
         _audit("login.fail", request, step="oidc", reason=str(e)[:200])
         raise _refused(e) from None

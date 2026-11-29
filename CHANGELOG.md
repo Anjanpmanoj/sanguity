@@ -4217,6 +4217,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A sign-in with the provider passes the fresh check only while its ID token's auth_time is within the fresh-check
   minutes: Log out, then Sign in with… on a browser the provider still knows no longer counts as having just
   confirmed it's you (#1187).
+- Returns from the sign-in provider whose state matches nothing are no longer counted by its throttle, and a browser
+  that has signed in here before counts its own failures: made-up returns from behind a shared address can no longer
+  shut everyone at it out, with Sign in with OIDC only on too (#1187).
 
 ### Upgrade notes
 

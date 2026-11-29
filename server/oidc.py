@@ -72,9 +72,10 @@ FIELDS = ("issuer", "client_id", "label", "scopes", "acr")
 class OidcError(Exception):
     """A refusal, said plainly: its HTTP status and words."""
 
-    def __init__(self, message, status=400):
+    def __init__(self, message, status=400, counted=True):
         super().__init__(message)
         self.status = status
+        self.counted = counted   # (#1187) False: a return whose state matches nothing, which the sign-in throttle doesn't count
 
 
 # ---------------------------------------------------------------- the provider's settings
@@ -593,7 +594,9 @@ def finish(db, state, code, browser, error=None, who=None, ip=None):
     """(what start() kept, the ID token's claims, whether the provider says more than one factor was used)."""
     entry = pending.take(state)   # used up now, whatever follows: a state is never good twice
     if not entry or entry["expires"] <= time.time():
-        raise OidcError("That sign-in took too long, or was used already. Start it again.", 401)
+        # not counted (#1187): it never reached the provider, and a state (256 bits) can't be guessed, so made-up ones
+        # from behind a shared address would only shut everyone at it out
+        raise OidcError("That sign-in took too long, or was used already. Start it again.", 401, counted=False)
     if not isinstance(browser, str) or not hmac.compare_digest(_hash(browser), entry["browser"]):
         raise OidcError("That sign-in was started in another browser, or this one's cookies were cleared. Start it again here.", 401)
     if error:

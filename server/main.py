@@ -860,14 +860,15 @@ def login_passkey(body: PasskeyFinish, request: Request, response: Response, db=
     return {"must_change_pw": must_change(db, u), "username": u["username"]}
 
 
-def _known_device(request, db, u):
-    """The device-cookie hash, when this browser has signed in to account u before; else None."""
+def _known_device(request, db, u, any_account=False):
+    """The device-cookie hash, when this browser has signed in to account u before (any_account: to any account,
+    for a return from the sign-in provider, which says whose only after it's counted); else None."""
     token = request.cookies.get(config.DEVICE_COOKIE)
-    if not u or not token or len(token) > 200:
+    if not (u or any_account) or not token or len(token) > 200:
         return None
     h = sec.token_hash(token)
-    r = db.execute("SELECT 1 FROM devices WHERE token_hash=? AND user_id=? AND last_seen>?",
-                   (h, u["id"], dbm.now() - config.DEVICE_DAYS * 86400)).fetchone()
+    r = db.execute("SELECT 1 FROM devices WHERE token_hash=? AND last_seen>?" + ("" if any_account else " AND user_id=?"),
+                   (h, dbm.now() - config.DEVICE_DAYS * 86400) + (() if any_account else (u["id"],))).fetchone()
     return h if r else None
 
 

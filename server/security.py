@@ -275,6 +275,13 @@ def login_keys(username, address, device=None):
     return (key("pair", "in", u, address), key("ip", "in", address), key("user", "in", u))
 
 
+def oidc_keys(address, device=None):
+    """Throttle keys for a return from the sign-in provider (#1187). A browser that has signed in here before (device
+    = its cookie's hash, for any account: the provider says which only after) counts on its own, as at sign-in, so
+    others' failures behind the same address never hold it up; any other browser counts with its address."""
+    return (key("pair", "oidc", device),) if device else (key("ip", "oidc", address),)
+
+
 class SignInThrottle(Throttle):
     """Sign-in's, and a signed-in session's password checks (#1001): an admin may lower each kind's free failures in
     Settings → Install → Accounts and sign-in → Sign-in rules (settings.py's security.tries*), read at each failure, never above FREE."""
