@@ -9,8 +9,10 @@ written) that imports this app's code from where the server's is, runs one funct
 sends back what it returned, and any messages on the way (on_message), as pickles a restricted unpickler reads here:
 plain values only (dicts, lists, tuples, sets, strings, numbers, bytes, None, and VALUES), never another class. It holds an address-space
 limit of MEMORY (RLIMIT_AS, where the system has one), is killed after SECONDS, with any process it started (its own
-process group), and dies with the thread that started it (Linux's parent-death signal). The settings saved in the app are sent to it as the server holds them, so it reads
-the upload's zip-bomb rule as the server does and never opens the database. A new process rather than a fork of the
+process group), and dies with the thread that started it (Linux's parent-death signal). The settings saved in the app
+are sent to it as the server holds them, so it reads the upload's zip-bomb rule as the server does and never opens the
+database. What an importer raised other than a ValueError is logged where it happened (tracebacks.py), never its
+message. A new process rather than a fork of the
 server: a fork of a threaded server can stop in a lock another thread held (SQLite's did).
 
 Where pipes can't be waited on (Windows), the function runs in the server's own process, as before."""
@@ -35,7 +37,12 @@ class Refused(ValueError):
 
 
 class Crashed(RuntimeError):
-    """The function raised something other than a ValueError in the child: its traceback is the message."""
+    """The function raised something other than a ValueError in the child. child_traceback: where, as the child's
+    tracebacks.quiet_traceback has it (frames and the exception's type, not its message), which the log adds."""
+
+    def __init__(self, child_traceback):
+        super().__init__("the function raised an exception in the child process")
+        self.child_traceback = child_traceback
 
 
 # ... and these, which an importer's records hold as they are in the server's process
@@ -97,9 +104,13 @@ try:
         send("value", str(e))
 except MemoryError:
     send("refused", None)
-except BaseException:
-    import traceback
-    send("crash", traceback.format_exc())
+except BaseException as e:
+    try:
+        from server.tracebacks import quiet_traceback
+        where = quiet_traceback(e)
+    except BaseException:
+        where = type(e).__qualname__
+    send("crash", where)
 """
 
 
@@ -145,7 +156,7 @@ def run(target, *args, on_message=None, seconds=None, memory=None):
             if kind == "value":
                 raise ValueError(value)
             if kind == "crash":
-                raise Crashed(value)
+                raise Crashed(value if isinstance(value, str) else "")
             raise Refused()
     finally:
         try:   # past its time, or done with: it, and whatever it started (pdf_labs' reader), its own group

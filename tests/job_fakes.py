@@ -60,7 +60,7 @@ def _hog(files):
 
 
 def _boom(files):
-    raise RuntimeError("an importer bug, halfway through")
+    raise RuntimeError(f"an importer bug, halfway through {', '.join(sorted(files))}")   # a message quoting a file's name
 
 
 FAKES = [types.SimpleNamespace(NAME="slow", LABEL="Slow test format", detect=_marker("slow"), parse=_slow),

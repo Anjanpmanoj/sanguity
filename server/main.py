@@ -3,7 +3,7 @@
 Roles on a profile:  owner (view, import/edit, share, delete) · editor (view, import/edit) · viewer (view).
 Admin is an account flag for managing accounts only; it gives no access to anyone's records.
 """
-import ipaddress, json, logging, os, secrets, string, sys, threading, time, traceback, urllib.parse
+import ipaddress, json, logging, os, secrets, string, sys, threading, time, urllib.parse
 from contextlib import asynccontextmanager
 from typing import Literal, Optional
 
@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
+from .tracebacks import quiet_traceback   # noqa: F401 (main.quiet_traceback, as before)
 from . import accounts, activity, alerts, atrest, backup, backup_jobs, calendar, config, crypto, db as dbm, demo, edits, export, fhir_export, general, hrzones, jobs, medications, milestones, notify, ocr, oidc, once, passkeys, profiles as prof, records, security as sec, server_settings as restart_settings, settings, sync, twofactor, units, uploads, watch_keys, watch_store
 
 log = logging.getLogger("sanguity")
@@ -24,23 +25,6 @@ if not audit.handlers:
     audit.addHandler(_h)
     audit.setLevel(logging.INFO)
     audit.propagate = False
-
-
-def quiet_traceback(exc):
-    """A traceback with where each exception happened (file, line, function, the line of code) and its type, but not
-    its message, nor its cause's or context's: an importer's message quotes a file's name, and an unexpected
-    KeyError or ValueError can quote a record's text (#203)."""
-    chain, seen = [], set()
-    while exc is not None and id(exc) not in seen:
-        seen.add(id(exc))
-        chain.append(exc)
-        exc = exc.__cause__ or (None if exc.__suppress_context__ else exc.__context__)
-    parts = []
-    for e in reversed(chain):   # the first one raised first, as Python prints them
-        frames = "".join(traceback.format_list(traceback.extract_tb(e.__traceback__)))
-        parts.append(f"Traceback (most recent call last):\n{frames}{type(e).__module__}.{type(e).__qualname__}"
-                     " (its message isn't logged: it may quote records)")
-    return "\n\nWhile handling that, another exception:\n\n".join(parts)
 
 
 class QuietTracebacks(logging.Filter):

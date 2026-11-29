@@ -625,6 +625,27 @@ class Jobs(unittest.TestCase):
             time.sleep(0.05)
         self.assertTrue(gone, "the process the child started is still running")
 
+    def test_an_importers_error_is_logged_where_it_happened(self):
+        """(#1186) an importer that fails in the child is logged where it failed, its file and function, as when it ran
+        in the server, and still without its message; the person is told the details are in the app's log."""
+        out = io.StringIO()
+        h = logging.StreamHandler(out)
+        h.addFilter(main.QuietTracebacks())   # as main's own handler has
+        jobs.log.addHandler(h)
+        self.addCleanup(jobs.log.removeHandler, h)
+        was, jobs.log.propagate = jobs.log.propagate, False   # only here, not on the test's own output too
+        self.addCleanup(setattr, jobs.log, "propagate", was)
+        self.addCleanup(jobs.log.setLevel, jobs.log.level)
+        jobs.log.setLevel(logging.ERROR)
+        j = self.wait(self.start(self.upload({"boom.txt": "x"})))
+        self.assertEqual(j["state"], "failed")
+        self.assertIn("The details are in the app's log.", j["message"])
+        text = out.getvalue()
+        self.assertIn("job_fakes.py", text)
+        self.assertIn("in _boom", text)
+        self.assertIn("builtins.RuntimeError", text)
+        self.assertNotIn("boom.txt", text)   # the message, which quotes the file's name
+
     def test_z_interrupted_jobs_fail_at_start_up(self):   # last: it restarts the app
         db = dbm.connect()
         try:
