@@ -130,9 +130,12 @@ YEAR = r"(?:19|20|21)\d\d"
 DATES = [   # (group name, pattern): every form moves by the run's offset and keeps its own spelling
     ("D1", rf"(?<!\d)(?<!\d\.)(?P<y1>{YEAR})(?P<s1>[-/._])(?P<m1>0?[1-9]|1[0-2])(?P=s1)(?P<d1>0?[1-9]|[12]\d|3[01])(?!\d)"),
     ("D2", rf"(?<!\d)(?<!\d\.)(?P<y2>{YEAR})(?P<m2>0[1-9]|1[0-2])(?P<d2>0[1-9]|[12]\d|3[01])(?P<t2>(?:\d\d){{0,3}}(?:\.\d+)?)(?!\d|\.\d)"),
-    ("D3", rf"(?<![\d/:-])(?<!\d\.)(?P<a3>\d{{1,2}})(?P<s3>[/._-])(?P<b3>\d{{1,2}})(?P=s3)(?P<y3>{YEAR}|(?<=/)\d\d)(?![\d/]|\.\d)"),
+    # after a hyphen only when a word or a four-digit year is before it ("My_Chart-11-28-2026", the end of
+    # "11/28/2026-12/02/2026"), never a run of numbers ("pg 12-13-14", "1-2-3-2026")
+    ("D3", rf"(?:(?<![\d/:-])|(?<=[^\d/:-]-)|(?<=(?:19|20|21)\d\d-))(?<!\d\.)(?P<a3>\d{{1,2}})(?P<s3>[/._-])(?P<b3>\d{{1,2}})(?P=s3)(?P<y3>{YEAR}|(?<=/)\d\d)(?![\d/]|\.\d)"),
     ("D8", rf"(?<![A-Za-z\d])(?P<d8>[0-3]?\d)(?P<n8>(?i:{MON}))(?P<y8>{YEAR})(?!\d)"),   # 28Nov2026
-    ("D7", rf"(?<![A-Za-z])(?P<n7>(?i:{MON}))(?P<s7>[-_])(?P<d7>[0-3]?\d)(?P=s7)(?P<y7>{YEAR})(?!\d)"),
+    ("D7", rf"(?<![A-Za-z])(?P<n7>(?i:{MON}))(?P<s7>[-_/.])(?P<d7>[0-3]?\d)(?P=s7)(?P<y7>{YEAR})(?!\d)"),
+    ("D9", rf"(?<![\d.])(?P<y9>{YEAR})(?P<s9>[-_/.])(?P<n9>(?i:{MON}))(?P=s9)(?P<d9>[0-3]?\d)(?!\d)"),   # 2026-Nov-28
     ("D4", rf"(?<![A-Za-z])(?P<n4>(?i:{MON}))(?P<p4>\.?\s+|[_-])(?P<y4>{YEAR})(?!\d)"),
     ("D5", rf"(?<![A-Za-z])(?P<n5>(?i:{MON}))(?P<p5>\.?\s+)(?P<d5>[0-3]?\d)(?P<o5>(?i:st|nd|rd|th))?(?!\d)"
            rf"(?:(?P<c5>,?\s+)(?P<y5>{YEAR})(?!\d))?"),
@@ -172,7 +175,8 @@ TEXT_RULES = [
     # "lab-results-11-28-2026_2"), which the code rule below would take as a whole; the prefix can't backtrack over the
     # splits of a long run of letters and digits (a hex field), so the rule stays linear
     ("HYD", rf"(?<![A-Za-z0-9_-])(?P<hyd_p>(?=[A-Za-z0-9-]*[A-Za-z])(?:[A-Za-z0-9]+-)+)(?P<hyd_d>"
-            rf"[0-3]?\d(?P<hyd_s>[._/])[0-3]?\d(?P=hyd_s){YEAR}(?!\d)|{YEAR}(?P<hyd_t>[._/])[01]?\d(?P=hyd_t)[0-3]?\d(?!\d)"
+            rf"[0-3]?\d(?P<hyd_s>[._/])(?:[0-3]?\d|(?i:{MON}))(?P=hyd_s){YEAR}(?!\d)"
+            rf"|{YEAR}(?P<hyd_t>[._/])(?:[01]?\d|(?i:{MON}))(?P=hyd_t)[0-3]?\d(?!\d)"
             rf"|[0-3]?\d-[0-3]?\d-{YEAR}(?=_)|{YEAR}-[01]?\d-[0-3]?\d(?=_))"),
 ] + DATES + [
     ("KID", None),   # known identifiers too short for the shapes below (pass 2 only); after the dates, so a
@@ -490,7 +494,7 @@ CANT_FIND = (
     "dates it can't read: \"last Tuesday\", a year on its own, month names in other languages, six digits with no "
     "separators, a two-digit year after a dot or hyphen (02.03.26, 03-02-26), \"mar 2\" in lower case, a date held "
     "as a number under a key that doesn't say it is one, a birth date in seconds within 115 days of 1970, a Unix time in a JSON list that doesn't start with one or "
-    "used as a key; one left beside a moved date shows the shift",
+    "used as a key, a month and year after a slash (Mar/2026); one left beside a moved date shows the shift",
     "web addresses and IPv6 addresses in text, which are kept",
     "rare diagnoses, treatments, exact times or long series of values that could identify you with other facts",
     "anything in a part of a file it couldn't read, and in any file named above",
@@ -1082,6 +1086,12 @@ class Anonymiser:
                 return self._unread(m)
             s = g("s7")
             return f"{self._month(g('n7'), new[1])}{s}{self._pad(g('d7'), new[2])}{s}{new[0]:04d}"
+        if g("D9") is not None:
+            new = self._move(int(g("y9")), self._month_no(g("n9")), int(g("d9")))
+            if new is None:
+                return self._unread(m)
+            s = g("s9")
+            return f"{new[0]:04d}{s}{self._month(g('n9'), new[1])}{s}{self._pad(g('d9'), new[2])}"
         if g("D4") is not None:
             mid = self._move(int(g("y4")), self._month_no(g("n4")), 15)
             if mid is None:
@@ -1189,6 +1199,8 @@ class Anonymiser:
                     found.append((yy, b, a) if df else (yy, a, b))
                 elif g("D7"):
                     found.append((int(g("y7")), self._month_no(g("n7")), int(g("d7"))))
+                elif g("D9"):
+                    found.append((int(g("y9")), self._month_no(g("n9")), int(g("d9"))))
                 elif g("D8"):
                     found.append((int(g("y8")), self._month_no(g("n8")), int(g("d8"))))
                 elif g("D5") and g("y5"):

@@ -1028,8 +1028,20 @@ class Pieces(unittest.TestCase):
         self.assertEqual(out[8], f"{n.day:02d}/{n:%b}/{n.year}")
         self.assertNotIn("28 Nov", out[10])
         self.assertNotIn("November", out[11])
-        for t in ("v1.2.3", "pg 12-13-14", "BP 120/80", "2 may", "28/Nov"):
+        for t in ("v1.2.3", "pg 12-13-14", "BP 120/80", "2 may", "28/Nov", "1-2-3-2026", "tablet 2-3-26"):
             self.assertEqual(self.an.text(t), t, "not a date")
+
+    def test_a_date_after_a_hyphen_or_with_a_month_name_between_moves(self):
+        texts_ = ("My_Chart-11-28-2026.csv", "lab_results-11.28.2026.csv", "Scan (1)-11.28.2026.csv",
+                  "Café-28.11.2026.pdf", "11/28/2026-12/31/2026", "Nov/28/2026", "Nov.28.2026", "2026-Nov-28",
+                  "2026/Nov/28", "scan-28.Nov.2026.pdf", "anchor 2026-11-28")
+        out = self.done(*texts_)
+        n, e = self.moved(2026, 11, 28), self.moved(2026, 12, 31)
+        self.assertEqual(out[:5], [f"My_Chart-{n:%m-%d-%Y}.csv", f"lab_results-{n:%m.%d.%Y}.csv",
+                                   f"Scan (1)-{n:%m.%d.%Y}.csv", f"Café-{n:%d.%m.%Y}.pdf", f"{n:%m/%d/%Y}-{e:%m/%d/%Y}"])
+        self.assertEqual(out[5:10], [f"{n:%b}/{n.day:02d}/{n.year}", f"{n:%b}.{n.day:02d}.{n.year}",
+                                     f"{n.year}-{n:%b}-{n.day:02d}", f"{n.year}/{n:%b}/{n.day:02d}",
+                                     f"scan-{n.day:02d}.{n:%b}.{n.year}.pdf"])
 
     def test_a_long_run_of_letters_and_digits_is_cleaned_in_linear_time(self):
         import time
