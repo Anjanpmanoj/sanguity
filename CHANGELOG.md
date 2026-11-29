@@ -4201,6 +4201,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Stopped taking stays on the day it was made when the records list the medication again later: the new prescription is current and its doses scheduled, not stopped on its own day with the old reason, and stopping it too keeps the first stop (#1191).
 - A medication of the records renamed (by you, or by its source updating it in place) keeps your changes to it, Stopped taking, Started again, Edit's and Hide among them, as it keeps its reminders and doses; undoing the rename puts them back (#1191).
 - Medications whose names differ only after a digit (Vitamin B12 and Vitamin B6), and a drug and its combination product (Amlodipine, Amlodipine-benazepril), are two medications, each current, no longer one with the other as an earlier dose; strengths of a name that starts with a form word (Potassium chloride ER 20 and 10 mEq) are one. Reminders, doses and your changes saved before are keyed as their medication is now, once at start-up and as an export from before is loaded (#1191).
+- Built-in HTTPS serves `/connect/return` (and the old `connect.html`) as nginx does: a connected source's sign-in
+  on an install reached at that listener came back to a "Not Found" (#1188).
 
 ### Security
 - A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than

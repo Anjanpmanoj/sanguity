@@ -1965,10 +1965,21 @@ if (os.environ.get("SANGUITY_SERVE_STATIC") == "1" or restart_settings.https_fil
     def service_worker():
         return FileResponse(os.path.join(WWW, "sw.js"), media_type="text/javascript", headers=PAGE_HEADERS)
 
+    # (#1188) where a connected source's sign-in comes back (#32), as nginx.conf serves it: built-in HTTPS's own address
+    # is the one the vendor is given there, so it's served wherever the app serves www/ (it was development's only)
+    @app.get("/connect/return", include_in_schema=False)
+    def connect_return():
+        return FileResponse(os.path.join(WWW, "connect-return.html"), media_type="text/html", headers=PAGE_HEADERS)
+
     @app.get("/{page}")
     @app.get("/", include_in_schema=False)
     def page(page: str = "index.html"):
-        if page not in ("index.html", "login.html", "setup.html", "account.html", "import.html", "settings.html", "providers.html", "summary.html", "share.html",
-                        "admin.html", "sources.html", "sharing.html", "guide.html"):
+        if page not in PAGES:
             raise HTTPException(404)
         return FileResponse(os.path.join(WWW, page), media_type="text/html", headers=PAGE_HEADERS)
+
+
+# (#1188) the pages nginx.conf serves by name, the app's too where it serves www/ (tests/test_server_settings.py keeps
+# the two alike)
+PAGES = ("index.html", "login.html", "setup.html", "account.html", "import.html", "settings.html", "providers.html", "connect.html",
+         "summary.html", "share.html", "admin.html", "sources.html", "sharing.html", "guide.html")
