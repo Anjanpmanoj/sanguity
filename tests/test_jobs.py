@@ -503,9 +503,9 @@ class Jobs(unittest.TestCase):
 
     def test_crafted_files_are_read_apart_from_the_server(self):
         """(#1186) an upload is read in a child process (server.sandbox): while each file the reviews crafted is read,
-        the server answers another client's /api/healthz within a second, and a file that needs more memory or time
-        than the child may take is refused in plain words, the server going on. Each of these held the server, or
-        ran it out of memory, when it was read in the server's own process."""
+        the server answers another client's /api/healthz within a second of its last answer, and a file that needs
+        more memory or time than the child may take is refused in plain words, the server going on. Each of these held
+        the server, or ran it out of memory, when it was read in the server's own process."""
         import struct, zlib
         ccda_head, ccda_foot = b'<ClinicalDocument xmlns="urn:hl7-org:v3">', b"</ClinicalDocument>"
 
@@ -548,13 +548,15 @@ class Jobs(unittest.TestCase):
         ]
         slow, stop = [], threading.Event()
 
-        def poll():
-            c = client()
+        def poll():   # the time from one answer to the next, sleep and all: a thread that sleeps while the server's
+            c = client()   # interpreter is held wakes only once it's free, and its next request is answered quickly
+            last = time.time()
             while not stop.is_set():
-                t = time.time()
                 r = c.get("/api/healthz")
-                if r.status_code != 204 or time.time() - t > 1:
-                    slow.append((r.status_code, round(time.time() - t, 2)))
+                now = time.time()
+                if r.status_code != 204 or now - last > 1:
+                    slow.append((r.status_code, round(now - last, 2)))
+                last = now
                 time.sleep(0.05)
 
         poller = threading.Thread(target=poll, daemon=True)
