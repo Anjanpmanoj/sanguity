@@ -158,7 +158,28 @@ def _split(url):
         # An internationalised name is taken in its ASCII ("xn--") form, which is compared as it is looked up.
         raise Refused(f"Sanguity won't contact {host_of(url)}: a host name with letters outside plain ASCII isn't taken. "
                       "Write an internationalised name in its xn-- form.")
+    if _other_spelling(_name(u.hostname)):
+        # (#1188's review) 1572395790, 0x5db8d70e, 013556153416, 93.0xb8.215.14: the lookup takes each as an IPv4
+        # address, while the permits, the blocks and the proxy's bypass would compare it as a name. An address has one
+        # spelling here: dotted decimal.
+        raise Refused(f"Sanguity won't contact {host_of(url)}: write an IPv4 address as four decimal numbers, "
+                      "like 93.184.215.14.")
     return scheme, _name(u.hostname), port or DEFAULT_PORTS[scheme]
+
+
+def _other_spelling(name):
+    """(#1188's review) Whether a name the resolver reads as an IPv4 address isn't one as written (all digits, hex,
+    octal, fewer than four parts)."""
+    try:
+        ipaddress.ip_address(name)
+        return False
+    except ValueError:
+        pass
+    try:
+        socket.inet_aton(name)
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def resolve(permit, url):
@@ -205,6 +226,10 @@ class Proxy:
                             return True
                     except ValueError:
                         continue
+                if addr == name:
+                    # (#1188's review) an address written as the host is answered from the address alone: a public
+                    # one (an IPv6 literal has no dot) goes through the proxy, never on to the local names' rules
+                    return False
         if name == "localhost" or "." not in name or name.endswith(LOCAL_SUFFIXES):
             return True
         return any(name == b or (b.startswith(".") and (name.endswith(b) or name == b[1:])) for b in self.bypass)

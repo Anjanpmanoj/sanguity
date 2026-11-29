@@ -4230,7 +4230,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   the provider sends `auth_time`; until it does, an admin's last code or passkey can't be removed while it's on (#1187).
 - The gateway takes a host's name in one form for its permits, its blocks, the outbound proxy and the lookup: a name
   with letters outside plain ASCII (a fullwidth letter or dot, a soft hyphen) is refused, so it can't reach a blocked
-  host or go around the proxy, and a trailing dot is dropped, so the block holds (#1188).
+  host or go around the proxy, and a trailing dot is dropped, so the block holds; an IPv4 address written as one number,
+  in hex or in octal is refused, and a public IPv6 address goes through the proxy like any other host (#1188).
 - The old addresses (`account.html`, `admin.html`) no longer send the browser wherever their `#` says: only to
   the app's own pages and groups, so a link naming the install can't open someone else's page (#1188).
 - nginx's error log no longer writes a calendar feed's token (nor an upload's file name or a sign-in

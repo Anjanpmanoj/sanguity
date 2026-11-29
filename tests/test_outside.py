@@ -755,7 +755,23 @@ class View(unittest.TestCase):
             self.assertEqual(net.host_of("https://Records.Example.org.:8443/a"), "records.example.org:8443")
             self.assertEqual(net._split("https://xn--bcher-kva.example./a"), ("https", "xn--bcher-kva.example", 443))
             net.connection(p, "https://xn--bcher-kva.example/x").close()   # (not connected yet)
+            # (#1188's review) an IPv4 address the lookup reads from one number, hex or octal: refused, one spelling
+            for host in ("1572395790", "0x5db8d70e", "013556153416", "93.0xb8.215.14", "93.184.55438"):
+                for call in (net.connection, net.resolve, net.probe):
+                    with self.assertRaisesRegex(net.Refused, "four decimal numbers", msg=f"{host} {call.__name__}"):
+                        call(net.Permit("A test's own purpose", {host}), f"https://{host}/x")
         self.assertEqual(netguard.take(), [], "nothing looked up, no socket opened")
+        # (#1188's review) a public IPv6 address has no dot, and still goes through the proxy; a private one doesn't
+        v6 = net.Permit("A test's own purpose", {"[2606:4700:4700::1111]", "[::1]"})
+        prox = net.Proxy("http", "10.9.9.9", 3128)
+        self.assertFalse(prox.bypasses("[2606:4700:4700::1111]"))
+        self.assertTrue(prox.bypasses("[::1]"))
+        with mock.patch.object(net, "PROXY", lambda: prox):
+            c = net.connection(v6, "https://[2606:4700:4700::1111]/x", timeout=2)
+            with self.assertRaises(OSError):
+                c.request("GET", "/x")
+            c.close()
+        self.assertEqual(netguard.take(), ["10.9.9.9:3128"], "the proxy asked, no socket straight to the address")
         self.assertEqual(shl.host_of("https://Records.Example.org./a"), "records.example.org")
 
     def test_static_files_have_the_pages_headers(self):   # #1159's review: as nginx sends them
