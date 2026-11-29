@@ -36,7 +36,7 @@ import collections, contextlib, json, logging, os, posixpath, queue, re, threadi
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import activity, config, crossmatch, crypto, db as dbm, export, importers as registry, labmap, preview, profiles as prof, records, sandbox, uploads, watch_store
+from . import activity, config, crossmatch, crypto, db as dbm, export, importers as registry, labmap, preview, profiles as prof, records, uploads, watch_store
 
 log = logging.getLogger("sanguity.jobs")
 
@@ -727,8 +727,8 @@ def _read(db, jid, name, files, pid=None, options=None):
     mark = cycle_tracking.mark(db, pid) if pid else None
     mark = mark if mark and mark[0] else None
     money = (options or {}).get("money_out") or None   # reread's (#1199): the child passes it to a MONEY_OUT importer
-    out = sandbox.run("server.importers:read", name, files, bool(mark), money,
-                      on_message=lambda found: _stage(db, jid, "parsing", found))
+    out = registry.in_child("server.importers:read", name, files, bool(mark), money,
+                            found=lambda found: _stage(db, jid, "parsing", found))
     if out is None:
         raise Failed(no_match_message())
     mod = registry.get(out["importer"])

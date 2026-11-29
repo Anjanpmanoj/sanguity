@@ -242,6 +242,7 @@ def read(found, name, files, cycle, money_out=None):
     problems = check(out, files)
     if problems:
         return {"importer": mod.NAME, "problems": problems[:5]}
+    _waves_apart(found, out["data"])
     signs = out.get("signs") if getattr(mod, "MONEY_OUT", False) and isinstance(out.get("signs"), dict) else None
     return {"importer": mod.NAME, "tied": [m.NAME for m in tied], "problems": [], "cycle": reads, "data": out["data"],
             "warnings": [str(w) for w in out.get("warnings") or []], "signs": signs or None}
@@ -250,4 +251,53 @@ def read(found, name, files, cycle, money_out=None):
 def parse_with(found, name, files):
     """The importer named's parse of files, run in a child process (sync's pull): {"data", "warnings" (strings)}."""
     out = get(name).parse(files)
+    _waves_apart(found, out["data"])
     return {"data": out["data"], "warnings": [str(w) for w in out.get("warnings") or []]}
+
+
+# Each ECG recording's samples are sent on their own, not in what read and parse_with return: a 30-second recording is
+# 15,360 numbers, about 132 KB of a pickle, so an export with some 485 of them (an ECG a day for 16 months) was past
+# what the child may send back at once (sandbox.MAX_RESULT) and refused. Sent as ecg.pack's bytes (gzipped JSON, a
+# few bytes a sample), one recording to a message. ... and at most this many samples in all, as the server unpacks
+# them: about 4,000 such recordings (as many as the 512 MB a result could be before MAX_RESULT, #1186).
+MAX_WAVE_SAMPLES = 60_000_000
+_WAVE = "ecg_wave"
+
+
+def _waves_apart(send, data):
+    """In the child: data's watch summary's "ecg_waves" ({key: waveform}) sent a recording at a time, send((_WAVE, key,
+    ecg.pack(waveform))), and left as {} for in_child to fill again."""
+    from .. import ecg
+    watch = data.get("watch") if isinstance(data, dict) else None
+    waves = watch.get("ecg_waves") if isinstance(watch, dict) else None
+    if not isinstance(waves, dict) or not waves:
+        return
+    watch["ecg_waves"] = {}
+    while waves:
+        k, w = waves.popitem()   # (each let go of as it's sent)
+        send((_WAVE, k, ecg.pack(w)))
+
+
+def in_child(target, *args, found=None):
+    """sandbox.run of read or parse_with, as the server reads an upload or a pull: found(NAME) as read finds its
+    importer, and each ECG recording's samples it sent apart (_waves_apart) put back in its watch summary's
+    "ecg_waves", in the order they were in. Refused (sandbox.Refused) past MAX_WAVE_SAMPLES."""
+    from .. import ecg, sandbox
+    waves, counted = {}, [0]
+
+    def heard(message):
+        if isinstance(message, tuple) and len(message) == 3 and message[0] == _WAVE:
+            w = ecg.unpack(message[2]) if isinstance(message[2], bytes) else None
+            if w is None:
+                raise sandbox.Refused()
+            counted[0] += len(w["samples"])
+            if counted[0] > MAX_WAVE_SAMPLES:
+                raise sandbox.Refused()
+            waves[message[1]] = w
+        elif found:
+            found(message)
+    out = sandbox.run(target, *args, on_message=heard)
+    watch = ((out or {}).get("data") or {}).get("watch") if isinstance(out, dict) else None
+    if waves and isinstance(watch, dict) and watch.get("ecg_waves") == {}:
+        watch["ecg_waves"] = dict(reversed(waves.items()))   # sent last first (popitem)
+    return out

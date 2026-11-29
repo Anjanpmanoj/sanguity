@@ -605,6 +605,40 @@ class Jobs(unittest.TestCase):
         with self.assertRaises(sandbox.Refused):
             sandbox.run("job_fakes:big", 80 * 1024 ** 2)
 
+    def test_an_export_with_a_thousand_ecgs_reaches_its_preview(self):
+        """(#1186) each 30-second ECG recording (15,360 samples, as Apple writes them) is about 132 KB of the child's
+        pickled result: an export with some 485 of them (an ECG a day for 16 months) was past MAX_RESULT and refused,
+        "Nothing was saved". Now each recording's samples come back on their own, packed, and are put back as they
+        were: 1,200 recordings reach the preview, every sample with them."""
+        from datetime import datetime, timedelta
+        fx = os.path.join(ROOT, "tests", "fixtures", "importers", "apple-health", "ecg", "apple_health_export")
+        with open(os.path.join(fx, "export.xml"), "rb") as f:
+            files = {"apple_health_export/export.xml": f.read()}
+        with open(os.path.join(fx, "electrocardiograms", "ecg_2026-09-12.csv"), encoding="utf-8") as f:
+            csv = f.read()
+        at, n = datetime(2023, 1, 1, 8, 15, 4), 1200
+        self.assertIn("Recorded Date,2026-09-12 08:15:04 -0400", csv)
+        for i in range(n):
+            t = at + timedelta(hours=18 * i)
+            files[f"apple_health_export/electrocardiograms/ecg_{t:%Y-%m-%d}_{i}.csv"] = csv.replace(
+                "Recorded Date,2026-09-12 08:15:04 -0400", f"Recorded Date,{t:%Y-%m-%d %H:%M:%S} -0400")
+        samples = [ln for ln in csv.split("\n\n", 1)[1].split("\n") if ln.strip()]
+        self.assertEqual(len(samples), 15360)
+        jid = self.start(self.upload(files))
+        del files
+        j = self.wait(jid, timeout=240, confirm=False)
+        self.assertEqual((j["state"], j.get("message")), ("preview", None))
+        self.assertEqual(j["counts"]["ecgs"], n)
+        from server import ecg
+        with jobs.preview_lock(jid):
+            held = json.loads(crypto.read_file(jobs.preview_path(self.pid, jid)))
+        waves = held["watch"]["ecg_waves"]
+        self.assertEqual(len(waves), n)
+        want = [ecg._compact(float(v)) for v in samples]
+        self.assertEqual([k for k, w in waves.items() if w["samples"] != want], [])
+        del held, waves
+        self.assertEqual(self.robin.post(f"/api/profiles/{self.pid}/jobs/{jid}/discard", headers=H).status_code, 200)
+
     def test_what_the_child_started_goes_with_it(self):
         """(#1186) a child past its time is killed with whatever it started: pdf_labs' reader, whose own time limit
         died with the child, ran on as an orphan for as long as pypdf took."""

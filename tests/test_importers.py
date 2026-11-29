@@ -202,13 +202,25 @@ class Fixtures(unittest.TestCase):
                     with open(expected, encoding="utf-8") as f:
                         self.assertEqual(json.loads(json.dumps(out)), json.load(f))
                 # (#1186) read in a child process as a job reads it (server.sandbox): the same records, value for value
-                # and type for type (a FHIR number keeps how it was written), as read here
-                from server import sandbox
-                here = reg.read(lambda found: None, None, files, False)
-                there = sandbox.run("server.importers:read", None, files, False)
-                for r in (here, there):   # a watch summary's "updated" is when it was read, to the second
+                # and type for type (a FHIR number keeps how it was written), as read here, ECG samples too
+                there = reg.in_child("server.importers:read", None, files, False)
+                for r in (out, there):   # a watch summary's "updated" is when it was read, to the second
                     (r["data"].get("watch") or {}).pop("updated", None)
-                self.assertEqual(typed(there), typed(here))
+                self.assertEqual((there["importer"], there["problems"]), (name, []))
+                self.assertEqual(typed(there["data"]), typed(out["data"]))
+                self.assertEqual(there["warnings"], out["warnings"])
+
+
+    def test_ecg_samples_come_back_apart_and_bounded(self):
+        """(#1186) each ECG recording's samples come back from the child on their own (in_child), so an export of
+        many isn't past what one message may be; at most MAX_WAVE_SAMPLES of them in all, past which it's refused."""
+        from unittest import mock
+        from server import sandbox
+        files = reg.files_in(os.path.join(FIXTURES, "importers", "apple-health", "ecg"))
+        waves = reg.in_child("server.importers:read", None, files, False)["data"]["watch"]["ecg_waves"]
+        self.assertEqual(len(waves), 3)
+        with mock.patch.object(reg, "MAX_WAVE_SAMPLES", 2 * 15360), self.assertRaises(sandbox.Refused):
+            reg.in_child("server.importers:read", None, files, False)
 
 
 class SanguityImporter(unittest.TestCase):

@@ -631,7 +631,7 @@ def _fold_first(db, c, jid, iid):
 
 def _parse(files):
     try:   # read in a child process, as an upload is (sandbox, #1186)
-        data = sandbox.run("server.importers:parse_with", "fhir", files)["data"]
+        data = registry.in_child("server.importers:parse_with", "fhir", files)["data"]
     except sandbox.Refused:
         raise
     except ValueError:   # nothing in it Sanguity shows (only claims or patients, say)
