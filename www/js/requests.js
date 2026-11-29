@@ -144,7 +144,7 @@ function rqForm(r) {
   const date = v => el("input", {type: "date", value: v || ""});
   const num = v => el("input", {type: "number", min: 0, max: 365, step: 1, inputmode: "numeric", value: v ?? ""});
   const f = r || {rule: "hipaa", status: "waiting", how: "", format: "any", sent: zToday(), name: PROFILE.name};
-  const [show, showRow, showHint] = wordsBox(r, id("show"), "Show who it went to in my calendar", "Sanguity records request");
+  const [shows, ...showRows] = wordsBox(r, id("show"), "Show who it went to in my calendar", "Sanguity records request");
   const ext = el("input", {type: "checkbox", id: id("ext"), checked: f.extended || null});
   const own = el("div", {class: "jwhen"}, row("days", "Days to respond", num(f.days)), row("ext_days", "Extension, in days (optional)", num(f.ext_days || "")));
   const form = el("form", {class: "jform", novalidate: true},
@@ -156,7 +156,7 @@ function rqForm(r) {
     el("div", {class: "jwhen"}, row("from", "Records from (optional)", date(f.from)), row("until", "Records until (optional)", date(f.until))),
     row("kinds", "Kinds of records (optional)", text(f.kinds, 300)), row("format", "Format wanted", pick(RQ_FORMATS, f.format)),
     row("name", "Your name, for the letter", text(f.name, 200)), row("note", "Note (optional)", el("textarea", {rows: 3, maxlength: 2000, text: f.note || ""})),
-    showRow, showHint,
+    ...showRows,
     el("div", {class: "btns"}, el("button", {class: "btn primary needs-server", type: "submit", text: r ? "Save" : "Add request"}),
       el("button", {class: "btn", type: "button", text: "Cancel", onclick: () => r ? openRequest(r.id) : closeDrawer()})), msg);
   const shown = () => { own.hidden = inp.rule.value !== "other"; };
@@ -169,7 +169,7 @@ function rqForm(r) {
     if (v("rule") === "other" && !(+v("days") >= 1)) return bad("Give the number of days of your own rule.", inp.days);
     const out = {to: v("to"), sent: v("sent") || null, how: v("how"), rule: v("rule"), status: v("status"), received: v("received") || null,
       extended: ext.checked, from: v("from") || null, until: v("until") || null, kinds: v("kinds"), format: v("format"), name: v("name"),
-      note: inp.note.value.trim(), show: show.checked, ...(v("rule") === "other" ? {days: +v("days"), ext_days: +v("ext_days") || 0} : {})};
+      note: inp.note.value.trim(), ...shows(), ...(v("rule") === "other" ? {days: +v("days"), ext_days: +v("ext_days") || 0} : {})};
     const j = await ownSend(r ? "PUT" : "POST", r ? `requests/${r.id}` : "requests", out, msg);
     if (!j) return;
     openRequest(j.id);

@@ -1159,9 +1159,9 @@ class FollowUps(unittest.TestCase):
         j = self.add(text="  Repeat   bloodwork ", in_n=3, in_unit="months", about={"id": 7, "title": "Annual physical", "t": "2026-11-30T09:00:00"})
         self.assertEqual(j["records"]["imports"], {}, "a profile with nothing imported: records of its follow-ups")
         (f,) = j["records"]["followups"]
-        self.assertEqual((f["text"], f["due"], f["said"], f["from"], f["about"], f["show"], f["done"], f["by"]),
+        self.assertEqual((f["text"], f["due"], f["said"], f["from"], f["about"], f["show_for"], f["done"], f["by"]),
                          ("Repeat bloodwork", "2027-02-28", "in 3 months", "2026-11-30", {"title": "Annual physical", "id": 7, "t": "2026-11-30"},
-                          False, False, "lee"))
+                          [], False, "lee"))
         self.add(who="kim", status=403, text="A viewer's")
         self.add(status=400, text="")
         self.add(status=400, text="x", due="2026-02-30")
@@ -1204,45 +1204,110 @@ class FollowUps(unittest.TestCase):
         self.assertEqual(len(self.feed()[1]), 3, "not done again: back in the feed")
 
     def test_its_words_only_in_the_feed_of_who_chose_them(self):   # #1194
-        """Show its words in my calendar: in that person's feed alone, never another member's (a viewer's Minimal feed
-        or an owner's Full one); someone else's change keeps that choice theirs, and their untick ends it; one ticked
-        before who ticked was kept is its author's; a viewer still can't write"""
+        """Show its words in my calendar: in the feeds of those who ticked it alone, never another member's (a viewer's
+        Minimal feed or an owner's Full one). A save sends only the saver's own choice: sent back as listed (Mark done),
+        no one's changes; someone else's choice is never handed over, kept while they can still view the profile, and
+        ended by an owner; one ticked before who ticked was kept is its author's while nobody else has saved it since"""
+        uid, url = Calendar.uid, f"/api/profiles/{self.pid}/followups"
+        words = "biopsy"
+        mine = lambda who: words in self.feed(who, "minimal")[0]
+
+        def put(who, f, want=200, **more):
+            r = self.c[who].put(f"{url}/{f['id']}", json={**f, **more}, headers=H)
+            self.assertEqual(r.status_code, want, r.text)
+            return next(x for x in r.json()["records"]["followups"] if x["id"] == f["id"]) if want == 200 else f
+
+        def role(r):
+            db = dbm.connect()
+            try:
+                db.execute("DELETE FROM memberships WHERE user_id=? AND profile_id=?", (uid["lee"], self.pid))
+                if r:
+                    db.execute("INSERT INTO memberships(user_id, profile_id, role) VALUES(?, ?, ?)", (uid["lee"], self.pid, r))
+            finally:
+                db.close()
         j = self.add(text="Ask oncology about the biopsy result", due=D(9), show=True)
         f = next(x for x in j["records"]["followups"] if x["id"] == j["id"])
-        self.assertEqual((f["show"], f["show_by"], f["show_name"]), (True, Calendar.uid["lee"], "lee"))
-        words = "biopsy"
-        self.assertIn(words, self.feed("lee", "minimal")[0], "the chooser's own feed, whatever its detail setting")
+        self.assertEqual(f["show_for"], [{"id": uid["lee"], "name": "lee"}])
+        self.assertNotIn("show", f, "listed is whose feeds show it; a save's show is the saver's own")
+        self.assertTrue(mine("lee"), "the chooser's own feed, whatever its detail setting")
         for who, details in (("kim", "minimal"), ("robin", "minimal"), ("robin", "full")):
             text, evs = self.feed(who, details)
             self.assertNotIn(words, text, f"{who}'s {details} feed")
             self.assertEqual([unescape(e["SUMMARY"][1]) for e in evs], ["Sanguity follow-up"])
-        # the owner changes it, sending it back as it was (show and all): still lee's choice, not moved to robin's feed
-        r = self.c["robin"].put(f"/api/profiles/{self.pid}/followups/{j['id']}", json={**f, "due": D(11)}, headers=H)
-        self.assertEqual(r.status_code, 200, r.text)
-        self.assertNotIn(words, self.feed("robin")[0])
-        self.assertIn(words, self.feed("lee")[0])
-        # nor ended by someone else's untick
-        r = self.c["robin"].put(f"/api/profiles/{self.pid}/followups/{j['id']}", json={**f, "show": False}, headers=H)
-        self.assertIn(words, self.feed("lee")[0])
-        self.assertEqual(self.c["kim"].put(f"/api/profiles/{self.pid}/followups/{j['id']}", json={**f, "show": False}, headers=H).status_code, 403)
-        # lee's untick ends it; then robin's tick is robin's alone
-        self.assertEqual(self.c["lee"].put(f"/api/profiles/{self.pid}/followups/{j['id']}", json={**f, "show": False}, headers=H).status_code, 200)
-        self.assertNotIn(words, self.feed("lee")[0])
-        r = self.c["robin"].put(f"/api/profiles/{self.pid}/followups/{j['id']}", json={**f, "show": True}, headers=H)
-        g = next(x for x in r.json()["records"]["followups"] if x["id"] == j["id"])
-        self.assertEqual((g["show"], g["show_name"]), (True, "robin"))
-        self.assertIn(words, self.feed("robin")[0])
-        self.assertNotIn(words, self.feed("lee")[0])
-        # one ticked before this kept who (show alone in its body): its author's
+        # the owner changes it, sending it back as listed (Mark done, then not done): still lee's alone
+        f = put("robin", put("robin", put("robin", f, due=D(11)), done=True), done=False)
+        self.assertEqual(f["show_for"], [{"id": uid["lee"], "name": "lee"}])
+        self.assertFalse(mine("robin"))
+        self.assertTrue(mine("lee"))
+        # the owner's own untick is theirs alone; their tick adds their own feed, lee's untick ends only lee's
+        f = put("robin", f, show=False)
+        self.assertTrue(mine("lee"))
+        self.assertEqual(put("kim", f, 403, show=False), f)
+        f = put("robin", f, show=True)
+        self.assertEqual([p["name"] for p in f["show_for"]], ["lee", "robin"])
+        self.assertTrue(mine("robin") and mine("lee"))
+        f = put("lee", f, show=False)
+        self.assertEqual(f["show_for"], [{"id": uid["robin"], "name": "robin"}])
+        self.assertFalse(mine("lee"))
+        f = put("robin", f, show=False)
+        # lee ticks it, then loses access (taken off the profile, or disabled): the owner's Mark done and Mark not done
+        # don't hand lee's choice to the owner; it ends (back on the profile, lee ticks it again if they like)
+        for lose, back in ((lambda: role(None), lambda: role("editor")),
+                           (lambda: self._run("UPDATE users SET disabled=1 WHERE id=?", uid["lee"]),
+                            lambda: self._run("UPDATE users SET disabled=0 WHERE id=?", uid["lee"]))):
+            f = put("lee", f, show=True)
+            lose()
+            try:
+                f = put("robin", put("robin", f, done=True), done=False)
+                self.assertEqual(f["show_for"], [])
+                self.assertFalse(mine("robin"))
+            finally:
+                back()
+            self.assertFalse(mine("lee"))
+        # lee ticks it, then is made a viewer: lee can't save, so an owner ends it (an editor can't end another's)
+        f = put("lee", f, show=True)
+        role("viewer")
+        try:
+            put("lee", f, 403, show=False)
+            self.assertTrue(mine("lee"))
+            self._run("UPDATE memberships SET role='editor' WHERE user_id=? AND profile_id=?", uid["kim"], self.pid)
+            try:
+                f = put("kim", f, show_others=False)
+            finally:
+                self._run("UPDATE memberships SET role='viewer' WHERE user_id=? AND profile_id=?", uid["kim"], self.pid)
+            self.assertTrue(mine("lee"), "an editor's show_others ends no one's")
+            f = put("robin", f, show_others=False)
+            self.assertEqual(f["show_for"], [])
+            self.assertFalse(mine("lee"))
+        finally:
+            role("editor")
+        # one ticked before who ticked was kept (show alone in its body): its author's while nobody else saved it since
+        body = json.dumps({"text": "Ask oncology about the biopsy result", "due": D(9), "show": True, "done": False})
+        self._run("UPDATE followups SET body=?, changed_by=NULL WHERE id=?", crypto.enc(body), j["id"])
+        self.assertTrue(mine("lee"))
+        self.assertFalse(mine("robin") or mine("kim"))
+        self._run("UPDATE followups SET changed_by=? WHERE id=?", uid["lee"], j["id"])
+        self.assertTrue(mine("lee"), "changed since by its author alone: still theirs")
+        self._run("UPDATE followups SET changed_by=? WHERE id=?", uid["robin"], j["id"])
+        self.assertFalse(mine("lee") or mine("robin"), "changed since by someone else, who may have ticked it: no one's")
+        f = put("robin", {"id": j["id"], "text": "Ask oncology about the biopsy result", "due": D(9)})
+        self.assertEqual(f["show_for"], [], "kept as no one's once saved")
+        # a feed of no one's (a builder's caller with no person) shows no one's words
+        f = put("lee", f, show=True)
         db = dbm.connect()
         try:
-            db.execute("UPDATE followups SET body=? WHERE id=?",
-                       (crypto.enc(json.dumps({"text": "Ask oncology about the biopsy result", "due": D(9), "show": True, "done": False})), j["id"]))
+            text = calendar.build(db, {"profile_id": self.pid, "profile_name": "x", "details": "full", "labs": 0, "tz": "UTC"}, "http://testserver")
         finally:
             db.close()
-        self.assertIn(words, self.feed("lee")[0])
-        self.assertNotIn(words, self.feed("robin")[0])
-        self.assertNotIn(words, self.feed("kim", "minimal")[0])
+        self.assertNotIn(words, text)
+        self.assertIn("Sanguity follow-up", text)
+
+    def _run(self, q, *args):
+        db = dbm.connect()
+        try:
+            db.execute(q, args)
+        finally:
+            db.close()
 
     def test_in_the_export_and_put_back_from_it(self):
         from server import export, followups
@@ -1387,33 +1452,70 @@ class RecordsRequests(unittest.TestCase):
             self.assertNotIn(word, text)
 
     def test_who_it_went_to_only_in_the_feed_of_who_chose_it(self):   # #1194, as a follow-up's words
+        uid, url = Calendar.uid, f"/api/profiles/{self.pid}/requests"
+
+        def put(who, r, want=200, **more):
+            x = self.c[who].put(f"{url}/{r['id']}", json={**r, **more}, headers=H)
+            self.assertEqual(x.status_code, want, x.text)
+            return self.one({**x.json(), "id": r["id"]}) if want == 200 else r
+
+        def run(q, *args):
+            db = dbm.connect()
+            try:
+                db.execute(q, args)
+            finally:
+                db.close()
         j = self.add(rule="other", sent=D(0), days=20, show=True, to="Riverbend Cancer Center (fictional)")
         r = self.one(j)
-        self.assertEqual((r["show"], r["show_name"]), (True, "lee"))
+        self.assertEqual(r["show_for"], [{"id": uid["lee"], "name": "lee"}])
         self.assertIn("Riverbend", self.feed("lee", "minimal"))
         for who, details in (("kim", "minimal"), ("robin", "full")):
             text = self.feed(who, details)
             self.assertNotIn("Riverbend", text, f"{who}'s {details} feed")
             self.assertIn("Sanguity records request", text)
-        # the owner's change, sent back as it was, keeps it lee's; their untick doesn't end it
-        for show in (True, False):
-            x = self.c["robin"].put(f"/api/profiles/{self.pid}/requests/{j['id']}", json={**r, "show": show}, headers=H)
-            self.assertEqual(x.status_code, 200, x.text)
-            self.assertNotIn("Riverbend", self.feed("robin"))
-            self.assertIn("Riverbend", self.feed("lee"))
-        self.assertEqual(self.c["lee"].put(f"/api/profiles/{self.pid}/requests/{j['id']}", json={**r, "show": False}, headers=H).status_code, 200)
+        # the owner's change, sent back as listed, keeps it lee's; their own untick is theirs alone, their tick their own
+        r = put("robin", put("robin", r, note="Called them"), show=False)
+        self.assertNotIn("Riverbend", self.feed("robin"))
+        self.assertIn("Riverbend", self.feed("lee"))
+        r = put("robin", r, show=True)
+        self.assertIn("Riverbend", self.feed("robin"))
+        r = put("robin", put("lee", r, show=False), show=False)
         self.assertNotIn("Riverbend", self.feed("lee"))
-        # one ticked before this kept who: its author's
+        # lee's choice, once lee is off the profile, isn't the owner's after a save sent back as listed
+        r = put("lee", r, show=True)
+        run("DELETE FROM memberships WHERE user_id=? AND profile_id=?", uid["lee"], self.pid)
+        try:
+            r = put("robin", r, status="extended", extended=True, ext_days=10)
+            self.assertEqual(r["show_for"], [])
+            self.assertNotIn("Riverbend", self.feed("robin"))
+        finally:
+            run("INSERT INTO memberships(user_id, profile_id, role) VALUES(?, ?, 'editor')", uid["lee"], self.pid)
+        # an owner ends another's choice
+        r = put("robin", put("lee", r, show=True), show_others=False)
+        self.assertEqual(r["show_for"], [])
+        self.assertNotIn("Riverbend", self.feed("lee"))
+        # one ticked before who ticked was kept: its author's, while nobody else has saved it since
         db = dbm.connect()
         try:
             body = json.loads(crypto.dec(db.execute("SELECT body FROM records_requests WHERE id=?", (j["id"],)).fetchone()[0]))
-            for k in ("show_by", "show_name"):
-                body.pop(k, None)
-            db.execute("UPDATE records_requests SET body=? WHERE id=?", (crypto.enc(json.dumps({**body, "show": True})), j["id"]))
         finally:
             db.close()
+        body.pop("show_for", None)
+        run("UPDATE records_requests SET body=?, changed_by=NULL WHERE id=?", crypto.enc(json.dumps({**body, "show": True})), j["id"])
         self.assertIn("Riverbend", self.feed("lee"))
         self.assertNotIn("Riverbend", self.feed("robin"))
+        run("UPDATE records_requests SET changed_by=? WHERE id=?", uid["robin"], j["id"])
+        self.assertNotIn("Riverbend", self.feed("lee"), "someone else saved it since, who may have ticked it: no one's")
+        self.assertNotIn("Riverbend", self.feed("robin"))
+        # a feed of no one's shows no one's words
+        run("UPDATE records_requests SET changed_by=NULL WHERE id=?", j["id"])
+        db = dbm.connect()
+        try:
+            text = calendar.build(db, {"profile_id": self.pid, "profile_name": "x", "details": "full", "labs": 0, "tz": "UTC"}, "http://testserver")
+        finally:
+            db.close()
+        self.assertNotIn("Riverbend", text)
+        self.assertIn("Sanguity records request", text)
 
     def test_encrypted_and_in_the_export(self):
         from server import export, rec_requests as rq

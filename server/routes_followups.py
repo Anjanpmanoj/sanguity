@@ -26,7 +26,8 @@ class FollowUp(BaseModel):
     from_: Optional[str] = Field(None, alias="from")   # the day that counts from (the visit's); else its record's, else today
     said: Optional[str] = None                 # "in 3 months" with from: its wording kept with due (an Undo)
     about: Optional[dict] = None               # {id, title, t}: the record it's about
-    show: bool = False                         # its words in the calendar feed
+    show: Optional[bool] = None                # its words in the saver's own calendar feed; absent: as it was (#1194)
+    show_others: Optional[bool] = None         # an owner's False: no longer in anyone else's feed either
     done: bool = False
 
 

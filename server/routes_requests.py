@@ -36,7 +36,8 @@ class RecordsRequest(BaseModel):
     format: str = "any"
     name: Optional[str] = None                 # the person's name, for the letter
     note: Optional[str] = None
-    show: bool = False                         # its words in the calendar feed
+    show: Optional[bool] = None                # its words in the saver's own calendar feed; absent: as it was (#1194)
+    show_others: Optional[bool] = None         # an owner's False: no longer in anyone else's feed either
 
 
 class Link(BaseModel):

@@ -15,7 +15,7 @@ the app assumes no country, and the page says "the rule you picked", never "the 
 due() works the response date out from the sent day, which is the person's (today in their time zone when not given).
 The calendar feed lists each request waiting or extended on its due day, all day, as "Sanguity records request" unless
 the person chose to show that one's words (as follow-ups are, #1138), and then only in that person's own feed (#1194:
-show_by and show_name keep who; calendar.words_for, calendar.keep_words_choice). Facts only, never a verdict: the page says
+show_for keeps who, one each; calendar.words_for, calendar.keep_words_choice). Facts only, never a verdict: the page says
 "Sent Mar 3 · response due by Apr 2 (US HIPAA, 30 days)", "Extended to May 2", "Past the date you set".
 
 One row each in records_requests (schema version 57, db.py): the body encrypted; import_id the import it's linked to (set to NULL when
@@ -96,9 +96,12 @@ def check(f, today):
         raise RequestError("The format is one of FHIR, C-CDA, PDF, any electronic copy, or paper.")
     sent = _day(f.get("sent"), "day it was sent") or today
     body.update(rule=rule, status=status, how=how, format=fmt, sent=sent.isoformat(),
-                extended=bool(f.get("extended")) or status == "extended", show=bool(f.get("show")),
+                extended=bool(f.get("extended")) or status == "extended",
                 name=_text(f.get("name"), NAME_MAX, "name"), kinds=_text(f.get("kinds"), KINDS_MAX, "kinds of records"),
                 note=_text(f.get("note"), NOTE_MAX, "note"))
+    for k in ("show", "show_others"):   # the saver's own choice, absent to keep it (calendar.keep_words_choice, #1194)
+        if f.get(k) is not None:
+            body[k] = bool(f[k])
     if rule == "other":
         body["days"] = _days(f.get("days"), "number of days")
         if body["days"] is None:
@@ -138,9 +141,9 @@ def rule_words(b):
 
 
 def _whose(r, b):
-    """b with whose feed shows its words (show_by, show_name: calendar.words_for); show only while someone's does"""
-    by, name = calendar.words_for(b, r["created_by"], r["created_name"])
-    return {**b, "show": by is not None, "show_by": by, "show_name": name}
+    """b as listed and kept from now on: show_for, whose feeds show its words (calendar.words_for), in place of show"""
+    out = {k: v for k, v in b.items() if k not in ("show", "show_by", "show_name")}
+    return {**out, "show_for": calendar.words_for(b, r["created_by"], r["created_name"], r["changed_by"])}
 
 
 def _shown(r, b, imports):
@@ -155,7 +158,7 @@ def _shown(r, b, imports):
 
 def _rows(db, pid):
     return [(r, _whose(r, json.loads(crypto.dec(r["body"])))) for r in db.execute(
-        """SELECT id, body, import_id, created_by, created_name, created, changed_name, changed FROM records_requests
+        """SELECT id, body, import_id, created_by, created_name, created, changed_by, changed_name, changed FROM records_requests
            WHERE profile_id=? ORDER BY id""", (pid,)).fetchall()]
 
 
@@ -178,7 +181,7 @@ def listing(db, pid, raw=False):
 
 
 def get(db, pid, rid):
-    r = db.execute("SELECT body, created_by, created_name FROM records_requests WHERE id=? AND profile_id=?", (rid, pid)).fetchone()
+    r = db.execute("SELECT body, created_by, created_name, changed_by FROM records_requests WHERE id=? AND profile_id=?", (rid, pid)).fetchone()
     return _whose(r, json.loads(crypto.dec(r["body"]))) if r else None
 
 
@@ -244,6 +247,11 @@ def from_export(x):
     return check(x, date.today())
 
 
+def _theirs(b, uid):
+    """whether person uid chose to show b's words in their own feed (a feed of no one's, uid None: never)"""
+    return uid is not None and any(p["id"] == uid for p in b["show_for"])
+
+
 def feed_events(db, pid, uid):
     """The requests the calendar feed of person uid lists: waiting or extended, on their due day. [{ident, day,
     summary, words}]: who it went to only when uid chose to show it (#1194: no one else's choice)."""
@@ -253,7 +261,7 @@ def feed_events(db, pid, uid):
             continue
         first, ext = due(b)
         day = ext if b["extended"] and ext else first
-        words = b["show_by"] == uid
+        words = _theirs(b, uid)
         out.append({"ident": f"request|{r['id']}", "day": day, "words": words,
                     "summary": f"Records request to {b['to']}: response due" if words else GENERIC})
     return out

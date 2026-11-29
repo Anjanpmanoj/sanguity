@@ -13939,6 +13939,28 @@ def main():
                 settle(300)
                 undo1138.append(js("[DATA.followups[0].due, DATA.followups[0].said, document.getElementById('dtitle').textContent]"))
                 check("…Remove, focus on the toast's Undo, which puts it back as it was", undo1138 == [True, [due1138, "in 3 months", "Repeat bloodwork (fictional)"]], undo1138)
+                # (#1194) a save sends only the saver's own choice: Mark done sends no show (another member's tick is
+                # neither handed to the owner nor ended), and the form's own box is the owner's alone, with a box of
+                # its own to end the others'
+                js("DATA.followups[0].show_for = [{id: 999999, name: 'eddie (fictional)'}]; openFollowup(DATA.followups[0].id)")
+                settle(300)
+                with page.expect_request(lambda q: q.method == "PUT" and "/followups/" in q.url) as put1194:
+                    page.click("#dbody button:text-is('Mark done')")
+                page.wait_for_function("DATA.followups[0].done", timeout=20000)
+                sent1194 = json.loads(put1194.value.post_data)
+                js("DATA.followups[0].show_for = [{id: 999999, name: 'eddie (fictional)'}]; openFollowup(DATA.followups[0].id)")
+                settle(300)
+                page.click("#dbody button:text-is('Edit')")
+                settle(300)
+                form1194 = js("[...document.querySelectorAll('#dbody .jform .toggle')].map(l => [l.textContent, l.querySelector('input').checked, l.querySelector('input').disabled])")
+                check("…Mark done sends no show, so no one's choice moves (#1194); the form's box is the owner's own, another's ended by its own box",
+                      "show" not in sent1194 and form1194 == [["Show its words in my calendar", False, False],
+                                                              ["Keep showing it in eddie (fictional)'s feed, as they chose", True, False]], [sent1194, form1194])
+                page.click("#dbody button:text-is('Cancel')")
+                settle(200)
+                page.click("#dbody button:text-is('Mark not done')")
+                page.wait_for_function("!DATA.followups[0].done", timeout=20000)
+                settle(300)
                 page.keyboard.press("Escape")
                 menu_click(page, "#fuAddLink")
                 page.wait_for_function("document.getElementById('dtitle')?.textContent === 'Add a follow-up'", timeout=10000)

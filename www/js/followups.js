@@ -65,17 +65,26 @@ function fuDrawerPart(e) {
   return out;
 }
 
-/* (#1194) Show its words / who it went to: in the calendar feed of the person who ticked it alone (show_by, show_name),
-   never another member's; someone else's choice is theirs to change. For follow-ups and records requests (requests.js) */
-const wordsMine = x => x?.show_by != null && x.show_by === ME?.user?.id;
-const wordsFeed = (x, words, generic) => !x.show ? `As “${generic}”`
-  : wordsMine(x) ? `As “${words}” in your feed; “${generic}” in other people's` : `As “${generic}” in yours; its words in ${x.show_name}'s, who chose them`;
-function wordsBox(x, id, label, generic) {   // -> [the box, its row, its hint]
-  const theirs = !!x?.show && !wordsMine(x);
-  const box = el("input", {type: "checkbox", id, checked: x?.show && !theirs ? true : null, disabled: theirs || null});
-  return [box, el("div", {class: "btns"}, el("label", {class: "toggle"}, box, label)),
-    el("p", {class: "hint", text: theirs ? `${x.show_name} chose to show this in their own calendar feed; only they can change that. Yours says only “${generic}”.`
-      : `Calendar apps keep the feed on their servers, so unless you tick this, it says only “${generic}” there. Ticked, it shows in your own feed alone, never in other people's.`})];
+/* (#1194) Show its words / who it went to: in the calendar feeds of the people who ticked it alone (show_for, one each),
+   never another member's. Each person's box is their own; a save sends only the saver's own choice (none: kept as it
+   was), and an owner may end the others'. For follow-ups and records requests (requests.js) */
+const wordsMine = x => !!x?.show_for?.some(p => p.id === ME?.user?.id);
+const wordsOthers = x => (x?.show_for || []).filter(p => p.id !== ME?.user?.id).map(p => p.name);
+const wordsNames = ns => ns.length < 2 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns.at(-1)}`;
+const wordsFeed = (x, words, generic) => {
+  const mine = wordsMine(x), others = wordsOthers(x);
+  return (mine ? `As “${words}” in your feed` : `As “${generic}”${others.length ? " in yours" : ""}`) +
+    (others.length ? `; its words in ${wordsNames(others)}'s, who chose them` : mine ? `; “${generic}” in other people's` : "");
+};
+function wordsBox(x, id, label, generic) {   // -> [what a save sends of it, its row, its hint, the owner's box for the others'?]
+  const others = wordsOthers(x);
+  const box = el("input", {type: "checkbox", id, checked: wordsMine(x) || null});
+  const keep = others.length && PROFILE?.role === "owner" ? el("input", {type: "checkbox", id: id + "-others", checked: true}) : null;
+  return [() => ({show: box.checked, ...(keep ? {show_others: keep.checked} : {})}),
+    el("div", {class: "btns"}, el("label", {class: "toggle"}, box, label)),
+    el("p", {class: "hint", text: `Calendar apps keep the feed on their servers, so unless you tick this, it says only “${generic}” there. Ticked, it shows in your own feed alone, never in other people's.` +
+      (others.length ? ` ${wordsNames(others)} chose to show it in their own feed${keep ? "" : "; only they or an owner can change that"}.` : "")}),
+    keep && el("div", {class: "btns"}, el("label", {class: "toggle"}, keep, `Keep showing it in ${wordsNames(others)}'s feed, as they chose`))];
 }
 
 /* a follow-up's own drawer */
@@ -94,7 +103,7 @@ function openFollowup(id) {
       ["Added by", f.by || ""]], "facts")),
     el("div", {class: "btns"}, e ? goBtn("Open the record", () => openEvent(e)) : null,
       canEdit() ? el("button", {class: "btn needs-server", type: "button", text: f.done ? "Mark not done" : "Mark done", onclick: async () => {
-        const j = await ownSend("PUT", `followups/${f.id}`, {...f, done: !f.done});
+        const j = await ownSend("PUT", `followups/${f.id}`, {...f, done: !f.done});   // (#1194) no show: everyone's choice kept
         if (j) { openFollowup(f.id); announce(f.done ? "Marked not done." : "Marked done."); }
       }}) : null,
       canEdit() ? el("button", {class: "btn needs-server", type: "button", text: "Edit", onclick: () => fuForm(f)}) : null,
@@ -132,15 +141,15 @@ function fuForm(f, e = null) {
   const onBox = row("Date", due), inBox = el("div", {class: "jwhen"}, row("How many", n), row("Of", unit));
   const shown = () => { onBox.hidden = when.value !== "on"; inBox.hidden = when.value !== "in"; };
   when.onchange = shown; shown();
-  const [show, showRow, showHint] = wordsBox(f, id("show"), "Show its words in my calendar", "Sanguity follow-up");
-  const form = el("form", {class: "jform", novalidate: true}, row("What to do", text), row("When", when), onBox, inBox, showRow, showHint,
+  const [shows, ...showRows] = wordsBox(f, id("show"), "Show its words in my calendar", "Sanguity follow-up");
+  const form = el("form", {class: "jform", novalidate: true}, row("What to do", text), row("When", when), onBox, inBox, ...showRows,
     el("div", {class: "btns"}, el("button", {class: "btn primary needs-server", type: "submit", text: f ? "Save" : "Add follow-up"}),
       el("button", {class: "btn", type: "button", text: "Cancel", onclick: () => f ? openFollowup(f.id) : e ? openEvent(e) : closeDrawer()})), msg);
   form.onsubmit = async ev => {
     ev.preventDefault();
     const bad = (t, x) => { sayIn(msg, t, true); x.focus(); };
     if (!text.value.trim()) return bad("Say what the follow-up is.", text);
-    const out = {text: text.value.trim(), about, show: show.checked, done: f ? f.done : false};
+    const out = {text: text.value.trim(), about, ...shows(), done: f ? f.done : false};
     if (when.value === "on") { if (!due.value) return bad("Give the date.", due); out.due = due.value; }
     if (when.value === "in") {
       const k = +n.value;
