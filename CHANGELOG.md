@@ -4353,6 +4353,10 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   as it's built past about 320 MB, its text counted with its tags, a visit record's health system read from its
   header's first 20,000 elements, and an upload's JSON (FHIR, CareSpace, MyChart, Sanguity's own, an insurer's
   claims) refused before it's read when it would take more than about 512 MB, its text counted too (#1186).
+- An upload is read in a process of its own, not the server's: one crafted to take a long time or a great deal of
+  memory takes that process's, the server goes on answering everyone, and a file that needs more than 1.5 GB or 10
+  minutes is refused, saying "This file needs more time or memory to read than this server allows" (#1186). A
+  connected source's pull is read the same way.
 
 ### Upgrade notes
 

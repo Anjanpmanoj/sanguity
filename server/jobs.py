@@ -36,7 +36,7 @@ import collections, contextlib, json, logging, os, posixpath, queue, re, threadi
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import activity, config, crossmatch, crypto, db as dbm, export, importers as registry, labmap, preview, profiles as prof, records, uploads, watch_store
+from . import activity, config, crossmatch, crypto, db as dbm, export, importers as registry, labmap, preview, profiles as prof, records, sandbox, uploads, watch_store
 
 log = logging.getLogger("sanguity.jobs")
 
@@ -717,33 +717,29 @@ def _read(db, jid, name, files, pid=None, options=None):
     """Pick the importer (or take the one asked for), parse and check: (module, data, warnings, mark, signs). An importer
     that can read menstrual cycle records (READS_CYCLE: Apple Health's, #223) is asked to only for a profile with cycle
     tracking on; otherwise it never reads them. mark: how tracking stood when it was asked (cycle_tracking.mark), or
-    None when it wasn't (#539: asked again before the preview is written)."""
+    None when it wasn't (#539: asked again before the preview is written). The files are read in a child process
+    (sandbox, #1186): one that needs more time or memory than it may take is refused, and the server goes on."""
     if not files:
         raise Failed("The upload is empty.")
-    tied = []
-    if name:
-        mod = registry.get(name)
-        if not mod:
-            raise Failed(f"There's no importer called {name!r}.")
-    else:
-        hit = registry.match(files)
-        mod, tied = hit["importer"], hit["tied"]
-        if not mod:
-            raise Failed(no_match_message())
-    _stage(db, jid, "parsing", mod.NAME)
+    if name and not registry.get(name):
+        raise Failed(f"There's no importer called {name!r}.")
     from . import cycle_tracking
-    mark = cycle_tracking.mark(db, pid) if getattr(mod, "READS_CYCLE", False) and pid else None
+    mark = cycle_tracking.mark(db, pid) if pid else None
     mark = mark if mark and mark[0] else None
-    money = (options or {}).get("money_out") if getattr(mod, "MONEY_OUT", False) else None
-    out = mod.parse(files, cycle=True) if mark else mod.parse(files, money_out=money) if money else mod.parse(files)
-    problems = registry.check(out, files)
-    if problems:
-        raise Failed(f"The {mod.LABEL} importer returned records Sanguity can't load: " + "; ".join(problems[:5]) + ".")
-    warnings = [str(w) for w in out.get("warnings") or []]
-    if tied:
-        warnings.insert(0, f"These files also look like {', '.join(m.LABEL for m in tied)}; read them as {mod.LABEL}.")
+    money = (options or {}).get("money_out") or None   # reread's (#1199): the child passes it to a MONEY_OUT importer
+    out = sandbox.run("server.importers:read", name, files, bool(mark), money,
+                      on_message=lambda found: _stage(db, jid, "parsing", found))
+    if out is None:
+        raise Failed(no_match_message())
+    mod = registry.get(out["importer"])
+    if out["problems"]:
+        raise Failed(f"The {mod.LABEL} importer returned records Sanguity can't load: " + "; ".join(out["problems"]) + ".")
+    warnings = out["warnings"]
+    if out["tied"]:
+        warnings.insert(0, f"These files also look like {', '.join(registry.get(n).LABEL for n in out['tied'])}; "
+                           f"read them as {mod.LABEL}.")
     signs = out.get("signs") if getattr(mod, "MONEY_OUT", False) and isinstance(out.get("signs"), dict) else None
-    return mod, out["data"], warnings, mark, signs or None
+    return mod, out["data"], warnings, mark if out["cycle"] else None, signs or None
 
 
 def summarise(data):

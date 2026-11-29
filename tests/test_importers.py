@@ -133,6 +133,15 @@ class Registry(unittest.TestCase):
         self.assertTrue(any("'dup'" in line and "one" in line and "two" in line for line in logs.output))
 
 
+def typed(x):
+    """x as nested tuples of each value's type and value, in order (a FHIR number's text too), to compare two reads by."""
+    if isinstance(x, dict):
+        return ("dict", tuple((typed(k), typed(v)) for k, v in x.items()))
+    if isinstance(x, (list, tuple, set, frozenset)):
+        return (type(x).__name__, tuple(typed(v) for v in (sorted(x, key=repr) if isinstance(x, (set, frozenset)) else x)))
+    return (type(x).__qualname__, x, getattr(x, "text", None))
+
+
 class Fixtures(unittest.TestCase):
     """Each importer reads each of its fixture uploads, is the one the registry picks, and keeps to the contract."""
 
@@ -157,6 +166,12 @@ class Fixtures(unittest.TestCase):
                 if os.path.exists(expected):
                     with open(expected, encoding="utf-8") as f:
                         self.assertEqual(json.loads(json.dumps(out)), json.load(f))
+                # (#1186) read in a child process as a job reads it (server.sandbox): the same records, value for value
+                # and type for type (a FHIR number keeps how it was written), as read here
+                from server import sandbox
+                here = reg.read(lambda found: None, None, files, False)
+                there = sandbox.run("server.importers:read", None, files, False)
+                self.assertEqual(typed(there), typed(here))
 
 
 class SanguityImporter(unittest.TestCase):

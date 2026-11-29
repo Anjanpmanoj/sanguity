@@ -78,7 +78,7 @@ it when its preview is saved.
 import collections, contextlib, hashlib, io, json, logging, os, re, shutil, tempfile, threading, urllib.parse
 
 from . import activity, config, connections as conns, crossmatch, crypto, db as dbm, importers as registry, jobs, labmap, medications
-from . import notify, outside, preview, profiles as prof, records, smart, uploads
+from . import notify, outside, preview, profiles as prof, records, sandbox, smart, uploads
 from .importers import common
 
 log = logging.getLogger("sanguity.sync")
@@ -630,8 +630,10 @@ def _fold_first(db, c, jid, iid):
 # ---------------------------------------------------------------- a later pull: new records added, changed ones updated in place
 
 def _parse(files):
-    try:
-        data = registry.get("fhir").parse(files)["data"]
+    try:   # read in a child process, as an upload is (sandbox, #1186)
+        data = sandbox.run("server.importers:parse_with", "fhir", files)["data"]
+    except sandbox.Refused:
+        raise
     except ValueError:   # nothing in it Sanguity shows (only claims or patients, say)
         return None
     # details by event id as text, as everything here looks them up (and as a job's saved preview has them): the

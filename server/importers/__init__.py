@@ -194,3 +194,40 @@ def check(out, files=None):
             if isinstance(x, dict):
                 key_ok(f"{k} {i}", x, seen)
     return p
+
+
+# ------------------------------------------------------------------ read in a child process (server.sandbox, #1186)
+
+def read(found, name, files, cycle, money_out=None):
+    """What a job reads of an upload, run in a child process: the importer named (or the one match() picks), found(its
+    NAME) once it's picked, its parse (with cycle=True where cycle is and it READS_CYCLE; with money_out, the review's
+    reread, where it has MONEY_OUT, #1199) and check(), as plain values: {"importer", "problems"} with problems, else
+    {"importer", "tied" (NAMEs), "problems": [], "cycle" (whether it was asked to read cycle records), "data",
+    "warnings" (strings), "signs" (a MONEY_OUT importer's, a dict, or None)}; None when no importer recognises the
+    files."""
+    tied = []
+    if name:
+        mod = get(name)
+        if not mod:
+            raise ValueError(f"There's no importer called {name!r}.")
+    else:
+        hit = match(files)
+        mod, tied = hit["importer"], hit["tied"]
+        if not mod:
+            return None
+    found(mod.NAME)
+    reads = bool(cycle and getattr(mod, "READS_CYCLE", False))
+    money = money_out if getattr(mod, "MONEY_OUT", False) else None
+    out = mod.parse(files, cycle=True) if reads else mod.parse(files, money_out=money) if money else mod.parse(files)
+    problems = check(out, files)
+    if problems:
+        return {"importer": mod.NAME, "problems": problems[:5]}
+    signs = out.get("signs") if getattr(mod, "MONEY_OUT", False) and isinstance(out.get("signs"), dict) else None
+    return {"importer": mod.NAME, "tied": [m.NAME for m in tied], "problems": [], "cycle": reads, "data": out["data"],
+            "warnings": [str(w) for w in out.get("warnings") or []], "signs": signs or None}
+
+
+def parse_with(found, name, files):
+    """The importer named's parse of files, run in a child process (sync's pull): {"data", "warnings" (strings)}."""
+    out = get(name).parse(files)
+    return {"data": out["data"], "warnings": [str(w) for w in out.get("warnings") or []]}
