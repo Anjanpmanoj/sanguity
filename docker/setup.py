@@ -2,7 +2,8 @@
 """Setup for the Docker install. Runs as the one-shot "setup" service before the app starts.
 
   docker compose up -d --build                   every start: secrets and folders, then the built data
-  docker compose run --rm setup rebuild          rebuild the data after adding new exports
+  docker compose run --rm setup                  rebuild the data after adding new exports (what follows `setup`
+                                                 replaces its command: the whole of it, as for new-key, or nothing)
 
 Data: with a sources.json next to compose.yaml, the records are built from your exports (RECORDS_DIR) into
 DATA_DIR/build; the app loads that build into the first profile (and again after each rebuild). Without one, the

@@ -188,7 +188,7 @@ experimental and off by default: an admin turns them on under **Settings → Ins
 other people under **Settings → Install → Accounts and sign-in** (for admins), then share profiles with them under **Profile → Sharing → People**.
 
 **Your records:** put each export in its own folder under `RECORDS_DIR` (default `./records`), copy
-`sources.example.json` to `sources.json` and describe them, then `docker compose run --rm setup rebuild`; the first profile picks up the rebuild automatically.
+`sources.example.json` to `sources.json` and describe them, then `docker compose run --rm setup` (setup rebuilds the data each time it runs); the first profile picks up the rebuild automatically.
 Dashboard preferences (key labs, lab nicknames, visits counted as workouts, milestones...) are changed on the
 **Settings** page, per profile; a `settings.json` (on a checkout install next to `compose.yaml`, on a release
 install in `./config`; see
@@ -200,7 +200,7 @@ and aren't read from the file after that (see `corrections.example.json`).
 
 | Command | What it does |
 |---|---|
-| `docker compose run --rm setup rebuild` | Rebuild the data after adding or updating exports |
+| `docker compose run --rm setup` | Rebuild the data after adding or updating exports |
 | `docker compose exec app python -m server.manage reset-password NAME` | One-time password for a locked-out account |
 | `docker compose exec app python -m server.manage list` | Accounts, profiles and who has which role |
 | `docker compose exec app python -m server.manage remove-user NAME --hand-to OTHER` | Delete an account for good (also under **Settings → Install → Accounts and sign-in**); profiles only it owned go to OTHER |

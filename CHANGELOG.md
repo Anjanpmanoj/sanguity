@@ -4300,6 +4300,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - On an install from a git checkout, "What is this test?" links show again: compose.yaml mounts `lab-test-pages.json`
   for the app, where `/api/lab-test-pages` answered 500; `deploy/check.py` checks it mounts every file the server
   reads that the released image copies (#1195).
+- The README's command for rebuilding the data after adding exports is `docker compose run --rm setup`: `... setup
+  rebuild` asked Docker for a program named `rebuild`. `deploy/check.py` checks every `docker compose run` the docs
+  and messages give runs a program, or the service's own command (#1195).
 
 ### Upgrade notes
 

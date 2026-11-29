@@ -242,6 +242,41 @@ def checkout_app_files():
               mounted.get(at) == (os.path.normpath(src), True), mounted.get(at))
 
 
+RUN_CMD = re.compile(r"docker compose(?: -f \S+)? run ([^`|#;\"')]*?)(?: {2,}|$|[`|#;\"')])")
+RUN_VALUE_FLAGS = {"-v", "--volume", "-e", "--env", "-w", "--workdir", "-u", "--user", "--name", "--entrypoint", "-p", "--publish"}
+PROGRAMS = {"python", "python3", "sh"}   # what the image runs; a word after the service's name replaces its command
+
+
+def compose_run_commands():
+    """(#1195) Every `docker compose run SERVICE ...` the docs and messages give runs: what follows the service's name
+    replaces its whole command (no service has an entrypoint), so it is a program the image has, or nothing (setup's
+    own command, which rebuilds). `docker compose run --rm setup rebuild` asked Docker for a program named rebuild."""
+    known = set()
+    for name in ("compose.yaml", "compose.release.yaml"):
+        services = load_yaml(os.path.join(ROOT, name))["services"]
+        known |= set(services)
+        check(f"{name}: no service has an entrypoint (what follows `run SERVICE` is its command)",
+              not any("entrypoint" in svc for svc in services.values()))
+    places = [os.path.join(ROOT, n) for n in ("README.md", "CONTRIBUTING.md", "SECURITY.md")]
+    for sub, ext in (("docs", ".md"), ("deploy", ".md"), ("docker", ".py"), ("server", ".py")):
+        for root, _, names in os.walk(os.path.join(ROOT, sub)):
+            places += [os.path.join(root, n) for n in names if n.endswith(ext)]
+    found = []
+    for path in places:
+        if not os.path.isfile(path):
+            continue
+        for n, line in enumerate(open(path, encoding="utf-8"), 1):
+            for m in RUN_CMD.finditer(line.rstrip("\n").rstrip("\\")):
+                words, args = m.group(1).split(), []
+                while words and words[0].startswith("-"):   # run's own options, and the values some take
+                    words = words[2:] if words[0] in RUN_VALUE_FLAGS else words[1:]
+                service, args = (words[0], words[1:]) if words else ("", [])
+                found.append(f"{os.path.relpath(path, ROOT)}:{n}")
+                check(f"{os.path.relpath(path, ROOT)}:{n}: `docker compose run {service}` runs a program or its own command",
+                      service in known and (not args or args[0] in PROGRAMS), " ".join(words))
+    check("the docs' `docker compose run` commands are found", len(found) >= 3, found)
+
+
 def env_example():
     """(#1158) .env.example sets none of the server's settings nor of the ones an install may manage, and shows the latter
     only commented out ("# NAME=..."); it names no page setting at all (they're changed on the page)."""
@@ -623,6 +658,7 @@ def main():
         for name in ("compose.yaml", "compose.release.yaml"):
             compose_settings(name)
         checkout_app_files()
+        compose_run_commands()
         env_example()
         image_and_allinone()
         web_and_https()
