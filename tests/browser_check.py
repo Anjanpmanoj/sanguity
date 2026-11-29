@@ -5062,6 +5062,17 @@ def closing_1197_check(check, browser, base, cookies):
         check("Emergency card's editor with lines on it (#1197 items 1 and 2): no wider than the screen at 320, 375 and 412 px with text at 200% "
               "and as usual, each line's box and its move and Remove buttons on it (they ran to 463 px)", not got, got)
 
+        # ---- items 3 and 4: Settings → Notifications' topic address, a long one (the server's reply stood in for)
+        topic = "https://ntfy.home.example.net/sanguity-pKu2xQ7vLr9sT3wYb6nE4hJd"
+        reply = {"set_up": True, "host": "ntfy.home.example.net", "topic": topic, "profiles": [{"id": 1, "name": "Profile one", "results": False, "doses": False}]}
+        page.route("**/api/me/notify", lambda r: r.fulfill(json=reply) if r.request.method == "GET" else r.continue_())
+        page.goto(base + "/settings.html?profile=1#notify")
+        page.wait_for_function("t => document.getElementById('notifyTopic')?.textContent === t", arg=topic, timeout=20000)
+        got = fits("Settings → Notifications")
+        page.unroute("**/api/me/notify")
+        check("…Settings → Notifications with a long topic address: no wider than the screen at 320, 375 and 412 px with text at 200% and as usual, "
+              "Copy and Send a test on it (#1197 items 3 and 4: 349 px at 320 as usual, 670 px at 200%)", not got, got)
+
     except Exception as e:
         check("The closing check's layout and contrast fixes (#1197) ran", False, stopped(e))
     finally:
