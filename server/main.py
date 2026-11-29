@@ -660,13 +660,14 @@ def login(body: Login, request: Request, response: Response, db=Depends(get_db))
     return {"must_change_pw": bool(u["must_change_pw"])}
 
 
-def second_step(db, u, first):
+def second_step(db, u, first, checked_at=True):
     """The second step's answer after a right first one (first: "password", or "oidc" for a sign-in provider's that
-    didn't say it used more than one factor, #1109), where account u has a code or a passkey; else None."""
+    didn't say it used more than one factor, #1109), where account u has a code or a passkey; else None. checked_at:
+    when the first step last checked its person, as _start_session takes it (the provider's auth_time, #1187)."""
     keys_n = passkeys.count(db, u["id"])
     if not (u["totp_secret"] or keys_n):
         return None
-    return {"two_factor": True, "ticket": _tickets.issue(u["id"], first),
+    return {"two_factor": True, "ticket": _tickets.issue(u["id"], first, checked_at),
             "methods": {"code": bool(u["totp_secret"]), "passkey": keys_n > 0,
                         **({"codes_stopped": True} if accounts.codes_stopped(u) else {}),   # (#928: a recovery code still works)
                         "sites": passkeys.sites(db, u["id"])}}   # where they were made, for a page at 127.0.0.1 (#535)
@@ -680,13 +681,20 @@ class _Tickets:
     def __init__(self):
         self._t, self._lock = {}, threading.Lock()
 
-    def issue(self, uid, first="password"):
+    def issue(self, uid, first="password", checked_at=True):
         token, now = sec.new_token(), dbm.now()
         with self._lock:
             if len(self._t) >= self.MAX:
                 self._t = {k: v for k, v in self._t.items() if v[1] > now}
-            self._t[sec.token_hash(token)] = [uid, now + self.TTL, 0, first]
+            self._t[sec.token_hash(token)] = [uid, now + self.TTL, 0, first, checked_at]
         return token
+
+    def checked_at(self, token):
+        """When the ticket's first step checked its person, as _start_session takes it: True (just now, a password
+        typed here), or the sign-in provider's auth_time, or None (it didn't say) (#1187's review)."""
+        with self._lock:
+            t = self._t.get(sec.token_hash(token or ""))
+            return t[4] if t else None
 
     def first(self, token):
         """How the ticket's first step was passed: "password", or "oidc" (#1109), for the security log."""
@@ -838,7 +846,7 @@ def login_passkey(body: PasskeyFinish, request: Request, response: Response, db=
         if not want:
             raise HTTPException(401, "That took too long. Enter your password again.")
     try:
-        uid, name = passkeys.authenticate(db, body.state[:200], body.credential, ticket=(body.ticket or "")[:200] or None)
+        uid, name, person = passkeys.authenticate(db, body.state[:200], body.credential, ticket=(body.ticket or "")[:200] or None)
     except passkeys.PasskeyError as e:
         if not e.counted:   # (#1187's review) a state that matches nothing: not counted, nor kept as a failed sign-in
             _audit("login.refused", request, warn=False, step="passkey", reason=str(e)[:200])
@@ -856,10 +864,13 @@ def login_passkey(body: PasskeyFinish, request: Request, response: Response, db=
         _audit("login.fail", request, step="passkey", reason="account disabled", uid=uid)
         raise HTTPException(401, "That account can't sign in.")
     first = _tickets.first(body.ticket[:200]) if body.ticket else None
+    # (#1187's review) fresh from now only where the passkey verified its person (a PIN or a fingerprint) or the first
+    # step was typed here: after a provider's sign-in, a tap alone keeps the provider's time, as its sign-in would
+    checked_at = True if person or not body.ticket else _tickets.checked_at(body.ticket[:200])
     if body.ticket:
         _tickets.used(body.ticket[:200])
     _remember_device(request, response, db, uid)
-    _start_session(request, response, db, uid, first + " + passkey" if first else "passkey")
+    _start_session(request, response, db, uid, first + " + passkey" if first else "passkey", checked_at=checked_at)
     return {"must_change_pw": must_change(db, u), "username": u["username"]}
 
 
@@ -1056,7 +1067,7 @@ def reauth_passkey(body: PasskeyFinish, request: Request, s=Depends(user), db=De
     if (w := sec.throttle.wait(*keys)):
         raise HTTPException(429, f"Too many failed tries. Try again in {w} seconds.", headers={"Retry-After": str(w)})
     try:
-        uid, _ = passkeys.authenticate(db, body.state[:200], body.credential, fresh=True)
+        uid, _, _ = passkeys.authenticate(db, body.state[:200], body.credential, fresh=True)   # (its person verified)
     except passkeys.PasskeyError as e:
         if e.counted:
             sec.throttle.fail(*keys)

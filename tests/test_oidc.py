@@ -29,6 +29,7 @@ from fastapi.testclient import TestClient   # noqa: E402
 from server import accounts, atrest, crypto, db as dbm, main, manage, oidc, profiles as prof, twofactor   # noqa: E402
 from tests import netguard   # noqa: E402
 from tests.fakeoidc import FakeOIDC   # noqa: E402
+from tests.softkey import SoftKey   # noqa: E402
 
 H = {"X-Sanguity": "1"}
 PW = {"ada": "a fictional admin's long passphrase", "kim": "seventeen quiet orange kites", "lee": "maple tunnel brisk saddle"}
@@ -448,6 +449,37 @@ class OIDC(unittest.TestCase):
         self.idp.token = {"amr": ["pwd", "mfa"], "auth_time": int(time.time()) + 3600}   # (a clock ahead: never later than now)
         c, r = self.oidc_sign_in()
         self.assertLessEqual(verified(), int(time.time()))
+        # (#1187's review) one factor said, so the account's second step: a passkey's tap alone keeps the provider's
+        # day-old time (a person at the browser can ask for the assertion without the key's PIN); a PIN or a
+        # fingerprint, or a typed code, is a fresh check of its own
+        unlink_kim = lambda: dbm.connect().execute("DELETE FROM oidc_identities WHERE user_id=?", (self.uid["kim"],))  # noqa: E731
+        here = {**H, "Origin": "http://localhost"}   # (passkeys need HTTPS, or this computer's own name)
+        ada = TestClient(main.app, base_url="http://localhost")
+        r = ada.post("/api/login", json={"username": "ada", "password": PW["ada"]}, headers=H)
+        self.assertEqual(ada.post("/api/login/code", json={"ticket": r.json()["ticket"], "code": self.code("ada")}, headers=H).status_code, 200)
+        key = SoftKey(origin="http://localhost")
+        o = ada.post("/api/me/passkeys/options", json={"password": PW["ada"]}, headers=here).json()
+        self.assertEqual(ada.post("/api/me/passkeys", json={"state": o["state"], "credential": key.create(o["options"]), "name": "Key"},
+                                  headers=here).status_code, 200)
+        try:
+            self.idp.token = {"auth_time": int(time.time()) - 86400}
+            for user_verified, fresh in ((False, False), (True, True)):
+                c, url = self.start(TestClient(main.app, base_url="http://localhost"))
+                t = self.come_back(c, url).json()["ticket"]
+                o = c.post("/api/login/passkey/options", json={"ticket": t}, headers=here).json()
+                r = c.post("/api/login/passkey", json={"state": o["state"], "credential": key.get(o["options"], verified=user_verified),
+                                                       "ticket": t}, headers=here)
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertEqual(c.get("/api/me").json()["user"]["username"], "ada")
+                unlink_kim()
+                self.assertEqual(link_kim(c).status_code == 200, fresh, user_verified)
+            c, url = self.start(TestClient(main.app, base_url="http://localhost"))
+            t = self.come_back(c, url).json()["ticket"]
+            self.assertEqual(c.post("/api/login/code", json={"ticket": t, "code": self.code("ada")}, headers=H).status_code, 200)
+            unlink_kim()
+            self.assertEqual(link_kim(c).status_code, 200, "a typed code: fresh")
+        finally:
+            dbm.connect().execute("DELETE FROM passkeys WHERE user_id=?", (self.uid["ada"],))
 
     def test_made_up_returns_dont_count_and_a_known_browser_counts_on_its_own(self):   # #1187
         """Everyone behind one reverse proxy has its address: a return whose state matches nothing isn't counted (it

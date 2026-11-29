@@ -210,7 +210,7 @@ def authentication_options(db, origin, uid=None, fresh=False, ticket=None):
 
 def authenticate(db, state, credential, fresh=False, ticket=None):
     """Check a sign-in, or with fresh the fresh check (a challenge issued for it, #930); returns (user id, passkey
-    name). With a state issued for an account, only its passkeys do, and only with the ticket it was issued for (#1065:
+    name, whether it verified the person: #1187's review, a tap alone after a provider's sign-in isn't a fresh one). With a state issued for an account, only its passkeys do, and only with the ticket it was issued for (#1065:
     after the password, its person needn't be verified). The person must have been verified (a PIN or a fingerprint,
     not a tap alone) where the challenge asked for it: a sign-in without the password, and the fresh check."""
     c = challenges.take(state)
@@ -236,4 +236,4 @@ def authenticate(db, state, credential, fresh=False, ticket=None):
             raise PasskeyError(UNVERIFIED, 401) from None
         raise PasskeyError(f"The passkey didn't check out ({e}).", 401) from None
     db.execute("UPDATE passkeys SET sign_count=?, last_used=? WHERE id=?", (v.new_sign_count, dbm.now(), row["id"]))
-    return row["user_id"], row["name"]
+    return row["user_id"], row["name"], bool(v.user_verified)
