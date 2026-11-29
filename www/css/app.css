@@ -1544,7 +1544,7 @@ dialog.ins-desk:not([open]){display:none}
 .ec-sec>legend{font-weight:var(--fw-semibold);padding:0 var(--sp-1)}
 .ec-place,.ec-pick,.ec-lines>li,.ec-addrow,.ec-sugs li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-3)}
 .ec-moves{display:inline-flex;gap:var(--sp-1);margin-left:auto}
-.ec-lines,.ec-sugs ul{list-style:none;margin:0 0 var(--sp-2);padding:0;display:grid;gap:var(--sp-1)}
+.ec-lines,.ec-sugs ul{list-style:none;margin:0 0 var(--sp-2);padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-1)}   /* a row no wider than the list: its box's 12rem then wraps its buttons under it, not past the screen (#1197) */
 .ec-lines input,.ec-addrow input,.ec-name input{flex:1 1 12rem;min-width:0;max-width:100%}
 .ec-sugs li>span:first-child{flex:1 1 12rem;min-width:0;overflow-wrap:anywhere}
 .ec-dets{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr));gap:var(--sp-2);margin:0 0 var(--sp-2)}

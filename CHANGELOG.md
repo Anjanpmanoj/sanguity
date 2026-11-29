@@ -4314,6 +4314,10 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   again in another tab, then shows the form again to save it (or leaves without saving, if asked to). Someone else
   signing in in the same browser doesn't bring the page back for them (#1202).
 
+### Fixed
+- The emergency card's editor no longer scrolls sideways on a phone with larger text: each line's box, move and Remove
+  buttons stay on the screen, the buttons under the box at 320 to 412 px (#1197).
+
 ### Upgrade notes
 
 From an install made before accounts:

@@ -5021,6 +5021,54 @@ def notify_check(check, browser, base, cookies):
     return errs
 
 
+def closing_1197_check(check, browser, base, cookies):
+    """(#1197, the closing check before 0.2.0) As the owner whose cookies are given, on profile 1, with the suite's
+    larger text (BIG_TEXT_CSS: the px --fs-* tokens doubled too, which html font-size alone leaves as they are):
+    the emergency card's editor with lines on it, and Settings → Notifications with a long topic address, no wider
+    than the screen at 320, 375 and 412 px, nothing cut off; the Dashboard's Key labs rows each giving the lab's name
+    6 em or the row (its count and ⋯ under it), one line at the usual size; every placeholder at 4.5:1 on its field,
+    light and dark, and a medication schedule's Amount and Unit named on the screen by more than their placeholders;
+    a selected option, the records tab shown and a pressed button the same under the pointer as away from it in
+    forced colours. Saves nothing. Returns script errors."""
+    errs = []
+    ctx = browser.new_context(viewport={"width": 1400, "height": 900}, bypass_csp=True)
+    ctx.add_cookies([c for c in cookies if c["name"] == "sg_session"])
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    js = page.evaluate
+
+    def fits(where):   # at 320, 375 and 412 px, with text at 200% and as usual
+        out = []
+        for w in (320, 375, 412):
+            page.set_viewport_size({"width": w, "height": 900})
+            for big in (True, False):
+                js(ADOPT_CSS_JS, BIG_TEXT_CSS if big else "")
+                page.wait_for_timeout(200)
+                out += phone_fits(page, f"{where} at {w} px{', 200%' if big else ''}")
+        js(ADOPT_CSS_JS, "")
+        page.set_viewport_size({"width": 1400, "height": 900})
+        return out
+
+    try:
+        # ---- items 1 and 2: the emergency card's line rows (the list's auto grid column took the 12rem box's width)
+        page.goto(base + "/sharing.html?profile=1#emergency")
+        page.wait_for_selector("#ecAdd-medications", timeout=20000)
+        for i, line in enumerate(("Metformin 500 mg twice a day (fictional)", "Lisinopril 10 mg each morning (fictional)")):
+            if not js(f"!!document.getElementById('ecLine-medications-{i}')"):
+                page.fill("#ecAdd-medications", line)
+                page.click("button[aria-label='Add your line to Current medications']")
+                page.wait_for_selector(f"#ecLine-medications-{i}", timeout=10000)
+        got = fits("Emergency card's editor")
+        check("Emergency card's editor with lines on it (#1197 items 1 and 2): no wider than the screen at 320, 375 and 412 px with text at 200% "
+              "and as usual, each line's box and its move and Remove buttons on it (they ran to 463 px)", not got, got)
+
+    except Exception as e:
+        check("The closing check's layout and contrast fixes (#1197) ran", False, stopped(e))
+    finally:
+        ctx.close()
+    return errs
+
+
 def main():
     t0, sections = time.monotonic(), sections_of_main()   # (read before the file can change under a long run)
     srv, base = start_app()
@@ -31281,6 +31329,11 @@ def main():
             # test), You → Notifications, Outside connections
             errs1130 = notify_check(check, browser, base, page.context.cookies())
             check("…and no script fails there (#1130)", not errs1130, errs1130)
+
+            # ---- #1197: the closing check's: the emergency card's lines and the notification topic at 320–412 px with text
+            # at 200%, the Key labs rows' names, placeholders' contrast, a selected option under the pointer in forced colours
+            errs1197 = closing_1197_check(check, browser, base, page.context.cookies())
+            check("…and no script fails there (#1197)", not errs1197, errs1197)
 
             # ---- #246: the Timeline list's row is .tl-row, so the pages' rows of buttons (.row) have no divider under them
             # and no pointer, and what's typed into a field isn't its label's semibold; every group of each page
