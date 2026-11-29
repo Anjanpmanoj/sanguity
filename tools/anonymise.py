@@ -1131,14 +1131,14 @@ class Anonymiser:
         dv = self.date_value(s)
         return s if dv is None else dv
 
-    def birth(self, s, dayfirst=None):
+    def birth(self, s, dayfirst=None, where=None):
         """A birth date: remembered in pass 1 (so the same date in free text is generalised too), then written as
         1 January of its moved year, in its own format."""
         if not isinstance(s, str) or not s.strip():
             return s
         m = HL7_TS.match(s.strip())
         if not m and not self.date_rx.search(s):   # birthName, birthPlace: no date, so cleaned as text
-            return self.text(s, flag=False)
+            return self.text(s, where, dayfirst=dayfirst)
         found = []
         if m and m.group("d"):
             found.append((int(m.group("y")), int(m.group("m")), int(m.group("d"))))
@@ -1170,12 +1170,12 @@ class Anonymiser:
         if self.collecting:
             self.births.update(found)
             if more:
-                self.text(s, flag=False)
+                self.text(s, flag=False, dayfirst=dayfirst)
             return s
         if m:   # an HL7 timestamp, of any precision
             return self.hl7(s, birth=True)
         # cleaned as text, so the words go too; the date is still kept to the year, as pass 1 remembered it
-        return self.text(s, flag=False) if more else self.dates(s, dayfirst)
+        return self.text(s, where, dayfirst=dayfirst) if more else self.dates(s, dayfirst)
 
     def hl7(self, s, birth=False):
         """An HL7 timestamp (YYYY[MM[DD[HHMM[SS]]]][+-ZZZZ]) moved, keeping its precision."""
@@ -1651,7 +1651,7 @@ class Anonymiser:
             return x
         where = self._where(path)
         if BIRTH_KEY.search(kn):
-            return self.birth(x)
+            return self.birth(x, where=where)
         if kl == "id" and rt and "resourceType" in parent:
             return self.ident(x)
         if kl in ("reference", "fullurl"):
@@ -1981,7 +1981,7 @@ class XmlFile:
         elif self.root == "HealthData":
             new = an.text(core, flag=False)
         elif BIRTH_KEY.search(l.replace("_", "").replace("-", "")):   # <dob>, <DateOfBirth> in an XML of its own
-            new = an.birth(core)
+            new = an.birth(core, where=self.where())
         else:
             new = an.date_value(core) or an.text(core, self.where())
         return lead + new + trail
@@ -2132,7 +2132,7 @@ def csv_file(an, dst, text, enc, bom, newline, delim):
             if not cell.strip():
                 new.append(cell)
             elif k == "birth":
-                new.append(an.birth(cell, dfirst.get(c)))
+                new.append(an.birth(cell, dfirst.get(c), where))
             elif k == "date":
                 dv = an.date_value(cell, dfirst.get(c))
                 if dv is None and not an.collecting and re.search(r"\d", cell) and not re.fullmatch(

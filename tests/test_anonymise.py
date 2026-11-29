@@ -576,6 +576,28 @@ class DateShift(unittest.TestCase):
         self.assertNotIn("1399", json.dumps(odd))
         self.assertEqual(text.count(f"DOB 1/01/{y} MRN "), 1, "a birth date beside other words is kept to the year too")
 
+    def test_free_text_under_a_birth_key_is_listed_as_kept(self):
+        long = "Born at 38 weeks at Tillamook General after my sister drove us from the cannery"
+        self.write("p.json", json.dumps({"seen": "2026-11-28", "birthHistory": long, "birthNote": "On 6/23/1978 " + long}))
+        self.write("r.xml", f'<?xml version="1.0"?><Record><BirthHistory>{long}</BirthHistory>'
+                   f'<DobNote>On 6/23/1978 {long}</DobNote><Seen>2026-11-28</Seen></Record>')
+        self.write("people.csv", f"Name,Birth Notes,Visit Date,DOB\nX,{long},11/28/2026,6/23/1978 {long}\n")
+        rep = run(os.path.join(self.work, "in"), os.path.join(self.work, "out"))
+        kept = {f"{r}: {w}" for r, w in rep["kept_text"]}
+        for w in ("p.json: birthHistory", "p.json: birthNote", "r.xml: Record/BirthHistory", "r.xml: Record/DobNote",
+                  "people.csv: line 2, column Birth Notes", "people.csv: line 2, column DOB"):
+            self.assertIn(w, kept, "everything kept is in the report's list")
+
+    def test_a_day_first_birth_column_beside_words(self):
+        self.write("people.csv", "Name,DOB,Visit\nA,23/06/1978,28/11/2026\nB,06/07/1981 (twin),27/11/2026\n")
+        self.write("labs.csv", "Date,Test,Value\n" + "".join(f"11/{d}/2026,Glucose,98\n" for d in range(13, 29)))
+        dst = os.path.join(self.work, "out")
+        rep = run(os.path.join(self.work, "in"), dst)
+        with open(os.path.join(dst, "people.csv"), encoding="utf-8") as f:
+            out = f.read()
+        y = (date(1981, 7, 6) + timedelta(days=rep["offset_days"])).year
+        self.assertIn(f"01/01/{y} (twin)", out, "the column's own day-first order, words or not")
+
     def test_a_dicom_uid_is_replaced(self):
         an = A.Anonymiser(seed=SEED)
         uid = "1.2.840.113619.2.55.3.781.20261002.468"
