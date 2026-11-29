@@ -459,10 +459,13 @@ class OIDC(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertTrue(any(ck.name == "sg_device" for ck in kim.cookies.jar))
         main.sec.throttle._fails.clear()
+        failures = lambda: dbm.connect().execute("SELECT COUNT(*) FROM signin_failures").fetchone()[0]  # noqa: E731
+        kept = failures()
         stranger = client()
         for i in range(25):
             r = stranger.post("/api/login/oidc/return", json={"state": f"made-up-{i}", "code": "x"}, headers=H)
             self.assertEqual(r.status_code, 401, r.text)
+        self.assertEqual(failures(), kept, "nor kept as failed sign-ins: anyone could add them without limit")
         self.assertEqual(self.oidc_sign_in()[1].status_code, 200, "made-up states aren't counted: a new browser still gets in")
         before = len(self.idp.requests)
         for _ in range(20):   # real starts, back with a code the provider never gave

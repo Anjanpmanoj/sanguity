@@ -95,7 +95,11 @@ def login_return(body: Return, request: Request, response: Response, db=Depends(
     try:
         entry, claims, mfa = oidc.finish(db, (body.state or "")[:200], body.code, request.cookies.get(name), body.error, ip=ip)
     except oidc.OidcError as e:
-        if e.status < 500 and e.counted:   # (a provider that didn't answer isn't the person's wrong try; nor a made-up state)
+        if not e.counted:   # (#1187's review) a state that matches nothing, or never reached the provider: neither
+            # counted nor kept as a failed sign-in (alerts.record), which anyone could add without limit; logged only
+            _audit("login.refused", request, warn=False, step="oidc", reason=str(e)[:200])
+            raise _refused(e) from None
+        if e.status < 500:   # (a provider that didn't answer isn't the person's wrong try)
             sec.throttle.fail(*keys)
         _audit("login.fail", request, step="oidc", reason=str(e)[:200])
         raise _refused(e) from None
