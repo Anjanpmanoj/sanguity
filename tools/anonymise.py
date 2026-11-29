@@ -169,8 +169,9 @@ TEXT_RULES = [
     ("PH", r"(?<![\w+])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?![\d-])"
            r"|(?<![\w+])\+\d{1,3}(?:[\s.-]?\(?\d{1,4}\)?){2,5}(?![\d-])"),
     # a hyphenated name that runs into a date of other separators ("Visit-Summary-11.28.2026", "scan-2026.11.28",
-    # "lab-results-11-28-2026_2"), which the code rule below would take as a whole
-    ("HYD", rf"(?<![A-Za-z0-9_-])(?P<hyd_p>[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*-(?:[A-Za-z0-9]+-)*)(?P<hyd_d>"
+    # "lab-results-11-28-2026_2"), which the code rule below would take as a whole; the prefix can't backtrack over the
+    # splits of a long run of letters and digits (a hex field), so the rule stays linear
+    ("HYD", rf"(?<![A-Za-z0-9_-])(?P<hyd_p>(?=[A-Za-z0-9-]*[A-Za-z])(?:[A-Za-z0-9]+-)+)(?P<hyd_d>"
             rf"[0-3]?\d(?P<hyd_s>[._/])[0-3]?\d(?P=hyd_s){YEAR}(?!\d)|{YEAR}(?P<hyd_t>[._/])[01]?\d(?P=hyd_t)[0-3]?\d(?!\d)"
             rf"|[0-3]?\d-[0-3]?\d-{YEAR}(?=_)|{YEAR}-[01]?\d-[0-3]?\d(?=_))"),
 ] + DATES + [

@@ -1031,6 +1031,14 @@ class Pieces(unittest.TestCase):
         for t in ("v1.2.3", "pg 12-13-14", "BP 120/80", "2 may", "28/Nov"):
             self.assertEqual(self.an.text(t), t, "not a date")
 
+    def test_a_long_run_of_letters_and_digits_is_cleaned_in_linear_time(self):
+        import time
+        self.an.finish_collecting()
+        long = "a" + "0123456789abcdef" * 12500   # 200,000 hex characters: a waveform or a hash list in one field
+        t = time.perf_counter()
+        self.an.text(long)
+        self.assertLess(time.perf_counter() - t, 1.5)
+
     def test_a_year_is_never_an_identifier(self):
         """A year in a code (Nov-2026, INV-2026-0042) or a resource's id "2026" leaves ISO dates of that year whole."""
         an = A.Anonymiser(seed=SEED)
