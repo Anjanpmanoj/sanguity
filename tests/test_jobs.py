@@ -653,7 +653,7 @@ class Jobs(unittest.TestCase):
             try:
                 with open(f"/proc/{pid}/stat") as f:
                     gone = f.read().rsplit(")", 1)[1].split()[0] in ("Z", "X")
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):   # (gone between the open and the read: ESRCH, as CI's run had it)
                 gone = True
             if gone or time.time() > end:
                 break
