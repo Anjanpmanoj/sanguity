@@ -1146,13 +1146,13 @@ class FollowUps(unittest.TestCase):
         self.assertEqual(r.status_code, status, r.text)
         return r.json()
 
-    def feed(self):
-        r = self.c["robin"].post(f"/api/profiles/{self.pid}/calendar", json={"tz": "UTC", "details": "full"}, headers=H)
+    def feed(self, who="lee", details="full"):
+        r = self.c[who].post(f"/api/profiles/{self.pid}/calendar", json={"tz": "UTC", "details": details}, headers=H)
         self.assertEqual(r.status_code, 200, r.text)
         try:
             text = client().get("/" + r.json()["path"]).text
         finally:
-            self.c["robin"].delete(f"/api/profiles/{self.pid}/calendar", headers=H)
+            self.c[who].delete(f"/api/profiles/{self.pid}/calendar", headers=H)
         return text, [e for e in parse(text)["events"] if "RRULE" not in e]
 
     def test_added_from_a_visit_and_listed_in_the_records(self):
@@ -1202,6 +1202,47 @@ class FollowUps(unittest.TestCase):
         r = self.c["lee"].put(f"/api/profiles/{self.pid}/followups/{done['id']}", json={"text": "Pick up the referral", "due": D(5)}, headers=H)
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(len(self.feed()[1]), 3, "not done again: back in the feed")
+
+    def test_its_words_only_in_the_feed_of_who_chose_them(self):   # #1194
+        """Show its words in my calendar: in that person's feed alone, never another member's (a viewer's Minimal feed
+        or an owner's Full one); someone else's change keeps that choice theirs, and their untick ends it; one ticked
+        before who ticked was kept is its author's; a viewer still can't write"""
+        j = self.add(text="Ask oncology about the biopsy result", due=D(9), show=True)
+        f = next(x for x in j["records"]["followups"] if x["id"] == j["id"])
+        self.assertEqual((f["show"], f["show_by"], f["show_name"]), (True, Calendar.uid["lee"], "lee"))
+        words = "biopsy"
+        self.assertIn(words, self.feed("lee", "minimal")[0], "the chooser's own feed, whatever its detail setting")
+        for who, details in (("kim", "minimal"), ("robin", "minimal"), ("robin", "full")):
+            text, evs = self.feed(who, details)
+            self.assertNotIn(words, text, f"{who}'s {details} feed")
+            self.assertEqual([unescape(e["SUMMARY"][1]) for e in evs], ["Sanguity follow-up"])
+        # the owner changes it, sending it back as it was (show and all): still lee's choice, not moved to robin's feed
+        r = self.c["robin"].put(f"/api/profiles/{self.pid}/followups/{j['id']}", json={**f, "due": D(11)}, headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertNotIn(words, self.feed("robin")[0])
+        self.assertIn(words, self.feed("lee")[0])
+        # nor ended by someone else's untick
+        r = self.c["robin"].put(f"/api/profiles/{self.pid}/followups/{j['id']}", json={**f, "show": False}, headers=H)
+        self.assertIn(words, self.feed("lee")[0])
+        self.assertEqual(self.c["kim"].put(f"/api/profiles/{self.pid}/followups/{j['id']}", json={**f, "show": False}, headers=H).status_code, 403)
+        # lee's untick ends it; then robin's tick is robin's alone
+        self.assertEqual(self.c["lee"].put(f"/api/profiles/{self.pid}/followups/{j['id']}", json={**f, "show": False}, headers=H).status_code, 200)
+        self.assertNotIn(words, self.feed("lee")[0])
+        r = self.c["robin"].put(f"/api/profiles/{self.pid}/followups/{j['id']}", json={**f, "show": True}, headers=H)
+        g = next(x for x in r.json()["records"]["followups"] if x["id"] == j["id"])
+        self.assertEqual((g["show"], g["show_name"]), (True, "robin"))
+        self.assertIn(words, self.feed("robin")[0])
+        self.assertNotIn(words, self.feed("lee")[0])
+        # one ticked before this kept who (show alone in its body): its author's
+        db = dbm.connect()
+        try:
+            db.execute("UPDATE followups SET body=? WHERE id=?",
+                       (crypto.enc(json.dumps({"text": "Ask oncology about the biopsy result", "due": D(9), "show": True, "done": False})), j["id"]))
+        finally:
+            db.close()
+        self.assertIn(words, self.feed("lee")[0])
+        self.assertNotIn(words, self.feed("robin")[0])
+        self.assertNotIn(words, self.feed("kim", "minimal")[0])
 
     def test_in_the_export_and_put_back_from_it(self):
         from server import export, followups
@@ -1325,21 +1366,54 @@ class RecordsRequests(unittest.TestCase):
         finally:
             db.close()
 
+    def feed(self, who="lee", details="full"):
+        r = self.c[who].post(f"/api/profiles/{self.pid}/calendar", json={"tz": "UTC", "details": details}, headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        try:
+            return client().get("/" + r.json()["path"]).text
+        finally:
+            self.c[who].delete(f"/api/profiles/{self.pid}/calendar", headers=H)
+
     def test_feed_wording_both_ways_and_closed_ones_left_out(self):
         self.add(rule="other", sent=D(0), days=10)
         self.add(rule="other", sent=D(0), days=20, show=True, to="Lakeside Hospital (fictional)")
         self.add(rule="other", sent=D(0), days=5, status="received", to="Received Place (fictional)")
         self.add(rule="other", sent=D(0), days=6, status="closed", to="Closed Place (fictional)")
-        r = self.c["robin"].post(f"/api/profiles/{self.pid}/calendar", json={"tz": "UTC", "details": "full"}, headers=H)
-        try:
-            text = client().get("/" + r.json()["path"]).text
-        finally:
-            self.c["robin"].delete(f"/api/profiles/{self.pid}/calendar", headers=H)
+        text = self.feed()
         got = sorted((e["DTSTART"][1], unescape(e["SUMMARY"][1])) for e in parse(text)["events"])
         self.assertEqual(got, [((TODAY + timedelta(days=10)).strftime("%Y%m%d"), "Sanguity records request"),
                                ((TODAY + timedelta(days=20)).strftime("%Y%m%d"), "Records request to Lakeside Hospital (fictional): response due")])
         for word in ("Riverside", "Received Place", "Closed Place"):
             self.assertNotIn(word, text)
+
+    def test_who_it_went_to_only_in_the_feed_of_who_chose_it(self):   # #1194, as a follow-up's words
+        j = self.add(rule="other", sent=D(0), days=20, show=True, to="Riverbend Cancer Center (fictional)")
+        r = self.one(j)
+        self.assertEqual((r["show"], r["show_name"]), (True, "lee"))
+        self.assertIn("Riverbend", self.feed("lee", "minimal"))
+        for who, details in (("kim", "minimal"), ("robin", "full")):
+            text = self.feed(who, details)
+            self.assertNotIn("Riverbend", text, f"{who}'s {details} feed")
+            self.assertIn("Sanguity records request", text)
+        # the owner's change, sent back as it was, keeps it lee's; their untick doesn't end it
+        for show in (True, False):
+            x = self.c["robin"].put(f"/api/profiles/{self.pid}/requests/{j['id']}", json={**r, "show": show}, headers=H)
+            self.assertEqual(x.status_code, 200, x.text)
+            self.assertNotIn("Riverbend", self.feed("robin"))
+            self.assertIn("Riverbend", self.feed("lee"))
+        self.assertEqual(self.c["lee"].put(f"/api/profiles/{self.pid}/requests/{j['id']}", json={**r, "show": False}, headers=H).status_code, 200)
+        self.assertNotIn("Riverbend", self.feed("lee"))
+        # one ticked before this kept who: its author's
+        db = dbm.connect()
+        try:
+            body = json.loads(crypto.dec(db.execute("SELECT body FROM records_requests WHERE id=?", (j["id"],)).fetchone()[0]))
+            for k in ("show_by", "show_name"):
+                body.pop(k, None)
+            db.execute("UPDATE records_requests SET body=? WHERE id=?", (crypto.enc(json.dumps({**body, "show": True})), j["id"]))
+        finally:
+            db.close()
+        self.assertIn("Riverbend", self.feed("lee"))
+        self.assertNotIn("Riverbend", self.feed("robin"))
 
     def test_encrypted_and_in_the_export(self):
         from server import export, rec_requests as rq

@@ -4239,6 +4239,10 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Sign out all other devices and removing a passkey make the person's notification topic new, as a password change
   does, so a lost phone's ntfy app stops getting "a dose is due for <name>"; the reply and the page say so, to
   subscribe again (#1194).
+- A follow-up's words or a records request's addressee, set to show in the calendar, show only in the feed of the
+  person who ticked it, never in another member's (a viewer's Minimal feed included); someone else's choice stays
+  theirs to change, and one ticked before is its author's (#1194).
+
 ### Upgrade notes
 
 From an install made before accounts:

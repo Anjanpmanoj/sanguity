@@ -51,7 +51,7 @@ function openRequest(id) {
     drawerFacts([["Rule you picked", r.rule_words], ["Extension", r.extended && r.due_ext ? `Extended to ${rqD(r.due_ext)}` : r.due_ext ? `Not used (to ${rqD(r.due_ext)})` : "None"],
       ["Sent by", rqWord(RQ_HOW, r.how) === "Not said" ? "" : rqWord(RQ_HOW, r.how)], ["Records wanted", wanted + (r.kinds ? ` · ${r.kinds}` : "")],
       ["Format", rqWord(RQ_FORMATS, r.format)], ["Imported from", r.import ? rqSourceName(r) : ""],
-      ["In the calendar feed", rqIsOpen(r) ? (r.show ? `As “Records request to ${r.to}: response due”` : "As “Sanguity records request”") : "Not listed"],
+      ["In the calendar feed", rqIsOpen(r) ? wordsFeed(r, `Records request to ${r.to}: response due`, "Sanguity records request") : "Not listed"],
       ["Note", r.note], ["Added by", r.by || ""]]),
     el("div", {class: "btns"}, el("button", {class: "btn", type: "button", text: "The letter", onclick: () => rqLetterView(r)}),
       btn("Edit", () => rqForm(r)), btn(r.import ? "Change the import" : "Link an import", () => rqLinkView(r)), btn("Remove", () => rqRemove(r))),
@@ -63,7 +63,7 @@ async function rqRemove(r) {
   if (!j) return;
   closeDrawer();
   const t = toast(`Removed the records request to ${r.to}.`, {action: "Undo", onAction: async () => {
-    const back = await ownSend("POST", "requests", j.removed);
+    const back = await ownSend("POST", "requests", {...j.removed, show: wordsMine(j.removed)});   // (#1194) only one's own choice
     if (back) { openRequest(back.id); announce("The records request is back."); }
   }});
   requestAnimationFrame(() => { if (t.node?.isConnected) t.node.querySelector(".sg-toast-acts button")?.focus(); });
@@ -144,7 +144,8 @@ function rqForm(r) {
   const date = v => el("input", {type: "date", value: v || ""});
   const num = v => el("input", {type: "number", min: 0, max: 365, step: 1, inputmode: "numeric", value: v ?? ""});
   const f = r || {rule: "hipaa", status: "waiting", how: "", format: "any", sent: zToday(), name: PROFILE.name};
-  const show = el("input", {type: "checkbox", id: id("show"), checked: f.show || null}), ext = el("input", {type: "checkbox", id: id("ext"), checked: f.extended || null});
+  const [show, showRow, showHint] = wordsBox(r, id("show"), "Show who it went to in my calendar", "Sanguity records request");
+  const ext = el("input", {type: "checkbox", id: id("ext"), checked: f.extended || null});
   const own = el("div", {class: "jwhen"}, row("days", "Days to respond", num(f.days)), row("ext_days", "Extension, in days (optional)", num(f.ext_days || "")));
   const form = el("form", {class: "jform", novalidate: true},
     row("to", "Sent to", Object.assign(text(f.to, 200), {required: true, placeholder: "Riverside Clinic, medical records"})),
@@ -155,8 +156,7 @@ function rqForm(r) {
     el("div", {class: "jwhen"}, row("from", "Records from (optional)", date(f.from)), row("until", "Records until (optional)", date(f.until))),
     row("kinds", "Kinds of records (optional)", text(f.kinds, 300)), row("format", "Format wanted", pick(RQ_FORMATS, f.format)),
     row("name", "Your name, for the letter", text(f.name, 200)), row("note", "Note (optional)", el("textarea", {rows: 3, maxlength: 2000, text: f.note || ""})),
-    el("div", {class: "btns"}, el("label", {class: "toggle"}, show, "Show who it went to in my calendar")),
-    el("p", {class: "hint", text: "Calendar apps keep the feed on their servers, so unless you tick this, the response date says only “Sanguity records request” there."}),
+    showRow, showHint,
     el("div", {class: "btns"}, el("button", {class: "btn primary needs-server", type: "submit", text: r ? "Save" : "Add request"}),
       el("button", {class: "btn", type: "button", text: "Cancel", onclick: () => r ? openRequest(r.id) : closeDrawer()})), msg);
   const shown = () => { own.hidden = inp.rule.value !== "other"; };

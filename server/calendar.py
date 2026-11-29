@@ -19,6 +19,8 @@ What a feed holds:
                  and nothing more unless they chose to show that one's words, whatever the feed's detail setting
   records requests (#1133, rec_requests.py)  waiting or extended, on the response date of the rule picked, all day:
                  "Sanguity records request" unless the person chose to show that one's words
+                 Show is the choice of the one person who ticked it (#1194, words_for): their own feed alone shows the
+                 words; every other member's, a Minimal one included, says only the generic words
   medication reminders (#162, med_reminders.py)  each time of day of each schedule line with Remind me on (#1094),
                  with its amounts in the full wording, as a recurring event (RRULE) in the line's own time zone (TZID, with a VTIMEZONE), ending on its until day or the day
                  the records say the medication stopped; listed while the feed's "meds" is on (the default)
@@ -173,6 +175,36 @@ def fetched(db, feed):
 
 
 # ---------------------------------------------------------------- dates a number of days, weeks or months on
+
+def words_for(body, created_by=None, created_name=None):
+    """(#1194) Whose feed a follow-up's or records request's words show in, when Show was ticked: the one person who
+    ticked it (its show_by and show_name), never another member's. One ticked before this was kept is its author's
+    (created_by, created_name: NULL for one put back from an export, whose words then show in no one's feed until
+    someone ticks it again). -> (user id, username), or (None, None) when it shows its words in no one's feed."""
+    if not body.get("show"):
+        return None, None
+    if "show_by" in body:
+        return body["show_by"], body.get("show_name")
+    return created_by, created_name
+
+
+def keep_words_choice(db, pid, who, body, was=None):
+    """(#1194) Set body's Show from a save by who (body["show"]: in who's own feed), was the one before (its show_by
+    as words_for gives it): a choice another person made, who can still view the profile, stays theirs to change; else
+    who's tick makes it who's, their untick none."""
+    by = (was or {}).get("show_by")
+    if by is not None and by != who["id"] and db.execute(
+            """SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+               WHERE m.user_id=? AND m.profile_id=? AND u.disabled=0""", (by, pid)).fetchone():
+        body.update(show=True, show_by=by, show_name=was.get("show_name"))
+    elif body.get("show"):
+        body.update(show=True, show_by=who["id"], show_name=who["username"])
+    else:
+        body["show"] = False
+        body.pop("show_by", None)
+        body.pop("show_name", None)
+    return body
+
 
 def add_months(d, n):
     """d (a date) n calendar months on: the same day of the month, or that month's last day where it has fewer (Jan 31
@@ -417,12 +449,14 @@ def build(db, feed, base_url, now=None):
             event(e["ident"], e["summary"], desc, None, None, False, when=e["lines"])
 
     # (#1138) follow-ups not done, on their day: "Sanguity follow-up" unless the person chose to show that one's words;
-    # (#1133) records requests waiting, on the day the rule picked gives for a response, worded the same way
+    # (#1133) records requests waiting, on the day the rule picked gives for a response, worded the same way; the words
+    # only in the feed of the person who chose them (#1194, words_for)
     from . import followups, rec_requests
-    for e in followups.feed_events(db, pid):
+    whose = feed["user_id"] if "user_id" in feed.keys() else None   # (a feed of no one's: no one's words)
+    for e in followups.feed_events(db, pid, whose):
         desc = ("You noted this follow-up in Sanguity." if e["words"] else "A follow-up you noted. Details are in Sanguity.") + f"\nOpen Sanguity: {link}"
         event(e["ident"], e["summary"], desc, e["day"], e["day"] + timedelta(days=1), True)
-    for e in rec_requests.feed_events(db, pid):
+    for e in rec_requests.feed_events(db, pid, whose):
         desc = "The response date of the rule you picked for a records request. Details are in Sanguity." + f"\nOpen Sanguity: {link}"
         event(e["ident"], e["summary"], desc, e["day"], e["day"] + timedelta(days=1), True)
 

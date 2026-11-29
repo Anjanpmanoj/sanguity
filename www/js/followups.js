@@ -65,6 +65,19 @@ function fuDrawerPart(e) {
   return out;
 }
 
+/* (#1194) Show its words / who it went to: in the calendar feed of the person who ticked it alone (show_by, show_name),
+   never another member's; someone else's choice is theirs to change. For follow-ups and records requests (requests.js) */
+const wordsMine = x => x?.show_by != null && x.show_by === ME?.user?.id;
+const wordsFeed = (x, words, generic) => !x.show ? `As “${generic}”`
+  : wordsMine(x) ? `As “${words}” in your feed; “${generic}” in other people's` : `As “${generic}” in yours; its words in ${x.show_name}'s, who chose them`;
+function wordsBox(x, id, label, generic) {   // -> [the box, its row, its hint]
+  const theirs = !!x?.show && !wordsMine(x);
+  const box = el("input", {type: "checkbox", id, checked: x?.show && !theirs ? true : null, disabled: theirs || null});
+  return [box, el("div", {class: "btns"}, el("label", {class: "toggle"}, box, label)),
+    el("p", {class: "hint", text: theirs ? `${x.show_name} chose to show this in their own calendar feed; only they can change that. Yours says only “${generic}”.`
+      : `Calendar apps keep the feed on their servers, so unless you tick this, it says only “${generic}” there. Ticked, it shows in your own feed alone, never in other people's.`})];
+}
+
 /* a follow-up's own drawer */
 function openFollowup(id) {
   const f = fuById(id);
@@ -77,7 +90,7 @@ function openFollowup(id) {
     ...present(drawerFacts([["Date", f.due ? `${fmtD(dayTs(f.due))} · ${fuDue(f)}` : "None given"],
       ["About", f.about ? `${f.about.title}${f.about.t ? " · " + fmtD(dayTs(f.about.t)) : ""}` : ""],
       ["Done", f.done ? (f.done_at ? fmtD(f.done_at * 1000) : "Yes") : "Not yet"],
-      ["In the calendar feed", !f.due ? "Not listed: it has no date" : f.done ? "Not listed: it's done" : f.show ? `As “${f.text}”` : "As “Sanguity follow-up”"],
+      ["In the calendar feed", !f.due ? "Not listed: it has no date" : f.done ? "Not listed: it's done" : wordsFeed(f, f.text, "Sanguity follow-up")],
       ["Added by", f.by || ""]], "facts")),
     el("div", {class: "btns"}, e ? goBtn("Open the record", () => openEvent(e)) : null,
       canEdit() ? el("button", {class: "btn needs-server", type: "button", text: f.done ? "Mark not done" : "Mark done", onclick: async () => {
@@ -94,7 +107,7 @@ async function fuRemove(f) {
   if (!j) return;
   closeDrawer();
   const t = toast(`Removed the follow-up “${f.text}”.`, {action: "Undo", onAction: async () => {
-    const back = await ownSend("POST", "followups", j.removed);
+    const back = await ownSend("POST", "followups", {...j.removed, show: wordsMine(j.removed)});   // (#1194) only one's own choice
     if (back) { openFollowup(back.id); announce("The follow-up is back."); }
   }});
   requestAnimationFrame(() => { if (t.node?.isConnected) t.node.querySelector(".sg-toast-acts button")?.focus(); });
@@ -119,10 +132,8 @@ function fuForm(f, e = null) {
   const onBox = row("Date", due), inBox = el("div", {class: "jwhen"}, row("How many", n), row("Of", unit));
   const shown = () => { onBox.hidden = when.value !== "on"; inBox.hidden = when.value !== "in"; };
   when.onchange = shown; shown();
-  const show = el("input", {type: "checkbox", id: id("show"), checked: f?.show || null});
-  const form = el("form", {class: "jform", novalidate: true}, row("What to do", text), row("When", when), onBox, inBox,
-    el("div", {class: "btns"}, el("label", {class: "toggle"}, show, "Show its words in my calendar")),
-    el("p", {class: "hint", text: "Calendar apps keep the feed on their servers, so unless you tick this, a follow-up with a date says only “Sanguity follow-up” there."}),
+  const [show, showRow, showHint] = wordsBox(f, id("show"), "Show its words in my calendar", "Sanguity follow-up");
+  const form = el("form", {class: "jform", novalidate: true}, row("What to do", text), row("When", when), onBox, inBox, showRow, showHint,
     el("div", {class: "btns"}, el("button", {class: "btn primary needs-server", type: "submit", text: f ? "Save" : "Add follow-up"}),
       el("button", {class: "btn", type: "button", text: "Cancel", onclick: () => f ? openFollowup(f.id) : e ? openEvent(e) : closeDrawer()})), msg);
   form.onsubmit = async ev => {
