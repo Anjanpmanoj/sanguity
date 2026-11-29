@@ -21,9 +21,10 @@ released (CHANGELOG.md's newest, now `0.2.0`) and Unraid's `latest`. When cuttin
 CasaOS versions to the new one in the same change: `deploy/check.py` fails until they match, and release.yml runs it
 with the tag's version before it builds anything (#1195).
 
-**Before submitting anywhere:** make the package public. GHCR creates `ghcr.io/sanguity/sanguity` as a
-private package the first time the release workflow pushes it. Change it under the organisation's Packages →
-sanguity → Package settings → Change visibility, or no catalog can pull it.
+**The package must be public** before a release (CONTRIBUTING.md's Making a release), or no install or catalog
+can pull it. GHCR creates `ghcr.io/sanguity/sanguity` as a private package the first time the release workflow
+pushes it; change it under the organisation's Packages → sanguity → Package settings → Change visibility. The
+release workflow's last job fails until GHCR lets anyone pull it (#1195).
 
 ## Checks
 

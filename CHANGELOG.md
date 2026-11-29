@@ -4303,6 +4303,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - The README's command for rebuilding the data after adding exports is `docker compose run --rm setup`: `... setup
   rebuild` asked Docker for a program named `rebuild`. `deploy/check.py` checks every `docker compose run` the docs
   and messages give runs a program, or the service's own command (#1195).
+- A release is published only once anyone can pull its image: release.yml's last job asks GHCR for an anonymous pull
+  and fails while the package is private; CONTRIBUTING.md's Making a release says it must be public (#1195).
 
 ### Upgrade notes
 
