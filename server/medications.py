@@ -289,7 +289,9 @@ def back(db, pid, moved):
 # in their own words or none: its stop, reason and status (Stopped) as a change's or an own entry's fields, so it leaves
 # Current and its schedule ends there (med_reminders.ends: Today, the calendar feed, notifications). Started again
 # adds a period after it, "again": [{from, to ("" while taken), reason}], each a span after the medication's own, the
-# history before kept; stopping it again ends the latest. Both are kept by the medication's key, as every change is, so
+# history before kept; stopping it again ends the latest. A stop stays on the listing it was made on (#1191): records
+# that list the medication again after its day are a new time it's taken, and stopping that one adds a period from
+# where it began, ended that day. Both are kept by the medication's key, as every change is, so
 # a later pull or re-import keeps them; Undo puts back the stop, reason, status and again they had (put_taking()).
 # records._assemble adds both (assembled()): an own entry as a medication of one span with "own" (its row), one changed
 # with "change" (its row) and "listed" (what the records say: the fields, and the spans as they were). A change whose
@@ -373,8 +375,7 @@ def listing(db, pid):
     """The profile's own entries and changes, oldest first: {id, key, own, each field it has, hidden?, by, at, changed,
     changed_by} (an export's "medEntries")."""
     return [{"id": r["id"], "key": b.get("key"), "own": bool(b.get("own")), **{k: b[k] for k in FIELDS if k in b},
-             **({"hidden": True} if b.get("hidden") else {}), **({"again": b["again"]} if b.get("again") else {}),
-             "by": r["created_name"], "at": r["created"],
+             **({"hidden": True} if b.get("hidden") else {}), **({"again": b["again"]} if b.get("again") else {}),             "by": r["created_name"], "at": r["created"],
              "changed": r["changed"], "changed_by": r["changed_name"]} for r, b in _rows(db, pid)]
 
 
@@ -405,9 +406,19 @@ def _own_med(row):
             **{k: f[k] for k in ("route", "note") if f[k]}}
 
 
+def _stopped_on(spans, day):
+    """(#1191) The listing a stop was made on: the latest span starting on or before its day (the first when none
+    does), the latest without one."""
+    if not day:
+        return spans[-1]
+    return next((s for s in reversed(spans) if s["from"] <= day), spans[0])
+
+
 def apply(m, row):
     """Medication m (history()'s) with a change (listing()'s row) over it, "change" the row and "listed" what the
-    records say. Its latest listing takes the strength, dose, status, prescriber and stop; its first the start."""
+    records say. Its latest listing takes the strength, dose and prescriber (a pull keeps them); the one it stopped on
+    (#1191: the latest dated on or before the stop day) the stop, status and reason; its first the start. A listing the
+    records date after the stop keeps what they say: prescribed again, a new time it's taken, not stopped on its day."""
     ch = {k: row[k] for k in FIELDS if k in row}
     was = listed(m)
     m["listed"] = {**was, "spans": json.loads(json.dumps(m["spans"]))}
@@ -419,22 +430,24 @@ def apply(m, row):
         spans.append(_span({"start": ch.get("start") or m["start"]}, m["name"]))   # fills alone: a span of its own
     if spans:
         first, last = spans[0], spans[-1]
+        at = _stopped_on(spans, ch.get("stop"))
         if "name" in ch or "strength" in ch:
             last["title"] = " ".join(x for x in (m["name"], ch.get("strength")) if x)
-        for k in ("dose", "status", "prescriber"):
+        for k, span in (("dose", last), ("status", at), ("prescriber", last)):
             if k in ch:
-                last[k] = ch[k] or (None if k == "prescriber" else "")
+                span[k] = ch[k] or (None if k == "prescriber" else "")
         if ch.get("reason"):
-            last["reason"] = ch["reason"]
+            at["reason"] = ch["reason"]
         if ch.get("start"):
             first["from"] = min(ch["start"], first["to"]) if first["to"] else ch["start"]
         stop = ch["stop"] if "stop" in ch else was["stop"]
         if ch.get("stop"):
-            last.update(to=max(ch["stop"], last["from"]), open=False, stopped=True)
+            at.update(to=max(ch["stop"], at["from"]), open=False, stopped=True)
         elif not stop and _stopped(ch.get("status") or ""):
-            last.update(to=last["to"] or last["from"], open=False, stopped=True)
+            at.update(to=at["to"] or at["from"], open=False, stopped=True)
         elif not stop and ("stop" in ch or ch.get("status")):   # its stop taken away, or a status that isn't: taken still
-            last.update(to=None, open=True, stopped=False)
+            nxt = spans[spans.index(at) + 1]["from"] if at is not spans[-1] else None
+            at.update(to=nxt, open=nxt is None, stopped=False)
         m["start"] = min([s["from"] for s in spans] + [f["t"] for f in m.get("fills") or []])
         m["stop"] = last["to"] if last["stopped"] else None
     m.update({k: ch[k] for k in ("route", "note") if ch.get(k)})
@@ -442,17 +455,28 @@ def apply(m, row):
 
 
 def again(m, periods):
-    """(#1161) Medication m with the periods it was started again in after it stopped, each a span after its own (the
-    latest one's title and dose; "again": true; its reason when it stopped again), its stop the latest one's."""
+    """(#1161) Medication m with the periods it was started again in after it stopped, each a span in its place (the
+    title and dose of the span before it; "again": true; its reason when it stopped again), its stop the latest
+    span's. A listing of the records that starts within a period is taken in it (#1191: listed again while it was
+    taken again, or the listing a later stop was made on): it ends where the period ends, and one starting on the
+    period's first day stands for it."""
     spans = m.get("spans") or []
     if not spans or not periods:
         return m
     for a in periods:
-        last, to = spans[-1], a.get("to") or None
-        spans.append({"from": a["from"], "to": to, "open": to is None, "stopped": bool(to), "dose": last.get("dose") or "",
-                      "title": last.get("title") or m.get("name") or "", "status": "Stopped" if to else "",
-                      "prescriber": last.get("prescriber"), "sources": [], "ids": [], "rxnorm": None, "again": True,
-                      **({"reason": a["reason"]} if to and a.get("reason") else {})})
+        to = a.get("to") or None
+        inside = [s for s in spans if not s.get("again") and s["from"] >= a["from"] and (to is None or s["from"] <= to)]
+        for s in inside:
+            if to and (s["to"] is None or s["to"] > to or s is inside[-1]):
+                s.update(to=to, open=False, stopped=True, status="Stopped", **({"reason": a["reason"]} if a.get("reason") else {}))
+        if any(s["from"] == a["from"] for s in inside):
+            continue
+        i = next((i for i, s in enumerate(spans) if s["from"] > a["from"]), len(spans))
+        before = spans[i - 1] if i else spans[0]
+        spans.insert(i, {"from": a["from"], "to": to, "open": to is None, "stopped": bool(to), "dose": before.get("dose") or "",
+                         "title": before.get("title") or m.get("name") or "", "status": "Stopped" if to else "",
+                         "prescriber": before.get("prescriber"), "sources": [], "ids": [], "rxnorm": None, "again": True,
+                         **({"reason": a["reason"]} if to and a.get("reason") else {})})
     m["stop"] = spans[-1]["to"] if spans[-1]["stopped"] else None
     return m
 
@@ -681,8 +705,13 @@ def mark_stopped(db, pid, who, key, day, reason=""):
         raise LookupError(key)
     before = _taking(body)
     body = dict(body or {"key": key})
-    if body.get("again"):
+    if body.get("again") and not body["again"][-1]["to"]:
         body["again"] = [*body["again"][:-1], {**body["again"][-1], "to": day, "reason": reason}]
+    elif body.get("stop") or body.get("again"):   # (#1191) stopped before, and the records list it again since: the
+        # time it's taken since then ends, the stop before kept on the listing it was made on
+        if len(body.get("again") or []) >= AGAIN_MAX:
+            raise EntryError("It has been stopped and started again too many times to keep another.")
+        body["again"] = [*(body.get("again") or []), {"from": periods(m)[-1][0], "to": day, "reason": reason}]
     else:
         body.update(stop=day, status="Stopped", reason=reason)
         if not reason and not body.get("own"):

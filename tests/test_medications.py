@@ -597,6 +597,72 @@ class InTheRecords(unittest.TestCase):
         finally:
             db.close()
 
+    def test_a_stop_stays_on_the_listing_it_was_made_on(self):   # #1191
+        """Stopped taking on a medication of the records, and records that list it again later (prescribed again): the
+        stop stays on the day it was made, with its reason, and the later listing is a new time it's taken, current
+        (the visit summary, the schedule), not stopped on its own day. Stopping the later listing keeps the first stop;
+        Undo puts it back as it was; Started again and stopped after it, each time its own."""
+        from datetime import date
+        from server import med_log, profiles, summary
+        db = dbm.connect()
+        uid = db.execute("SELECT id FROM users WHERE username='robin'").fetchone()[0]
+        pid = profiles.create_profile(db, "A stop stays (fictional)", owner_id=uid)
+        db.close()
+        p = f"/api/profiles/{pid}"
+
+        def store(*rows):
+            db = dbm.connect()
+            with dbm.transaction(db):
+                for (iid,) in db.execute("SELECT id FROM imports WHERE profile_id=?", (pid,)).fetchall():
+                    records.drop(db, pid, [iid])
+                records.store(db, pid, records_of(*rows), "connection:9", fmt="fhir")
+            db.close()
+
+        def med_now():
+            (m,) = self.c.get(p + "/data").json()["medications"]
+            return m
+
+        def spans(m):
+            return [(s["from"], s["to"], s["stopped"], s.get("reason"), s["dose"]) for s in m["spans"]]
+        FIRST = med("a", "2025-01-10T08:00:00", "Fictorin 10 mg tablet", instructions="Once daily", status="Active", src="Fictional clinic")
+        store(FIRST)
+        key = med_now()["key"]
+        r = self.c.post(p + "/medications/stopped", headers=H, json={"key": key, "day": "2025-06-01", "reason": "cough"})
+        self.assertEqual(r.status_code, 200, r.text)
+        for later in (med("b", "2026-02-01T08:00:00", "Fictorin 20 mg tablet", instructions="Once daily", status="Active", src="Fictional clinic"),
+                      med("b", "2026-02-01T08:00:00", "Fictorin 10 mg tablet", instructions="Once daily with water", status="Active", src="Fictional clinic")):
+            store(FIRST, later)
+            m = med_now()
+            self.assertEqual(spans(m), [("2025-01-10", "2025-06-01", True, "cough", "Once daily"),
+                                        ("2026-02-01", None, False, None, later[1]["instructions"])], later[0]["title"])
+            self.assertEqual((m["stop"], m["spans"][-1]["title"]), (None, later[0]["title"]))
+            self.assertEqual([x["name"] for x in summary._medications(self.c.get(p + "/data").json(), "2026-11-29")], [later[0]["title"]],
+                             "prescribed again: current")
+            self.assertEqual(medications.gaps(m), [("2025-06-02", "2026-01-31")])
+            lines = [{"times": ["09:00"], "days": ["mo", "tu", "we", "th", "fr", "sa", "su"], "from": "2025-01-01"}]
+            self.assertEqual([len(med_log.scheduled(lines, date.fromisoformat(d), m.get("stop"), medications.gaps(m))) for d in ("2025-09-01", "2026-03-01")],
+                             [0, 1], "no dose between, doses again from the later listing")
+        # stopping the later listing too: the first stop kept, each with its own day and reason; Undo
+        r = self.c.post(p + "/medications/stopped", headers=H, json={"key": key, "day": "2026-05-01", "reason": "rash"})
+        self.assertEqual(r.status_code, 200, r.text)
+        was = r.json()["was"]
+        self.assertEqual(spans(med_now()), [("2025-01-10", "2025-06-01", True, "cough", "Once daily"),
+                                            ("2026-02-01", "2026-05-01", True, "rash", "Once daily with water")])
+        self.assertEqual(med_now()["stop"], "2026-05-01")
+        self.assertEqual(self.c.put(p + "/medications/taking", headers=H, json={"key": key, "was": was}).status_code, 200)
+        self.assertEqual(spans(med_now())[-1], ("2026-02-01", None, False, None, "Once daily with water"))
+        # Started again after both, then stopped: each time its own
+        self.assertEqual(self.c.post(p + "/medications/stopped", headers=H, json={"key": key, "day": "2026-05-01"}).status_code, 200)
+        self.assertEqual(self.c.post(p + "/medications/again", headers=H, json={"key": key, "day": "2026-07-01"}).status_code, 200)
+        self.assertEqual(self.c.post(p + "/medications/stopped", headers=H, json={"key": key, "day": "2026-08-01", "reason": "done"}).status_code, 200)
+        self.assertEqual([(s[0], s[1], s[3]) for s in spans(med_now())], [("2025-01-10", "2025-06-01", "cough"), ("2026-02-01", "2026-05-01", None),
+                                                                         ("2026-07-01", "2026-08-01", "done")])
+        db = dbm.connect()
+        try:
+            profiles.delete_profile(db, pid)
+        finally:
+            db.close()
+
     def test_undo_of_removing_your_own_keeps_its_times_started_again(self):   # #1191
         """Removing your own medication that was stopped and started again (taken now), then Undo: it comes back with
         the times it was started again, current as it was, not stopped at its first stop."""
