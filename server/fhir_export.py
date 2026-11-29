@@ -56,7 +56,7 @@ Written as it's sent, a resource at a time, like Export everything (export.py).
 """
 import collections, datetime, html, json, math, os, re, urllib.parse, uuid, zipfile
 
-from . import crypto, ecg, edits, export, profiles as prof, settings
+from . import crypto, ecg, edits, export, medications, profiles as prof, settings
 from .importers import common
 
 # what can be ticked, in the order the page lists them (www/js/sharing.js asks for them: GET .../export/fhir)
@@ -235,7 +235,6 @@ def _num(v):
 # the number and the spaces after it taken whole: tried shorter, a number or a run of spaces before a newline was
 # quadratic, which a pharmacy fill's quantity held each FHIR export to (#1186)
 _AMOUNT = re.compile(rf"\s*+((?>{common.NUMBER}))\s*+(.*)")
-_SUPPLY = re.compile(r"(?<!\d)(\d+)-day supply")   # tried where a run of digits starts, not at each of its digits
 
 
 def _amount(text):
@@ -807,7 +806,7 @@ def _meds(b, data):
         elif e.get("k") == "rx" and d.get("type") != "claim" and e.get("id") not in costs:   # a fill; a claim's fill is its EOB
             supply = _num(d.get("daysSupply"))
             if supply is None:
-                m = _SUPPLY.search(e.get("sub") or "")
+                m = medications.SUPPLY.search(e.get("sub") or "")
                 supply = int(m[1]) if m else None
             qm = _amount(d.get("quantity"))
             contained, auth = [], []

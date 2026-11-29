@@ -22,7 +22,11 @@ from server import encounters   # noqa: E402
 from server.importers import claims_csv, common, csv_labs, epic_mychart, fhir, payments_csv   # noqa: E402
 
 FILES = sorted(glob.glob(os.path.join(ROOT, "server", "importers", "**", "*.py"), recursive=True)) + \
-    [os.path.join(ROOT, "server", f) for f in ("encounters.py", "fhir_export.py", "preview.py", "units.py")]
+    [os.path.join(ROOT, "server", f) for f in ("encounters.py", "fhir_export.py", "preview.py", "units.py",
+                                               # and what records._assemble reads an import's fields with, each time (#1186)
+                                               "costplan.py", "crossmatch.py", "edits.py", "family.py", "followups.py",
+                                               "journal.py", "keydocs.py", "labmap.py", "medications.py", "oop.py",
+                                               "rec_requests.py", "records.py")]
 N = 200_000         # the length of each crafted text: a pattern linear in it takes milliseconds, a quadratic one minutes
 SECONDS = 5.0       # for every crafted text against one pattern, generously
 # patterns that do backtrack on some text, with the length their text is held to before they see it

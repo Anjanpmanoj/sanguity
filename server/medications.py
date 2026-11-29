@@ -129,6 +129,9 @@ def _stopped(status):
     return status.lower() in STOPPED
 
 
+SUPPLY = re.compile(r"(?<!\d)(\d+)-day supply")   # tried where a run of digits starts, not at each of its digits (#1186)
+
+
 def _supply(d, e):
     for k in ("daysSupply", "supply"):
         v = d.get(k)
@@ -136,7 +139,7 @@ def _supply(d, e):
             return v
         if isinstance(v, str) and v.strip().isdigit():
             return int(v)
-    m = re.search(r"(\d+)-day supply", str(e.get("sub") or ""))
+    m = SUPPLY.search(str(e.get("sub") or ""))
     return int(m.group(1)) if m else None
 
 
