@@ -133,10 +133,16 @@ class Dose(BaseModel):
     amount: Optional[float] = None   # how much (#1095): from its scheduled time's, or typed
     unit: Optional[str] = None
     asneeded: bool = False         # logged As needed: never one of the schedule's doses
+    day: Optional[str] = None      # (#1206) logged from today's list: the day it was drawn for, which t's day must be
+
+
+NEW_DAY = "It's a new day since today's doses were shown: they're shown again, and nothing was logged."
 
 
 def _dose(db, pid, s, body, keep_med=None):
     today = settings.local_now(db, s["id"]).date() + timedelta(days=1)   # a day's grace: the browser's zone may be ahead
+    if body.day is not None and body.day != body.t[:10]:   # (#1206) a day's list tapped after that day ended
+        raise HTTPException(409, NEW_DAY)
     try:
         return med_log.check(db, pid, body.med, body.t, body.status, body.note, body.slot, today, keep_med,
                              {"amount": body.amount, "unit": body.unit}, body.asneeded)

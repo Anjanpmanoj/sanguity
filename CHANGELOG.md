@@ -4178,6 +4178,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Saving a journal entry from a page that read it before it was changed elsewhere no longer deletes the photos added since, or takes them off their spots (#1206): the save is refused (409), saying so, with Load it again, which keeps the title and note typed.
 - An emergency contact added, moved or removed on About this person is no longer lost to a change made from a page that read the contacts before (#1206): the change is refused (409), saying so, and the contacts are shown again as saved, a contact being typed kept.
 - A double tap or double click on Save, Taken, Add or Enter pressed again no longer adds the entry twice (#1206: a schedule line, a dose, a bill, an insurance plan, your own medication, a follow-up, a journal entry, a family entry, a records request): the button is held while the change is on its way, on every page, and the server answers a create sent again with the same key, from the same sign-in, with the first one's reply.
+- Today's medication doses no longer log a dose a day early when the list was drawn before the person's midnight and tapped after it (#1206): the time is the tap's, day and time alike; a tap on a list whose day is over logs nothing and says so; and the list is drawn again when the day changes (the page left open, or brought back the next morning).
 
 ### Fixed
 - A restore that keeps today's access no longer deletes every person's visit-summary questions draft: each is the

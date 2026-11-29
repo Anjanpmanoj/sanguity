@@ -185,6 +185,32 @@ class Log(unittest.TestCase):
                      "family/own", "requests", "insurance"):
             self.assertIn(("/api/profiles/{pid}/" + path, "POST"), routes, path)
 
+    def test_a_days_list_tapped_after_that_day_logs_nothing(self):   # #1206: Today's doses past midnight
+        """Logged from today's list, a dose says the day the list was drawn for (day): one whose time is on another day
+        (the list drawn before midnight, tapped after) is refused (409) and nothing is logged; on its own day, as before"""
+        before = len(self.c["kim"].get(self.path()).json()["doses"])
+        r = self.c["lee"].post(self.path(), json={"med": "fictionamide", "t": D(0) + "T00:03", "day": D(-1), "status": "taken", "slot": "23:30"}, headers=H)
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertIn("new day", r.json()["detail"])
+        self.assertEqual(len(self.c["kim"].get(self.path()).json()["doses"]), before, "nothing logged")
+        self.log(t=D(-1) + "T23:31", day=D(-1), slot="23:30")
+        self.log(t=D(-1) + "T08:05")   # (without a day: the medication's own Log a dose, any day)
+        self.assertEqual(len(self.c["kim"].get(self.path()).json()["doses"]), before + 2)
+
+    def test_todays_list_logs_the_taps_own_day_and_is_drawn_again_at_a_new_day(self):   # #1206
+        """www/js/medlog.js: the time is the tap's, its day and time from one instant, never the day the list was drawn
+        for and the time now; a tap on a list whose day is over logs nothing and draws it again; the list is drawn
+        again when the person's day changes (a timer, and when the page is shown again)"""
+        src = open(os.path.join(ROOT, "www", "js", "medlog.js"), encoding="utf-8").read()
+        body = src[src.index("function todayDoses("):src.index("function todayDoses(") + 4000]
+        self.assertNotIn("`${today}T${doseHM", body, "the time's day never the list's")
+        self.assertIn("t = `${isoDay(at)}T${doseHM({ts: at})}`", body)
+        self.assertIn("if (t.slice(0, 10) !== today) return doseNewDay();", body)
+        self.assertIn("day: today", body)
+        self.assertIn("DOSE_DAY = today;", body)
+        self.assertRegex(src, r"setInterval\(doseDayCheck, \d+\)")
+        self.assertIn('document.addEventListener("visibilitychange", () => { if (!document.hidden) doseDayCheck(); });', src)
+
     def test_encrypted_and_logged_without_what_it_says(self):
         self.log(note=NOTE)
         db = dbm.connect()

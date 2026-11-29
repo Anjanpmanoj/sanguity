@@ -13336,7 +13336,8 @@ def main():
                     const r = await api(`profiles/${PROFILE.id}/medications/doses/${d.id}`, {method: 'DELETE'}); storePut('doses', await r.json()); } }""", ids417)
                 page.keyboard.press("Escape")
                 settle(200)
-                # #1206: Taken tapped twice before the answer is in (a slow reply): one POST, one dose
+                # #1206: Taken tapped twice before the answer is in (a slow reply): one POST, one dose; and a list drawn
+                # for a day that's over (the page left open past midnight) logs nothing when tapped, and is drawn again
                 posts1206 = []
                 on1206 = lambda q: posts1206.append(q.headers.get("x-sanguity-once")) if q.method == "POST" and "/medications/doses" in q.url else None
                 page.on("request", on1206)
@@ -13352,6 +13353,17 @@ def main():
                 page.unroute("**/medications/doses", slow1206)
                 check("…Taken tapped twice before the answer is in: held (aria-disabled) while it's on its way, one POST with its key, one dose (#1206)",
                       held1206 == ["true"] and len(posts1206) == 1 and posts1206[0] and js("(DATA.doses || []).length") == n1206 + 1, [held1206, posts1206])
+                posts1206.clear()
+                js("window.sgNow1206 = Date.now; Date.now = () => window.sgNow1206() + 86400000")   # the person's next day, the list still drawn
+                page.locator("#ovDoses .dose-today", has=page.locator(".dose-quick")).first.locator(".dose-quick button:text-is('Taken')").click()
+                settle(400)
+                day1206 = js("""(() => ({toast: [...document.querySelectorAll('.sg-toast')].map(t => t.textContent).join(' '), day: DOSE_DAY, today: zToday(),
+                    n: (DATA.doses || []).length}))()""")
+                js("Date.now = window.sgNow1206; doseDayCheck()")
+                settle(300)
+                check("…tapped on a list whose day is over: nothing logged, said, and drawn again for the new day; again at the day's change (#1206)",
+                      not posts1206 and "It's a new day" in day1206["toast"] and day1206["day"] == day1206["today"] and day1206["n"] == n1206 + 1
+                      and js("DOSE_DAY === zToday()"), day1206)
                 page.remove_listener("request", on1206)
                 js("""async ids => { for (const d of DATA.doses.filter(d => !ids.includes(d.id))) {
                     const r = await api(`profiles/${PROFILE.id}/medications/doses/${d.id}`, {method: 'DELETE'}); storePut('doses', await r.json()); } }""", ids417)
