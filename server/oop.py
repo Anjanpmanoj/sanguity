@@ -17,10 +17,14 @@ report's CSV). Sanguity connects to no bank, card or HSA account: payments are w
 The same money can arrive two of those ways, so annotate() works out, for every payment and every claim share:
 
   dup       a payment that is another one, arrived from another import: the same amount, within DUP_DAYS days, to
-            a payee with a word in common (or no payee). The one from the earlier import is counted; this one is
-            listed beside it but not counted. A mark {"same": false} says they are two payments. In an export
-            loaded (one import), payments are of another import where the export says so (VIA, stamp) or they were
-            recorded another way (typed, a file), so a payment counted once there is counted once here (#1190).
+            a payee with a word in common (or no payee), and evidence it's the same one (#1193): they came different
+            ways (typed, a file, records), or are of the same day, or have the same reference (a memo with a digit);
+            paired one to one, the nearest first. The one from the earlier import is counted; this one is listed
+            beside it but not counted. A mark {"same": false} says they are two payments; {"same": true} says a
+            payment is the one it may be (its "twin") without that evidence: the same copay typed in after each of
+            three visits is three payments until a person says otherwise. In an export loaded (one import), payments
+            are of another import where the export says so (VIA, stamp) or they were recorded another way (typed, a
+            file), so a payment counted once there is counted once here (#1190).
   claim     the claim a payment paid. Typed or marked links first (a mark {"claim": <claim's key>}); then, for
             payments with no link and no mark {"claim": ""} ("no claim"), the claim whose share is the same
             amount, dated from MATCH_BEFORE days before to MATCH_AFTER days after it, with a payee sharing a word
@@ -37,7 +41,7 @@ their own line. costplan.years sums it per plan or calendar year (Costs' Summary
 out; the page adds up the same rows for a period (costs.js oopFigures), and the tax-year report lists premiums apart.
 
 Marks are what a person said about one payment or claim share on the Costs tab, kept in the cost_marks table
-(schema version 27): {"hsa": "HSA" | "FSA" | "", "claim": <claim key> | "", "same": false}, each field present only
+(schema version 27): {"hsa": "HSA" | "FSA" | "", "claim": <claim key> | "", "same": false | true}, each field present only
 when said ("" is "none"; a field left out is worked out). Like edits (edits.py), a mark belongs to the profile, not
 to an import, and finds its payment or claim again by key: a payment's own key ("manual:h:...") or, for an export's
 payments, which have none, "pay:h:" and a hash of its date, payee, amount, account and memo; a claim's event key
@@ -46,7 +50,8 @@ payments, which have none, "pay:h:" and a hash of its date, payee, amount, accou
 data["oop"] (only when the profile has payments, marks, claims or plan years, so records with none are served as
 before):
   payments  [{i (place in outOfPocket.payments), key, src, imp, hsa, hsaFrom, premium, claim (event id), match, dup
-             (i of the payment counted instead), receipt (event id), marked}]
+             (i of the payment counted instead), twin (i of one it may be, for a mark {"same": true}), receipt
+             (event id), marked}]
   claims    [{id (event id), key, owe, by ([i] matched), paid, counted, hsa, marked}]   claim shares over zero
   plans     the plan years typed in (costplan.plans, #1127)
   bills     the bills typed in, each lined up against a claim (costplan.lined_up, #1128)
@@ -182,6 +187,52 @@ def _money(x):
     return round(float(x), 2) if isinstance(x, (int, float)) and not isinstance(x, bool) else 0.0
 
 
+def _ref(p):
+    """A payment's reference, when its memo is one (has a digit: "Ref 4471", a check number), else None."""
+    memo = " ".join(str(p.get("memo") or "").split()).lower()
+    return memo if re.search(r"\d", memo) else None
+
+
+def _same_payments(out_p):
+    """Mark each payment that is another one arriving again (its "dup"), and each that may be but has no evidence it
+    is (its "twin", for a person to say so). Candidates: from other imports, the same amount, within DUP_DAYS days, a
+    payee alike, neither marked {"same": false}. They are the same payment only with evidence of it: they came
+    different ways (typed, a file, records), or are of the same day, or have the same reference, or a person marked
+    one {"same": true}. Paired one to one, the nearest in time first: a payment counted takes at most one from each
+    other import, and one that stands in for another is never folded in turn. The earlier import's is counted."""
+    cands = []
+    for a_n, a in enumerate(out_p):
+        if a["_m"].get("same") is False or a["_day"] is None:
+            continue
+        for b in out_p[a_n + 1:]:
+            if b["_m"].get("same") is False or b["_day"] is None or _came(b) == _came(a):
+                continue
+            gap = abs(a["_day"] - b["_day"])
+            if abs(a["_amt"] - b["_amt"]) < 0.005 and gap <= DUP_DAYS and _alike(a["_p"].get("payee"), b["_p"].get("payee")):
+                ref = _ref(a["_p"])
+                sure = (a["src"] != b["src"] or gap == 0 or (ref is not None and ref == _ref(b["_p"]))
+                        or a["_m"].get("same") is True or b["_m"].get("same") is True)
+                cands.append((0 if sure else 1, gap, a["i"], b["i"], a, b))
+    cands.sort(key=lambda t: t[:4])
+    took = {}   # i of a payment counted: where those it has taken one from came from (_came)
+    for unsure, _, _, _, a, b in cands:
+        first, second = (a, b) if (a["imp"] or 0) <= (b["imp"] or 0) else (b, a)
+        if unsure or first["dup"] is not None or second["dup"] is not None or second["i"] in took \
+                or _came(second) in took.get(first["i"], ()):
+            continue
+        second["dup"] = first["i"]
+        took.setdefault(first["i"], set()).add(_came(second))
+        if first["hsa"] is None and first["hsaFrom"] != "marked" and second["hsa"]:   # what the other one says
+            first["hsa"], first["hsaFrom"] = second["hsa"], second["hsaFrom"]          # fills in what this one lacks
+        if first["receipt"] is None:
+            first["receipt"] = second["receipt"]
+    for unsure, _, _, _, a, b in cands:   # the nearest that may be the same, for a person to say so
+        if unsure and a["dup"] is None and b["dup"] is None:
+            later, other = (b, a) if (a["imp"] or 0) <= (b["imp"] or 0) else (a, b)
+            if later["twin"] is None and later["i"] not in took:
+                later["twin"] = other["i"]
+
+
 def annotate(db, pid, data, imps=()):
     """Add data["oop"] (see the module's docstring) to the assembled records; imps[i] is the import payment i came
     from. Returns data."""
@@ -216,26 +267,11 @@ def annotate(db, pid, data, imps=()):
         receipt = by_key.get(p.get("receipt")) if p.get("receipt") else None
         out_p.append({"i": i, "key": key, "src": source(fmt, key), "imp": imp,
                       "hsa": hsa, "hsaFrom": src_tag, "premium": bool(PREMIUM.search(str(p.get("group") or ""))),
-                      "claim": None, "match": None, "dup": None,
+                      "claim": None, "match": None, "dup": None, "twin": None,
                       "receipt": receipt["id"] if receipt else None, "marked": bool(m),
                       "_p": p, "_m": m, "_day": _day(p.get("d")), "_amt": _money(p.get("amount"))})
 
-    # the same payment from two imports: the earlier import's is counted
-    for a_n, a in enumerate(out_p):
-        if a["dup"] is not None or a["_m"].get("same") is False or a["_day"] is None:
-            continue
-        for b in out_p[a_n + 1:]:
-            if b["dup"] is not None or b["_m"].get("same") is False or b["_day"] is None or _came(b) == _came(a):
-                continue
-            if abs(a["_amt"] - b["_amt"]) < 0.005 and abs(a["_day"] - b["_day"]) <= DUP_DAYS and _alike(a["_p"].get("payee"), b["_p"].get("payee")):
-                first, second = (a, b) if (a["imp"] or 0) <= (b["imp"] or 0) else (b, a)
-                second["dup"] = first["i"]
-                if first["hsa"] is None and first["hsaFrom"] != "marked" and second["hsa"]:   # what the other one says
-                    first["hsa"], first["hsaFrom"] = second["hsa"], second["hsaFrom"]          # fills in what this one lacks
-                if first["receipt"] is None:
-                    first["receipt"] = second["receipt"]
-                if first is b:
-                    break
+    _same_payments(out_p)
     counted = [p for p in out_p if p["dup"] is None]
 
     # claim shares

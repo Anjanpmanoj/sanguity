@@ -237,7 +237,7 @@ function oopRows() {
   pays.forEach((p, i) => {
     const x = info.get(i) || {i, key: p.key, src: /^manual:/.test(p.key || "") ? "typed" : /^payments-csv:/.test(p.key || "") ? "file" : "records", hsa: p.hsa || null, premium: /premium/i.test(p.group || "")};
     rows.push({type: "pay", d: p.d, who: p.payee || "", group: p.group || "Other", amount: p.amount || 0, counted: x.dup != null ? 0 : (p.amount || 0),
-      src: x.src, hsa: x.hsa || null, hsaFrom: x.hsaFrom, premium: !!x.premium, key: x.key, i, dup: x.dup, claim: x.claim != null ? claimOf.get(x.claim) || null : null,
+      src: x.src, hsa: x.hsa || null, hsaFrom: x.hsaFrom, premium: !!x.premium, key: x.key, i, dup: x.dup, twin: x.twin, claim: x.claim != null ? claimOf.get(x.claim) || null : null,
       match: x.match, receipt: x.receipt, marked: x.marked, account: p.account || "", memo: p.memo || "", est: p.est});
   });
   const shares = o.claims || (DATA.costs || []).filter(c => c.id != null && c.owe >= 0.01).map(c => ({id: c.id, owe: c.owe, counted: c.owe, hsa: null}));
@@ -281,6 +281,9 @@ function oopEditor(r) {
     if (r.dup != null) {
       const o = oopRows().find(x => x.type === "pay" && x.i === r.dup);
       lines.push(`Counted once: it looks like the ${o ? srcText(o).toLowerCase() : "other"} payment${o ? " of " + fmtD(dayTs(o.d)) : ""}, which is counted instead.`);
+    } else if (r.twin != null) {   // the same amount and payee a few days apart: counted as two until said the same (#1193)
+      const o = oopRows().find(x => x.type === "pay" && x.i === r.twin);
+      if (o) lines.push(`Counted as its own payment. The payment of ${fmtD(dayTs(o.d))} is the same amount to the same payee; if it's this one, say so.`);
     }
     if (r.claim) lines.push(`Paid the claim “${r.claim.title}” of ${fmtD(dayTs(r.claim.d))} (your share ${usd2(r.claim.owe)}), ${r.match === "auto" ? "matched by amount, date and provider" : "matched by hand"}; that share isn't counted again.`);
     else if (r.counted) lines.push("Not matched to a claim.");
@@ -319,6 +322,7 @@ function oopEditor(r) {
       sendMark(body, msg);
     }}));
     if (r.dup != null) form.append(el("button", {class: "btn", type: "button", text: "These are two payments", onclick: () => sendMark({...target, same: false}, msg)}));
+    else if (r.twin != null) form.append(el("button", {class: "btn", type: "button", text: "Same payment", onclick: () => sendMark({...target, same: true}, msg)}));
     box.append(form);
   }
   box.append(msg);

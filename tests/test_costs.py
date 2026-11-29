@@ -253,6 +253,68 @@ class Costs(unittest.TestCase):
         self.assertEqual(edits._fold_costs(rows, {2: 1, 1: 4}), [{"id": 4, "owe": 5.0, "prov": "Clinic"}],
                          "the first's row and the second's both fold into the last")
 
+    def test_8_same_payment_only_with_evidence(self):   # #1193
+        """oop.annotate on its own: two payments are one only with evidence they're the same one arriving two ways
+        (typed and a file or records, two of the same day, the same reference), paired one to one, the nearest first;
+        the same amount to the same payee on other days, typed in or in files of their own, are two payments."""
+        def pay(d, payee, amount, memo=""):
+            return {"d": d, "payee": payee, "amount": amount, "group": "Medical bills", "memo": memo, "account": ""}
+        pays, imps = [], []
+
+        def add(imp, *rows):
+            pays.extend(rows)
+            imps.extend([imp] * len(rows))
+        add(1, pay("2026-03-02", "Riverside Physical Therapy", 30.0))     # typed after each visit, a save each
+        add(2, pay("2026-03-04", "Riverside Physical Therapy", 30.0))
+        add(3, pay("2026-03-06", "Riverside Physical Therapy", 30.0))
+        add(4, pay("2026-05-04", "Northgate Allergy", 25.0))              # typed, then a file listing it and two more
+        add(5, pay("2026-05-04", "NORTHGATE ALLERGY", 25.0), pay("2026-05-06", "NORTHGATE ALLERGY", 25.0),
+            pay("2026-05-07", "NORTHGATE ALLERGY", 25.0))
+        add(6, pay("2026-08-28", "Harbor Counseling", 20.0), pay("2026-08-31", "Harbor Counseling", 20.0))   # two months' files
+        add(7, pay("2026-09-02", "Harbor Counseling", 20.0), pay("2026-09-04", "Harbor Counseling", 20.0))
+        add(8, pay("2026-10-01", "Pine Dental", 90.0, "Ref 4471"))      # two files, the same reference, days apart
+        add(9, pay("2026-10-03", "Pine Dental", 90.0, "REF 4471"))
+        add(10, pay("2026-11-02", "Oak Imaging", 50.0))                  # two files listing the same day
+        add(11, pay("2026-11-02", "OAK IMAGING", 50.0))
+        data = {"imports": {**{str(i): {"format": "manual"} for i in (1, 2, 3, 4)},
+                            **{str(i): {"format": "payments-csv"} for i in (5, 6, 7, 8, 9, 10, 11)}},
+                "events": [], "costs": [], "outOfPocket": {"payments": pays}}
+        db = dbm.connect()
+        out = oop.annotate(db, 999999, data, imps)["oop"]
+        db.close()
+        dup = [p["dup"] for p in out["payments"]]
+        self.assertEqual(dup[0:3], [None, None, None], "three copays typed in on three days are three payments")
+        self.assertEqual(dup[3:7], [None, 3, None, None], "the typed one is the file's row of its day, and only that one")
+        self.assertEqual(dup[7:11], [None, None, None, None], "two months' files: four payments")
+        self.assertEqual(dup[11:15], [None, 11, None, 13], "the same reference; the same day in two files")
+        self.assertEqual((out["payments"][1]["twin"], out["payments"][3]["twin"]), (0, None),
+                         "a payment that may be another is said so, to be marked the same")
+        self.assertEqual({y["start"]: y["paid"] for y in out["years"]}["2026-01-01"], 90 + 75 + 80 + 90 + 50)
+
+    def test_8b_typed_in_separately_and_said_the_same(self):   # #1193
+        """The same amount typed in to the same payee on three days, in three saves: three payments, the tax-year
+        report's too; a person can say two are the same payment, and then two again."""
+        def tax():
+            return self.robin.get(f"/api/profiles/{self.pid}/costs/tax-report", params={"year": 2026, "preview": 1}).json()
+        before = tax()
+        for d in ("2026-03-02", "2026-03-04", "2026-03-06"):
+            self.type_in([{"kind": "payment", "date": d, "payee": "Riverside Physical Therapy (fictional)", "amount": "30"}])
+        d, pays, _ = self.oop()
+        rows = d["outOfPocket"]["payments"]
+        mine = sorted((rows[i]["d"], i) for i in pays if "Riverside" in (rows[i].get("payee") or ""))
+        self.assertEqual([pays[i]["dup"] for _, i in mine], [None, None, None])
+        after = tax()
+        self.assertEqual((after["count"] - before["count"], round(after["total"] - before["total"], 2)), (3, 90.0))
+        first, second = mine[0][1], mine[1][1]
+        self.assertEqual(pays[second]["twin"], first)
+        self.mark(payment=pays[second]["key"], same=True)
+        self.assertEqual(self.oop()[1][second]["dup"], first, "said the same payment")
+        self.assertEqual(tax()["count"] - before["count"], 2)
+        self.mark(payment=pays[second]["key"], same=False)
+        self.assertIsNone(self.oop()[1][second]["dup"], "said two payments again")
+        for imp in {pays[i]["imp"] for _, i in mine}:   # undone, for the tests after
+            self.assertEqual(self.robin.post(f"/api/profiles/{self.pid}/imports/{imp}/undo", headers=H).status_code, 200)
+
     def test_5_matching_rules(self):
         """oop.annotate on its own: dates outside the window, other providers, refunds and premiums aren't matched."""
         data = {"imports": {"1": {"format": "sanguity-data"}},
@@ -371,9 +433,10 @@ class Costs(unittest.TestCase):
                 if b["provider"] == CLINIC and b["service"] == "2026-07-01":
                     self.assertEqual(self.robin.delete(f"/api/profiles/{self.pid}/costs/bills/{b['id']}", headers=H).status_code, 200)
     def test_92_a_payment_counted_once_is_counted_once_after_its_export_is_loaded(self):   # #1190
-        """A payment typed in, typed again in another sitting and then in a payments file uploaded is counted once; the
-        profile's Export everything loaded into another profile (one import) counts it once there too, and its export
-        loaded again adds nothing."""
+        """A payment typed in, typed again the next day in another sitting and then in a payments file uploaded: the
+        file's is the first one's (they came two ways), the second typed one has no evidence it's the same (#1193), so
+        two are counted; the profile's Export everything loaded into another profile (one import) counts the same
+        there too, and its export loaded again adds nothing."""
         from server import profiles as prof
         db = dbm.connect()
         uid = db.execute("SELECT id FROM users WHERE username='robin'").fetchone()[0]
@@ -387,7 +450,7 @@ class Costs(unittest.TestCase):
         def counted():
             d, pays, _ = self.oop()
             return sorted(d["outOfPocket"]["payments"][p["i"]]["amount"] for p in pays.values() if p["dup"] is None), len(pays)
-        self.assertEqual(counted(), ([60.0], 3))
+        self.assertEqual(counted(), ([60.0, 60.0], 3))
         r = self.robin.get(f"/api/profiles/{a}/export")
         self.assertEqual(r.status_code, 200)
         self.pid = b
@@ -396,7 +459,7 @@ class Costs(unittest.TestCase):
             self.assertEqual((j["state"], j["importer"], bool(j.get("new"))), ("preview", "sanguity", n == 0), j)
             if n == 0:
                 self.saved(jid)
-            self.assertEqual(counted(), ([60.0], 3))
+            self.assertEqual(counted(), ([60.0, 60.0], 3))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

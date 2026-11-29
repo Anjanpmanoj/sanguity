@@ -5,7 +5,7 @@ in the profile's activity log (as an "edit" with action "cost": what was said, n
   PUT /api/profiles/{pid}/costs/mark   {"payment": key} or {"event": claim event id}, then any of
                                        "hsa": "HSA" | "FSA" | "none" | "auto"
                                        "claim": a claim's event id, 0 for no claim, -1 to match it again (payments)
-                                       "same": false (two payments, not one) | true (look for it again) (payments)
+                                       "same": false (two payments, not one) | true (the same payment) (payments)
                                        -> {"mark": what's said now, "oop": data["oop"] as the records page reads it
                                        after the change}: the page puts it in place (store.js, #405), and its
                                        X-Records-Rev header is the records' revision after it
@@ -75,7 +75,7 @@ def mark(pid: int, body: Mark, request: Request, response: Response, s=Depends(u
             else:
                 said["claim"] = "" if body.claim == 0 else None
         if body.same is not None:
-            said["same"] = None if body.same else False
+            said["same"] = body.same
     else:
         if body.event not in claims or body.event not in events:
             raise HTTPException(404, "There's no such claim in this profile's records.")
