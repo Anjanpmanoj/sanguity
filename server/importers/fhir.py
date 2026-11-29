@@ -373,9 +373,10 @@ def status_of(x):
 
 # "Type/id" at the end of a full URL or a reference (before a "/_history/<version>"). Each is tried only where a run of
 # letters starts and takes the run whole (#1186: "[A-Za-z]+/" tried at every letter of a long one, which a 1 MB fullUrl
-# made minutes)
+# made minutes). A "/_history/" runs to the end, newlines and all: where "." stopped at one, every "Type/id/_history/"
+# before it was scanned to it, and "A/b/_history/" * 8,000 and a newline took seconds a reference
 _TAIL = re.compile(r"(?<![A-Za-z])([A-Za-z]++/[^/]++)$")
-_REF_TAIL = re.compile(r"(?<![A-Za-z])([A-Za-z]++/[^/]++)(?:/_history/.*)?$")
+_REF_TAIL = re.compile(r"(?<![A-Za-z])([A-Za-z]++/[^/]++)(?:/_history/.*)?$", re.S)
 
 
 def _paragraphs(div):

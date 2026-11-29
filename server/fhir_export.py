@@ -232,10 +232,16 @@ def _num(v):
     return common.number_text(v) if isinstance(v, str) else None
 
 
+# the number and the spaces after it taken whole: tried shorter, a number or a run of spaces before a newline was
+# quadratic, which a pharmacy fill's quantity held each FHIR export to (#1186)
+_AMOUNT = re.compile(rf"\s*+((?>{common.NUMBER}))\s*+(.*)")
+_SUPPLY = re.compile(r"(?<!\d)(\d+)-day supply")   # tried where a run of digits starts, not at each of its digits
+
+
 def _amount(text):
     """(number, the rest) of a medicine's quantity or a vaccine's amount as given ("30 tablets", "0.5 mL"), its number
     by common.number_text (#870); None where it doesn't start with one."""
-    m = re.fullmatch(rf"\s*({common.NUMBER})\s*(.*)", str(text or ""))
+    m = _AMOUNT.fullmatch(str(text or ""))
     n = common.number_text(m[1]) if m else None
     return None if n is None else (n, m[2])
 
@@ -801,7 +807,7 @@ def _meds(b, data):
         elif e.get("k") == "rx" and d.get("type") != "claim" and e.get("id") not in costs:   # a fill; a claim's fill is its EOB
             supply = _num(d.get("daysSupply"))
             if supply is None:
-                m = re.search(r"(\d+)-day supply", e.get("sub") or "")
+                m = _SUPPLY.search(e.get("sub") or "")
                 supply = int(m[1]) if m else None
             qm = _amount(d.get("quantity"))
             contained, auth = [], []

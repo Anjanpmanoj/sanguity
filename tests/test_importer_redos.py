@@ -21,8 +21,8 @@ import bounded   # noqa: E402
 from server import encounters   # noqa: E402
 from server.importers import claims_csv, common, csv_labs, epic_mychart, fhir, payments_csv   # noqa: E402
 
-FILES = sorted(glob.glob(os.path.join(ROOT, "server", "importers", "*.py"))) + \
-    [os.path.join(ROOT, "server", f) for f in ("encounters.py", "preview.py", "units.py")]
+FILES = sorted(glob.glob(os.path.join(ROOT, "server", "importers", "**", "*.py"), recursive=True)) + \
+    [os.path.join(ROOT, "server", f) for f in ("encounters.py", "fhir_export.py", "preview.py", "units.py")]
 N = 200_000         # the length of each crafted text: a pattern linear in it takes milliseconds, a quadratic one minutes
 SECONDS = 5.0       # for every crafted text against one pattern, generously
 # patterns that do backtrack on some text, with the length their text is held to before they see it
@@ -78,8 +78,14 @@ def texts(n):
     for pre, mid, end in [("10:30", " ", "x"), ("5x", " ", "y"), ("a", " ", "b"), ("1", " ", "x"), ("2024-01-01", " ", "x"),
                           ("Jan", " ", "x"), ("<p>", "x", ""), ("1 ", "a ", "!"), ("a", "1", "!"), ("1", "0", "x"),
                           ("x", ".", "!"), ("5 ", "mg ", "!"), ("PR ", " ", "a"), ("x for", " ", "1/1/1"), ("<", "a", ""),
-                          ("Patient/", "a", "/_history/"), ("x", "a", "/"), ("2024", "0", "x")]:
+                          ("Patient/", "a", "/_history/"), ("x", "a", "/"), ("2024", "0", "x"), ("5", " ", "a\nb"),
+                          ("", "A/b/_history/", "\nx/")]:
         yield pre + mid * (n // len(mid)) + end
+    # a run that ends a line with more after it: a "$" or a "." that can't cross the newline fails there, and a pattern
+    # that tries every shorter run before it (a date's "[T ]+(.*)$") scans to it from each
+    for pre in ["", "2024-01-01", "01/02/2024", "1 Jan 2024", "Jan 1, 2024", "10:30", "5", "a"]:
+        for mid in [" ", ",", "T", "a", "0"]:
+            yield pre + mid * (n // len(mid)) + "\nx"
 
 
 def sweep(rx, methods, n):
@@ -188,6 +194,11 @@ class CraftedFiles(unittest.TestCase):
                 f'2024-03-03,08:00,Glucose,"5 1{" a" * 40_000}!",mg/dL', f'2024-03-04,08:00,Glucose,"{sp}5{sp}H{sp}",mg/dL',
                 "2024-03-05,08:00,Glucose,95,mg/dL"]
         self.read(csv_labs.parse, {"labs.csv": "\r\n".join(rows) + "\r\n"})
+        # a Date cell of a date, spaces, a newline and "x" (a 40 KB file held the server 12.8 s), in each date form
+        nl = "".join(f'"{d}{sp}\nx",Glucose,90\r\n' for d in ("2024-03-01", "01/03/2024", "1 Mar 2024", "Mar 1, 2024"))
+        self.read(csv_labs.parse, {"labs.csv": "Date,Test,Value\r\n" + nl + "2024-03-05,Glucose,95\r\n"})
+        self.read(claims_csv.parse, {"claims.csv": "Date,Provider,Billed\r\n" + nl + "2024-03-05,Clinic,90\r\n"})
+        self.read(payments_csv.parse, {"payments.csv": "Date,Payee,Amount\r\n" + nl + "2024-03-05,Clinic,90\r\n"})
         head = '"' + "(" * 100_000 + '",' + '"' + "[" * 100_000 + '"'
         self.read(csv_labs.parse, {"labs.csv": head + "\r\nDate,Test,Value\r\n2024-03-01,Glucose,90\r\n"})
         self.read(claims_csv.parse, {"claims.csv": head + "\r\nDate,Provider,Billed\r\n2024-03-01,Clinic,90\r\n"})
@@ -203,6 +214,12 @@ class CraftedFiles(unittest.TestCase):
         bundle = {"resourceType": "Bundle", "type": "collection",
                   "entry": [{"fullUrl": "a" * 1_000_000, "resource": enc}, {"fullUrl": "urn:" + "a" * 1_000_000, "resource": obs}]}
         self.read(fhir.parse, {"bundle.json": json.dumps(bundle)})
+        # references of "A/b/_history/" * 8,000 and a newline, that the index doesn't hold (3.5 s each)
+        near = {"reference": "A/b/_history/" * 8_000 + "\nx/"}
+        obs = {"resourceType": "Observation", "status": "final", "code": {"text": "Glucose"}, "effectiveDateTime": "2024-03-01",
+               "valueQuantity": {"value": 90, "unit": "mg/dL"}, "encounter": near, "subject": near, "performer": [near]}
+        self.read(fhir.parse, {"bundle.json": json.dumps({"resourceType": "Bundle", "type": "collection",
+                                                          "entry": [{"resource": obs}] * 3})})
 
     def test_mychart_html(self):
         # a letter's bodyHTML of "<" (195 KB held the server 6.3 s), a study report's of "<a"

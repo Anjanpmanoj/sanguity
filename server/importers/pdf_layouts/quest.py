@@ -31,7 +31,9 @@ PROVIDER = re.compile(r"Ordering Physician:\s*(\S.*?)(?:\s{2,}|$)")
 SPECIMEN = re.compile(r"Specimen:\s*([A-Z0-9-]{4,})")
 
 _LAB_CODE = re.compile(r"[A-Z0-9]{2,4}")
-_VALUE_FLAG = re.compile(r"(?P<value>.+?)(?:\s+(?P<flag>HH|LL|H|L|AA|A))?")
+# a flag is looked for only where a run of spaces starts (or after the value's first character), and the run is taken
+# whole: tried at every space of a long run that ends in a newline, it was quadratic (#1186)
+_VALUE_FLAG = re.compile(r"(?P<value>.+?)(?:(?:(?<!\s)|(?<=\A.))\s++(?P<flag>HH|LL|H|L|AA|A))?")
 
 
 def recognise(lines):
@@ -52,5 +54,5 @@ def row(cells):
         if ru is None:
             return None
         rng, unit = ru
-    unit = re.sub(r"\s*\(calc\)$", "", unit, flags=re.I)
+    unit = re.sub(r"(?<!\s)\s*+\(calc\)$", "", unit, flags=re.I)
     return {"name": name, "value": m["value"], "flag": m["flag"] or "", "unit": unit, "range": rng}
