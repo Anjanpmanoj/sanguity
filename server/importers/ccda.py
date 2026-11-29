@@ -35,10 +35,14 @@ MAX_BYTES = 200 * 1024 ** 2  # one C-CDA larger than this is not a health summar
 # tree of a few hundred MB at most, where 40 MB of "<a/>" (from a 40 KB zip) was a tree of 1 GB
 MAX_TAGS = 3_000_000
 # (#1186) and none whose tree would take more of the server's memory than this, counted as it's built: an element
-# about 100 bytes, its attributes about 300 and 64 more each (a 35 MB C-CDA as portals write it is a tree of about
-# 280 MB). The tags alone didn't bound it: 3,000,000 with an attribute each were 1.2 GB, from a 1 KB upload whose
-# zip inside was padded to pass the zip-bomb rule
+# about 100 bytes, its attributes about 300 and 64 more each, and each piece of text or tail the parser hands over
+# (a line at a time) 80 and its length (a 20 MB C-CDA as portals write it is a tree of 180 MB, estimated 185: about
+# 35 MB of it is read). The tags alone didn't bound it: 3,000,000 with an attribute each were 1.2 GB, from a 1 KB
+# upload whose zip inside was padded to pass the zip-bomb rule, nor elements and attributes alone: 32 MB of lines
+# of text were 768 MB
 MAX_TREE = 320 * 1024 ** 2
+HEADER_ELEMENTS = 20_000     # a document's header holds a few hundred elements (header_org) ...
+HEADER_TREE = 32 * 1024 ** 2  # ... and a few hundred KB of tree
 
 # section templateIds (C-CDA R1.1 / R2.1 roots; the ".1" "entries required" and the plain variant) and LOINC codes
 SECTIONS = {
@@ -139,19 +143,57 @@ def _cost(attrs):
     return 100 + (300 + 64 * len(attrs) if attrs else 0)
 
 
+def _text_cost(text):
+    """... and a piece of its text or tail, as the parser hands it over (a line at a time): its string, at 1 or up to
+    4 bytes a character."""
+    return 80 + len(text) * (1 if text.isascii() else 4)
+
+
 class _Budget(ET.TreeBuilder):
-    """ElementTree's tree builder, refusing a tree that would take more than MAX_TREE bytes, by MAX_TREE's estimate."""
+    """ElementTree's tree builder, refusing a tree that would take more than MAX_TREE bytes, by MAX_TREE's estimate:
+    its elements, their attributes and their text."""
 
     def __init__(self, rel):
         super().__init__()
         self.rel, self.left = rel, MAX_TREE
 
-    def start(self, tag, attrs):
-        self.left -= _cost(attrs)
+    def _spend(self, n):
+        self.left -= n
         if self.left < 0:
             raise ValueError(f"{self.rel} would take more of the server's memory to read than a health summary does "
                              f"(over {MAX_TREE // 1024 ** 2} MB), so it was not read.")
+
+    def start(self, tag, attrs):
+        self._spend(_cost(attrs))
         return super().start(tag, attrs)
+
+    def data(self, text):
+        self._spend(_text_cost(text))
+        return super().data(text)
+
+
+class _Header(_Budget):
+    """_Budget for a document's header alone (header_org): stops at its body's first component, or after
+    HEADER_ELEMENTS elements, which no header holds, keeping what it read in .root; held to HEADER_TREE."""
+
+    class Stop(Exception):
+        pass
+
+    def __init__(self):
+        super().__init__("")
+        self.root, self.depth, self.n, self.left = None, 0, 0, HEADER_TREE
+
+    def start(self, tag, attrs):
+        self.depth, self.n = self.depth + 1, self.n + 1
+        if self.n > HEADER_ELEMENTS or (self.depth == 2 and tag == H + "component"):
+            raise self.Stop
+        el = super().start(tag, attrs)
+        self.root = el if self.root is None else self.root
+        return el
+
+    def end(self, tag):
+        self.depth -= 1
+        return super().end(tag)
 
 
 def load_bytes(rel, raw):
@@ -172,23 +214,19 @@ def load_bytes(rel, raw):
 
 def header_org(raw):
     """The organisation a document says it's from (Doc.org), read from its header alone: parsed only up to its body's
-    first component, so a large document costs no memory for it (#1186), and held to MAX_TREE where it has none. ""
-    when it names none or can't be read."""
+    first component, and at most HEADER_ELEMENTS elements of it, held to HEADER_TREE (its text too), so a large
+    document costs little memory for it (#1186). "" when it names none or can't be read."""
     try:
         _refuse("", raw)
-        root, depth, left = None, 0, MAX_TREE
-        for ev, el in ET.iterparse(io.BytesIO(raw), events=("start", "end")):
-            if ev == "end":
-                depth -= 1
-                continue
-            depth += 1
-            left -= _cost(el.attrib)
-            if left < 0:
-                return ""
-            if root is None:
-                root = el
-            elif depth == 2 and el.tag == H + "component":
-                break
+        target = _Header()
+        parser = ET.XMLParser(target=target)
+        try:
+            for i in range(0, len(raw), 1 << 16):
+                parser.feed(raw[i:i + (1 << 16)])
+            parser.close()
+        except _Header.Stop:
+            pass
+        root = target.root
         return org_of(root) if root is not None and root.tag == H + "ClinicalDocument" else ""
     except (ValueError, ET.ParseError):
         return ""

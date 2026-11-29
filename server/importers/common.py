@@ -300,23 +300,48 @@ def read_member(zf, info, zip_size, limit):
 # Python objects whole, and 16 MB of "[]," (an 82 KB zip within the zip-bomb rule) took 437 MB. json_cost counts
 # what makes an object (a value after a "," or ":", a list or an object) at the most one takes, a Decimal's: it's
 # within a few percent for a file of numbers, and twice what FHIR as portals write it takes (30 MB of Observations
-# were 205 MB), so this is about 70 MB of FHIR.
+# were 205 MB), so this is about 70 MB of FHIR. And the text: json.load holds the file as one string, then its
+# strings, each at 1, 2 or 4 bytes a character by the widest in it (one emoji in 64 MB of letters took 532 MB).
 JSON_MEMORY = 512 * 1024 ** 2
+_WIDE = re.compile(rb"[\xc4-\xef]")   # a character past U+00FF starts with one of these: 2 bytes a character
+_WIDEST = re.compile(rb"[\xf0-\xf4]")   # ... past U+FFFF: 4
 
 
 def json_cost(path):
     """An estimate of the memory json.load takes for the file at path, in bytes, at least what it takes; for an NDJSON
     file, its lines together. The file is read a piece at a time."""
-    n = 0
+    n, size, width = 0, 0, 1
     with open(path, "rb") as f:
         while piece := f.read(1 << 20):
             n += 128 * (piece.count(b",") + piece.count(b":")) + 64 * (piece.count(b"[") + piece.count(b"{"))
-    return n
+            size += len(piece)
+            if width < 4 and _WIDEST.search(piece):
+                width = 4
+            elif width < 2 and _WIDE.search(piece):
+                width = 2
+    return n + 2 * width * size   # the file as one string, and the strings it holds
+
+
+class TooLarge(ValueError):
+    """A file refused before it's read, for the memory reading it would take (#1186): the whole upload's refusal."""
 
 
 def json_too_large(rel):
-    return ValueError(f"{rel} would take more of the server's memory to read than a health record does (with the "
+    return TooLarge(f"{rel} would take more of the server's memory to read than a health record does (with the "
                       f"JSON before it, over {JSON_MEMORY // 1024 ** 2} MB), so the upload was not read.")
+
+
+def load_json(path, rel, spent=None, **kw):
+    """The JSON file at path read whole (json.load, keyword arguments passed on), refused before it's read with
+    json_too_large when json_cost puts it over JSON_MEMORY: with spent (a list of one number, the estimate of what the
+    same parse read before), this file and those together. Every importer that reads a JSON file whole reads it here."""
+    cost = json_cost(path) + (spent[0] if spent else 0)
+    if cost > JSON_MEMORY:
+        raise json_too_large(rel)
+    if spent is not None:
+        spent[:] = [cost]
+    with open(path, encoding="utf-8-sig") as f:
+        return json.load(f, **kw)
 
 
 # ------------------------------------------------------------------ lab names

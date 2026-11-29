@@ -411,6 +411,27 @@ class Refuse(unittest.TestCase):
                       "320 MB), so it was not read.", r.why)
         self.assertEqual(ccda.header_org(raw), "")
 
+    def test_text_is_counted_in_the_tree(self):
+        """(#1186) and the text, which the parser hands over a line at a time, each line its own string: 32 MB of lines
+        with no tags (from a 164 KB zip) took 768 MB, and as many bare tags with text between them 739 MB, half of it
+        reading their organisation from the header. The header is read only up to HEADER_ELEMENTS elements."""
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import bounded
+        head = b'<ClinicalDocument xmlns="urn:hl7-org:v3">'
+        for raw in (head + b"xy\n" * 11_000_000 + b"</ClinicalDocument>", head + b"<a/>xy" * 2_780_000 + b"</ClinicalDocument>"):
+            r = bounded.run(ccda.load_bytes, "x.xml", raw, seconds=60, memory_mb=300)
+            self.assertFalse(r.ok, r)
+            self.assertIn("ValueError: x.xml would take more of the server's memory to read than a health summary does "
+                          "(over 320 MB), so it was not read.", r.why)
+            r = bounded.run(ccda.header_org, raw, seconds=60, memory_mb=100)
+            self.assertTrue(r.ok, r)
+            self.assertEqual(r.value, "")
+        with open(os.path.join(FIX, "maple-grove-ccd.xml"), "rb") as f:   # named before them, it's still read
+            doc = f.read()
+        org = ccda.header_org(doc)
+        self.assertTrue(org)
+        self.assertEqual(ccda.header_org(doc.replace(b"</custodian>", b"</custodian>" + b"<a/>" * 30_000, 1)), org)
+
     def test_documents_are_read_one_at_a_time(self):
         """(#1186) each document's tree is let go once it's been read, not kept until all have been."""
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

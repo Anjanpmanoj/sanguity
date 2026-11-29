@@ -429,6 +429,40 @@ class Common(unittest.TestCase):
                             self.assertTrue(got.endswith("…") and name.startswith(got[:-1].rstrip(", ")), got)
 
 
+class JsonBounded(unittest.TestCase):
+    """(#1186) every importer that reads a JSON file whole reads it through common.load_json, so what it would take of
+    the server's memory is estimated first, its text counted: 16 MB of "[]," as MyChart's test results, a Sanguity
+    data.json or an insurer's claims.json took 440 to 490 MB with no bound, and a FHIR bundle of one long string
+    holding an emoji eight times its size, which counting its punctuation alone read as nearly nothing."""
+
+    def test_each_refused_before_it_is_read(self):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import bounded
+        from server.importers import claims_bcbs, claims_uhc, epic_mychart, fhir, sanguity
+        lists = ', "pad": [' + "[]," * 5_600_000 + "[]]}"   # in the file it pads, after what it's recognised by
+        cases = [(epic_mychart, os.path.join("importers", "epic-mychart", "willowbrook-export"),
+                  "test-results/willowbrook_test_results_raw.json", lists),
+                 (sanguity, os.path.join("importers", "sanguity", "export"), "data.json", lists),
+                 (claims_bcbs, os.path.join("importers", "bcbs", "member-export"), "claims.json", lists),
+                 (claims_uhc, os.path.join("importers", "uhc", "member-export"), "claims.json", lists),
+                 (fhir, None, "bundle.json", '{"resourceType": "Bundle", "x": "\U0001f600' + "a" * 70_000_000 + '"}')]
+        for mod, fixture, rel, body in cases:
+            with self.subTest(importer=mod.NAME), tempfile.TemporaryDirectory() as d:
+                if fixture:
+                    shutil.copytree(os.path.join(FIXTURES, fixture), d, dirs_exist_ok=True)
+                path = os.path.join(d, *rel.split("/"))
+                if body is lists:
+                    with open(path, encoding="utf-8-sig") as f:
+                        body = f.read().rstrip()[:-1] + lists
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(body)
+                files = reg.files_in(d)
+                r = bounded.run(mod.parse, files, seconds=60, memory_mb=300)
+                self.assertFalse(r.ok, r)
+                self.assertIn(f"TooLarge: {rel} would take more of the server's memory to read than a health record does",
+                              r.why)
+
+
 class BuildUnchanged(unittest.TestCase):
     """build.py on small fictional exports writes exactly the expected file (bar the time): tests/fixtures/build/
     sources.json (two Epic exports) gives expected.json, and all-sources.json (those, plus the CareSpace, UHC and BCBS

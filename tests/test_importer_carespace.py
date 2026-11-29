@@ -302,7 +302,7 @@ class Edges(unittest.TestCase):
                     f.write(body)
                 r = bounded.run(carespace.parse, reg.files_in(dst), seconds=60, memory_mb=400)
                 self.assertFalse(r.ok, r)
-                self.assertRegex(r.why, f"^ValueError: {re.escape(name)} would take more of the server's memory to read "
+                self.assertRegex(r.why, f"^(?:ValueError|TooLarge): {re.escape(name)} would take more of the server's memory to read "
                                         f"than a {re.escape(msg)}")
         with self.assertRaisesRegex(ValueError, "isn't a CareSpace export"):
             carespace.parse({})

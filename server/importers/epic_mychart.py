@@ -43,7 +43,7 @@ import zipfile
 
 from . import ccda
 from .common import text_results
-from .common import (canonical_lab, comparator, ext_alias, inferred_stays, iso, lab_alias, lab_day_sub, lab_day_title,
+from .common import (TooLarge, load_json, canonical_lab, comparator, ext_alias, inferred_stays, iso, lab_alias, lab_day_sub, lab_day_title,
                      lab_defs, range_edge, range_text, read_member, report_flag, resolve_name, stay, strip_html, unit_key)
 
 NAME = "epic-mychart"
@@ -123,6 +123,7 @@ class _Out:
         self.labs, self.panel_votes = {}, collections.defaultdict(collections.Counter)
         self.weights, self.warnings = {}, []
         self.seen_visits, self.stay_days = set(), set()
+        self.json_spent = [0]   # what the export's JSON read so far takes, by common.json_cost
 
     def unique(self, key, *fields):
         """`key`, or (when another record already holds it) a content hash; a numbered suffix only for identical content."""
@@ -159,10 +160,12 @@ class _Out:
 
 
 def _load_json(files, rel, out):
-    """A JSON file of the export, or None (with a warning) when it can't be read."""
+    """A JSON file of the export, or None (with a warning) when it can't be read. One that would take more memory than
+    a health record does, with the export's JSON read before it, refuses the upload (common.load_json, #1186)."""
     try:
-        with open(files[rel], encoding="utf-8-sig") as f:
-            doc = json.load(f)
+        doc = load_json(files[rel], rel, out.json_spent)
+    except TooLarge:
+        raise
     except (OSError, UnicodeDecodeError, ValueError) as e:
         out.warnings.append(f"{rel} couldn't be read ({type(e).__name__}: {str(e)[:80]}) and was left out.")
         return None

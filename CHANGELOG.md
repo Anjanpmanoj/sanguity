@@ -4350,7 +4350,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   was sent, at most 512 MB of it is read, and its visit records, like a C-CDA upload's documents, are read one at a
   time, each of at most 3,000,000 tags: a 40 KB export took 1 GB of the server's memory (#1186). What is read is
   bounded too, however it was packed: a visit record at most 16 MB, a C-CDA's tree (CareSpace's CCD's too) refused
-  as it's built past about 320 MB, and an upload's FHIR or CareSpace JSON past about 512 MB before it's read (#1186).
+  as it's built past about 320 MB, its text counted with its tags, a visit record's health system read from its
+  header's first 20,000 elements, and an upload's JSON (FHIR, CareSpace, MyChart, Sanguity's own, an insurer's
+  claims) refused before it's read when it would take more than about 512 MB, its text counted too (#1186).
 
 ### Upgrade notes
 

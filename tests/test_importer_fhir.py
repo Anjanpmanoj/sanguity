@@ -648,7 +648,7 @@ class Malformed(unittest.TestCase):
                 f.write(body)
         r = bounded.run(fhir.parse, files, seconds=60, memory_mb=400)
         self.assertFalse(r.ok, r)
-        self.assertIn("ValueError: b.ndjson would take more of the server's memory to read than a health record does (with "
+        self.assertIn("TooLarge: b.ndjson would take more of the server's memory to read than a health record does (with "
                       "the JSON before it, over 512 MB), so the upload was not read.", r.why)
         self.assertLess(common.json_cost(files["a.json"]), common.JSON_MEMORY)   # each within it, the two together not
         del files["b.ndjson"]

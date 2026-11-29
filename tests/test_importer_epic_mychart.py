@@ -399,12 +399,15 @@ class Parse(Tmp):
 
         local, central = b"", b""
         for name, data in [("big.xml", b"<ClinicalDocument xmlns=\"urn:hl7-org:v3\">" + b'<a b="xy"/>' * 1_600_000 + b"</ClinicalDocument>"),
-                           ("many.xml", b"<ClinicalDocument xmlns=\"urn:hl7-org:v3\">" + b'<a b="x"/>' * 1_500_000 + b"</ClinicalDocument>")]:
+                           ("many.xml", b"<ClinicalDocument xmlns=\"urn:hl7-org:v3\">" + b'<a b="x"/>' * 1_500_000 + b"</ClinicalDocument>"),
+                           # bare tags with text between: their text counted too (its organisation read from a few
+                           # thousand elements), where they took 739 MB
+                           ("bare.xml", b"<ClinicalDocument xmlns=\"urn:hl7-org:v3\">" + b"<a/>xy" * 2_780_000 + b"</ClinicalDocument>")]:
             stream, fn, crc = padded(data), name.encode(), zlib.crc32(data)
             central += struct.pack("<4sHHHHHHIIIHHHHHII", b"PK\x01\x02", 20, 20, 0, 8, 0, 0x21, crc, len(stream), len(data),
                                    len(fn), 0, 0, 0, 0, 0, len(local)) + fn
             local += struct.pack("<4sHHHHHIIIHH", b"PK\x03\x04", 20, 0, 8, 0, 0x21, crc, len(stream), len(data), len(fn), 0) + fn + stream
-        inner = local + central + struct.pack("<4sHHHHIIH", b"PK\x05\x06", 0, 0, 2, 2, len(central), len(local), 0)
+        inner = local + central + struct.pack("<4sHHHHIIH", b"PK\x05\x06", 0, 0, 3, 3, len(central), len(local), 0)
         d = copy_tree(FIXTURE, os.path.join(self.tmp(), "export"))
         with open(os.path.join(d, "visit-records", "records.zip"), "wb") as f:
             f.write(inner)
@@ -416,10 +419,12 @@ class Parse(Tmp):
         with zipfile.ZipFile(sent, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             z.writestr("visit-records/records.zip", inner)
         self.assertLess(len(sent.getvalue()), 4096)   # what was sent
-        r = bounded.run(epic.parse, reg.files_in(d), seconds=60, memory_mb=450)
+        r = bounded.run(epic.parse, reg.files_in(d), seconds=60, memory_mb=400)
         self.assertTrue(r.ok, r)
         w = [x for x in r.value["warnings"] if "records.zip" in x]
-        self.assertEqual(w, ["visit-records/records.zip!big.xml is larger than 16 MB, far larger than a visit record, and was "
+        self.assertEqual(w, ["visit-records/records.zip!bare.xml would take more of the server's memory to read than a health "
+                             "summary does (over 320 MB), so it was not read.",
+                             "visit-records/records.zip!big.xml is larger than 16 MB, far larger than a visit record, and was "
                              "left out.",
                              "visit-records/records.zip!many.xml would take more of the server's memory to read than a health "
                              "summary does (over 320 MB), so it was not read."])
