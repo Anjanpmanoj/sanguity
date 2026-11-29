@@ -4191,6 +4191,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   build is loaded again, and its Undo still splits it out (#1190).
 - Every text result of a test is kept from an import, not only its latest 50: older ones are no longer left out of
   Labs with no word of it, nor counted as new when uploaded again (#1190).
+- A key-document mark stays on its document once the document is renamed, re-dated or moved to Documents, on records
+  without source keys (the setup build's, the demo's); one renamed or moved first can be marked (#1190).
 
 ### Security
 - A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than

@@ -94,9 +94,18 @@ def day_key(kind, day, title):
     return DAY + _h(kind, str(day or "")[:10], title)
 
 
+IDENT = "_keys"   # (#1190) an assembled event's keys as imported, given before anything changes it (records._assemble), never served
+
+
 def keys_of(e):
     """The keys an event answers to, as it was imported (before any edit): its source key, or its content keys. Its
-    kind and title as imported, before encounters.tidy() changed them ("orig")."""
+    kind and title as imported, before encounters.tidy() changed them ("orig"). (#1190) An event of the records as
+    they're put together answers by the keys it had as stored (IDENT), so what finds it by key (its corrections, a
+    key-document mark, a claim's HSA/FSA tag or a bill's link) still does once a correction renamed it, re-dated it
+    or moved it to another kind."""
+    ident = e.get(IDENT)
+    if isinstance(ident, list) and ident:
+        return list(ident)
     k = e.get("key")
     if isinstance(k, str) and k.strip():
         return [k]
@@ -108,6 +117,23 @@ def keys_of(e):
 def key_of(e):
     """The key an edit made in the app stores for this event."""
     return keys_of(e)[0]
+
+
+def marked_keys(e):
+    """The keys a mark of the profile's finds event e by (Costs' HSA/FSA tags and links, key documents): keys_of's,
+    and for an event with no source key its content key as shown, which Costs' marks were made under before #1190."""
+    keys = keys_of(e)
+    if not (isinstance(e.get("key"), str) and e["key"].strip()):
+        shown = content_key(e.get("k"), e.get("t"), e.get("title"))
+        if shown not in keys:
+            keys.append(shown)
+    return keys
+
+
+def event_key(db, pid, eid):
+    """key_of the profile's event eid as stored (as imported): what a mark of it is kept under. Raises EditError when
+    the profile has no such event."""
+    return key_of(_event(db, pid, eid))
 
 
 def _rows_held(d):

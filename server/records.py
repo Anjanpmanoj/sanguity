@@ -753,7 +753,9 @@ def _assemble(db, pid, raw=False):
     out["imports"] = {str(r["id"]): _source(r) for r in imps}
     events, details = [], {}
     for r in db.execute("SELECT id, import_id, body, detail, cost, cost_seq FROM events WHERE profile_id=? ORDER BY id", (pid,)):
-        events.append({"id": r["id"], **{k: v for k, v in _dec(r["body"]).items() if raw or k != VER}, "imp": r["import_id"]})
+        body = _dec(r["body"])
+        events.append({"id": r["id"], **{k: v for k, v in body.items() if raw or k != VER}, "imp": r["import_id"],
+                       **({} if raw else {edits.IDENT: edits.keys_of(body)})})   # (#1190) found by these, whatever changes it
         if r["detail"] is not None:
             details[str(r["id"])] = _dec(r["detail"])
         if r["cost"] is not None:
@@ -786,6 +788,8 @@ def _assemble(db, pid, raw=False):
         crossmatch.unlisted(out, hidden)   # their results, on no lab day (#950)
         _row_series(out)   # each result row's series, for the drawer to read its flag from (#782)
         out = oop.annotate(db, pid, out, pay_imps)   # out-of-pocket: sources, HSA/FSA, matched to claims, counted once (#55)
+        for e in out.get("events") or []:
+            e.pop(edits.IDENT, None)       # (#1190) the keys as imported, kept only for what finds events by key
     if (entries := journal.listing(db, pid)):   # only when there are some, like edits
         out["journal"] = entries
     if raw:   # (#1091) the profile's own medications and changes to the records', as kept

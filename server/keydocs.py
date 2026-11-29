@@ -54,13 +54,14 @@ def marks(db, pid):
 
 
 def annotate(db, pid, data):
-    """Each marked event gets "keyDoc": {"kind", "kept"} (called with the events as imported, edits made)."""
+    """Each marked event gets "keyDoc": {"kind", "kept"} (called with the events as imported, edits made: found by
+    the keys they were imported with, edits.marked_keys, #1190)."""
     have = marks(db, pid)
     if not have:
         return
     for e in data.get("events") or []:
         if isinstance(e, dict) and e.get("k") in DOC_KINDS:
-            m = next((have[k] for k in edits.keys_of(e) if k in have), None)
+            m = next((have[k] for k in edits.marked_keys(e) if k in have), None)
             if m:
                 e["keyDoc"] = dict(m)
 
