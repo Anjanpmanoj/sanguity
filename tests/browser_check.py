@@ -21122,6 +21122,23 @@ def main():
             page.wait_for_function("document.querySelector('#oopEdit .oop-msg') && document.querySelector('#oopEdit .oop-msg').textContent === 'Saved.'", timeout=10000)
             check("tagged FSA on the Costs tab, it moves to the FSA total", "$50" in page.inner_text("#oopFsa") and "$0" in page.inner_text("#oopHsa"),
                   [page.inner_text("#oopFsa"), page.inner_text("#oopHsa")])
+            # #1198: a payment counted once (as if another import had it too), "These are two payments" pressed from the
+            # keyboard: saved, the button isn't drawn again, and focus goes to the editor's Save (it fell to <body>);
+            # Save itself keeps it
+            two1198 = []
+            for how in ("These are two payments", "Save"):
+                if how != "Save":
+                    js(f"""(() => {{ const ps = DATA.oop.payments, p = ps.find(x => 'p' + x.i === '{row}'), o = ps.find(x => x !== p);
+                        p.dup = o.i; renderCosts(); }})()""")
+                page.locator("#oopEdit button", has_text=re.compile(f"^{how}$")).focus()
+                js("document.querySelector('#oopEdit .oop-msg').textContent = ''")
+                page.keyboard.press("Enter")
+                page.wait_for_function("document.querySelector('#oopEdit .oop-msg')?.textContent === 'Saved.'", timeout=10000)
+                settle(200)
+                two1198.append([how, js("[document.activeElement.tagName, document.activeElement.textContent]"),
+                                js("[...document.querySelectorAll('#oopEdit button')].some(b => b.textContent === 'These are two payments')")])
+            check("…a payment counted once, “These are two payments” pressed: saved, focus then on the editor's Save, as Save keeps it "
+                  "(#1198: it fell to the page)", [x[1:] for x in two1198] == [[["BUTTON", "Save"], False]] * 2, two1198)
             page.set_viewport_size({"width": 375, "height": 800})
             settle(300)
             check("the out-of-pocket list and its editor fit 375 px", js("document.documentElement.scrollWidth") <= 375, js("document.documentElement.scrollWidth"))

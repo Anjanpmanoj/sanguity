@@ -4261,10 +4261,12 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   Amount and Unit labelled on the screen, not by their placeholders alone (#1197).
 - Forced colours: a selected option, the records tab shown and a pressed button keep the system's highlight while the
   pointer is over them (their label was 1.1:1) (#1197).
+- A payment's "These are two payments" leaves focus on the editor's Save, not on the page (#1198).
 - Turning off two-factor sign-in says so, with how many other devices it signed out (its reply now counts them), and
   removing a passkey always says "Removed." (#1198).
 - Where you're signed in: each Sign out is named for its device, its address and when it was last active, and
   signing one out says which (#1198).
+
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
 ### Security

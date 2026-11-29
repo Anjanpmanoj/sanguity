@@ -259,13 +259,22 @@ function oopOf(rows) {
 const srcText = r => r.type === "claim" ? `Your share, per ${r.ins ? r.ins + "'s" : "the"} claim; no payment recorded`
   : (OOP_SRC[r.src] || OOP_SRC.records) + (r.est ? " (estimated)" : "");
 const oopKey = r => r.type === "claim" ? "c" + r.id : "p" + r.i;
-async function sendMark(body, msg) {
+/* focus once the editor's own buttons have drawn the list again (never <body>): Close's back to the row's date, the
+   button that opened it (#448); a mark's (key) where it was, else, the button gone ("These are two payments" isn't
+   drawn once they are, #1198), the editor's Save; its row filtered out since (a row above or HSA only picked, the
+   editor under the list then), to what's picked, else the list (#455) */
+function oopFocus(key, mark) {
+  if (mark && document.activeElement && document.activeElement !== document.body) return;
+  (mark && $("#oopEdit .oop-form .btn.primary") || $(`#paidTable tr[data-oop="${key}"] .cell-btn`) || $("#paidCard [aria-pressed=true]") || $("#paidTable"))?.focus();
+}
+async function sendMark(body, msg, key) {
   sayIn(msg, "Saving…");
   try {
     const r = await api(`profiles/${PROFILE.id}/costs/mark`, {method: "PUT", body: JSON.stringify(body)});
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { sayIn(msg, typeof j.detail === "string" ? j.detail : `Couldn't save (${r.status}).`, true); return; }
     storePut("oop", j);   // a mark changes only the out-of-pocket part, which its reply carries (store.js, #405)
+    oopFocus(key, true);
     const again = document.querySelector("#oopEdit .oop-msg");
     sayIn(again, "Saved.");
   } catch (e) { sayIn(msg, "Couldn't reach the server: " + e.message, true); }
@@ -296,10 +305,7 @@ function oopEditor(r) {
   const btns = el("div", {class: "btns my-2"});
   if (r.receipt != null && byId.get(r.receipt)) btns.append(el("button", {class: "btn", type: "button", text: "Open receipt", onclick: () => openEvent(byId.get(r.receipt))}));
   if (r.claim && byId.get(r.claim.id)) btns.append(el("button", {class: "btn", type: "button", text: "Open claim", onclick: () => openEvent(byId.get(r.claim.id))}));
-  // closed, focus goes back to the row's date, the button that opened it (#448); its row filtered out since (a row
-  // above or HSA only picked, the editor under the list then), to what's picked, else the list (#455), never <body>
-  btns.append(el("button", {class: "btn", type: "button", text: "Close", onclick: () => { paidState.open = null; renderCosts();
-    ($(`#paidTable tr[data-oop="${oopKey(r)}"] .cell-btn`) || $("#paidCard [aria-pressed=true]") || $("#paidTable")).focus(); }}));
+  btns.append(el("button", {class: "btn", type: "button", text: "Close", onclick: () => { paidState.open = null; renderCosts(); oopFocus(oopKey(r)); }}));
   box.append(btns);
   if (canEdit()) {
     const target = r.type === "claim" ? {event: r.id} : {payment: r.key};
@@ -322,10 +328,10 @@ function oopEditor(r) {
     form.append(el("button", {class: "btn primary", type: "button", text: "Save", onclick: () => {
       const body = {...target, hsa: hsa.value};
       if (claim) body.claim = +claim.value;
-      sendMark(body, msg);
+      sendMark(body, msg, oopKey(r));
     }}));
-    if (r.dup != null) form.append(el("button", {class: "btn", type: "button", text: "These are two payments", onclick: () => sendMark({...target, same: false}, msg)}));
-    else if (r.twin != null) form.append(el("button", {class: "btn", type: "button", text: "Same payment", onclick: () => sendMark({...target, same: true}, msg)}));
+    if (r.dup != null) form.append(el("button", {class: "btn", type: "button", text: "These are two payments", onclick: () => sendMark({...target, same: false}, msg, oopKey(r))}));
+    else if (r.twin != null) form.append(el("button", {class: "btn", type: "button", text: "Same payment", onclick: () => sendMark({...target, same: true}, msg, oopKey(r))}));
     box.append(form);
   }
   box.append(msg);
