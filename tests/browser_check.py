@@ -34085,7 +34085,7 @@ def main():
                   "a date two lines at most, Rename, Remove and Sign out a line each (at 660-740 and 960 px the table ran past the card, a "
                   "date took 4-5 lines, “Sign / out”)",
                   all(v[0] == [] and v[1] <= 0 and v[2] <= 2 and v[3] == 6 and v[4] == 1 and v[5] >= 7 for v in fit519.values()), fit519)
-            pk502, said590 = [], []
+            pk502, said590, pk1204 = [], [], []
             # #597: a passkey's removal ends the account's calendar feeds too, said in its question with how many (one made
             # here if there's none), and (#962) as many as there are as it asks: one more made after the page loaded, as
             # another tab would, not told to the page (it said the page load's count)
@@ -34106,7 +34106,10 @@ def main():
                 pk.wait_for_function(f"!{pk_names}.includes('{n}')", timeout=10000)
                 pk.wait_for_timeout(200)
                 pk502.append(pk.evaluate("(a => [a.textContent, a.closest('#pkList tr')?.querySelector('input').value])(document.activeElement)") + [pk.evaluate(IN_SIGHT) is not None])
+                pk1204.append(pk.evaluate("document.getElementById('pkMsg').textContent"))
             pk_left = pk.evaluate(pk_names)
+            check("…each removal said: the second, with no other device left signed in and no feed, “Removed.” (#1204, #1198: nothing was)",
+                  len(pk1204) == 2 and pk1204[0].startswith("Removed. ") and pk1204[1] == "Removed.", pk1204)
             check("passkeys' Remove leaves focus on the next passkey's Remove, else the one before's, in sight (#502: it fell to the page)",
                   len(pk_left) == 1 and pk502 == [["Remove", "Old phone 502", True], ["Remove", pk_left[0], True]], [pk502, pk_left])
             check("…(#590) Remove asks for your password, focus on it, with Show, and says every other device is signed out (it asked neither)",
