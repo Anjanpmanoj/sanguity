@@ -35295,6 +35295,22 @@ def main():
             fp.keyboard.type("a fictional first-run passphrase")
             fp.wait_for_timeout(150)
             count290 += [pw_count(), fp.evaluate("document.getElementById('sgStatus').textContent")]
+            # #1204: "Long enough" under the hint where it can't fit beside it: with 200% text at 320 and 360 px it ran 88 px past
+            # the card and the page scrolled sideways; at the usual size still beside the hint
+            PN1204 = """(() => { const n = document.querySelector('#pn .pw-count').getBoundingClientRect(), h = document.querySelector('#pn > span').getBoundingClientRect(),
+                f = document.getElementById('f').getBoundingClientRect();
+                return [document.documentElement.scrollWidth <= innerWidth, n.right <= f.right + .5, Math.round(n.top) === Math.round(h.top)]; })()"""
+            vp1204, pn1204 = fp.viewport_size, {}
+            for w in (320, 360, 412):
+                fp.set_viewport_size({"width": w, "height": 800})
+                pn1204[f"{w} usual"] = fp.evaluate(PN1204)
+                fp.evaluate(ADOPT_CSS_JS, BIG_TEXT_CSS)
+                pn1204[f"{w} 200%"] = fp.evaluate(PN1204)[:2]
+                fp.evaluate(ADOPT_CSS_JS, "")
+            fp.set_viewport_size(vp1204)
+            check("first run: setup's “Long enough” stays on the card at 320-412 px with 200% text, under the hint, the page not scrolling sideways; "
+                  "at the usual size beside the hint (#1204: it ran off the card, cut to “Long e”)",
+                  all(v == ([True, True, True] if k.endswith("usual") else [True, True]) for k, v in pn1204.items()), pn1204)
             fp.click("#pShow")
             shown290 = fp.evaluate("[document.getElementById('p').type, document.getElementById('pShow').getAttribute('aria-label'), document.getElementById('pShow').textContent]")
             fp.click("#pShow")
