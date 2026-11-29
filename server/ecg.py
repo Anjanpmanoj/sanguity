@@ -37,7 +37,7 @@ imports, watch/receiver.py for the phone's), read only when its drawer opens (GE
 
 Standard library only: the Apple Health importer uses it too.
 """
-import csv, gzip, hashlib, io, json, re
+import base64, binascii, csv, gzip, hashlib, io, json, re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -257,6 +257,32 @@ def pack(wave):
 def unpack(raw):
     v = json.loads(gzip.decompress(raw))
     return v if isinstance(v, dict) and isinstance(v.get("samples"), list) else None
+
+
+# A recording kept packed between the child that read it and its file (#1186): pack's bytes as base64 text, so a job's
+# preview (JSON) carries it as it is, a few bytes a sample, not as some 15,000 numbers of about 47 bytes each.
+def as_text(raw):
+    return base64.b64encode(raw).decode("ascii")
+
+
+def packed(wave):
+    """The bytes of a recording's file from what a watch summary's "ecg_waves" holds for it: as_text's text (as the
+    child's are, importers.in_child), or a waveform (an importer read here); None for anything else."""
+    if isinstance(wave, str):
+        try:
+            return base64.b64decode(wave, validate=True)
+        except (binascii.Error, ValueError):
+            return None
+    return pack(wave) if isinstance(wave, dict) else None
+
+
+def waveform(wave):
+    """The waveform of what a watch summary's "ecg_waves" holds for a recording (as packed takes), or None."""
+    raw = packed(wave)
+    try:
+        return unpack(raw) if raw else None
+    except (OSError, EOFError, ValueError):
+        return None
 
 
 def shared_rows(summary, start=None, end=None):

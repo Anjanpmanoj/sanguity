@@ -206,6 +206,11 @@ class Fixtures(unittest.TestCase):
                 there = reg.in_child("server.importers:read", None, files, False)
                 for r in (out, there):   # a watch summary's "updated" is when it was read, to the second
                     (r["data"].get("watch") or {}).pop("updated", None)
+                waves = (there["data"].get("watch") or {}).get("ecg_waves")
+                if waves:   # kept packed from the child: each the same waveform once unpacked
+                    from server import ecg
+                    self.assertTrue(all(isinstance(w, str) for w in waves.values()))
+                    there["data"]["watch"]["ecg_waves"] = {k: ecg.waveform(w) for k, w in waves.items()}
                 self.assertEqual((there["importer"], there["problems"]), (name, []))
                 self.assertEqual(typed(there["data"]), typed(out["data"]))
                 self.assertEqual(there["warnings"], out["warnings"])
@@ -215,12 +220,51 @@ class Fixtures(unittest.TestCase):
         """(#1186) each ECG recording's samples come back from the child on their own (in_child), so an export of
         many isn't past what one message may be; at most MAX_WAVE_SAMPLES of them in all, past which it's refused."""
         from unittest import mock
-        from server import sandbox
+        from server import ecg, sandbox
         files = reg.files_in(os.path.join(FIXTURES, "importers", "apple-health", "ecg"))
         waves = reg.in_child("server.importers:read", None, files, False)["data"]["watch"]["ecg_waves"]
         self.assertEqual(len(waves), 3)
         with mock.patch.object(reg, "MAX_WAVE_SAMPLES", 2 * 15360), self.assertRaises(sandbox.Refused):
             reg.in_child("server.importers:read", None, files, False)
+        packed = sum(len(ecg.packed(w)) for w in waves.values())
+        with mock.patch.object(reg, "MAX_WAVE_BYTES", packed - 1), self.assertRaises(sandbox.Refused):
+            reg.in_child("server.importers:read", None, files, False)
+        with mock.patch.object(reg, "MAX_WAVE_BYTES", packed):
+            self.assertEqual(len(reg.in_child("server.importers:read", None, files, False)["data"]["watch"]["ecg_waves"]), 3)
+
+    def test_ecg_samples_stay_packed_in_the_server(self):
+        """(#1186) the recordings the child sends are kept packed here, not unpacked all at once: 400 recordings
+        (6 million samples, about 290 MB as numbers) raise this process by well under 100 MB."""
+        src = os.path.join(FIXTURES, "importers", "apple-health", "ecg")
+        script = r"""
+import os, resource, shutil, sys, tempfile
+from datetime import datetime, timedelta
+sys.path.insert(0, sys.argv[1])
+from server import ecg, importers as reg
+src, n = sys.argv[2], int(sys.argv[3])
+d = tempfile.mkdtemp()
+shutil.copytree(src, d, dirs_exist_ok=True)
+ecgs = os.path.join(d, "apple_health_export", "electrocardiograms")
+with open(os.path.join(ecgs, "ecg_2026-09-12.csv"), encoding="utf-8") as f:
+    csv = f.read()
+for name in os.listdir(ecgs):
+    os.remove(os.path.join(ecgs, name))
+for i in range(n):   # the same recording at n times of its own
+    t = datetime(2023, 1, 1, 8, 15, 4) + timedelta(hours=18 * i)
+    with open(os.path.join(ecgs, f"ecg_{t:%Y-%m-%d}_{i}.csv"), "w", encoding="utf-8") as f:
+        f.write(csv.replace("Recorded Date,2026-09-12 08:15:04", f"Recorded Date,{t:%Y-%m-%d %H:%M:%S}"))
+files = reg.files_in(d)
+before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+waves = reg.in_child("server.importers:read", None, files, False)["data"]["watch"]["ecg_waves"]
+grew = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
+shutil.rmtree(d)
+assert len(waves) == n, len(waves)
+assert len(ecg.waveform(next(iter(waves.values())))["samples"]) == 15360
+print(grew // 1024)
+"""
+        r = subprocess.run([sys.executable, "-I", "-c", script, ROOT, src, "400"], capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertLess(int(r.stdout.split()[-1]), 100, "MB this process grew by")
 
 
 class SanguityImporter(unittest.TestCase):

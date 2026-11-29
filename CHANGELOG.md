@@ -4362,7 +4362,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   8 MB is refused there too (a 1.4 MB zip took 770 MB).
   What that process sends back is bounded too: an import holding any text over a million characters is refused,
   as is one whose records come to more than 64 MB (an ECG recording's samples aside: each comes back on its own,
-  packed, so an export with thousands of recordings is read), and a JSON file's escaped characters are counted as
+  packed, and is kept packed in the server, so an export with thousands of recordings is read), and a JSON file's escaped characters are counted as
   wide as they are (a 552 KB zip took the server up by 1.1 GB).
   A PDF's reader is stopped with the process that started it, rather than reading on without its 30-second limit.
 - A pharmacy fill whose supply was written as thousands of digits no longer makes its profile's records and FHIR

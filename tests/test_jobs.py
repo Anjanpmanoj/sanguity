@@ -635,7 +635,8 @@ class Jobs(unittest.TestCase):
         waves = held["watch"]["ecg_waves"]
         self.assertEqual(len(waves), n)
         want = [ecg._compact(float(v)) for v in samples]
-        self.assertEqual([k for k, w in waves.items() if w["samples"] != want], [])
+        self.assertTrue(all(isinstance(w, str) for w in waves.values()), "kept packed (#1186)")
+        self.assertEqual([k for k, w in waves.items() if ecg.waveform(w)["samples"] != want], [])
         del held, waves
         self.assertEqual(self.robin.post(f"/api/profiles/{self.pid}/jobs/{jid}/discard", headers=H).status_code, 200)
 

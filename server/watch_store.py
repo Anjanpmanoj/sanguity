@@ -238,9 +238,10 @@ def waves_dir(pid):
 def _save_waves(pid, waves):
     for k, w in (waves or {}).items():
         name = ecg.file_name(k)
-        if name and isinstance(w, dict):
+        raw = ecg.packed(w) if name else None   # kept packed from the child (#1186): written as it is
+        if raw:
             os.makedirs(waves_dir(pid), exist_ok=True)
-            crypto.write_file(os.path.join(waves_dir(pid), name), ecg.pack(w))
+            crypto.write_file(os.path.join(waves_dir(pid), name), raw)
 
 
 def _prune_waves(pid, merged):

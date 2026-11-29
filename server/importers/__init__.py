@@ -258,9 +258,13 @@ def parse_with(found, name, files):
 # Each ECG recording's samples are sent on their own, not in what read and parse_with return: a 30-second recording is
 # 15,360 numbers, about 132 KB of a pickle, so an export with some 485 of them (an ECG a day for 16 months) was past
 # what the child may send back at once (sandbox.MAX_RESULT) and refused. Sent as ecg.pack's bytes (gzipped JSON, a
-# few bytes a sample), one recording to a message. ... and at most this many samples in all, as the server unpacks
-# them: about 4,000 such recordings (as many as the 512 MB a result could be before MAX_RESULT, #1186).
+# few bytes a sample), one recording to a message, and kept so in the server (ecg.as_text: each unpacked only to check
+# it, as it comes): held as numbers, all of them at once, they took about 47 bytes a sample, so 100 crafted recordings
+# in a 1.3 MB upload raised the server by 800 MB. At most this many samples in all, about 4,000 such recordings (as
+# many as the 512 MB a result could be before MAX_RESULT, #1186), and at most MAX_WAVE_BYTES of them packed (a real
+# recording packs to about 48 KB: some 2,700 of them, past the 2,500 the child reads within its memory).
 MAX_WAVE_SAMPLES = 60_000_000
+MAX_WAVE_BYTES = 128 * 1024 * 1024
 _WAVE = "ecg_wave"
 
 
@@ -281,19 +285,28 @@ def _waves_apart(send, data):
 def in_child(target, *args, found=None):
     """sandbox.run of read or parse_with, as the server reads an upload or a pull: found(NAME) as read finds its
     importer, and each ECG recording's samples it sent apart (_waves_apart) put back in its watch summary's
-    "ecg_waves", in the order they were in. Refused (sandbox.Refused) past MAX_WAVE_SAMPLES."""
+    "ecg_waves", in the order they were in, packed (ecg.as_text; ecg.waveform reads one). Refused (sandbox.Refused)
+    past MAX_WAVE_SAMPLES or MAX_WAVE_BYTES."""
     from .. import ecg, sandbox
-    waves, counted = {}, [0]
+    waves, counted = {}, [0, 0]   # samples, packed bytes
 
     def heard(message):
         if isinstance(message, tuple) and len(message) == 3 and message[0] == _WAVE:
-            w = ecg.unpack(message[2]) if isinstance(message[2], bytes) else None
+            raw = message[2] if isinstance(message[2], bytes) else None
+            counted[1] += len(raw or b"")
+            if raw is None or counted[1] > MAX_WAVE_BYTES:
+                raise sandbox.Refused()
+            try:   # unpacked only to check it and count its samples, then let go (#1186)
+                w = ecg.unpack(raw)
+            except (OSError, EOFError, ValueError):
+                w = None
             if w is None:
                 raise sandbox.Refused()
             counted[0] += len(w["samples"])
+            del w
             if counted[0] > MAX_WAVE_SAMPLES:
                 raise sandbox.Refused()
-            waves[message[1]] = w
+            waves[message[1]] = ecg.as_text(raw)
         elif found:
             found(message)
     out = sandbox.run(target, *args, on_message=heard)

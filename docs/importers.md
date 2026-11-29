@@ -471,7 +471,8 @@ either takes the child's, the server goes on answering, and the file is refused 
 to read than this server allows."). What `parse()` returns comes back pickled and is read as plain values only
 (dicts, lists, strings, numbers, None; and `fhir.Decimal`, listed in `sandbox.VALUES`), so return nothing else.
 At most `sandbox.MAX_RESULT` (64 MB pickled) comes back at once; the watch summary's `ecg_waves` come back a
-recording at a time instead (`importers.in_child`), at most `importers.MAX_WAVE_SAMPLES` samples in all. It then saves everything in one
+recording at a time instead (`importers.in_child`), at most `importers.MAX_WAVE_SAMPLES` samples and
+`importers.MAX_WAVE_BYTES` packed in all, and stay packed (`ecg.as_text`) until `watch_store` writes their files. It then saves everything in one
 transaction: the records (`origin` "upload", `format` your `NAME`) and their document links. An import from an upload
 adds to the profile's records and never replaces them.
 
