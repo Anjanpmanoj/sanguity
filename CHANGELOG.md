@@ -4341,6 +4341,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A record titled with a long run of spaces no longer stops the whole server each time its profile's records are put
   together: a title over 300 characters isn't matched as a billing description, chart activity or reminder, those
   patterns are linear, and an import whose title, lab name or unit is over 4,096 characters is refused (#1186).
+- A 288-byte Apple Health export no longer takes gigabytes of the server's memory: a step, distance or active energy
+  record spanning more than 8 days is skipped, and the import's warnings say how many, instead of being split into
+  each of its days (one from the year 1 to 9998 was 3.6 million) (#1186).
 
 ### Upgrade notes
 

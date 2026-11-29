@@ -85,6 +85,10 @@ QUANTITY = {
     "HKQuantityTypeIdentifierVO2Max": ("vo2max", "vo2"),   # cardio fitness, the watch's estimate (#226)
 }
 CUMULATIVE = {"steps", "distance_km", "active_cal"}   # summed over the day; the rest are averaged
+# (#1186) a summed record is split into its days (_split_days): one spanning more than this is skipped, said in the
+# warnings. A week's total is real (8: and a day for its zone); one record from the year 1 to 9998, 288 bytes, was 3.6
+# million days and 1.9 GB of the server's memory
+MAX_SPAN = timedelta(days=8)
 SLEEP = "HKCategoryTypeIdentifierSleepAnalysis"
 STAGE = {   # HKCategoryValueSleepAnalysis* -> receiver stage; InBed overlaps the others and isn't sleep
     "HKCategoryValueSleepAnalysisAsleep": "sleeping",               # before iOS 16
@@ -440,6 +444,7 @@ class _Aggregates:
         self.tz, self.tz_at = None, None
         self.bad_units = {}
         self.bad_dates = 0
+        self.long_spans = 0   # summed records spanning more than MAX_SPAN, skipped (#1186)
         self.rhythm = {}    # key -> irregular rhythm notification (#182)
         # the phone apps' newer measures (#223)
         self.bp = {}        # (source, epoch) -> (time, systolic, diastolic, pulse): the correlations
@@ -484,6 +489,9 @@ class _Aggregates:
             return
         v *= f
         if key in CUMULATIVE:
+            if end - start > MAX_SPAN:
+                self.long_spans += 1
+                return
             src = el.get("sourceName") or ""
             for day, part in _split_days(start, end):
                 k = (key, day, src)
@@ -686,6 +694,9 @@ class _Aggregates:
                      f"in a unit it can't convert ({unit!r}).")
         if self.bad_dates:
             w.append(f"Skipped {self.bad_dates} record{'s' * (self.bad_dates != 1)} with a date it couldn't read.")
+        if n := self.long_spans:
+            w.append(f"Skipped {n} step, distance or active energy record{'s' * (n != 1)} spanning more than "
+                     f"{MAX_SPAN.days} days, too long to be one total.")
         if n := self.gl_skipped:   # (#223)
             w.append(f"Skipped {n} blood glucose record{'s' * (n != 1)} not in mg/dL or mmol/L, not a reading a meter "
                      "or sensor could give, or with a date it couldn't read.")

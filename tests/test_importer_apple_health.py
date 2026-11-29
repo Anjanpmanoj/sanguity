@@ -396,6 +396,22 @@ class Edges(Tmp):
         self.assertEqual(pts(ah.parse(files)["data"]["watch"], "steps"),
                          {"2024-01-01": 1200, "2024-01-02": 2400, "2024-01-03": 1200})
 
+    def test_a_span_too_long_to_be_one_total(self):
+        """(#1186) a summed record is split into its days: one from the year 1 to 9998 (288 bytes) was 3.6 million
+        days and 1.9 GB of the server's memory. One over MAX_SPAN is skipped, said; a week's total is still read."""
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import bounded
+        week = self.rec("HKQuantityTypeIdentifierStepCount", "count", 7000, "2024-01-01 00:00:00 +0000", "2024-01-08 00:00:00 +0000")
+        long = "".join(self.rec(f"HKQuantityTypeIdentifier{t}", u, 5, "0001-01-02 00:00:00 +0000", "9998-12-31 00:00:00 +0000", src=f"S{i}")
+                       for i, (t, u) in enumerate([("StepCount", "count"), ("DistanceWalkingRunning", "km"),
+                                                   ("ActiveEnergyBurned", "kcal")] * 2))
+        files = self.write(HEAD + week + long + "</HealthData>")
+        r = bounded.run(ah.parse, files, seconds=20, memory_mb=200)
+        self.assertTrue(r.ok, r)
+        self.assertEqual(pts(r.value["data"]["watch"], "steps"), {f"2024-01-0{d}": 1000 for d in range(1, 8)})
+        self.assertIn("Skipped 6 step, distance or active energy records spanning more than 8 days, too long to be one "
+                      "total.", r.value["warnings"])
+
 
 class HealthRecords(Tmp):
     """Health Records (#165): the export's clinical-records/ folder, FHIR JSON from hospitals and clinics, comes in with
