@@ -12505,6 +12505,37 @@ def main():
             check("…the same create sent again after a failed send carries its key, and typed again once answered is a new one: two made (#1206)",
                   same1206 == [["failed", [201, None], [201, None]], 2] and len(keys1206) == 3 and keys1206[0] and keys1206[0] == keys1206[1] != keys1206[2],
                   [same1206, keys1206])
+            # #1206: a change refused because the entry was changed elsewhere (409), loaded again: all that was typed is kept,
+            # the severity, where on the body and a photo sent from the refused form among it, and saved with it
+            id1206 = js("""async () => { const r = await api(`profiles/${PROFILE.id}/journal`, {method: 'POST', body: JSON.stringify({kind: 'symptom',
+                t: isoDay(Date.now()), title: 'Stale (browser check)', severity: 2, note: 'As read'})}); const j = await r.json(); storePut('journal', j); return j.id; }""")
+            js("""id => { const j = JOURNAL.find(e => e.j.id === id).j; journalForm(j, {}, closeDrawer);
+                return api(`profiles/${PROFILE.id}/journal/${id}`, {method: 'PUT', body: JSON.stringify({kind: 'symptom', t: j.t, title: j.title, severity: 2,
+                  note: 'Changed elsewhere', photos: [], was: j.rev})}).then(r => r.status); }""", id1206)
+            settle(200)
+            js("(i => { i.value = 8; i.dispatchEvent(new Event('input', {bubbles: true})); })(document.querySelector('#dbody .jform input[type=range]'))")
+            page.click("#dbody .jwhere summary")
+            page.click("#dbody .jwhere svg[data-view=f] .jreg[data-region=l-forearm]")
+            page.set_input_files("#dbody .jphoto-in", files=[{"name": "stale.jpg", "mimeType": "image/jpeg", "buffer": jpeg}])
+            page.wait_for_selector("#dbody .jpics-edit .jpic img", timeout=10000)
+            page.fill("#dbody .jform textarea", "Typed here")
+            page.click("#dbody .jform button[type=submit]")
+            page.click("#dbody .jform .edit-msg button:text-is('Load it again')", timeout=10000)
+            page.wait_for_function("document.querySelector('#dbody .jform .edit-msg')?.textContent.startsWith('Loaded again')", timeout=10000)
+            back1206 = js("""(() => { const f = document.querySelector('#dbody .jform'); return {sev: f.querySelector('input[type=range]').value,
+                where: [...f.querySelectorAll('.jwhere .jreg.on')].map(p => p.dataset.region), pics: [...f.querySelectorAll('.jpics-edit img')].map(i => i.src.slice(0, 10)),
+                note: f.querySelector('textarea').value, title: f.querySelector('input[type=text]').value}; })()""")
+            page.click("#dbody .jform button[type=submit]")
+            page.wait_for_function("document.getElementById('dtitle').textContent === 'Stale (browser check)' && !document.querySelector('#dbody .jform')", timeout=20000)
+            saved1206 = js("""id => api(`profiles/${PROFILE.id}/journal`).then(r => r.json()).then(j => j.entries.find(x => x.id === id))
+                .then(x => ({sev: x.severity, where: x.where, pics: (x.photos || []).length, note: x.note}))""", id1206)
+            check("…a change refused as stale (409), loaded again, keeps the severity, where on the body, the photo and the note typed, and saves them (#1206)",
+                  back1206 == {"sev": "8", "where": ["l-forearm"], "pics": ["data:image"], "note": "Typed here", "title": "Stale (browser check)"}
+                  and saved1206 == {"sev": 8, "where": ["l-forearm"], "pics": 1, "note": "Typed here"}, [back1206, saved1206])
+            page.keyboard.press("Escape")
+            js("""async () => { for (const e of JOURNAL.filter(e => ['Same twice (browser check)', 'Typed here'].includes(e.j.note))) {
+                const r = await api(`profiles/${PROFILE.id}/journal/${e.j.id}`, {method: 'DELETE'}); storePut('journal', await r.json()); } }""")
+
             # ---- one spot over time (#1139): a journal photo tagged with a named spot in its entry's form (an earlier
             # spot's name offered, or a new one); the spot's panel shows its photos oldest first, any two side by side
             # or one over the other with a slider (arrow keys, a pointer, said with both photos' dates and notes); at
