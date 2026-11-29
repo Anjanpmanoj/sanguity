@@ -456,7 +456,7 @@ class Api(unittest.TestCase):
         self.assertEqual(test_qr.read_qr([[int(b) for b in r] for r in mods]).decode(), q["text"], "the code holds the card's text")
         self.assertLessEqual(len(mods), 17 + 4 * 23)
         for form in ("page", "wallet"):
-            ops = zlib.decompress(re.search(rb"stream\n(.*?)\nendstream", self.pdf(form=form, qr=mods).content, re.S).group(1))
+            ops = zlib.decompress(re.search(rb"stream\n(.*?)\nendstream", self.pdf(form=form, qr=mods, qrText=q["text"]).content, re.S).group(1))
             runs = sum(len(re.findall("1+", r)) for r in mods)
             self.assertEqual(ops.count(b" re f"), runs, "each run of dark modules drawn")
             self.assertIn(b"(Scan with a", ops)
@@ -511,6 +511,44 @@ class Api(unittest.TestCase):
                 robin.delete(self.url(f"/insurance/{p['id']}"), headers=H)
         self.assertEqual(self.said(self.get(), "insurance"), [])
 
+
+    def test_9_changed_since(self):   # #1192
+        """A page sends the version it read: a save or a PDF from a card since changed elsewhere is refused (409), the
+        newer card kept; a PDF's QR code is drawn only when it encodes the saved card's text."""
+        put = lambda who, card, **kw: self.c[who].put(self.url("/emergency"), json={"card": card, **kw}, headers=H)   # noqa: E731
+        laptop = self.get("lee")
+        phone = self.get("robin")
+        self.assertEqual(laptop["version"], phone["version"])
+        card = phone["card"]
+        card["sections"]["alerts"]["lines"].append({"text": "Added on the phone: on warfarin"})
+        card["qr"] = {"on": True, "lock": False}
+        r = put("robin", card, was=phone["version"])
+        self.assertEqual(r.status_code, 200, r.text)
+        newer = r.json()
+        self.assertNotEqual(newer["version"], laptop["version"])
+        old = laptop["card"]
+        old["sections"]["contacts"]["lines"].append({"text": "Sam Example (Spouse): +1 555 0100"})
+        for was in (laptop["version"], "nonsense"):
+            r = put("lee", old, was=was)
+            self.assertEqual(r.status_code, 409, was)
+            self.assertIn("changed since this page read it", r.json()["detail"])
+        self.assertEqual(self.get()["card"], newer["card"], "the newer card kept")
+        self.assertIn("Added on the phone: on warfarin", [x["text"] for x in self.get()["card"]["sections"]["alerts"]["lines"]])
+
+        text = newer["view"]["qr"]["text"]
+        mods = test_qr.qr_js("qrCode(DATA, {most: 23}).modules.map(r => r.join(''))", text)
+        self.pdf(qr=mods, qrText=text, was=newer["version"])
+        stale = newer["card"]
+        stale["sections"]["alerts"]["lines"] = [{"text": "NEW: irradiated blood products only"}]
+        now = put("robin", stale, was=newer["version"]).json()
+        pdf = lambda **body: self.c["kim"].post(self.url("/emergency/pdf"), json=body, headers=H).status_code   # noqa: E731
+        self.assertEqual(pdf(qr=mods, qrText=text), 409, "a code of the card as it was: not drawn beside the card as it is")
+        self.assertEqual(pdf(qr=mods), 409, "a code whose text isn't said: not drawn")
+        self.assertEqual(pdf(was=newer["version"]), 409, "a page that read an older card")
+        mods = test_qr.qr_js("qrCode(DATA, {most: 23}).modules.map(r => r.join(''))", now["view"]["qr"]["text"])
+        self.pdf(qr=mods, qrText=now["view"]["qr"]["text"], was=now["version"])
+        r = put("lee", self.get()["card"], was=now["version"])
+        self.assertEqual(r.status_code, 200, "read again, saved")
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

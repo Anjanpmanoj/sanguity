@@ -9,7 +9,9 @@
      and upright, "More: see the card in my wallet" only with "I carry the printed card" on (off each time). A
      canvas's PNG holds the picture and nothing else: no text, no time, no place.
    The QR code (off at first) holds the card's own words (the server chooses them, at most 800 bytes, and says what
-   didn't fit): qr.js draws it here, for the preview and the lock screen, and sends its modules for the PDF.
+   didn't fit): qr.js draws it here, for the preview and the lock screen, and sends its modules, with the text they
+   encode, for the PDF. A save and a PDF carry the version of the card this page read (#1192): when it was changed
+   since, elsewhere, the server refuses (409) and the card is read again (over a save's unsaved changes only if asked).
    Viewers see the saved card and make its files. drawEmergency(p) draws it for p (sharing.js, when the group is shown
    or the profile changes); call() and api() are the page's. Nothing here is put into innerHTML. Plain script; all
    files share one scope. */
@@ -160,13 +162,25 @@ async function ecSave() {
   b.setAttribute("aria-disabled", "true");
   try {
     clearTimeout(EC.timer);
-    const got = await call(`profiles/${EC.p.id}/emergency`, "PUT", {card: EC.card});
+    const got = await call(`profiles/${EC.p.id}/emergency`, "PUT", {card: EC.card, was: EC.got.version});
     ecTake(got, EC);
     $("#ecSave").focus();
     sayIn($("#ecMsg"), `Saved. Card last updated ${ecDay(got.view.saved)}.`);
     return true;
-  } catch (e) { sayIn($("#ecMsg"), e.message, true); return false; }
+  } catch (e) {
+    if (e.status === 409) sayIn($("#ecMsg"), [e.message + " ", el("button", {class: "btn", type: "button", id: "ecReload", text: "Load the saved card",
+      onclick: () => ecReload("ecSave", "Loaded the card as it's saved now. The changes made here weren't saved.")})], true);
+    else sayIn($("#ecMsg"), e.message, true);
+    return false;
+  }
   finally { $("#ecSave")?.removeAttribute("aria-disabled"); }
+}
+/* (#1192) the card read again as it's saved now (it was changed elsewhere since this page read it), focus on focus */
+async function ecReload(focus, said) {
+  EC.dirty = false;
+  await drawEmergency(EC.p);
+  (document.getElementById(focus) || $("#ecMsg"))?.focus();
+  sayIn($("#ecMsg"), said, true);
 }
 function ecQrLeft() {
   const q = EC.view.qr, m = $("#ecQrLeft");
@@ -250,9 +264,14 @@ async function ecBusy(b, said, work) {
 const ecModules = v => v.qr.on && v.qr.text ? qrCode(v.qr.text, {most: EC_QR_MOST})?.modules.map(r => r.join("")) || null : null;
 const ecPdf = b => ecBusy(b, "Making the PDF…", async () => {
   const v = EC.got.view;
-  const r = await api(`profiles/${EC.p.id}/emergency/pdf`, {method: "POST", body: JSON.stringify({paper: EC.paper, form: EC.form, qr: ecModules(v)})});
+  const qr = ecModules(v);   // (#1192) with the text it encodes and the card's version: refused if the card's changed since
+  const r = await api(`profiles/${EC.p.id}/emergency/pdf`, {method: "POST", body: JSON.stringify({paper: EC.paper, form: EC.form, qr, qrText: qr ? v.qr.text : null, was: EC.got.version})});
   if (r.status === 401) { location.replace("login.html"); return; }
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((typeof j.detail === "string" && j.detail) || `Not made (${r.status}).`); }
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({})), says = (typeof j.detail === "string" && j.detail) || `Not made (${r.status}).`;
+    if (r.status === 409) return ecReload("ecPdf", says.replace(/ Load it again.*$/, "") + " It's shown again as saved now: check it, then download again.");
+    throw new Error(says);
+  }
   ecSaveFile(await r.blob(), (/filename="([^"]+)"/.exec(r.headers.get("content-disposition") || "") || [])[1] || "emergency-card.pdf");
 });
 const ecPng = b => ecBusy(b, "Making the image…", async () => {

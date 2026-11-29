@@ -15,9 +15,11 @@ and editors change it (routes_emergency.py); everyone the profile is shared with
   seen         the keys of the suggestions there were when it was saved: those since are "new"
   saved        YYYY-MM-DD, the day it was last saved ("" never): "Card last updated" on both files
 
-check(v) gives the value cleaned (raising ValueError, said plainly); empty() a card with nothing on it.
+check(v) gives the value cleaned (raising ValueError, said plainly); empty() a card with nothing on it; version(card)
+the saved card's version, which a page sends back with a save or a file made from what it read (#1192): refused with
+409 when the card saved is another by then.
 """
-import re
+import hashlib, json, re
 
 # id, heading, on the printed card and the lock screen at first (the owner's decision: the lock screen has the name,
 # critical alerts, allergies, blood type and contacts), and what its lines are ("and 2 more allergies")
@@ -99,3 +101,8 @@ def check(v):
     saved = v.get("saved") if isinstance(v.get("saved"), str) else ""
     out["saved"] = saved if _DAY.match(saved) else ""
     return out
+
+
+def version(card):
+    """The card's version (#1192): its cleaned value hashed, so any change to what's saved is another version."""
+    return hashlib.sha256(json.dumps(check(card), sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:20]

@@ -4208,6 +4208,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   on an install reached at that listener came back to a "Not Found" (#1188).
 - A blood type result is read only when its words say it plainly (#1192): "O Rh-positive" is O positive (it was read as O negative), and a result that says both Rh readings ("O POS, antibody screen NEG") or more than one ABO group is shown as reported, never guessed, under About this person and in the emergency card's suggestions.
 - The PDFs (the emergency card, the visit summary, the tax report) print a character their fonts lack as what it says (#1192): ⅓ is "1/3" (it printed "13"), μg "µg" (it printed "?g"), ㎍ "µg" (it printed "g"), ≠ "!=" (it printed "="), and "?" when nothing says it; the emergency card's editor says, before Download PDF, each character the printed card shows otherwise.
+- The emergency card is no longer saved over by a page that read it before it was changed elsewhere (#1192): Save is refused (409), saying so, with Load the saved card; and Download PDF reads the card again first, so a printed card's QR code is always of the card as it's saved.
 
 ### Security
 - An uploaded Apple Health export whose file isn't named export.xml (an iPhone in another language's, or a renamed one) is written again without sexual activity, and its cycle records while tracking is off, as an export.xml is (#1205).

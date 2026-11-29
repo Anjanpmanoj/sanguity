@@ -4438,6 +4438,64 @@ def emergency_card_check(check, browser, base, cookies):
     return errs
 
 
+def emergency_changed_since_check(check, browser, base, cookies):
+    """(#1192) The emergency card changed elsewhere since this page read it: Save is refused, saying so, with Load the
+    saved card (the newer card kept, read again on asking); Download PDF reads the card again rather than printing a
+    QR code of the card as it was. A character the PDF's fonts can't show (≠) is said before Download PDF. Puts the
+    card back. Returns script errors."""
+    errs = []
+    ctx = browser.new_context(viewport={"width": 1400, "height": 900}, bypass_csp=True, accept_downloads=True)
+    ctx.add_cookies([c for c in cookies if c["name"] == "sg_session"])
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    js = page.evaluate
+    elsewhere = """line => fetch('api/profiles/1/emergency').then(r => r.json()).then(g => { g.card.sections.alerts.lines.push({text: line});
+      return fetch('api/profiles/1/emergency', {method: 'PUT', headers: {'X-Sanguity': '1', 'Content-Type': 'application/json'},
+        body: JSON.stringify({card: g.card})}).then(r => r.status); })"""
+    card_back = """() => fetch('api/profiles/1/emergency', {method: 'PUT', headers: {'X-Sanguity': '1', 'Content-Type': 'application/json'},
+      body: JSON.stringify({card: {qr: {on: true}}})}).then(r => r.status)"""
+    saved = "() => fetch('api/profiles/1/emergency').then(r => r.json()).then(g => g.card.sections.alerts.lines.map(x => x.text))"
+    try:
+        page.goto(base + "/sharing.html?profile=1#emergency")
+        page.wait_for_selector("#emergency[data-profile='1'] #ecSave", timeout=20000)
+        js(card_back)
+        page.reload()
+        page.wait_for_selector("#emergency[data-profile='1'] #ecSave", timeout=20000)
+        page.focus("#ecAdd-alerts")
+        page.keyboard.type("INR ≠ 3: typed on the laptop")
+        page.keyboard.press("Enter")
+        page.wait_for_function("!document.getElementById('ecPdfChars').hidden", timeout=10000)
+        said = js("document.getElementById('ecPdfChars').textContent")
+        check("Emergency card: a character the PDF's fonts can't show is said before Download PDF (#1192)",
+              "“≠” prints as “!=”" in said and js("document.getElementById('ecPdf').getAttribute('aria-describedby')") == "ecPdfChars", said)
+        js(elsewhere, "Added on the phone")
+        page.click("#ecSave")
+        page.wait_for_selector("#ecMsg #ecReload", timeout=10000)
+        msg = js("document.getElementById('ecMsg').textContent")
+        kept = js(saved)
+        check("…a save over a card changed since is refused, saying so, the newer card kept (#1192)",
+              "changed since this page read it" in msg and kept == ["Added on the phone"], [msg, kept])
+        page.click("#ecReload")
+        page.wait_for_function("document.getElementById('ecPrint').innerText.includes('Added on the phone')", timeout=10000)
+        check("…Load the saved card reads it again, focus on Save (#1192)",
+              "typed on the laptop" not in js("document.getElementById('ecPrint').innerText") and js("document.activeElement?.id") == "ecSave",
+              js("document.activeElement?.id"))
+        js(elsewhere, "Second line from the phone")
+        page.click("#ecPdf")
+        page.wait_for_function("document.getElementById('ecPrint').innerText.includes('Second line from the phone')", timeout=10000)
+        msg = js("document.getElementById('ecMsg').textContent")
+        with page.expect_download(timeout=15000) as dl:
+            page.click("#ecPdf")
+        check("…Download PDF of a card changed since reads it again first, then downloads (#1192)",
+              "shown again as saved now" in msg and dl.value.suggested_filename.endswith(".pdf"), msg)
+    finally:
+        try:
+            js("() => fetch('api/profiles/1/emergency', {method: 'PUT', headers: {'X-Sanguity': '1', 'Content-Type': 'application/json'}, body: '{\"card\": {}}'})")
+        except Exception:
+            pass
+        ctx.close()
+    return errs
+
 def key_documents_check(check, browser, base, cookies):
     """(#1135) Key documents, as the owner whose cookies are given, on profile 1: a document's drawer marks it as an
     advance directive with where it's kept (its ⋯ menu's Mark as a key document…), said in the drawer; the Overview's
@@ -30726,6 +30784,8 @@ def main():
             # preview, its PDF and lock-screen PNG, the "I carry the printed card" switch
             errs1126 = emergency_card_check(check, browser, base, page.context.cookies())
             check("…and no script fails there (#1126)", not errs1126, errs1126)
+            errs1192 = emergency_changed_since_check(check, browser, base, page.context.cookies())
+            check("…and no script fails there (#1192)", not errs1192, errs1192)
 
             # ---- #1135: key documents: marked in a document's drawer, on the Overview, found by the palette, on the
             # emergency card, unmarked
