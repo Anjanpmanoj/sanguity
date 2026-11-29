@@ -418,15 +418,19 @@ const chgWords = (d, m, u = "") => +String(m).replace(/[^\d.]/g, "") === 0 ? "no
    change sent once at a time from where it was sent (#1206, sendingFrom), a create with its key (onceKey) */
 const api = (path, opts = {}) => {
   const change = !!opts.method && opts.method !== "GET" && opts.method !== "HEAD";
+  const once = change ? onceKey(path, opts) : {}, mine = once["X-Sanguity-Once"] ? ONCE : null;
   const got = fetch("api/" + path, {cache: "no-store", credentials: "same-origin", ...opts,
-    headers: {...(change ? {"X-Sanguity": "1", "Content-Type": "application/json", ...onceKey(path, opts)} : {}), ...opts.headers}});
+    headers: {...(change ? {"X-Sanguity": "1", "Content-Type": "application/json", ...once} : {}), ...opts.headers}});
+  if (mine) got.then(() => { if (ONCE === mine) ONCE = null; }, () => {});   // answered: the same again is a create of its own
   if (change && !opts.headers?.["X-Sanguity-Background"]) sendingFrom(got);
   return got;
 };
 /* (#1206) one create, however often it's sent. A create (a POST) carries a key made here (X-Sanguity-Once), the same
-   one for the same request sent again within ONCE_MS while it's the last change this page sent (a double tap on Taken,
-   Enter pressed again on Save): the server answers the second with the first's reply (server/once.py), so nothing is
-   made twice. Any other change sent between starts a new key, so a dose taken, undone and taken again is two. */
+   one for the same request sent again within ONCE_MS while it's the last change this page sent and the first has no
+   answer yet: still on its way (a double tap on Taken, Enter pressed again on Save) or never answered (the network
+   failed, so it's tried again): the server answers the second with the first's reply (server/once.py), so nothing is
+   made twice. Once any answer is in, the key is dropped: the same typed again (two $25 copays) is a create of its own.
+   Any other change sent between starts a new key, so a dose taken, undone and taken again is two. */
 const ONCE_MS = 30000;
 let ONCE = null;   // {sig: the request, key, at}
 function onceKey(path, opts) {

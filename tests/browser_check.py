@@ -12483,6 +12483,28 @@ def main():
             check("…its panel passes axe at 1400 and 375 px, light and dark, and fits a phone", not dbad, dbad)
             page.keyboard.press("Escape")
 
+            # #1206: the same create typed again once the first is answered is made again (two notes alike), and one whose
+            # sending failed (no answer) is tried again with its key, so a retry can't make it twice
+            keys1206 = []
+            on1206j = lambda q: keys1206.append(q.headers.get("x-sanguity-once")) if q.method == "POST" and q.url.endswith("/journal") else None
+            page.on("request", on1206j)
+            fail1206 = [1]
+            def abort1206(r):
+                if fail1206[0]:
+                    fail1206[0] = 0
+                    r.abort()
+                else:
+                    r.continue_()
+            page.route("**/journal", abort1206)
+            same1206 = js("""async () => { const body = JSON.stringify({kind: 'note', t: isoDay(Date.now()), note: 'Same twice (browser check)'}), out = [];
+                for (let i = 0; i < 3; i++) { try { const r = await api(`profiles/${PROFILE.id}/journal`, {method: 'POST', body});
+                  out.push([r.status, r.headers.get('x-sanguity-repeat')]); storePut('journal', await r.json()); } catch (e) { out.push('failed'); } }
+                return [out, JOURNAL.filter(e => e.j.note === 'Same twice (browser check)').length]; }""")
+            page.unroute("**/journal", abort1206)
+            page.remove_listener("request", on1206j)
+            check("…the same create sent again after a failed send carries its key, and typed again once answered is a new one: two made (#1206)",
+                  same1206 == [["failed", [201, None], [201, None]], 2] and len(keys1206) == 3 and keys1206[0] and keys1206[0] == keys1206[1] != keys1206[2],
+                  [same1206, keys1206])
             # ---- one spot over time (#1139): a journal photo tagged with a named spot in its entry's form (an earlier
             # spot's name offered, or a new one); the spot's panel shows its photos oldest first, any two side by side
             # or one over the other with a slider (arrow keys, a pointer, said with both photos' dates and notes); at
