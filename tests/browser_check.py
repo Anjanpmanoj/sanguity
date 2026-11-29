@@ -5098,6 +5098,38 @@ def closing_1197_check(check, browser, base, cookies):
         check("…the Dashboard's Key labs rows at 320, 360 and 412 px: each lab's name at least 6 em wide (or the row's width) with text at 200%, "
               "its count and ⋯ under it; one line as usual (#1197 item 5: 28 px wide at 320 px, a letter or two a line)", n5 >= 12 and not bad5, bad5 or n5)
 
+        # ---- item 6: placeholders at 4.5:1 on their fields, light and dark (the browser's #757575 was 3.49:1 in dark)
+        PH = r"""() => { const rgb = s => (s.match(/[\d.]+/g) || []).map(Number), lum = c => { const [r, g, b] = c.slice(0, 3).map(v => v / 255)
+            .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const bg = e => { for (let a = e; a; a = a.parentElement) { const c = rgb(getComputedStyle(a).backgroundColor); if (c.length && (c[3] ?? 1) > 0) return c; } return [255, 255, 255]; };
+          return [...document.querySelectorAll('input[placeholder]:not([placeholder=""]), textarea[placeholder]:not([placeholder=""])')].filter(e => e.checkVisibility()).map(e => {
+            const ph = getComputedStyle(e, '::placeholder'), c = rgb(ph.color), a = (c[3] ?? 1) * parseFloat(ph.opacity), b = bg(e);
+            const fg = c.slice(0, 3).map((v, i) => v * a + b[i] * (1 - a)), [x, y] = [lum(fg), lum(b)].sort((p, q) => q - p);
+            return [e.placeholder, Math.round((x + 0.05) / (y + 0.05) * 100) / 100]; }); }"""
+        bad6, n6 = {}, 0
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            for path6 in ("?profile=1#timeline", "settings.html?profile=1#display", "sharing.html?profile=1#emergency", "sources.html?profile=1"):
+                page.goto(base + "/" + path6)
+                page.wait_for_load_state("networkidle")
+                page.wait_for_timeout(500)
+                for ph6, cr6 in js(PH):
+                    n6 += 1
+                    if cr6 < 4.5:
+                        bad6[f"{ph6} ({path6.split('?')[0] or 'records'}, {scheme})"] = cr6
+        page.emulate_media(color_scheme="light")
+        check("…every placeholder at 4.5:1 on its field, light and dark, on the records page, Settings, the emergency card and Sources "
+              "(#1197 item 6: the browser's #757575, 3.49:1 on the dark theme's fields)", n6 >= 8 and not bad6, bad6 or n6)
+        page.goto(base + "/?profile=1#medications")
+        page.wait_for_function("typeof MEDS !== 'undefined' && MEDS.some(m => !m.stop)", timeout=30000)
+        js("medReminderForm(MEDS.find(m => !m.stop), null)")
+        page.wait_for_selector("#dbody .mr-time input[type=text]", timeout=10000)
+        named = js(r"""[...document.querySelectorAll('#dbody .mr-time input[type=text]')].map(i => [i.getAttribute('aria-label'),
+          (i.labels[0]?.textContent || '').trim(), !!i.labels[0]?.checkVisibility()])""")
+        js("closeDrawer()")
+        check("…a medication schedule's Amount and Unit each named on the screen by a label of its own, not by its placeholder alone, "
+              "the label's words in its name (#1197 item 6, 2.5.3)", named == [["Amount at time 1", "Amount", True], ["Unit at time 1", "Unit", True]], named)
+
     except Exception as e:
         check("The closing check's layout and contrast fixes (#1197) ran", False, stopped(e))
     finally:

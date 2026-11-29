@@ -4321,6 +4321,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   address, path or word elsewhere (#1197).
 - Dashboard → Key labs on a phone with larger text: each lab's name keeps its room, its count and ⋯ under it, instead of
   a letter or two a line (#1197).
+- Placeholder text at 4.5:1 in both themes (it was the browser's grey, 3.49:1 in dark), and a medication schedule's
+  Amount and Unit labelled on the screen, not by their placeholders alone (#1197).
 
 ### Upgrade notes
 

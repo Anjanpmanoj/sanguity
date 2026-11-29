@@ -356,7 +356,7 @@ function medReminderForm(m, r) {
   const msg = el("p", {class: "hint edit-msg", role: "status"});
   const times = el("div", {class: "mr-times"});
   const field = (t, attrs) => el("input", {type: "text", inputmode: t === "amount" ? "decimal" : "text", size: t === "amount" ? 5 : 9, maxlength: t === "amount" ? 12 : 40,
-    autocomplete: "off", placeholder: t === "amount" ? "Amount" : "Unit", onkeydown: ev => { if (ev.key === "Enter") ev.preventDefault(); }, ...attrs});
+    autocomplete: "off", onkeydown: ev => { if (ev.key === "Enter") ev.preventDefault(); }, ...attrs});
   // each time named, and its id, by its place: one removed, those after it move up (#830: a second "Time 2" after it).
   // The only one's Remove is off, its reason its tip and description (#837: it did nothing, and said nothing)
   const named = () => [...times.children].forEach((row, i, all) => {
@@ -381,7 +381,7 @@ function medReminderForm(m, r) {
       row.remove(); more.hidden = false; named();
       to.querySelector("input").focus();
       sayIn(msg, `Time ${n} removed; ${left} time${left > 1 ? "s" : ""} left.`);
-    }}), el("div", {}, amt, unit));
+    }}), el("div", {}, el("label", {class: "jfield"}, "Amount", amt), el("label", {class: "jfield"}, "Unit", unit)));   // (named on the screen, not by a placeholder alone, #1197)
     times.append(row); more.hidden = times.children.length >= MR_MAX; named();
     return input;
   };
