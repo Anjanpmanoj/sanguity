@@ -22,7 +22,9 @@
   disable-2fa USERNAME                   turn off someone's two-factor sign-in, authenticator app and passkeys (lost
                                          phone and recovery codes); signs them out everywhere
   reencrypt                              with the app stopped, after adding a key (setup new-key): re-encrypt everything
-                                         with it, so the old key can be removed (starting the app does this too)
+                                         the app keeps with it (starting the app does this too); the watch receiver
+                                         re-encrypts its own files when it restarts, and the old key can be removed
+                                         only after both (it says whether the receiver's still need it)
   verify ARCHIVE                         check a backup is complete and undamaged
   check ARCHIVE                          restore a backup into a temporary folder beside it, compare it with what it
                                          says it holds, then delete the copy (the Admin page's Check a backup); safe
@@ -129,6 +131,23 @@ def _say_server_files(got):
         print("Kept as they are here, not the backup's: " + ", ".join(got["kept"]) + ".")
     if got.get("failed"):
         print("Couldn't be written here, so they aren't back: " + ", ".join(got["failed"]) + ". Restore them by hand.")
+
+
+def _say_reencrypted(left):
+    """(#1189) What reencrypt says of the older keys: the watch receiver's files are re-encrypted only by the receiver
+    as it starts, so an older key can't go while any of them (left: atrest.receiver_on_older_keys) still needs it."""
+    then = (" Backups made before, and what a restore set aside (before-restore-<time>/ folders, the receiver's too), "
+            "still need the older keys: keep a copy of them as long as you keep those.")
+    restart = ("restart the receiver (docker compose restart receiver) with every line still in the key file: it "
+               "re-encrypts its files as it starts. Remove an older line only once its log shows it has started.")
+    if left:
+        return (f"Keep the older keys for now: {left} of the watch receiver's files (its database, uploads and summaries) "
+                f"are still encrypted with one, and it can't start without it. To re-encrypt them, {restart}" + then)
+    if left is None:
+        return ("The watch receiver's files can't be seen from here (SANGUITY_WATCH_STORE isn't set), so whether they "
+                f"still need an older key can't be told. If you run the receiver, first {restart} Then older keys can be "
+                "removed from the key file." + then)
+    return "Older keys can now be removed from the key file." + then
 
 
 def _say_access(a, created, aside):
@@ -510,7 +529,8 @@ def _command(db, argv):
         atrest.check_key(db)
         done = atrest.seal_everything(db)
         print(f"Re-encrypted {done['files']} files and {done['fields']} database fields with the newest key "
-              f"({crypto.current_key_id().hex()}). Older keys can now be removed from the key file.")
+              f"({crypto.current_key_id().hex()}).")
+        print(_say_reencrypted(atrest.receiver_on_older_keys()))
     elif cmd == "config" and args:
         _config(db, args)
     elif cmd == "oidc-only" and args == ["off"]:   # (#1109) the way back in when the sign-in provider keeps everyone out

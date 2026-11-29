@@ -2059,6 +2059,47 @@ class Backups(unittest.TestCase):
         os.remove(os.path.join(FOLDER, name))
 
 
+    def test_zz_reencrypt_and_the_receivers_files(self):   # #1189; last: it rotates the key
+        """server.manage reencrypt re-encrypts the receiver's secrets file (the app writes it) with the rest, and says
+        an older key can go only once nothing the receiver keeps needs it: while its files are on an older key (only the
+        receiver re-encrypts them, as it starts) it says to keep it and restart the receiver; with the receiver's
+        folder out of sight it says it can't tell."""
+        where = os.path.join(TMP, "watch-1189")   # a receiver's folder of its own, as compose's WATCH_DIR
+        keys = os.path.join(where, "keys", "receiver-secrets.json")
+        os.makedirs(os.path.dirname(keys))
+        patched = mock.patch.multiple(config, WATCH_STORE=where, WATCH_KEYS=keys)
+        patched.start()
+        self.addCleanup(patched.stop)
+        saved = (rx.DATA, rx.KEYS_FILE)
+        self.addCleanup(lambda: setattr(rx, "DATA", saved[0]) or setattr(rx, "KEYS_FILE", saved[1]))
+        rx.DATA, rx.KEYS_FILE = where, keys
+        store = rx.Store("")   # the receiver's files, sealed with today's key
+        store.save()
+        store.write_summary()
+        crypto.write_file(keys, b'{"version":1,"profiles":[]}')
+        crypto.add_key(config.KEY_FILE)
+        crypto.keyring.reset()
+
+        def reencrypt():
+            out = io.StringIO()
+            with mock.patch.object(backup, "_app_is_running", return_value=False), contextlib.redirect_stdout(out):
+                manage.run(["reencrypt"])
+            return out.getvalue()
+        said = reencrypt()
+        with open(keys, "rb") as f:
+            self.assertFalse(crypto.needs_resealing(f.read(8)), "the receiver's secrets file is the app's to re-encrypt")
+        self.assertNotIn("can now be removed", said)
+        self.assertRegex(said, r"Keep the older keys for now: [1-9]\d* of the watch receiver's files")
+        self.assertIn("docker compose restart receiver", said)
+        with mock.patch.object(config, "WATCH_STORE", ""):
+            said = reencrypt()
+        self.assertIn("can't be seen from here", said)
+        self.assertIn("If you run the receiver, first restart the receiver", said)
+        self.assertGreater(rx.migrate(), 0)   # what the receiver does as it starts
+        said = reencrypt()
+        self.assertIn("Older keys can now be removed from the key file. Backups made before, and what a restore set aside", said)
+
+
 def tiny_png():
     """A one-pixel PNG."""
     import struct, zlib
