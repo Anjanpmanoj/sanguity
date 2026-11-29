@@ -576,6 +576,20 @@ class DateShift(unittest.TestCase):
         self.assertNotIn("1399", json.dumps(odd))
         self.assertEqual(text.count(f"DOB 1/01/{y} MRN "), 1, "a birth date beside other words is kept to the year too")
 
+    def test_a_birth_date_held_as_a_unix_time_is_kept_to_the_year(self):
+        an = A.Anonymiser(seed=SEED)
+        doc = {"dob": 267408000000, "birthTime": 267408000, "dateOfBirth": 267408000000, "dobF": 19780623.0,
+               "dobs": [267408000], "birthYear": 1978, "birthWeight": 3400, "seen": "2026-11-28"}
+        an.json_doc(doc)
+        an.finish_collecting()
+        out = an.json_doc(doc)
+        y = (date(1978, 6, 23) + an.offset).year
+        s = (date(y, 1, 1) - date(1970, 1, 1)).days * 86400
+        self.assertEqual([out["dob"], out["birthTime"], out["dateOfBirth"], out["dobs"]], [s * 1000, s, s * 1000, [s]])
+        self.assertEqual(out["dobF"], float(f"{y}0101"))
+        self.assertEqual([out["birthYear"], out["birthWeight"]], [1978, 3400], "not a day")
+        self.assertEqual(an.text("born 1978-06-23"), f"born {y}-01-01", "the same day in text, kept to the year")
+
     def test_free_text_under_a_birth_key_is_listed_as_kept(self):
         long = "Born at 38 weeks at Tillamook General after my sister drove us from the cannery"
         self.write("p.json", json.dumps({"seen": "2026-11-28", "birthHistory": long, "birthNote": "On 6/23/1978 " + long}))

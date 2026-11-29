@@ -216,6 +216,8 @@ ID_SUFFIX = re.compile(r"(?:Id|ID|_id|-id|_ID|Number|_number|Num|_num|No|_no)$")
 PHONE_KEY = re.compile(r"(?i)phone|telephone|^tel$|mobile|^cell|fax|pager")
 EMAIL_KEY = re.compile(r"(?i)e-?mail")
 BIRTH_KEY = re.compile(r"(?i)birth|dob$|^dob|^born")
+BIRTH_DAY_KEY = re.compile(r"dob|dateofbirth|birthdate|birthtime|birthday|born")   # a key that names the day
+NOT_BIRTH_DAY = re.compile(r"year|age|order|weight|count|place|name|number|no$|id$")
 DATE_KEY = re.compile(r"(?i)date|time|instant|^dt$|when|period|start|end|issued|created|updated|recorded|"
                       r"written|authored|onset|abatement|collected|received|exported|built|^d$|^t$|^at$|^ts$|^changed$|"
                       r"admit|discharge")
@@ -1211,6 +1213,18 @@ class Anonymiser:
         out = f"{new.year:04d}" + (f"{new.month:02d}" if mo else "") + (f"{new.day:02d}" if d else "") + m.group("rest")
         return s.replace(m.group(0), out, 1)
 
+    def birth_epoch(self, x):
+        """A birth date held as a Unix time (seconds, or milliseconds from 10^11): remembered in pass 1, then written
+        as midnight UTC on 1 January of its moved year, in the same unit."""
+        unit = 1000 if abs(x) >= 10 ** 11 else 1
+        day = date(1970, 1, 1) + timedelta(seconds=x / unit)
+        if self.collecting:
+            self.births.add((day.year, day.month, day.day))
+            return x
+        self.count("birth dates")
+        new = (date((day + self.offset).year, 1, 1) - date(1970, 1, 1)).days * 86400 * unit
+        return type(x)(new)
+
     def epoch(self, x, keyed=False):
         """A Unix time (seconds or milliseconds, an int, a float or digits) moved by the offset; None when x isn't
         one. Under a key that says it is a time (keyed) any 10- to 14-digit number counts; anywhere else only one
@@ -1636,10 +1650,12 @@ class Anonymiser:
                 return self.ident(x)
             if PHONE_KEY.search(kn) and not kn.endswith(("type", "use")):
                 return self.phone(x)
-            if BIRTH_KEY.search(kn) and isinstance(x, int) and 19000101 <= x <= 21991231:   # "dob": 19780623
-                bv = self.birth(str(x))
+            if BIRTH_KEY.search(kn) and (isinstance(x, int) or x.is_integer()) and 19000101 <= x <= 21991231:   # "dob": 19780623
+                bv = self.birth(str(int(x)))
                 if isinstance(bv, str) and bv.isdigit():
-                    return int(bv)
+                    return type(x)(int(bv))
+            if BIRTH_DAY_KEY.search(kn) and not NOT_BIRTH_DAY.search(kn) and 10 ** 7 <= abs(x) < 10 ** 14:
+                return self.birth_epoch(x)   # "dob": 267408000000, a Unix time
             keyed = bool(DATE_KEY.search(kl))
             if keyed and isinstance(x, int) and 19000101 <= x <= 21991231:   # "date": 20261128
                 dv = self.date_value(str(x))
