@@ -597,6 +597,21 @@ class DateShift(unittest.TestCase):
             guide = f.read()
         self.assertIn("hides exact dates from a casual reader only", guide)
 
+    def test_report_and_guide_claim_no_more_than_it_does(self):
+        """Even a run that flagged nothing lists what no run can find, and the guide says to read the copy."""
+        an = A.Anonymiser(seed=SEED)
+        an.finish_collecting()
+        an.dates("2026-01-05")
+        said = an.report.text("out")
+        self.assertIn("every date it read moved back", said)
+        self.assertIn("It can't find these, wherever they are, so look for them yourself:", said)
+        for kind in ("didn't recognise", "dates it can't read", "web addresses", "rare diagnoses", "couldn't read"):
+            self.assertIn(kind, said)
+        with open(os.path.join(ROOT, "docs", "anonymising-exports.md"), encoding="utf-8") as f:
+            guide = f.read()
+        self.assertIn("**Read the copy itself**", guide)
+        self.assertIn("a date\n  held as a number under a key that doesn't say it is a date", guide)
+
 
 class OwnExport(unittest.TestCase):
     """Sanguity's own Export everything keeps no account names, addresses, real times or short member IDs, and the

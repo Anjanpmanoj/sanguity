@@ -36,7 +36,12 @@ Look these over before you share the copy:
   - 6 piece(s) of free text were kept, cleaned of the names, numbers and dates the tool recognised. Read them:
     names it didn't recognise are still there. For example:
     test-results/..._test_results_raw.json: details.a1.results[0].orderMetadata.associatedDiagnoses[0]
+It can't find these, wherever they are, so look for them yourself:
+  - names, places, employers and events it didn't recognise as such, in any text the copy keeps
+  ...
 ```
+
+The report names what the tool knew it couldn't clean; it can't name what it missed. Read the copy as well.
 
 | Option | What it does |
 |---|---|
@@ -105,7 +110,9 @@ it can't read, holds nothing of yours: the report lists those, and what it left 
 - **IPv6 addresses** in free text are kept (one in a field named `ip` or the like is replaced).
 - **Dates it can't read**: "the 3rd", "last Tuesday", "two weeks ago", a year on its own ("since 2010" in a
   sentence), month names in other languages ("23. Juni 1978", "14 septembre"), a date run into other digits, six digits
-  with no separators (`Statement_030226.csv`), a year and month in digits alone (`2026-03`, `202603`).
+  with no separators (`Statement_030226.csv`), a year and month in digits alone (`2026-03`, `202603`), a date
+  held as a number under a key that doesn't say it is a date (`"x": 20260302`), and a later number in a JSON list
+  that is a time more than about 400 days from the list's first.
   Dates that look like dates but aren't real ones (31 April) are kept and counted in the report.
 - **The shift hides exact dates from a casual reader only.** There are 131 possible shifts, all whole weeks, and
   weekdays and the gaps between dates are kept, so the dates are still near the real ones (the copy's newest date
@@ -125,16 +132,18 @@ it can't read, holds nothing of yours: the report lists those, and what it left 
 
 ## Before you share: check the copy
 
-1. **Read the report**, and open every file it lists under "Look these over".
-2. **Search the copy** for what points to you: your surname and first name, family members' names, your date of
+1. **Read the report**, and open every file it lists under "Look these over" and everything it says it can't find.
+2. **Read the copy itself**, a file of each kind at least, and every note or description it kept: the report lists
+   what the tool knew it couldn't clean, not what it missed.
+3. **Search the copy** for what points to you: your surname and first name, family members' names, your date of
    birth written several ways (`1980-04-02`, `04/02/1980`, `19800402`, `April 2, 1980`), your street and town,
    phone number, email, and your record and member numbers. On macOS or Linux, unzip the copy and run
    `grep -ri "surname" MyChart-anonymised/`; on Windows, `findstr /s /i "surname" *` in its folder. Search a zip
    inside the copy too (Epic puts its visit records in one).
-3. **Look at the file and folder names.**
-4. **Keep it small.** Delete files the issue doesn't need: a few records of each kind (a lab panel, a visit, a
+4. **Look at the file and folder names.**
+5. **Keep it small.** Delete files the issue doesn't need: a few records of each kind (a lab panel, a visit, a
    claim, a document) show the format as well as years of them do.
-5. **If you're not sure it's clean, don't attach it.** Describe the files instead, as the
+6. **If you're not sure it's clean, don't attach it.** Describe the files instead, as the
    [issue form](https://github.com/sanguity/sanguity/issues/new?template=portal-export.yml) asks, and a
    maintainer will say what they need.
 

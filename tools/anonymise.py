@@ -475,6 +475,18 @@ KIND_ORDER = ["people's names", "organisation names", "identifiers", "phone numb
               "dates", "birth dates", "notes replaced", "documents replaced", "values jittered", "file names"]
 
 
+# What no run can promise to have found, printed after every report (the guide's "What it doesn't catch")
+CANT_FIND = (
+    "names, places, employers and events it didn't recognise as such, in any text the copy keeps",
+    "dates it can't read: \"last Tuesday\", a year on its own, month names in other languages, six digits with no "
+    "separators, a date held as a number under a key that doesn't say it is one; one left beside a moved date shows "
+    "the shift",
+    "web addresses and IPv6 addresses in text, which are kept",
+    "rare diagnoses, treatments, exact times or long series of values that could identify you with other facts",
+    "anything in a part of a file it couldn't read, and in any file named above",
+)
+
+
 class Report:
     def __init__(self):
         self.changed = collections.Counter()
@@ -504,7 +516,7 @@ class Report:
                 if self.changed.get(k):
                     lines.append(f"  {k}: {self.changed[k]}")
             if self.changed.get("dates") or self.changed.get("birth dates"):
-                lines.append("  (every date moved back by the same number of whole weeks: the order, the gaps between "
+                lines.append("  (every date it read moved back by the same number of whole weeks: the order, the gaps between "
                              "dates and the weekdays are as they were; birth dates are 1 January of their year. A date "
                              "it missed, left beside a moved one, shows how far they all moved: search the copy for "
                              "the dates you know)")
@@ -542,6 +554,8 @@ class Report:
         if check:
             lines.append("Look these over before you share the copy:")
             lines += [f"  - {c}" if not c.startswith("    ") else c for c in check]
+        lines.append("It can't find these, wherever they are, so look for them yourself:")
+        lines += [f"  - {c}" for c in CANT_FIND]
         lines.append("Automated cleaning misses things. Open the copy and look through it before you share it: search "
                      "it for your surname, your date of birth, your street and your record numbers "
                      "(docs/anonymising-exports.md).")
