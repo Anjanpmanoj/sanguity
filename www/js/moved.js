@@ -17,7 +17,9 @@
      key (and Logs and activity's Logging), its Experimental, to Connected sources (with Connected-source apps), and
      its About, to an About of its own (#1153). A "?" on its own in a new address (before its # or at its end) is the old
      one's query.
-   Each old page also says where it went, for a browser that doesn't run this. */
+   Each old page also says where it went, for a browser that doesn't run this.
+   (#1188) Only ever to a page of these tables, or a group of the page it went into by an id: the # is looked up, never
+   used as an address (account.html#https://elsewhere/… once went there). */
 "use strict";
 const SG_MOVED = {
   "settings.html": {labmaps: "sharing.html?#labmatches", watch: "sources.html?#phone", calendar: "sharing.html?#calendar", "sec-summary": "sharing.html?#sumTicked",
@@ -34,8 +36,15 @@ const SG_INTO = {
   "account.html": {to: "settings.html", first: "security", ids: {profiles: "sharing.html?#people", admin: "general"}},
   "admin.html": {to: "settings.html", first: "general", ids: {activity: "installLog", labs: "sharing.html?#labmatches", labmaps: "sharing.html?#labmatches"}},
 };
+// (#1188) the one way the # is read: an entry of a table's own (not its prototype's), or an id (letters, digits, - and
+// _): anything else is none, so no address in a # is ever gone to
+function sgOwn(table, key) { return table && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined; }
+function sgHash() {
+  try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; }
+}
+function sgId(h) { return /^[\w-]+$/.test(h) ? h : ""; }
 function sgMoved() {
-  const to = (SG_MOVED[location.pathname.split("/").pop()] || {})[decodeURIComponent(location.hash.slice(1))];
+  const to = sgOwn(SG_MOVED[location.pathname.split("/").pop()], sgHash());
   if (to) location.replace(to.replace(/\?(?=#|$)/, location.search));
   return !!to;
 }
@@ -47,14 +56,14 @@ function sgMoved() {
     location.replace(u.href);
     return;
   }
-  const page = location.pathname.split("/").pop(), h = location.hash.slice(1), sources = "sources.html" + location.search;
-  const into = SG_INTO[page];
+  const page = location.pathname.split("/").pop(), h = sgId(sgHash()), sources = "sources.html" + location.search;
+  const into = sgOwn(SG_INTO, page);
   if (into) {
-    const id = into.ids[decodeURIComponent(h)] || h || into.first;
+    const id = sgOwn(into.ids, h) || h || into.first;
     location.replace(id.includes(".html") ? id.replace(/\?(?=#|$)/, location.search) : `${into.to}${location.search}#${id}`);
     return;
   }
-  if (page in SG_MOVED) { sgMoved(); addEventListener("hashchange", sgMoved); return; }
+  if (sgOwn(SG_MOVED, page)) { sgMoved(); addEventListener("hashchange", sgMoved); return; }
   location.replace(page === "connect.html" && h === "admin" ? "settings.html#admin"
     : page === "import.html" ? `${sources}#${h || "upload"}` : `${sources}#portals`);
 })();
