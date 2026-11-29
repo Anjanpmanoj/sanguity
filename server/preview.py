@@ -72,7 +72,9 @@ def _canon(x):
 
 
 def _body(e):
-    return _canon({k: v for k, v in e.items() if k != "id"})
+    """A record with no source key as compared for a duplicate: _bare's, not the id, import or version an export gave
+    it (#1190: an export's "imp", the exporting install's import, made every one new again)."""
+    return _canon(_bare(e))
 
 
 def _point(p):

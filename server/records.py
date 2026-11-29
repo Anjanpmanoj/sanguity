@@ -598,15 +598,20 @@ def labitems_of(db, pid, import_ids):
     return out
 
 
+EXPORT_FORMAT = "sanguity"   # an export (or data.json) uploaded on the import page (importers/sanguity.py)
+
+
 def keyless(db, pid, fmt):
     """Events and series without a source key that imports of format fmt brought: ([event body], [series body
     with its pts]). For the duplicate check's fallback (same importer, date, kind and content); importers give keys
-    nowadays, so these are few."""
+    nowadays, so these are few. (#1190) For an export uploaded (fmt "sanguity"), those of every import: an export holds
+    the records of every source of the profile it came from (the setup build's, "sanguity-data", have no keys)."""
+    every = fmt == EXPORT_FORMAT
     events = [_dec(r["body"]) for r in db.execute("""SELECT e.body FROM events e JOIN imports i ON i.id = e.import_id
-                                                     WHERE e.profile_id=? AND i.format=? AND e.key_hash=''""", (pid, fmt))]
+                                                     WHERE e.profile_id=? AND (? OR i.format=?) AND e.key_hash=''""", (pid, every, fmt))]
     series = []
     for r in db.execute("""SELECT s.id, s.body FROM series s JOIN imports i ON i.id = s.import_id
-                           WHERE s.profile_id=? AND i.format=? AND s.key_hash=''""", (pid, fmt)):
+                           WHERE s.profile_id=? AND (? OR i.format=?) AND s.key_hash=''""", (pid, every, fmt)):
         pts = [_dec(p["body"]) for p in db.execute("SELECT body FROM results WHERE series_id=?", (r["id"],))]
         series.append({**(_dec(r["body"]) or {}), "pts": pts})
     return events, series

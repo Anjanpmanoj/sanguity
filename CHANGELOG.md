@@ -4185,6 +4185,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Fix date on a hospital stay or visit whose start has a UTC offset and whose end has none (a FHIR stay still
   admitted, a date-only end) no longer makes the profile's records fail to load: the end moves with the start, and an
   edit that can't be applied is listed as not applied instead (#1190).
+- A Sanguity export uploaded again (or on its own profile's import page) no longer adds its records without source
+  keys (the setup build's, the demo's) a second time: they are found as already there, whatever import brought them (#1190).
 
 ### Security
 - A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than

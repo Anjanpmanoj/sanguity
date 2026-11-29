@@ -573,6 +573,68 @@ class Export(unittest.TestCase):
                          "updated in place: the medication stopped, the problem resolved, nothing added beside")
 
 
+    def test_records_without_source_keys_are_found_again_in_an_export(self):   # #1190
+        """A profile kept in step with the setup build (its records have no source keys, as build.py writes them): its
+        export uploaded on another profile's import page is all new once and all already there the second time; and on
+        its own import page, all already there. Nothing is added twice."""
+        built = {"events": [{"id": 1, "t": D(-70) + "T09:00:00", "k": "visit", "title": "Build visit (fictional)", "sub": "Dr Example"},
+                            {"id": 2, "t": D(-65) + "T08:00:00", "k": "lab", "title": "Lab draw", "sub": "1 result"},
+                            {"id": 3, "t": D(-65) + "T08:00:00", "k": "labitem", "title": "Ferritin", "sub": ""}],
+                 "details": {"2": {"type": "labday", "ids": [3]},
+                             "3": {"type": "result", "order": "Ferritin", "rows": [["Ferritin", "40", "ug/L", "", ""]]}},
+                 "labs": [{"name": "Ferritin", "unit": "ug/L", "panel": "Iron", "pts": [[D(-65) + "T08:00:00", 40, 20, 200, "", "40"]]}],
+                 "costs": []}
+        a, b = self.new_profile("Built (fictional)"), self.new_profile("Built, copied (fictional)")
+        db = dbm.connect()
+        try:
+            with dbm.transaction(db):
+                records.store(db, a, json.loads(json.dumps(built)), "build")
+        finally:
+            db.close()
+        r = self.robin.get(f"/api/profiles/{a}/export")
+        self.assertEqual(r.status_code, 200)
+        z = zipfile.ZipFile(io.BytesIO(r.content))
+        files = {n: z.read(n) for n in z.namelist() if not n.endswith("/")}
+
+        def job(pid, jid, states):
+            end = time.time() + 30
+            while time.time() < end:
+                j = self.robin.get(f"/api/profiles/{pid}/jobs/{jid}").json()
+                if j["state"] in states:
+                    return j
+                time.sleep(0.05)
+            self.fail(j)
+
+        def previewed(pid):
+            up, _ = self.upload(pid, files)
+            r = self.robin.post(f"/api/profiles/{pid}/uploads/{up}/import", json={}, headers=H)
+            self.assertEqual(r.status_code, 202, r.text)
+            return job(pid, r.json()["id"], ("preview", "done", "failed", "discarded"))
+
+        def saved(pid, j):
+            r = self.robin.post(f"/api/profiles/{pid}/jobs/{j['id']}/confirm", json={"keep": []}, headers=H)
+            self.assertEqual(r.status_code, 202, r.text)
+            return job(pid, j["id"], ("done", "failed", "discarded"))
+
+        def count(pid):
+            d = self.data(pid)
+            return len(d["events"]), sum(len(s["pts"]) for s in d.get("labs") or [])
+
+        j = previewed(b)
+        self.assertTrue(j.get("new"), j)
+        self.assertEqual(saved(b, j)["state"], "done")
+        self.assertEqual(count(b), (3, 1))
+        j = previewed(b)   # the same export again
+        self.assertFalse(j.get("new"), j)
+        self.assertEqual(j["duplicates"]["events"], 3, j["duplicates"])
+        self.assertIn(saved(b, j)["state"], ("done", "discarded"))   # (nothing new: nothing to save)
+        self.assertEqual(count(b), (3, 1), "nothing added twice")
+        j = previewed(a)   # the profile's own export, on its own import page
+        self.assertFalse(j.get("new"), j)
+        self.assertEqual(j["duplicates"]["events"], 3, j["duplicates"])
+        self.assertEqual(count(a), (3, 1))
+
+
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     unittest.main(verbosity=2)

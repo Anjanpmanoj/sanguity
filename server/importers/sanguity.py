@@ -66,6 +66,9 @@ def parse(files):
     for k, empty in (("details", {}), ("labs", []), ("costs", [])):
         data.setdefault(k, empty)
     data.pop("oop", None)   # an export's out-of-pocket working (#55, oop.py): worked out again once loaded
+    for x in data["events"] + (data["labs"] if isinstance(data["labs"], list) else []):
+        if isinstance(x, dict):
+            x.pop("imp", None)   # (#1190) the exporting install's import, which the record isn't: never compared or kept
 
     base, warnings, missing, outside = posixpath.dirname(rel), [], 0, 0
     for d in data["details"].values():
