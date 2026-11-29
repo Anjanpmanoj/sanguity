@@ -255,6 +255,19 @@ class Ndjson(Shape, unittest.TestCase):
         self.assertEqual(([[p[1], p[4], p[5]] for p in got["pts"]], [t[1] for t in got["txt"]]),
                          ([[60, "L", "<60"], [60, "L", "<=60"], [60, "", ">60"]], ["ad60"]))   # (each against a low of 90)
 
+    def test_more_than_fifty_text_results_of_a_test_are_all_kept(self):   # #1190
+        o = {"resourceType": "Observation", "status": "final", "category": [{"coding": [{"code": "laboratory"}]}],
+             "code": {"text": "Urine Ketones"}, "valueString": "Negative"}
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        with open(os.path.join(tmp, "b.json"), "w", encoding="utf-8") as f:
+            json.dump({"resourceType": "Bundle", "type": "collection", "entry": [
+                {"resource": {**o, "id": f"k{i}", "effectiveDateTime": f"2020-{1 + i // 28:02d}-{1 + i % 28:02d}T08:00:00Z"}}
+                for i in range(60)]}, f)
+        got = series(fhir.parse({"b.json": os.path.join(tmp, "b.json")})["data"], "Urine Ketones")
+        self.assertEqual(len(got["txt"]), 60)
+        self.assertEqual(got["txt"][0][0][:10], "2020-01-01")
+
     def test_other_resource_files(self):
         self.assertEqual(self.data["problems"][0]["name"], "Prediabetes")
         self.assertEqual(by_kind(self.data, "med")[0]["title"], "Metformin 500 mg tablet")

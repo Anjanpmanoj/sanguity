@@ -28,6 +28,7 @@ import os
 import re
 from datetime import datetime
 
+from .common import text_results
 from .common import (BOUNDS, NUMBER, canonical_lab, comparator, lab_day_sub, lab_day_title, loinc_of, number_text, range_edge,
                      range_part, range_text, report_flag)
 
@@ -661,7 +662,7 @@ def build(results, source=SOURCE, sub="Imported spreadsheet"):
     labs = [{"name": name, "key": f"loinc:{loinc[name].most_common(1)[0][0]}" if loinc[name] else
              f"csv:{' '.join(name.split()).lower()}|{s['unit'].strip()}",
              "unit": s["unit"], "panel": panels[name].most_common(1)[0][0] if panels[name] else "",
-             "n": len(s["pts"]), "pts": sorted(s["pts"], key=lambda p: (p[0], p[1])), "txt": sorted(s["txt"])[-50:]}
+             "n": len(s["pts"]), "pts": sorted(s["pts"], key=lambda p: (p[0], p[1])), "txt": text_results(s["txt"])}
             for name, s in series.items()]
     labs.sort(key=lambda s: (-s["n"], s["name"]))
     events.sort(key=lambda e: e["t"])

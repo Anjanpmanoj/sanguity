@@ -4189,6 +4189,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   keys (the setup build's, the demo's) a second time: they are found as already there, whatever import brought them (#1190).
 - A lab put under another test (Same test as…) on a profile kept in step with the setup build stays there after the
   build is loaded again, and its Undo still splits it out (#1190).
+- Every text result of a test is kept from an import, not only its latest 50: older ones are no longer left out of
+  Labs with no word of it, nor counted as new when uploaded again (#1190).
 
 ### Security
 - A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than

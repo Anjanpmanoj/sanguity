@@ -40,6 +40,7 @@ import re
 import zipfile
 
 from . import ccda
+from .common import text_results
 from .common import (canonical_lab, comparator, ext_alias, inferred_stays, iso, lab_alias, lab_day_sub, lab_day_title,
                      lab_defs, range_edge, range_text, report_flag, resolve_name, stay, strip_html, unit_key)
 
@@ -505,7 +506,7 @@ def _series_list(out):
                else f"{NAME}:name|{name.strip().lower()}")
         series.append({"name": name, "unit": s["unit"], "panel": votes.most_common(1)[0][0] if votes else "",
                        "n": len(pts), **({"loinc": defs[name]["loinc"]} if "loinc" in defs.get(name, {}) else {}),
-                       "key": key, "pts": pts, "txt": sorted(s["txt"])[-50:]})
+                       "key": key, "pts": pts, "txt": text_results(s["txt"])})
     groups = collections.defaultdict(list)   # one code in several units: each adds "|<unit as reported>"
     for s in series:
         groups[s["key"]].append(s)

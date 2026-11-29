@@ -26,6 +26,7 @@ another clinic's export can have a document of the same name. Series: "loinc:<co
 import collections, hashlib, json, posixpath, re
 import xml.etree.ElementTree as ET
 
+from .common import text_results
 from .common import (NUMBER, canonical_lab, comparator, iso, lab_day_sub, lab_day_title, loinc_of, number_text, range_edge, range_text,
                      report_flag, unit_key, value_number, ymd)
 
@@ -379,7 +380,7 @@ def parse(files, org=None, tag=None):
         panel = panel_votes[name].most_common(1)[0][0] if panel_votes[name] else ""
         series.append({"name": name, "unit": s["unit"], "panel": panel, "n": len(pts),
                        **({"loinc": loinc_of(name)} if loinc_of(name) else {}), "key": key, "pts": pts,
-                       "txt": sorted(s.get("txt") or [])[-50:]})   # its text results, as the other importers keep them
+                       "txt": text_results(s.get("txt"))})   # its text results, as the other importers keep them
     series.sort(key=lambda s: (-s["n"], s["name"]))
 
     if dupes:

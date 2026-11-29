@@ -755,7 +755,7 @@ def parse(files):
         series.append({"name": name, "unit": s["unit"], "panel": votes.most_common(1)[0][0] if votes else "",
                        **({"loinc": s["loinc"]} if s["loinc"] else {}),
                        **({"key": _Out.series_key(s)} if _Out.series_key(s) else {}), "n": len(pts), "pts": pts,
-                       "txt": sorted(s["txt"])[-50:]})
+                       "txt": common.text_results(s["txt"])})
     # one code in several units: every one of those series adds "|<unit as reported>" (loinc:2345-7|mg/dL, ...|mmol/L)
     groups = collections.defaultdict(list)
     for s in series:

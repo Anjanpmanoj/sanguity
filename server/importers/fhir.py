@@ -1292,7 +1292,7 @@ def parse(files):
         series.append({"name": name, "unit": s["unit"], "panel": panel, "n": len(pts),
                        **({"loinc": s["loinc"]} if s["loinc"] else {}),
                        **({"key": f"loinc:{s['loinc']}"} if s["loinc"] else {"key": f"fhir:{s['code']}"} if s["code"] else {}),
-                       "pts": pts, "txt": sorted(s["txt"], key=lambda p: p[0])[-50:]})
+                       "pts": pts, "txt": common.text_results(s["txt"], key=lambda p: p[0])})
     # series keys are unique within an import: one test code split by unit gets "|<unit as reported>" on each,
     # and (rarely) the same code and unit under two reported names gets "|<name>" as well
     for extra in (lambda s: s["unit"], lambda s: s["name"].strip().lower()):

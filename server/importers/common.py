@@ -279,6 +279,13 @@ def _panels():
     return {n.lower(): p for p, names in (_aliases_file().get("panels") or {}).items() for n in names}
 
 
+def text_results(txt, key=None):
+    """A lab series' text results ([time, value as reported]), oldest first: every one of them. (#1190) Each importer
+    kept only the latest 50, so older ones were left out of Labs with no word of it and counted as new on the next
+    upload of them."""
+    return sorted(txt or [], key=key)
+
+
 def lab_panel(name):
     """The panel lab-aliases.json's "panels" puts a lab in (#994), by its name or the canonical name it's a spelling
     of; "" for none."""
