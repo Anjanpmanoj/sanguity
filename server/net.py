@@ -66,6 +66,13 @@ def norm(host):
     return host
 
 
+def _name(hostname):
+    """(#1188) A host name as it's compared with the permits and the blocks, looked up, sent (SNI, Host), told to the
+    proxy and logged: lowercased, without a trailing dot. One form for all of them, so a name can't be one host to the
+    comparisons and another to the lookup."""
+    return (hostname or "").lower().rstrip(".")
+
+
 def host_of(url):
     """The host a URL names, as listed: lowercased, with the port unless it's the scheme's default."""
     u = urllib.parse.urlsplit(url)
@@ -73,7 +80,7 @@ def host_of(url):
         port = u.port
     except ValueError:
         port = None
-    name = (u.hostname or "").lower()
+    name = _name(u.hostname)
     if ":" in name:
         name = f"[{name}]"
     return name if port in (None, DEFAULT_PORTS.get(u.scheme.lower())) else f"{name}:{port}"
@@ -143,9 +150,15 @@ def _split(url):
     except (ValueError, TypeError, AttributeError):
         raise Refused("That isn't an address Sanguity can contact.") from None
     scheme = u.scheme.lower()
-    if scheme not in DEFAULT_PORTS or not u.hostname:
+    if scheme not in DEFAULT_PORTS or not _name(u.hostname):
         raise Refused("That isn't an address Sanguity can contact.")
-    return scheme, u.hostname, port or DEFAULT_PORTS[scheme]
+    if not _name(u.hostname).isascii():
+        # (#1188) Python would look up, connect to and send its IDNA form (a fullwidth letter or dot, a soft hyphen:
+        # another spelling of a blocked or proxied host), while the permits and the blocks compare it as written.
+        # An internationalised name is taken in its ASCII ("xn--") form, which is compared as it is looked up.
+        raise Refused(f"Sanguity won't contact {host_of(url)}: a host name with letters outside plain ASCII isn't taken. "
+                      "Write an internationalised name in its xn-- form.")
+    return scheme, _name(u.hostname), port or DEFAULT_PORTS[scheme]
 
 
 def resolve(permit, url):

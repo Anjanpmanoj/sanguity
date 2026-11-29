@@ -735,6 +735,29 @@ class View(unittest.TestCase):
         self.assertIsNone(outside.address_refusal("10.0.0.6"))
         self.assertIn("it's blocked", outside.refusal("A test's own purpose", "[2001:db8:0::1]") or "")
 
+    def test_a_host_written_another_way_is_the_same_host_or_refused(self):   # #1188
+        """Python looks up, connects to and sends a name's IDNA form: a fullwidth letter or dot, a soft hyphen or a
+        trailing dot is another spelling of a blocked (or proxied) host. Refused before any lookup or socket; the
+        trailing dot is dropped, so the block holds; an xn-- name still works."""
+        self.setting("outside.blocked", ["records.example.org"])
+        self.addCleanup(self.setting, "outside.blocked", [])
+        looks = ["ｒecords.example.org", "records．example．org", "records。example。org",
+                 "re­cords.example.org", "RECORDS.ｅxample.org"]
+        p = net.Permit("A test's own purpose", set(looks) | {"records.example.org", "records.example.org.", "xn--bcher-kva.example"})
+        with mock.patch.object(net, "PROXY", lambda: net.Proxy("http", "10.9.9.9", 3128)):
+            for host in looks:
+                for call in (net.connection, net.resolve, net.probe):
+                    with self.assertRaisesRegex(net.Refused, "outside plain ASCII", msg=f"{host!a} {call.__name__}"):
+                        call(p, f"https://{host}/x")
+            for url in ("https://records.example.org./x", "https://RECORDS.example.org../x"):
+                with self.assertRaisesRegex(net.Refused, "records.example.org: it's blocked", msg=url):
+                    net.connection(p, url)
+            self.assertEqual(net.host_of("https://Records.Example.org.:8443/a"), "records.example.org:8443")
+            self.assertEqual(net._split("https://xn--bcher-kva.example./a"), ("https", "xn--bcher-kva.example", 443))
+            net.connection(p, "https://xn--bcher-kva.example/x").close()   # (not connected yet)
+        self.assertEqual(netguard.take(), [], "nothing looked up, no socket opened")
+        self.assertEqual(shl.host_of("https://Records.Example.org./a"), "records.example.org")
+
     def test_static_files_have_the_pages_headers(self):   # #1159's review: as nginx sends them
         c = client()
         for path in ("/css/app.css", "/js/util.js", "/icons/sprite.svg", "/fonts/inter-v4.001-latin.woff2", "/index.html"):
