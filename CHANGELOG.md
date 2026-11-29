@@ -4291,6 +4291,10 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   with no word: a mood has no photos, so the form says so as Mood is picked and the server keeps the entry as it was;
   remove its photos and save first, or add the mood as an entry of its own (#1201).
 
+### Fixed
+- The TrueNAS and CasaOS templates name image 0.2.0, the version released, not 0.1.0, which was never published;
+  `deploy/check.py`, which release.yml runs with the tag's version, fails when a template names another (#1195).
+
 ### Upgrade notes
 
 From an install made before accounts:

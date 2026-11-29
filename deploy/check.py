@@ -15,6 +15,8 @@ there is taken in once on the first start of a version that keeps them in the se
 is warned about. .env.example sets none of them and shows the opt-in ones only commented out; the all-in-one container
 and the released image set none.
 
+--version VERSION       the version being released, which the TrueNAS and CasaOS templates must name as their image
+                        tag and app version (release.yml passes the tag's; by default CHANGELOG.md's newest release)
 --truenas-lib DIR       also render the TrueNAS app with TrueNAS's app library (library/<version> of
                         github.com/truenas/apps), as their CI does, and compare the rendered compose file
 
@@ -152,6 +154,31 @@ def compare(label, want, got, same=None):
               and extra <= OPTIONAL_PORTS.get(name, set()), sorted(g["ports"]))
         check(f"{label}: {name} runs the same command", g["command"] == w["command"], g["command"])
         check(f"{label}: {name} has a read-only root filesystem", bool(g["read_only"]) == bool(w["read_only"]))
+
+
+def changelog_version():
+    """(#1195) CHANGELOG.md's newest release: the first "## [X.Y.Z]" section after [Unreleased] (.github/scripts/changelog.py
+    reads the same headings)."""
+    with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
+        for m in re.finditer(r"^## \[([^\]]+)\]", f.read(), re.M):
+            if m.group(1) != "Unreleased":
+                return m.group(1)
+    return None
+
+
+def versions_ok(version):
+    """(#1195) Every tag a template pins is the version being released: a template naming another one (0.1.0, never
+    published) stops a catalog install at the image pull, and the tag's tree keeps it for good. Unraid's runs :latest."""
+    app = load_yaml(os.path.join(HERE, "truenas", "sanguity", "app.yaml"))
+    ixv = load_yaml(os.path.join(HERE, "truenas", "sanguity", "ix_values.yaml"))
+    casa = load_yaml(os.path.join(HERE, "casaos", "Sanguity", "docker-compose.yml"))
+    named = {"truenas: app.yaml's app_version": app.get("app_version"),
+             "truenas: ix_values.yaml's image tag": ixv["images"]["image"]["tag"],
+             "casaos: x-casaos's version": casa.get("x-casaos", {}).get("version")}
+    for name, svc in casa["services"].items():
+        named[f"casaos: {name}'s image tag"] = str(svc.get("image")).split("@")[0].rsplit(":", 1)[-1]
+    for label, got in named.items():
+        check(f"{label} is the version being released, {version}", str(got).split("@")[0] == version, got)
 
 
 def image_ok(label, image):
@@ -558,8 +585,12 @@ def restart_policies():
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--truenas-lib")
+    ap.add_argument("--version")
     a = ap.parse_args()
     try:
+        version = a.version or changelog_version()
+        check("the version being released is known (--version, or a release in CHANGELOG.md)", bool(version))
+        versions_ok(version)
         check("every setting the page owns is one of the server's settings (server/config.py's VARS)",
               bool(PAGE_OWNED) and PAGE_OWNED <= SETTINGS, sorted(PAGE_OWNED - SETTINGS))
         check("no container's own variable is a page setting or a managed one (#1158)",

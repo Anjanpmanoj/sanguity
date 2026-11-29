@@ -16,9 +16,10 @@ Unraid templates describe a single container, so the Unraid one runs the image's
 setup, the app, nginx and the receiver together in one container.
 
 **Status:** nothing has been submitted to any catalog. Each folder's README says how. A catalog install can only
-work once a version is tagged and its image published. Until then the templates point at `0.1.0` (TrueNAS,
-CasaOS) or `latest` (Unraid), which don't exist yet. When tagging, set the TrueNAS and CasaOS versions to the
-tag's.
+work once a version is tagged and its image published. The TrueNAS and CasaOS templates name the version being
+released (CHANGELOG.md's newest, now `0.2.0`) and Unraid's `latest`. When cutting a release, set the TrueNAS and
+CasaOS versions to the new one in the same change: `deploy/check.py` fails until they match, and release.yml runs it
+with the tag's version before it builds anything (#1195).
 
 **Before submitting anywhere:** make the package public. GHCR creates `ghcr.io/sanguity/sanguity` as a
 private package the first time the release workflow pushes it. Change it under the organisation's Packages →
@@ -30,6 +31,8 @@ sanguity → Package settings → Change visibility, or no catalog can pull it.
 
 - every file parses (YAML, XML);
 - every template uses the released image;
+- (#1195) the TrueNAS app's `app_version` and image tag, and the CasaOS app's version and every image tag, are the
+  version being released (`--version`; by default CHANGELOG.md's newest release);
 - TrueNAS and CasaOS run the same four services as `compose.release.yaml`, with the same mounts (read-only
   where it is), container ports, commands and read-only root filesystems. One difference is allowed: TrueNAS's
   app library mounts whole datasets, so its app container has the one watch folder writable, where compose mounts
