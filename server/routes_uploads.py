@@ -74,7 +74,11 @@ def finish_upload(pid: int, upload_id: int, request: Request, s=Depends(user), d
     except uploads.UploadError as e:
         raise _refused(e) from None
     # an Apple Health export is kept without what isn't (#555): sexual activity, and cycle records while tracking is off
-    cycle_tracking.strip_uploads(db, pid, upload_id, on=cycle_tracking.is_on(db, pid))
+    try:
+        cycle_tracking.strip_uploads(db, pid, upload_id, on=cycle_tracking.is_on(db, pid))
+    except cycle_tracking.NotRewritten as e:   # (#1205) not kept holding them: removed, and said
+        uploads.discard(db, pid, upload_id)
+        raise _refused(uploads.UploadError(f"{e} The upload wasn't kept: try again once there's room.", e.status)) from None
     # an export of Sanguity's keeps only what this profile imports (#918): never its activity log, its cycle records
     # only while cycle tracking is on here
     if export.strip_uploads(db, pid, upload_id):

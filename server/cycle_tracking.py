@@ -85,6 +85,7 @@ def turn(db, pid, on, by):
     else:
         v.pop("since", None)
         v.update(purge=secrets.token_hex(12), purge_at=dbm.now())
+        _owe(db, pid)
     _store(db, pid, v, by)
     return True
 
@@ -94,7 +95,36 @@ def delete_all(db, pid, by):
     drop_imported once it commits)."""
     v = setting(db, pid)
     v.update(purge=secrets.token_hex(12), purge_at=dbm.now())
+    _owe(db, pid)
     _store(db, pid, v, by)
+
+
+OWED = "cycle_owed"   # meta, sealed: the profiles whose deletion the app hasn't done its own part of yet (#1205)
+
+
+def _owed(db):
+    v = dbm.meta_get(db, OWED)
+    try:
+        return {int(p) for p in json.loads(crypto.dec(v))} if v else set()
+    except (ValueError, TypeError, crypto.KeyError_):
+        return set()
+
+
+def _set_owed(db, pids):
+    dbm.meta_set(db, OWED, crypto.enc(json.dumps(sorted(pids))) if pids else None)
+
+
+def _owe(db, pid):
+    """(#1205) A deletion asked for (tracking turned off, everything deleted, or a restore's, restored): the app owes its
+    own part of it, drop_imported, which rewrites every uploaded Apple Health export, often gigabytes. Noted, sealed
+    (nothing plain may say which profiles track their cycle, #935), in the transaction that asks for it, and taken off
+    only once drop_imported has done all of it: a stop part-way, or a rewrite that fails (no room for the copy), leaves
+    it, and each start does it again (restored). Until then the deletion isn't done (status), and its row stays."""
+    _set_owed(db, _owed(db) | {int(pid)})
+
+
+def owed(db, pid):
+    return int(pid) in _owed(db)
 
 
 def forget_done(db, pid=None):
@@ -107,7 +137,7 @@ def forget_done(db, pid=None):
     gone = 0
     for r in rows:
         v = setting(db, r["pid"])
-        if v.get("on") or (v.get("purge") and (read(db, r["pid"]) or {}).get("purged") != v["purge"]):
+        if v.get("on") or (v.get("purge") and (read(db, r["pid"]) or {}).get("purged") != v["purge"]) or owed(db, r["pid"]):
             continue
         db.execute("DELETE FROM settings WHERE key=? AND profile_id=? AND user_id IS NULL", (KEY, r["pid"]))
         gone += 1
@@ -149,10 +179,10 @@ def status(db, pid, role):
     deletion and whether the receiver has done it, and, while on, the spans and marks to show."""
     from . import watch_keys
     v, doc = setting(db, pid), read(db, pid) or {}
-    on, token = bool(v.get("on")), v.get("purge")
-    pending = bool(token) and doc.get("purged") != token
+    on, token, left = bool(v.get("on")), v.get("purge"), owed(db, pid)
+    pending = bool(token) and (doc.get("purged") != token or left)   # the receiver's part, and the app's own (#1205)
     out = {"on": on, "can_change": role == "owner", "since": v.get("since") if on else None, "ready": watch_keys.ready(),
-           "deletion": {"asked": v.get("purge_at"), "done": None if pending else doc.get("purged_at")} if token else None,
+           "deletion": {"asked": v.get("purge_at"), "done": None if pending else doc.get("purged_at"), "uploads_left": left} if token else None,
            "spans": [], "marks": [], "count": 0, "updated": None}
     recs = (doc.get("records") if doc.get("on") and isinstance(doc.get("records"), list) else []) + imported(db, pid)   # (#223)
     if on and not pending and recs:
@@ -212,9 +242,11 @@ def strip_uploads(db, pid, upload_id=None, on=False):
     of it as it was. Called when tracking is turned off or everything deleted (drop_imported), and as an upload is
     finished (routes_uploads.py, export.py), so an upload holds none while it's off. One that can't be read (not
     well-formed, entities) is left as it came: its import refuses it, and the upload goes with that (#547). Returns
-    how many records were left out."""
+    how many records were left out. One that fails (no room for the copy, a file that can't be read or written) is
+    no longer passed over (#1205): the others are done, then NotRewritten says so."""
     from .importers import apple_health
     types = _left_out(on)
+    failed = []
     q = "SELECT id FROM uploads WHERE profile_id=? AND state='ready'" + (" AND id=?" if upload_id is not None else "") + " ORDER BY id"
     n = 0
     for (uid,) in db.execute(q, (pid,) + ((upload_id,) if upload_id is not None else ())).fetchall():
@@ -223,9 +255,23 @@ def strip_uploads(db, pid, upload_id=None, on=False):
                 continue   # "eksport.xml"; or "export (1).xml"), as the importer reads it: <HealthData in its head
             try:
                 n += uploads.rewrite(db, pid, uid, rel, lambda pieces, write: apple_health.without(_health_data(pieces), write, types))
-            except (ValueError, uploads.UploadError, crypto.KeyError_, OSError):
+            except ValueError:   # not Apple Health's, or not readable: its import refuses it (#547)
                 continue
+            except (uploads.UploadError, crypto.KeyError_, OSError) as e:
+                failed.append(type(e).__name__)
+    if failed:
+        raise NotRewritten(failed)
     return n
+
+
+class NotRewritten(uploads.UploadError):
+    """(#1205) An uploaded Apple Health export that couldn't be written again without what isn't kept."""
+    def __init__(self, failed):
+        self.said = (f"{len(failed)} uploaded Apple Health export(s) couldn't be written again without the records "
+                     f"they mustn't keep ({', '.join(sorted(set(failed)))}): most often there isn't room on the "
+                     "server's disk for the copy.")   # (its words are the app's own: only the failures' types)
+        super().__init__(self.said, 507)
+        self.failed = failed
 
 
 STRIPPED = "uploads_health_stripped"   # meta: how far strip_old has got, "<the highest upload id then>:<done to>"
@@ -239,7 +285,7 @@ def strip_old(db):
     then) are each read once, in order, the meta row saying how far it got, so a stop part-way goes on from there and a
     later start reads none; an upload finished since was written so as it was finished. The row is in the database the
     uploads are, so a backup restored from before it has none, and its uploads are read at the next start. Returns how
-    many records were left out."""
+    many records were left out; one that fails is said, and the next start goes on from it (#1205)."""
     try:
         upto, done = (int(x) for x in (dbm.meta_get(db, STRIPPED) or "").split(":"))
     except ValueError:   # (none yet: the first start)
@@ -248,7 +294,11 @@ def strip_old(db):
     n = 0
     for r in db.execute("SELECT id, profile_id FROM uploads WHERE state='ready' AND id>? AND id<=? ORDER BY id",
                         (done, upto)).fetchall():
-        n += strip_uploads(db, r["profile_id"], r["id"], on=is_on(db, r["profile_id"]))
+        try:
+            n += strip_uploads(db, r["profile_id"], r["id"], on=is_on(db, r["profile_id"]))
+        except NotRewritten as e:   # (#1205) not passed over: said, and the next start goes on from this one
+            print(f"{e.said} It's tried again at the next start.", flush=True)
+            return n
         dbm.meta_set(db, STRIPPED, f"{upto}:{r['id']}")
     if done < upto:
         dbm.meta_set(db, STRIPPED, f"{upto}:{upto}")
@@ -309,7 +359,9 @@ def drop_imported(db, pid, who=None, ip=None):
     is written again under that lock, so neither writes back what the other took out, and not for a job saved or
     cancelled meanwhile (jobs.rewrite_preview, #526). An export still being read asks again under the same lock
     before its preview is written (jobs._import), so one that gets there meanwhile is seen here (#539). Then every
-    Apple Health export the profile's uploads hold is written again without them (strip_uploads, #555)."""
+    Apple Health export the profile's uploads hold is written again without them (strip_uploads, #555). Only then is
+    the profile's part owed taken off (_owe, #1205): returns whether it was, False when a rewrite failed (kept owed, so
+    the page says so and each start tries again)."""
     from . import export, jobs
     shutil.rmtree(imported_dir(pid), ignore_errors=True)
     export.strip_uploads(db, pid, cycle=False)   # and an export of Sanguity's uploaded here, its cycle/cycle.json (#918)
@@ -333,7 +385,16 @@ def drop_imported(db, pid, who=None, ip=None):
                     # and read again without them (#534): what's new then
                     db.execute("UPDATE jobs SET summary=? WHERE id=? AND state='preview'", (crypto.enc(json.dumps({**report, "stamp": None})), jid))
                     jobs.freshen_held(db, pid, jid)
-    strip_uploads(db, pid)   # and the exports uploaded, written again without them (#555)
+    try:
+        strip_uploads(db, pid)   # and the exports uploaded, written again without them (#555)
+    except NotRewritten as e:
+        print(f"Deleting cycle records: {e.said} It's tried again at the next start.", flush=True)   # (no profile named, #935)
+        with dbm.transaction(db):   # owed still, whatever another deletion's run did meanwhile
+            _owe(db, pid)
+        return False
+    with dbm.transaction(db):
+        _set_owed(db, _owed(db) - {int(pid)})
+    return True
 
 
 RESTORED = "cycle_restored"   # meta, sealed: the profiles a restore brought back cycle records of that it doesn't keep (#964)
@@ -343,20 +404,27 @@ def restored(db):
     """(#964) A restore keeps each profile's tracking as it is today (backup._keep_access), and notes, sealed (nothing
     plain may say which profiles track their cycle, #935), the profiles whose cycle records the backup holds that
     today's tracking doesn't keep: off now, or a deletion asked for since. Those records go here as turning tracking
-    off deletes them (drop_imported: an uploaded export's, every upload's, a review's), then the note. Run by the
-    restore once its files are back, and at each start (a restore a stop cut short). Returns how many profiles."""
+    off deletes them (drop_imported: an uploaded export's, every upload's, a review's): the note becomes the app's part
+    owed (_owe, #1205), as turning it off notes it, and every profile owed is done, those a stop cut short or whose
+    rewrite failed too. Run by the restore once its files are back, and at each start. Returns how many profiles
+    are done."""
     v = dbm.meta_get(db, RESTORED)
-    if not v:
-        return 0
-    try:
-        pids = [int(p) for p in json.loads(crypto.dec(v))]
-    except (ValueError, TypeError, crypto.KeyError_):
-        pids = []
-    for pid in pids:
-        if db.execute("SELECT 1 FROM profiles WHERE id=?", (pid,)).fetchone():
-            drop_imported(db, pid)
-    db.execute("DELETE FROM meta WHERE k=?", (RESTORED,))
-    return len(pids)
+    if v:
+        try:
+            pids = {int(p) for p in json.loads(crypto.dec(v))}
+        except (ValueError, TypeError, crypto.KeyError_):
+            pids = set()
+        with dbm.transaction(db):
+            _set_owed(db, _owed(db) | pids)
+            db.execute("DELETE FROM meta WHERE k=?", (RESTORED,))
+    done = 0
+    for pid in sorted(_owed(db)):
+        if not db.execute("SELECT 1 FROM profiles WHERE id=?", (pid,)).fetchone():   # deleted since: nothing of it left
+            with dbm.transaction(db):
+                _set_owed(db, _owed(db) - {pid})
+        elif drop_imported(db, pid):
+            done += 1
+    return done
 
 
 def summary_rows(db, pid, data, since, now):

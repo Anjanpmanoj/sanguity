@@ -157,7 +157,8 @@ async def lifespan(app):
                       "or a connection, so they stay on (Settings → Install → Connected sources).", flush=True)
             pid = prof.bootstrap(db)
             from . import cycle_tracking   # cycle tracking turned off, its deletion done: its setting goes (#935)
-            cycle_tracking.restored(db)   # (#964) cycle records a restore a stop cut short brought back and doesn't keep
+            cycle_tracking.restored(db)   # (#964) cycle records a restore a stop cut short brought back and doesn't keep, and
+            # (#1205) a deletion whose rewrite of the uploads a stop cut short or that failed
             cycle_tracking.forget_done(db)
             watch_keys.publish(db)   # the watch receiver's secrets, from the database (#46)
             if pid:

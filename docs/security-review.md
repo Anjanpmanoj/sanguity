@@ -680,8 +680,13 @@ What each added, and how it keeps to the rules above. Each file named has its ow
   rest at once by the app, waiting previews included; the export itself is written again without them then, streamed
   (`cycle_tracking.strip_uploads`, #555), and one uploaded while tracking is off is kept without them, as the receiver
   keeps a phone's upload, sexual activity never; one an older version kept as it came, or a backup made by one brings
-  back, is written so once at start-up (`cycle_tracking.strip_old`). What can't be reached is said on the card: backups
-  made before (they can't be rewritten), files already downloaded, and the phone. Tests: `tests/test_cycle.py`.
+  back, is written so once at start-up (`cycle_tracking.strip_old`). Any `.xml` with `<HealthData` in its head is taken,
+  whatever it's called (#1205), and Export everything hands one out without its cycle records unless they're ticked
+  in. The app's own part of a deletion is noted owed, sealed, in the transaction that asks for it, and taken off only
+  once every upload is written again: a stop part-way or a rewrite that fails leaves the deletion not done, said on
+  the card, and each start does it again; an upload whose rewrite fails isn't kept. What can't be reached is said on
+  the card: backups made before (they can't be rewritten), files already downloaded, and the phone. Tests:
+  `tests/test_cycle.py`.
 
 ### Offline records and installing the app (#56)
 - The service worker keeps only the app's own pages, styles, scripts and icons, never `/api/`, documents or the

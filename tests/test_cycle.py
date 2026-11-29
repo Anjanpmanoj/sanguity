@@ -967,6 +967,109 @@ class App(unittest.TestCase):
         self.assertEqual(b"".join(cycle_tracking.handed_out("a.xml", [b"<Notes/>"], False)), b"<Notes/>")
 
 
+    def test_9h_turning_it_off_carried_on_after_a_stop_or_a_failure(self):   # #1205
+        """Turning tracking off committed, then rewrote the uploads (drop_imported) with nothing noted: a stop in the
+        seconds that takes (an export.xml is often gigabytes) left them holding every cycle record, the receiver's part
+        done, the page saying deleted, and no start did it again; and a rewrite that failed (no room for the copy) was
+        passed over, the PUT answering 200. Now the deletion is noted owed in the transaction that asks for it, isn't
+        done (nor its setting forgotten) until all of it is, the page says so, and each start does it again; an upload
+        finished while its rewrite fails isn't kept."""
+        import errno, inspect
+        from server import uploads
+        with open(os.path.join(ROOT, "tests", "fixtures", "apple_health", "apple_health_export", "export.xml"), "rb") as f:
+            src = f.read()
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Una (fictional)", owner_id=self.uid["robin"])
+        finally:
+            db.close()
+        c, url = self.c["robin"], f"/api/profiles/{pid}/cycle"
+
+        def holds(up):
+            (xml,) = self._kept(pid, up).values()
+            return [w.decode() for w in HK_CYCLE if w in xml.lower()]
+        receiver_done = {}   # the receiver's part, done: cycle.json says the latest deletion's token
+        real_read, real_rewrite = cycle_tracking.read, uploads.rewrite
+
+        def no_room(*a, **k):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        try:
+            cycle_tracking.read = lambda db, p: ({"purged": cycle_tracking.setting(db, p).get("purge"), "purged_at": "2026-11-29T18:00:00"}
+                                                 if receiver_done.get(p) else real_read(db, p))
+            self.assertEqual(c.put(url, json={"on": True}, headers=H).status_code, 200)
+            up = self._upload(pid, {"apple_health_export/export.xml": src})
+            self.assertEqual(holds(up), [w.decode() for w in HK_CYCLE])
+            # (a) a stop right after turning it off committed, before the uploads were written again
+            db = dbm.connect()
+            try:
+                with dbm.transaction(db):
+                    cycle_tracking.turn(db, pid, False, self.uid["robin"])
+            finally:
+                db.close()
+            receiver_done[pid] = True
+            st = c.get(url).json()
+            self.assertEqual((st["on"], st["deletion"]["done"], st["deletion"]["uploads_left"]), (False, None, True),
+                             "not done while the app's own part is left")
+            db = dbm.connect()
+            try:
+                self.assertEqual(cycle_tracking.forget_done(db, pid), 0, "nor its setting forgotten")
+                self.assertTrue(cycle_tracking.setting(db, pid).get("purge"))
+                self.assertEqual(holds(up), [w.decode() for w in HK_CYCLE])
+                self.assertEqual(cycle_tracking.restored(db), 1, "the next start does it")
+                self.assertEqual(holds(up), [])
+                self.assertFalse(cycle_tracking.owed(db, pid))
+                self.assertEqual(cycle_tracking.restored(db), 0, "once")
+            finally:
+                db.close()
+            self.assertTrue("cycle_tracking.restored(db)" in inspect.getsource(main.lifespan), "run at each start")
+            st = c.get(url).json()
+            self.assertEqual((st["deletion"]["uploads_left"], bool(st["deletion"]["done"])), (False, True))
+            # (b) no room for the copy: said, not passed over, and done at a later start
+            receiver_done[pid] = False
+            self.assertEqual(c.put(url, json={"on": True}, headers=H).status_code, 200)
+            up2 = self._upload(pid, {"apple_health_export/export.xml": src})
+            uploads.rewrite = no_room
+            r = c.put(url, json={"on": False}, headers=H)
+            self.assertEqual(r.status_code, 200)
+            receiver_done[pid] = True
+            self.assertEqual((r.json()["deletion"]["done"], r.json()["deletion"]["uploads_left"]), (None, True), "said")
+            self.assertEqual(c.get(url).json()["deletion"]["uploads_left"], True)
+            self.assertEqual(holds(up2), [w.decode() for w in HK_CYCLE], "(as it was: no room)")
+            db = dbm.connect()
+            try:
+                self.assertEqual(cycle_tracking.restored(db), 0, "a start while there's still no room: still owed")
+                self.assertTrue(cycle_tracking.owed(db, pid))
+                # an upload finished meanwhile can't be written without them: not kept, and said
+                before = {r[0] for r in db.execute("SELECT id FROM uploads WHERE profile_id=? AND state='ready'", (pid,))}
+            finally:
+                db.close()
+            new = c.post(f"/api/profiles/{pid}/uploads", headers=H).json()["id"]
+            c.put(f"/api/profiles/{pid}/uploads/{new}/files", params={"path": "export.xml"}, content=src,
+                  headers={**H, "Content-Type": "application/octet-stream"})
+            r = c.post(f"/api/profiles/{pid}/uploads/{new}/finish", headers=H)
+            self.assertEqual(r.status_code, 507, r.text)
+            self.assertIn("wasn't kept", r.json()["detail"])
+            db = dbm.connect()
+            try:
+                self.assertEqual({r[0] for r in db.execute("SELECT id FROM uploads WHERE profile_id=? AND state='ready'", (pid,))}, before)
+                # an older version's upload read at start: not passed over, the mark left where it was
+                dbm.meta_set(db, cycle_tracking.STRIPPED, f"{up2}:{up2 - 1}")
+                cycle_tracking.strip_old(db)
+                self.assertEqual(dbm.meta_get(db, cycle_tracking.STRIPPED), f"{up2}:{up2 - 1}", "tried again at the next start")
+                uploads.rewrite = real_rewrite   # room again
+                cycle_tracking.strip_old(db)
+                self.assertEqual(dbm.meta_get(db, cycle_tracking.STRIPPED), f"{up2}:{up2}")
+                self.assertEqual(cycle_tracking.restored(db), 1)
+                self.assertEqual(holds(up2), [])
+                self.assertFalse(cycle_tracking.owed(db, pid))
+                self.assertEqual(cycle_tracking.forget_done(db, pid), 1, "done: its setting goes (#935)")
+                self.assertIsNone(dbm.meta_get(db, cycle_tracking.OWED), "nor any note left saying which profiles")
+            finally:
+                db.close()
+        finally:
+            cycle_tracking.read, uploads.rewrite = real_read, real_rewrite
+
+
 def watch_store_own(pid):
     from server import watch_store
     return watch_store.own_path(pid)
