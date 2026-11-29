@@ -135,6 +135,7 @@ ROUTES = {
     ("POST", "/api/profiles/{pid}/uploads/{upload_id}/import"): (USER, "editor"),
     ("GET", "/api/profiles/{pid}/jobs"): (USER, "editor"), ("GET", "/api/profiles/{pid}/jobs/{jid}"): (USER, "editor"),
     ("POST", "/api/profiles/{pid}/jobs/{jid}/confirm"): (USER, "editor"), ("POST", "/api/profiles/{pid}/jobs/{jid}/discard"): (USER, "editor"),
+    ("POST", "/api/profiles/{pid}/jobs/{jid}/reread"): (USER, "editor"),   # (#1199)
     ("POST", "/api/profiles/{pid}/imports/{iid}/undo"): (USER, "editor"), ("PUT", "/api/profiles/{pid}/imports/{iid}/name"): (USER, "editor"),
     ("GET", "/api/profiles/{pid}/edits"): (USER, "editor"), ("POST", "/api/profiles/{pid}/edits"): (USER, "editor"),
     ("DELETE", "/api/profiles/{pid}/edits/{edit_id}"): (USER, "editor"), ("GET", "/api/profiles/{pid}/edits/similar"): (USER, "editor"),

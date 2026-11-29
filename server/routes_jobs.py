@@ -85,6 +85,22 @@ def confirm_job(pid: int, jid: int, request: Request, body: Optional[Confirm] = 
     return {"id": jid}
 
 
+class Reread(BaseModel):
+    money_out: Dict[str, str] = {}   # a payments spreadsheet's files its review listed: "negative" or "positive" (#1199)
+
+
+@router.post("/api/profiles/{pid}/jobs/{jid}/reread", status_code=202)
+def reread_job(pid: int, jid: int, request: Request, body: Reread, s=Depends(user), db=Depends(get_db)):
+    """Read a previewed payments spreadsheet again, with the sign for money paid out its review offered to flip.
+    It's read in the background: poll GET .../jobs/{id} until it's waiting in preview again."""
+    need(db, s, pid, "editor")
+    try:
+        jobs.reread(db, pid, jid, body.money_out, _client_ip(request))
+    except jobs.Refused as e:
+        raise HTTPException(e.status, str(e)) from None
+    return {"id": jid}
+
+
 @router.post("/api/profiles/{pid}/jobs/{jid}/discard")
 def discard_job(pid: int, jid: int, request: Request, s=Depends(user), db=Depends(get_db)):
     """Cancel a previewed import: nothing is saved, and the preview and the upload are removed."""

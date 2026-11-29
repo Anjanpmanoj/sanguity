@@ -4214,6 +4214,11 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - The emergency card is no longer saved over by a page that read it before it was changed elsewhere (#1192): Save is refused (409), saying so, with Load the saved card; and Download PDF reads the card again first, so a printed card's QR code is always of the card as it's saved.
 - A profile whose only records are payments (a payments spreadsheet uploaded, or payments typed in) opens again: the
   records' span counts each payment's day, as it counts a bill's, and a span with no day at all ends today (#1199).
+- A payments spreadsheet with both signs is read by the file as a whole: the sign most amounts have is money paid
+  out and the others refunds (a budgeting app's export with one refund row no longer turns every payment into a
+  refund, nor adds an overlapping export's payments again); a bank's Debit and Credit, a budgeting app's Outflow and
+  Inflow, or a Transaction Type say it row by row. The review says how it read each file, and reads it the other
+  way with one button (#1199).
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
 ### Security

@@ -472,6 +472,45 @@ class Costs(unittest.TestCase):
                 self.saved(jid)
             self.assertEqual(counted(), ([60.0, 60.0], 3))
 
+    def test_9b_a_payments_spreadsheet_with_both_signs(self):
+        """#1199: a budgeting app's export (money out negative) saved, then one overlapping it with a refund row: only
+        the new payment and the refund are new, the rest already here; the review says how it read the signs, and
+        reads them the other way when asked (and back), never for a file it didn't list"""
+        march = ("Date,Payee,Amount,Account,Memo\n03/02/2026,Lakeside Clinic (fictional),-40.00,HSA debit card,Copay\n"
+                 "03/10/2026,Northfield General (fictional),-750.00,Checking,Hospital bill\n")
+        jid, j = self.job(self.upload("march.csv", march.encode()))
+        self.assertEqual((j["counts"]["payments"], j["signs"]), (2, None), j)
+        first = self.saved(jid)
+        june = march + "06/01/2026,Corner Pharmacy (fictional),10.00,FSA card,Refund\n06/12/2026,Lakeside Clinic (fictional),-55.00,HSA debit card,Copay\n"
+        jid, j = self.job(self.upload("june.csv", june.encode()))
+        self.assertEqual((j["counts"]["payments"], j["duplicates"]["other"]), (2, 2), j)
+        self.assertEqual(j["signs"], {"june.csv": {"out": "negative", "payments": 3, "refunds": 1, "chosen": False}})
+        url = f"/api/profiles/{self.pid}/jobs/{jid}/reread"
+        for bad in ({"other.csv": "positive"}, {"june.csv": "sideways"}, {}):
+            self.assertEqual(self.robin.post(url, json={"money_out": bad}, headers=H).status_code, 400, bad)
+        self.assertEqual(self.kim.post(url, json={"money_out": {"june.csv": "positive"}}, headers=H).status_code, 403, "a viewer can't")
+
+        def again(sign):
+            self.assertEqual(self.robin.post(url, json={"money_out": {"june.csv": sign}}, headers=H).status_code, 202)
+            for _ in range(600):
+                j = self.robin.get(f"/api/profiles/{self.pid}/jobs/{jid}").json()
+                if j["state"] == "preview" and j.get("signs", {}).get("june.csv", {}).get("chosen"):
+                    return j
+                time.sleep(0.05)
+            self.fail("not read again")
+        j = again("positive")
+        self.assertEqual((j["counts"]["payments"], j["duplicates"]["other"], j["signs"]["june.csv"]["out"]), (4, 0, "positive"), j)
+        j = again("negative")
+        self.assertEqual((j["counts"]["payments"], j["duplicates"]["other"], j["signs"]["june.csv"]["refunds"]), (2, 2, 1), j)
+        second = self.saved(jid)
+        d, pays, _ = self.oop()
+        mine = sorted(d["outOfPocket"]["payments"][p["i"]]["amount"] for p in pays.values() if p["src"] == "file")
+        self.assertEqual(mine, [-10.0, 40.0, 55.0, 750.0], "each payment once, the refund a refund")
+        self.assertEqual(self.robin.post(url, json={"money_out": {"june.csv": "positive"}}, headers=H).status_code, 409, "saved: not read again")
+        for done in (second, first):
+            self.assertEqual(self.robin.post(f"/api/profiles/{self.pid}/imports/{done['import_id']}/undo", headers=H).status_code, 200)
+
+
 @unittest.skipUnless(shutil.which("node") or os.environ.get("CI"), "needs node")   # in CI, a missing node fails
 class ActivityWords(unittest.TestCase):
     def test_a_same_mark_in_the_log(self):   # #1193

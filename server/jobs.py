@@ -70,6 +70,9 @@ def no_match_message():
 # ---------------------------------------------------------------- the queue and its worker
 
 _q, _thread, _ips = None, None, {}   # _ips: job id -> address of whoever started it, for the activity log
+# _opts: job id -> how its review asked for it to be read again (reread: which sign is money out in each payments
+# spreadsheet, #1199), until its worker reads it. Not kept over a restart: a job queued then fails (recover) anyway
+_opts = {}
 
 
 def recover(db):
@@ -153,8 +156,9 @@ def run(jid):
         if not db.execute("UPDATE jobs SET state='running', stage=?, started=IFNULL(started, ?) WHERE id=? AND state='queued'",
                           ("saving" if saving else "detecting", dbm.now(), jid)).rowcount:
             return
+        options = _opts.pop(jid, None)
         try:
-            _save(db, j) if saving else _import(db, j)
+            _save(db, j) if saving else _import(db, j, options)
         except Exception as e:
             stage = (db.execute("SELECT stage FROM jobs WHERE id=?", (jid,)).fetchone() or {"stage": None})["stage"]
             # a job cancelled while it ran (#592: its source disconnected) stays cancelled, saying why; no failure to log
@@ -186,16 +190,16 @@ def _stage(db, jid, stage, importer=None):
     db.execute("UPDATE jobs SET stage=?, importer=IFNULL(?, importer) WHERE id=?", (stage, importer, jid))
 
 
-def _import(db, j):
+def _import(db, j, options=None):
     """Detect, parse and check, then stop: the parsed records go into the job's sealed preview file, and the job
-    waits in state "preview" for confirm() or discard()."""
+    waits in state "preview" for confirm() or discard(). options: reread's."""
     jid, pid, upload_id = j["id"], j["profile_id"], j["upload_id"]
     with contextlib.ExitStack() as stack:
         try:
             files = stack.enter_context(uploads.open_plain(db, pid, upload_id))
         except uploads.UploadError as e:   # not finished, or discarded since
             raise Failed(str(e)) from None
-        mod, data, warnings, mark = _read(db, jid, j["importer"], files, pid)
+        mod, data, warnings, mark, signs = _read(db, jid, j["importer"], files, pid, options)
         names = sorted(files)
 
     for d in data["details"].values():   # stored under a random name, so the type comes from the path in the upload
@@ -215,6 +219,8 @@ def _import(db, j):
             _cancel(db, pid, jid, who, state="running", message=NOTHING)
             return
         report = _report(db, pid, mod.NAME, data, watch, labs)
+        if signs:   # how a payments spreadsheet's signs were read, which the review offers to flip (#1199)
+            report["signs"] = signs
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
         crypto.write_file(path, json.dumps({"importer": mod.NAME, "data": data, "watch": watch, "paths": names, "labs": labs},
                                            separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
@@ -583,6 +589,30 @@ def confirm(db, pid, jid, uid, keep=None, ip=None, labs=None, same=None):
         _q.put(jid)
 
 
+def reread(db, pid, jid, money_out, ip=None):
+    """Read a previewed payments spreadsheet again (#1199), each file's money out the sign its review said
+    ({file: "negative" or "positive"}, files its review listed): back in the queue, its review again once it's read.
+    Refused unless the job is waiting in "preview" and read as one (400 for a file or a sign its review didn't
+    offer)."""
+    r = db.execute("SELECT importer, summary FROM jobs WHERE id=? AND profile_id=? AND state='preview'", (jid, pid)).fetchone()
+    if not r:
+        _refuse_not_preview(db, pid, jid)
+    mod = registry.get(r["importer"]) if r["importer"] else None
+    shown = (json.loads(crypto.dec(r["summary"])) if r["summary"] else {}).get("signs") or {}
+    if not getattr(mod, "MONEY_OUT", False) or not isinstance(money_out, dict) or not money_out or \
+            any(k not in shown or v not in ("negative", "positive") for k, v in money_out.items()):
+        raise Refused("Only a payments spreadsheet's files its review listed can be read the other way.", 400)
+    with preview_lock(jid):
+        if not db.execute("UPDATE jobs SET state='queued', stage=NULL WHERE id=? AND profile_id=? AND state='preview'",
+                          (jid, pid)).rowcount:
+            _refuse_not_preview(db, pid, jid)
+        _remove(preview_path(pid, jid))
+    _opts[jid] = {"money_out": {**{k: v["out"] for k, v in shown.items()}, **money_out}}
+    _ips[jid] = ip
+    if _q is not None:
+        _q.put(jid)
+
+
 def discard(db, pid, jid, who, ip=None):
     """Throw a previewed import away: its preview file, and its upload too unless another job uses it."""
     if not _cancel(db, pid, jid, who, ip):
@@ -683,8 +713,8 @@ def _refuse_not_preview(db, pid, jid):
                    "failed": "This import failed; start it again."}.get(r["state"], "This import can't be changed now."))
 
 
-def _read(db, jid, name, files, pid=None):
-    """Pick the importer (or take the one asked for), parse and check: (module, data, warnings, mark). An importer
+def _read(db, jid, name, files, pid=None, options=None):
+    """Pick the importer (or take the one asked for), parse and check: (module, data, warnings, mark, signs). An importer
     that can read menstrual cycle records (READS_CYCLE: Apple Health's, #223) is asked to only for a profile with cycle
     tracking on; otherwise it never reads them. mark: how tracking stood when it was asked (cycle_tracking.mark), or
     None when it wasn't (#539: asked again before the preview is written)."""
@@ -704,14 +734,16 @@ def _read(db, jid, name, files, pid=None):
     from . import cycle_tracking
     mark = cycle_tracking.mark(db, pid) if getattr(mod, "READS_CYCLE", False) and pid else None
     mark = mark if mark and mark[0] else None
-    out = mod.parse(files, cycle=True) if mark else mod.parse(files)
+    money = (options or {}).get("money_out") if getattr(mod, "MONEY_OUT", False) else None
+    out = mod.parse(files, cycle=True) if mark else mod.parse(files, money_out=money) if money else mod.parse(files)
     problems = registry.check(out, files)
     if problems:
         raise Failed(f"The {mod.LABEL} importer returned records Sanguity can't load: " + "; ".join(problems[:5]) + ".")
     warnings = [str(w) for w in out.get("warnings") or []]
     if tied:
         warnings.insert(0, f"These files also look like {', '.join(m.LABEL for m in tied)}; read them as {mod.LABEL}.")
-    return mod, out["data"], warnings, mark
+    signs = out.get("signs") if getattr(mod, "MONEY_OUT", False) and isinstance(out.get("signs"), dict) else None
+    return mod, out["data"], warnings, mark, signs or None
 
 
 def summarise(data):
@@ -754,6 +786,7 @@ def describe(r, stamp=None, uid=None):
             "duplicates": summary.get("duplicates"), "new": summary.get("new"), "skipped": summary.get("skipped"),
             "labs": summary.get("labs"), "lab_targets": summary.get("lab_targets"), "lab_names": summary.get("lab_names"),
             "labs_first": bool(summary.get("labs_first")),   # (#1103)
+            "signs": summary.get("signs"),   # (#1199) a payments spreadsheet's signs, as read
             "possible": summary.get("possible") or [], "linked": summary.get("linked"),
             "warnings": json.loads(crypto.dec(r["warnings"])) if r["warnings"] else [],
             "message": crypto.dec(r["message"]) if r["message"] else None, "import_id": r["import_id"],

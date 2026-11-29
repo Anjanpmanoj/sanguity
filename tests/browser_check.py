@@ -19045,6 +19045,25 @@ def main():
                 job = db.execute("SELECT state, importer FROM jobs WHERE upload_id=?", (up["id"],)).fetchone()
                 check(f"claims upload is imported in the background by the {name} importer",
                       card.startswith("Imported.") and job is not None and tuple(job) == ("done", name), (card, job and tuple(job)))
+            # ...and a payments spreadsheet with both signs (#1199): a budgeting app's money out negative, one refund
+            # positive. The review says how it read them, in sight (not among the notes), and reads them the other way
+            # with its button, saying so; focus stays in the card. Cancelled
+            cards = js("document.querySelectorAll('.import-job').length")
+            pays1199 = ("Date,Payee,Amount,Account,Memo\n03/02/2026,Lakeside Clinic (fictional),-40.00,HSA card,Copay\n"
+                        "03/10/2026,Northfield General (fictional),-750.00,Checking,Hospital bill\n06/01/2026,Corner Pharmacy (fictional),10.00,FSA card,Refund\n")
+            page.set_input_files("#pickFiles", files=[{"name": "budget.csv", "mimeType": "text/csv", "buffer": pays1199.encode()}])
+            page.wait_for_function(f"document.querySelectorAll('.import-job').length > {cards} && {last_card}.querySelector('.imp-signs')", timeout=30000)
+            said1199 = [js(f"{last_card}.querySelector('.imp-signs').textContent")]
+            js(f"{last_card}.querySelector('.imp-signs button').focus()")
+            page.keyboard.press("Enter")
+            page.wait_for_function(f"/as chosen/.test({last_card}.querySelector('.imp-signs')?.textContent)", timeout=30000)
+            said1199 += [js(f"{last_card}.querySelector('.imp-signs').textContent"), js(f"{last_card}.contains(document.activeElement)")]
+            check("a payments spreadsheet with both signs (#1199): its review says money out is negative, as most are, the one positive a refund, "
+                  "and reads it the other way with its button, focus kept in the card",
+                  said1199 == ["budget.csv: negative amounts read as paid out, as most are: 2 payments, 1 refund. Read positive amounts as paid out",
+                               "budget.csv: positive amounts read as paid out, as chosen: 1 payment, 2 refunds. Read negative amounts as paid out", True], said1199)
+            js(f"[...{last_card}.querySelectorAll('.imp-actions button')].find(b => b.textContent === 'Cancel').click()")
+            page.wait_for_function(f"{last_card}.textContent.startsWith('Cancelled.')", timeout=10000)
             # ...and a fictional CareSpace / OncoEMR portal export (api/*.json, its C-CDA and two PDFs), zipped in a folder
             cs_dir = os.path.join(ROOT, "tests", "fixtures", "importers", "carespace", "full")
             buf = io.BytesIO()
