@@ -71,7 +71,7 @@ def mark(pid: int, body: Mark, request: Request, response: Response, s=Depends(u
             if body.claim > 0:
                 if body.claim not in claims or body.claim not in events:
                     raise HTTPException(400, "Choose one of this profile's claims with a share for you to pay.")
-                said["claim"] = edits.key_of(events[body.claim])
+                said["claim"] = edits.event_key(db, pid, body.claim)   # (#1190) as imported
             else:
                 said["claim"] = "" if body.claim == 0 else None
         if body.same is not None:
@@ -81,7 +81,7 @@ def mark(pid: int, body: Mark, request: Request, response: Response, s=Depends(u
             raise HTTPException(404, "There's no such claim in this profile's records.")
         if body.claim is not None or body.same is not None:
             raise HTTPException(400, "A claim's share can only be tagged HSA or FSA.")
-        key, what = edits.key_of(events[body.event]), "claim"
+        key, what = edits.event_key(db, pid, body.event), "claim"
     if body.hsa is not None:
         said["hsa"] = None if body.hsa == "auto" else "" if body.hsa == "none" else body.hsa
     if not said:
@@ -162,14 +162,14 @@ def _bill(db, pid, body, eid=None):
     if body.claim is not None and body.claim > 0:
         if body.claim not in events or not any(isinstance(c, dict) and c.get("id") == body.claim for c in data.get("costs") or []):
             raise costplan.PlanError("Choose one of this profile's claims.")
-        fields["claim"] = edits.key_of(events[body.claim])
+        fields["claim"] = edits.event_key(db, pid, body.claim)   # (#1190) as imported
     elif body.claim == 0:
         fields["claim"] = ""
     if body.file_import is not None:
         doc = next((e for e in data.get("events") or [] if e.get("imp") == body.file_import and e.get("k") in ("document", "letter")), None)
         if doc is None:
             raise costplan.PlanError("The bill's file wasn't saved: choose it again.")
-        fields["file"] = edits.key_of(doc)
+        fields["file"] = edits.event_key(db, pid, doc["id"])
     elif was.get("file") and not body.drop_file:
         fields["file"] = was["file"]
     return costplan.check_bill(fields)

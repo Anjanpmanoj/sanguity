@@ -172,7 +172,8 @@ def annotate(db, pid, data, imps=()):
     events = {e.get("id"): e for e in data.get("events") or [] if isinstance(e, dict)}
     by_key = {}
     for e in events.values():
-        by_key.setdefault(edits.key_of(e), e)
+        for k in edits.marked_keys(e):
+            by_key.setdefault(k, e)
     out_p = []
     for i, p in enumerate(pays):
         if not isinstance(p, dict):
@@ -218,12 +219,13 @@ def annotate(db, pid, data, imps=()):
     for c in data.get("costs") or []:
         if not isinstance(c, dict) or c.get("id") not in events or _money(c.get("owe")) < 0.01:
             continue
-        key = edits.key_of(events[c["id"]])
-        m = said.get(key) or {}
+        key, keys = edits.key_of(events[c["id"]]), edits.marked_keys(events[c["id"]])   # (#1190) as imported, any edit made
+        m = next((said[k] for k in keys if k in said), {})
         x = {"id": c["id"], "key": key, "owe": _money(c.get("owe")), "by": [], "paid": 0.0, "counted": 0.0,
              "hsa": (m.get("hsa") or None), "marked": bool(m), "_d": _day(c.get("d")), "_prov": c.get("prov") or c.get("title")}
         claims.append(x)
-        ckeys.setdefault(key, x)
+        for k in keys:
+            ckeys.setdefault(k, x)
 
     def link(p, cl, how):
         p["claim"], p["match"] = cl["id"], how
@@ -254,7 +256,7 @@ def annotate(db, pid, data, imps=()):
     for cl in claims:
         cl["counted"] = 0.0 if cl["by"] else cl["owe"]
 
-    bills = costplan.lined_up(data, kept, {c["id"]: (c["paid"], c["by"]) for c in claims}, edits.key_of)
+    bills = costplan.lined_up(data, kept, {c["id"]: (c["paid"], c["by"]) for c in claims}, edits.marked_keys)
     data["oop"] = {"payments": [{k: v for k, v in p.items() if not k.startswith("_")} for p in out_p],
                    "claims": [{k: v for k, v in c.items() if not k.startswith("_")} for c in claims],
                    "plans": typed, "years": costplan.years(data, typed, flows(data, counted, claims, bills)), "bills": bills}

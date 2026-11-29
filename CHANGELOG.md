@@ -4193,6 +4193,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   Labs with no word of it, nor counted as new when uploaded again (#1190).
 - A key-document mark stays on its document once the document is renamed, re-dated or moved to Documents, on records
   without source keys (the setup build's, the demo's); one renamed or moved first can be marked (#1190).
+- A claim's HSA/FSA tag on Costs, a payment said to be for it and a bill lined up with it stay on the claim once it's
+  renamed or its date fixed, on records without source keys (#1190).
 
 ### Security
 - A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than

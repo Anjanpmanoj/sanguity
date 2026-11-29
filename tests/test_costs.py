@@ -320,6 +320,56 @@ class Costs(unittest.TestCase):
             self.assertEqual(r.status_code, 200, r.text)
         self.assertFalse([p for p in self.oop()[1].values() if p["src"] == "file"], "undone, its payments are gone")
 
+    def test_91_marks_on_a_claim_without_a_source_key_survive_its_corrections(self):   # #1190
+        """A claim without a source key (the setup build's, the demo's): its HSA tag, a payment said to be for it and a
+        bill lined up with it stay on it once it's renamed or its date fixed; a mark kept under its title as shown (as
+        Costs kept them before) is still found."""
+        from server import edits
+        ev, row = claim(1, None, "2026-07-01", "Physical therapy", CLINIC, 75.0)
+        ev.pop("key")
+        db = dbm.connect()
+        with dbm.transaction(db):
+            iid = records.store(db, self.pid, {"events": [ev], "details": {}, "labs": [], "costs": [row],
+                                               "outOfPocket": {"payments": [{"d": "2026-09-01", "payee": "Someone else", "group": "Medical bills",
+                                                                             "amount": 75.0, "account": "Visa", "memo": "PT 1190"}]}}, "build")
+        db.close()
+        d = self.data()
+        pt = next(e["id"] for e in d["events"] if e["title"] == "Physical therapy")
+        pay = next(p for p in d["oop"]["payments"] if d["outOfPocket"]["payments"][p["i"]].get("memo") == "PT 1190")
+        bill = self.robin.post(f"/api/profiles/{self.pid}/costs/bills", json={"service": "2026-07-01", "provider": CLINIC, "amount": 75.0, "claim": pt}, headers=H)
+        self.assertEqual(bill.status_code, 201, bill.text)
+        try:
+            self.mark(event=pt, hsa="FSA")
+            self.mark(payment=pay["key"], claim=pt)
+
+            def said():
+                d = self.data()
+                c = next(c for c in d["oop"]["claims"] if c["id"] == pt)
+                p = next(p for p in d["oop"]["payments"] if p["key"] == pay["key"])
+                b = next(b for b in d["oop"]["bills"] if b["provider"] == CLINIC and b["service"] == "2026-07-01")
+                return c["hsa"], c["marked"], p["claim"] == pt, p["match"], b["claim"] == pt
+            self.assertEqual(said(), ("FSA", True, True, "marked", True))
+            for body in ({"action": "rename", "title": "PT evaluation"}, {"action": "date", "t": "2026-07-02"}):
+                r = self.robin.post(f"/api/profiles/{self.pid}/edits", json={"event": pt, **body}, headers=H)
+                self.assertEqual(r.status_code, 201, r.text)
+                self.assertEqual(said(), ("FSA", True, True, "marked", True), body["action"])
+            db = dbm.connect()   # a mark kept under the claim as shown, as Costs kept them before #1190
+            shown = edits.content_key("claim", "2026-07-02T00:00:00", "PT evaluation")
+            with dbm.transaction(db):
+                db.execute("DELETE FROM cost_marks WHERE profile_id=?", (self.pid,))
+                oop.set_mark(db, self.pid, None, shown, hsa="HSA")
+            db.close()
+            self.assertEqual(said()[:2], ("HSA", True))
+        finally:
+            db = dbm.connect()
+            with dbm.transaction(db):
+                db.execute("DELETE FROM cost_marks WHERE profile_id=?", (self.pid,))
+                db.execute("DELETE FROM edits WHERE profile_id=?", (self.pid,))
+                records.drop(db, self.pid, [iid])
+            db.close()
+            for b in self.data()["oop"]["bills"]:
+                if b["provider"] == CLINIC and b["service"] == "2026-07-01":
+                    self.assertEqual(self.robin.delete(f"/api/profiles/{self.pid}/costs/bills/{b['id']}", headers=H).status_code, 200)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
