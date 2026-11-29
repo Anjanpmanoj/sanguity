@@ -626,7 +626,9 @@ turns them on under **Settings → Notifications**, for each profile they can se
 portal's sync brought new records) and **Dose reminders** (at the times of the medication schedules with Remind me
 on, in the time zone they were set in; paused ones don't remind). Each person has a topic of their own on that
 server, made for them, that can't be guessed: subscribe to the address shown there in the ntfy app, and **Make a new
-topic** if it's been seen by someone else. A profile's notifications go only to the topics of the people who turned
+topic** if it's been seen by someone else. It's made new for you, as your calendar feeds end, when you change your
+password, remove a passkey or sign out all other devices (a lost phone's ntfy app holds the old one): the page says
+so, and you subscribe to the new one. A profile's notifications go only to the topics of the people who turned
 them on and can still see it. A notification says only which profile and what kind, "Sanguity: new results for Ben"
 or "Sanguity: a dose is due for Ben", never a result, a medication or anything else of the records; tapping it opens
 Sanguity, where you sign in to see what it is. Each is sent once, in the background, tried again a few times if the

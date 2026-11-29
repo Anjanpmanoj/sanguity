@@ -4236,7 +4236,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   the app's own pages and groups, so a link naming the install can't open someone else's page (#1188).
 - nginx's error log no longer writes a calendar feed's token (nor an upload's file name or a sign-in
   code) to docker's logs when it refuses a request or can't reach the app: those locations keep no error log (#1188).
-
+- Sign out all other devices and removing a passkey make the person's notification topic new, as a password change
+  does, so a lost phone's ntfy app stops getting "a dose is due for <name>"; the reply and the page say so, to
+  subscribe again (#1194).
 ### Upgrade notes
 
 From an install made before accounts:

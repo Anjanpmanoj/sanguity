@@ -1004,13 +1004,17 @@ def change_password(body: PasswordChange, request: Request, s=Depends(any_user),
     with dbm.transaction(db):
         db.execute("UPDATE users SET pw_hash=?, must_change_pw=0, temp_pw_expires=NULL, pw_short=? WHERE id=?",
                    (pw, int(len(body.new) < config.setting("PASSWORD_MIN_LENGTH")), s["id"]))
-        n = db.execute("DELETE FROM sessions WHERE user_id=? AND id<>?", (s["id"], s["sid"])).rowcount
         # its calendar feeds end too (#597, the owner's decision), as signing out everywhere ends them (#590): a password
-        # is changed when someone else may have had it, and so may a feed's address; the page said how many beforehand
-        feeds = calendar.drop_for(db, s["id"])
-        notify.renew(db, s["id"])   # (#1130) and their notification topic is made new, for the same reason
+        # is changed when someone else may have had it, and so may a feed's address; the page said how many beforehand;
+        # and their notification topic is made new (#1130), for the same reason
+        n, feeds, topic = accounts.sign_out_others(db, s)
         activity.log(db, "password", s, ip=_client_ip(request))
-    return {"ok": True, "signed_out_elsewhere": n, "calendar_feeds": feeds}
+    return {"ok": True, "signed_out_elsewhere": n, "calendar_feeds": feeds, **_topic_new(topic)}
+
+
+def _topic_new(renewed):
+    """(#1194) A reply's word that the person's notification topic is new, for the page to say: subscribe again."""
+    return {"notify_topic": True} if renewed else {}
 
 
 class FreshCheck(BaseModel):
@@ -1284,12 +1288,11 @@ def passkey_remove(pk: int, body: PasskeyRemove, request: Request, s=Depends(set
                                      "Add another passkey or turn on the authenticator app first.")
         db.execute("DELETE FROM passkeys WHERE id=?", (pk,))
         accounts.short_password_check(db, s["id"])
-        n = db.execute("DELETE FROM sessions WHERE user_id=? AND id<>?", (s["id"], s["sid"])).rowcount
-        feeds = calendar.drop_for(db, s["id"])   # (#597)
+        n, feeds, topic = accounts.sign_out_others(db, s)   # (#597, #1194) its feeds and notification topic too
         activity.log(db, "passkey.remove", s, detail={"name": r["name"]}, ip=_client_ip(request))
     after = db.execute("SELECT must_change_pw FROM users WHERE id=?", (s["id"],)).fetchone()
     return {"ok": True, "left": passkeys.count(db, s["id"]), "must_change_pw": must_change(db, after), "signed_out_elsewhere": n,
-            "calendar_feeds": feeds}
+            "calendar_feeds": feeds, **_topic_new(topic)}
 
 
 @app.get("/api/sessions")
@@ -1310,12 +1313,11 @@ def revoke_session(sid: int, s=Depends(any_user), db=Depends(get_db)):
 
 @app.post("/api/sessions/revoke-others")
 def revoke_others(s=Depends(any_user), db=Depends(get_db)):
-    """Sign out everywhere else. The account's calendar feeds go too (#590): it may follow a lost phone, whose
-    calendar app holds their addresses."""
+    """Sign out everywhere else. The account's calendar feeds go too (#590), and its notification topic is made new
+    (#1194): it may follow a lost phone, whose calendar and ntfy apps hold their addresses."""
     with dbm.transaction(db):
-        n = db.execute("DELETE FROM sessions WHERE user_id=? AND id<>?", (s["id"], s["sid"])).rowcount
-        feeds = calendar.drop_for(db, s["id"])
-    return {"ok": True, "revoked": n, "calendar_feeds": feeds}
+        n, feeds, topic = accounts.sign_out_others(db, s)
+    return {"ok": True, "revoked": n, "calendar_feeds": feeds, **_topic_new(topic)}
 
 
 # ---------------------------------------------------------------- profiles and sharing

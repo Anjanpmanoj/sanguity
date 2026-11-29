@@ -14,8 +14,10 @@ characters, unguessable), which only they subscribe to (Settings → Notificatio
 topic replaces it). Every topic is made new when the server's origin (scheme, host and port) changes (TOPICS_META
 keeps the one they were made for; the change is confirmed first, saying so: confirm_url), so an admin pointing it at
 a host of their own learns no topic that's used afterwards; and a person's is made new when their account's password
-or second factors are reset, by an admin or themself, or they're signed out everywhere (renew, from
-accounts.sign_out_everywhere and a password change), as their calendar feeds end then. A profile's notification goes to the topic of each person who turned that kind on for it and can
+or second factors are reset, by an admin or themself, or they're signed out everywhere or out of every other device
+(renew, from accounts.sign_out_everywhere and accounts.sign_out_others: a password change, a passkey removed, Sign out
+all other devices, #1194), as their calendar feeds end then; the reply says so, and the page asks them to subscribe
+again. A profile's notification goes to the topic of each person who turned that kind on for it and can
 still see it (a membership, the account not disabled), once each: never to a topic someone without access reads.
 
 What is sent carries no health details, said in one place: message() makes the only words a notification may have,
@@ -219,9 +221,12 @@ settings.get_def("notify.url").confirm = confirm_url
 
 def renew(db, uid):
     """This person's topic made new, if they have one (their password or second factors reset, signed out
-    everywhere): whoever had the old address learns nothing more from it."""
+    everywhere, or out of every other device): whoever had the old address learns nothing more from it. -> whether
+    there was one (now new)"""
     if db.execute("SELECT 1 FROM notify_topics WHERE user_id=?", (uid,)).fetchone():
         new_topic(db, uid)
+        return True
+    return False
 
 
 def topic(db, uid, make=True):

@@ -36,6 +36,12 @@ const feedsEnd = n => `${n === 1 ? "Your calendar feed is" : `Your ${n} calendar
   `you can make ${n === 1 ? "a new one" : "new ones"} under Sharing, Calendar feed.`;
 const feedsGone = n => n ? ` ${n === 1 ? "Your calendar feed is" : `Your ${n} calendar feeds are`} turned off too: make ` +
   `${n === 1 ? "a new one" : "new ones"} under Sharing, Calendar feed.` : "";
+/* (#1194) the notification topic made new with them, said, with where to subscribe again; its card shows the new one */
+const topicGone = renewed => {
+  if (!renewed) return "";
+  if (typeof loadNotify === "function") loadNotify();
+  return " Your notifications go to a new topic too: subscribe to it again under Notifications.";
+};
 function pwFeeds() {   // the line beside Change password, while there are some: its form's and button's description (#962)
   const n = ME.calendar_feeds || 0;
   $("#pwFeeds").textContent = n ? `Changing it signs out your other devices and turns off ${feedsWord(n)}, ${feedsWhy(n)}. ` +
@@ -58,7 +64,7 @@ $("#pwForm").onsubmit = async ev => {
     $("#pwForm").reset();
     if (ME.user.must_change_pw) { location.replace("./"); return; }
     pwSay("Password changed." + (r.signed_out_elsewhere ? ` Signed out ${r.signed_out_elsewhere} other device${r.signed_out_elsewhere > 1 ? "s" : ""}.` : "") +
-      feedsGone(r.calendar_feeds));   // (#597)
+      feedsGone(r.calendar_feeds) + topicGone(r.notify_topic));   // (#597)
     ME.calendar_feeds = 0; pwFeeds();
     loadSessions();
   } catch (e) { pwSay(e.message, true); }
@@ -99,7 +105,7 @@ $("#sessOthers").onclick = async () => {
   try {
     const r = await call("sessions/revoke-others", "POST");
     // the calendar feeds that went with them (#590), said, with where to make a new one
-    say("#sessMsg", `Signed out ${r.revoked} device${r.revoked === 1 ? "" : "s"}.` + feedsGone(r.calendar_feeds));
+    say("#sessMsg", `Signed out ${r.revoked} device${r.revoked === 1 ? "" : "s"}.` + feedsGone(r.calendar_feeds) + topicGone(r.notify_topic));
     if (r.calendar_feeds) { ME.calendar_feeds = 0; pwFeeds(); }
     await loadSessions(); sessFocus();
   }
@@ -278,9 +284,9 @@ function pkList(st) {
                 const r = await proved(() => call("me/passkeys/" + k.id, "DELETE", {password: pw.value}), $("#passkeys"));
                 if (r.must_change_pw) { location.replace(location.pathname + location.search + "#password"); location.reload(); return; }
                 await Promise.all([loadPasskeys(), loadSessions()]);
-                if (r.signed_out_elsewhere || r.calendar_feeds)   // and the calendar feeds that went with it (#597)
+                if (r.signed_out_elsewhere || r.calendar_feeds || r.notify_topic)   // and the calendar feeds and topic that went with it (#597, #1194)
                   say("#pkMsg", "Removed." + (r.signed_out_elsewhere ? ` Signed out ${r.signed_out_elsewhere} other device${r.signed_out_elsewhere === 1 ? "" : "s"}.` : "") +
-                    feedsGone(r.calendar_feeds));
+                    feedsGone(r.calendar_feeds) + topicGone(r.notify_topic));
                 if (r.calendar_feeds) { ME.calendar_feeds = 0; pwFeeds(); }
               } catch (e) { e.status === 404 ? pkGone(at, e.message) : say("#pkMsg", e.message, true); return; }
               pkFocus(at); }})));
