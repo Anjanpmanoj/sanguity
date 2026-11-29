@@ -409,6 +409,13 @@ def _rewrite_lock(pid):
         return _rewriting.setdefault(int(pid), threading.Lock())
 
 
+def account_rewrites(uid):
+    """Held around an account's rewrites (routes_uploads.finish_upload, #1186): one child at a time per account,
+    however many profiles it has, as each may use its whole memory and time limit; other accounts' don't wait."""
+    with _rewriting_lock:
+        return _rewriting.setdefault(("account", int(uid)), threading.Lock())
+
+
 def rewrite(db, pid, upload_id, rel, target, *args):
     """One of a ready upload's files written again through the function named by target ("package.module:name"),
     fn(pieces, write, *args) -> how many things it left out (#555: an Apple Health export without its cycle records):
