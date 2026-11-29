@@ -159,12 +159,16 @@ const SgLogout = (() => {
    a storage event, and a message on the channel online or not, #432; or this one shown again, asleep when it was
    said), goes there at once, so no tab keeps the sign-in alive or shows what it had loaded. What it had typed goes,
    as the sign-out was asked for, after this tab was asked about it */
+const SG_SIGNED_IN = !/\/(login|setup|share)\.html$/.test(location.pathname);   // a page of a sign-in (not a share link's)
+/* a page whose sign-in has ended (Log out elsewhere, idle sign-out): what it shows goes at once, then the sign-in page */
+function sgSignedOut() {
+  try { sgLeaving = true; } catch (e) {}   // (util.js's: the page's "Leave site?" guards stand aside)
+  try { document.body.replaceChildren(); } catch (e) {}
+  location.replace(new URL("login.html", SgOffline.base));
+}
 (function signedOutElsewhere() {
-  if (/\/(login|setup|share)\.html$/.test(location.pathname)) return;
-  const leave = () => {
-    try { sgLeaving = true; } catch (e) {}   // (util.js's: the page's "Leave site?" guards stand aside)
-    location.replace(new URL("login.html", SgOffline.base));
-  };
+  if (!SG_SIGNED_IN) return;
+  const leave = sgSignedOut;
   const go = () => { if (SgLogout.due()) leave(); };
   if (SgLogout.ch) SgLogout.ch.addEventListener("message", ({data}) => {
     if (!data) return;
@@ -178,6 +182,62 @@ const SgLogout = (() => {
   addEventListener("storage", e => { if (e.key === SgLogout.KEY || e.key === null) go(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) go(); });
   addEventListener("pageshow", e => { if (e.persisted) go(); });
+})();
+
+/* (#1202) Idle sign-out on the page itself. With it on (Sign-in rules → "Sign out when unused for"), the server ends a
+   sign-in left unused that long, and a page left open (Labs on a shared computer) kept showing what it had loaded.
+   Each page of a sign-in hears from /api/me (whoever asks it, through util.js api()) when the server will end it,
+   session_left being by the server's clock (a device's may be off); once that time has passed unused, or the tab is
+   shown again after it, the page asks the server (in the background, which isn't use, #1063) and, signed out, clears
+   what it shows and goes to the sign-in page. Use is what the server counts as use: the page's own requests (not
+   background()), and the person's keys, clicks, touches and mouse wheel, told to the server (one /api/me, which is use)
+   only as the end comes near, at most once in each idle length: so the page of someone using it never leaves, and
+   none asks the server more than that. An answer that doesn't come (no connection) leaves the page as it is: the
+   offline copy keeps its own rules (offline.js; SgOffline deletes it at session_ends, reached or not). */
+const SgIdle = (() => {
+  if (!SG_SIGNED_IN) return null;
+  let end = 0, idle = 0, used = false, timer = 0, asking = false;
+  const near = () => Math.min(60000, idle / 4);   // (as often as main.py _session notes use, at most)
+  function plan(ms) {
+    clearTimeout(timer);
+    if (!end) return;
+    const left = end - Date.now();
+    // (an hour at most: setTimeout's own limit is under a sign-in's longest)
+    timer = setTimeout(check, Math.min(3600000, ms != null ? ms : left > near() ? left - near() : Math.max(0, left + 1000)));
+  }
+  function check() {
+    if (!end || asking) return;
+    const left = end - Date.now();
+    if (left > near()) return plan();
+    if (used) return ask(false);   // in use: said to the server before the end
+    if (left >= 0) return plan();
+    ask(true);                     // the end passed unused: signed out, unless another tab of this sign-in used it
+  }
+  async function ask(quiet) {
+    asking = true;
+    let r = null;
+    try { r = await api("me", quiet ? background() : {}); } catch (e) {}
+    asking = false;
+    if (r && r.status === 401) return sgSignedOut();
+    if (!r || !r.ok) plan(near());   // not answered: asked again later (heard() plans from an answer)
+  }
+  apiHeard.push((path, opts, r) => {
+    const bg = !!(opts.headers && opts.headers["X-Sanguity-Background"]);
+    if (path !== "me") { if (!bg) used = true; return; }
+    if (!bg) used = false;   // this request is use itself: its answer says the end after it
+    r.then(x => x.ok ? x.clone().json() : null).then(j => {
+      if (!j || j.offline) return;   // (offline.js answering from the copy: nothing heard from the server)
+      idle = ((j.session && j.session.idle_minutes) || 0) * 60000;
+      end = idle && typeof j.session_left === "number" ? Date.now() + j.session_left * 1000 : 0;
+      if (!end) clearTimeout(timer);
+      plan();
+    }).catch(() => {});
+  });
+  const use = () => { used = true; if (end && end - Date.now() <= near()) check(); };
+  for (const t of ["pointerdown", "keydown", "wheel", "touchstart"]) addEventListener(t, use, {capture: true, passive: true});
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+  addEventListener("pageshow", e => { if (e.persisted) check(); });
+  return {check};
 })();
 
 /* the browser's bar in the app's colours, light or dark, following the page's own theme switch too */

@@ -3845,6 +3845,90 @@ def general_security_check(check, browser, base, cookies):
     ctx.close()
 
 
+def idle_page_check(check, browser, base, cookies):
+    """(#1202) Idle sign-out on an open page (pwa.js SgIdle): idle set to 5 minutes through the settings API, Labs open
+    in a sign-in of its own, the page's clock and the sign-in's last use on the server moved on together a minute at a
+    time. Used (a key each minute) for 12 minutes, it stays, the server told of the use as the end nears, an /api/me
+    every few minutes at most; left alone, once the end has passed it clears what it shows and goes to the sign-in page,
+    having asked the server in the background (not use, #1063). A second page, its tab hidden past the end, leaves as
+    it's shown again. Puts idle sign-out back as it was."""
+    from server import db as dbm1202, security as sec1202
+    admin = browser.new_context(viewport={"width": 1400, "height": 900}, bypass_csp=True)
+    admin.add_cookies([c for c in cookies if c["name"] == "sg_session"])
+    ap = admin.new_page()
+    ap.goto(base + "/sw.js")   # (a place at the app's address to ask the API from, with no page of its own)
+    db = dbm1202.connect()
+    db.execute("UPDATE sessions SET last_seen=?", (dbm1202.now(),))   # none of the run's other sign-ins ended by it
+    db.close()
+    fresh_check(ap)
+    put = ap.evaluate("fetch('api/settings/install/security.idleMinutes', {method: 'PUT', headers: {'X-Sanguity': '1', "
+                      "'Content-Type': 'application/json'}, body: JSON.stringify({value: 5})}).then(r => r.status)")
+
+    def signed_in():
+        ctx = browser.new_context(viewport={"width": 1400, "height": 900}, bypass_csp=True, service_workers="block")   # (the sign-in page held back below)
+        st = ctx.request.post(base + "/api/login", headers={"X-Sanguity": "1"}, data={"username": USER, "password": PW}).status
+        token = next(c["value"] for c in ctx.cookies() if c["name"] == "sg_session")
+        ctx.clock.install()
+        pg = ctx.new_page()
+        asked = []
+        pg.on("request", lambda r: asked.append((r.url.split("/api/")[1], r.headers.get("x-sanguity-background"))) if "/api/" in r.url else None)
+        pg.goto(base + "/?profile=1#labs")
+        pg.wait_for_function("location.hash === '#labs-latest'", timeout=20000)
+        pg.wait_for_load_state("networkidle")
+        return ctx, pg, asked, st, sec1202.token_hash(token)
+
+    def later(pg, token_hash, s=10):   # s seconds on, on the page's clock and the server's (the sign-in's last use further back)
+        db = dbm1202.connect()
+        db.execute("UPDATE sessions SET last_seen=last_seen-? WHERE token_hash=?", (s, token_hash))
+        db.close()
+        pg.clock.run_for(s * 1000)
+        pg.wait_for_timeout(60)
+
+    mes = lambda asked: [a for a in asked if a[0] == "me"]   # noqa: E731
+    ctx, pg, asked, st, th = signed_in()
+    asked.clear()
+    for i in range(72):   # 12 minutes, a key pressed each minute
+        if i % 6 == 0:
+            pg.keyboard.press("Shift")
+        later(pg, th)
+    used = mes(asked)
+    stayed = [pg.evaluate("location.pathname + location.hash"), ctx.request.get(base + "/api/me", headers={"X-Sanguity-Background": "1"}).status]
+    check("Idle sign-out on (5 minutes): a page in use stays signed in for 12 minutes, the server told of the use only as the end nears (#1202)",
+          put == 200 and st == 200 and stayed[0].endswith("#labs-latest") and stayed[1] == 200 and 2 <= len(used) <= 4
+          and all(b is None for _, b in used), [put, st, stayed, used])
+    asked.clear()
+    for _ in range(42):   # then left alone
+        if pg.url.endswith("/login.html"):
+            break
+        later(pg, th)
+    pg.wait_for_url("**/login.html", timeout=10000)
+    left = mes(asked)
+    check("…and left alone past the end, it goes to the sign-in page, having asked the server in the background (#1202)",
+          pg.url.endswith("/login.html") and 1 <= len(left) <= 3 and all(b == "1" for _, b in left), asked)
+    ctx.close()
+    # a tab asleep past the end (its timers held back, as a phone's): shown again, it asks, clears what it showed and
+    # goes (the sign-in page held back here, to see the page it leaves)
+    ctx, pg, asked, st, th = signed_in()
+    went = []
+    pg.route("**/login.html", lambda r: (went.append(1), r.abort()))
+    db = dbm1202.connect()
+    db.execute("UPDATE sessions SET last_seen=last_seen-360 WHERE token_hash=?", (th,))
+    db.close()
+    pg.clock.set_system_time(pg.evaluate("Date.now()") + 360000)   # (Date.now moved on, no timer run)
+    asked.clear()
+    pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    pg.wait_for_function("!document.body.children.length", timeout=10000)
+    pg.wait_for_timeout(300)
+    check("…and a tab asleep past the end, shown again, clears what it shows and goes to the sign-in page (#1202)",
+          went and mes(asked) and not pg.evaluate("document.body.textContent.trim()"), [went, asked])
+    ctx.close()
+    fresh_check(ap)
+    gone = ap.evaluate("fetch('api/settings/install/reset', {method: 'POST', headers: {'X-Sanguity': '1', 'Content-Type': 'application/json'}, "
+                       "body: JSON.stringify({section: 'security'})}).then(r => r.json()).then(j => j.reset)")
+    check("…and idle sign-out put back as it was", gone == ["security.idleMinutes"], gone)
+    admin.close()
+
+
 def connected_sources_switch_check(check, browser, base, cookies):
     """(#1096) Connected sources behind their switch (Install → Connected sources' first part since #1153, General →
     Experimental's before), on since the setup (as an admin turns them on): the admin switches it off there, and its
@@ -5231,6 +5315,7 @@ def main():
         check("This person's (the profile's page's, #1166) and You's sections leave a server's own settings to Install (#991), one listed among theirs or in a section "
               "of its own", all(s[:2] == [False, False] and s[2] for s in shown991s), shown991s)
         general_security_check(check, browser, base, strict.context.cookies())   # (#1001) Sign-in rules
+        idle_page_check(check, browser, base, strict.context.cookies())   # (#1202) idle sign-out on an open page
         # General's sections (#998), in the page's order
         errs1002 = general_backups_check(browser, base, [c for c in strict.context.cookies() if c["name"] == "sg_session"], check,
                                          os.path.join(TMP, "sanguity.db"))

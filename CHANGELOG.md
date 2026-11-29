@@ -4306,6 +4306,10 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A release is published only once anyone can pull its image: release.yml's last job asks GHCR for an anonymous pull
   and fails while the package is private; CONTRIBUTING.md's Making a release says it must be public (#1195).
 
+### Security
+- With idle sign-out on, a page left open no longer keeps showing the records once the sign-in has ended: it clears
+  what it shows and goes to the sign-in page, and a page in use stays signed in (#1202).
+
 ### Upgrade notes
 
 From an install made before accounts:

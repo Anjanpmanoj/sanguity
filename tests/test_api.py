@@ -1314,6 +1314,31 @@ class Api(unittest.TestCase):
             env.__exit__(None, None, None)
             db.close()
 
+    def test_me_says_when_idle_sign_out_ends_it(self):   # #1202
+        """An open page leaves when idle sign-out ends its sign-in (pwa.js SgIdle), from /api/me's session_ends and
+        session_left (the seconds to it, by the server's clock). Both from the sign-in's last use: a page asking on its
+        own (background, #1063) hears the time the server will end it, not a fresh idle length from now."""
+        db = dbm.connect()
+        if not db.execute("SELECT 1 FROM users WHERE username='idle-ends'").fetchone():
+            db.execute("INSERT INTO users(username, pw_hash, created) VALUES('idle-ends', ?, 0)", (sec.hash_password(PW["ben"]),))
+        who = "user_id=(SELECT id FROM users WHERE username='idle-ends')"
+        c = self.login("idle-ends", PW["ben"])
+        polled = {"X-Sanguity-Background": "1"}
+        env = given.settings(SESSION_IDLE_MINUTES="5")
+        env.__enter__()
+        try:
+            db.execute(f"UPDATE sessions SET last_seen=? WHERE {who}", (dbm.now() - 200,))
+            j = c.get("/api/me", headers=polled).json()
+            self.assertLessEqual(abs(j["session_ends"] - (dbm.now() + 100)), 2, j["session_ends"])   # unused 200 s of 300
+            self.assertLessEqual(abs(j["session_left"] - 100), 2, j["session_left"])
+            j = c.get("/api/me").json()   # the person: use, so the whole length again
+            self.assertLessEqual(abs(j["session_left"] - 300), 2, j["session_left"])
+            self.assertLessEqual(abs(j["session_ends"] - (dbm.now() + 300)), 2)
+        finally:
+            env.__exit__(None, None, None)
+            db.execute(f"DELETE FROM sessions WHERE {who}")
+            db.close()
+
     def test_a_page_polling_doesnt_keep_an_idle_sign_in(self):   # #1063
         """Every authenticated request counted as use, so a page that polls (Phone and watch, every 30 s) kept a sign-in
         left open past idle sign-out for its whole length. What the page asks on its own is marked (util.js background(),

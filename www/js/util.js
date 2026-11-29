@@ -415,7 +415,9 @@ const keepDates = s => String(s).split(/((?<!\p{L})as of(?!\p{L})|(?:(?<![\d.])\
    as the tile writes it; u its unit). Never ▲ / ▼, which mark a result's own flags (#301) */
 const chgWords = (d, m, u = "") => +String(m).replace(/[^\d.]/g, "") === 0 ? "no change" : `${d > 0 ? "↑" : "↓"} ${m}${u}`;
 /* every backend call: same-origin cookie, never cached, and the X-Sanguity header the API requires on changes; a
-   change sent once at a time from where it was sent (#1206, sendingFrom), a create with its key (onceKey) */
+   change sent once at a time from where it was sent (#1206, sendingFrom), a create with its key (onceKey); each told
+   to apiHeard's listeners as it goes, with its answer to come (pwa.js SgIdle, #1202: idle sign-out on the page) */
+const apiHeard = [];
 const api = (path, opts = {}) => {
   const change = !!opts.method && opts.method !== "GET" && opts.method !== "HEAD";
   const once = change ? onceKey(path, opts) : {}, mine = once["X-Sanguity-Once"] ? ONCE : null;
@@ -423,6 +425,7 @@ const api = (path, opts = {}) => {
     headers: {...(change ? {"X-Sanguity": "1", "Content-Type": "application/json", ...once} : {}), ...opts.headers}});
   if (mine) got.then(() => { if (ONCE === mine) ONCE = null; }, () => {});   // answered: the same again is a create of its own
   if (change && !opts.headers?.["X-Sanguity-Background"]) sendingFrom(got);
+  for (const f of apiHeard) f(path, opts, got);
   return got;
 };
 /* (#1206) one create, however often it's sent. A create (a POST) carries a key made here (X-Sanguity-Once), the same
