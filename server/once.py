@@ -10,7 +10,9 @@ a request without the key, or without a sign-in, is answered as it always was.
 Kept in memory, in this one process (both of its servers, HTTP and HTTPS, share it): a restart forgets them, which
 is fine for a key that lives seconds. At most MOST are kept; the oldest go first.
 """
-import asyncio, hashlib, threading, time
+import hashlib, threading, time
+
+import anyio
 
 from starlette.responses import Response
 
@@ -63,7 +65,7 @@ async def handle(request, call_next, token):
                 break
         if time.monotonic() - began > WAIT:   # the first never answered: this one is tried as sent
             return await call_next(request)
-        await asyncio.sleep(0.05)
+        await anyio.sleep(0.05)
     try:
         resp = await call_next(request)
         if resp.status_code != 201:
