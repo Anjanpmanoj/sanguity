@@ -4266,6 +4266,22 @@ def emergency_card_check(check, browser, base, cookies):
               js("[...document.querySelectorAll('#aboutContacts tbody tr')].map(r => r.cells[0].textContent).join('|')") == "Dr Lee|Sam Example (Spouse)"
               and js("document.activeElement?.id") in ("contactDown-0", "contactUp-1", "aboutContactsHd") and not errs,
               [js("document.getElementById('aboutBody').innerText.slice(-400)"), js("document.activeElement?.id"), errs])
+        # #1206: a contact added elsewhere since this page read them, then one added here: refused, drawn again with the
+        # other's, what was typed kept; the two put back
+        two = js("ABOUT_A.contacts")
+        js(put, {"contacts": two + [{"name": "Kai Example", "phone": "555-0142"}], "contactsWas": two})
+        page.fill("#contactName", "Noa Example")
+        page.fill("#contactPhone", "555-0143")
+        page.click("#contactAdd button[type=submit]")
+        page.wait_for_function("(document.getElementById('aboutMsg')?.textContent || '').includes('changed since')", timeout=10000)
+        got1206 = js("""(() => ({rows: [...document.querySelectorAll('#aboutContacts tbody tr')].map(r => r.cells[0].textContent),
+            typed: [document.getElementById('contactName')?.value, document.getElementById('contactPhone')?.value], focus: document.activeElement?.id}))()""")
+        check("…a contact added from a page that read them before another was added elsewhere: refused, said, drawn again with it, what was typed kept (#1206)",
+              got1206["rows"] == ["Dr Lee", "Sam Example (Spouse)", "Kai Example"] and got1206["typed"] == ["Noa Example", "555-0143"]
+              and got1206["focus"] == "aboutContactsHd", got1206)
+        js(put, {"contacts": two})
+        page.reload()
+        page.wait_for_selector("#about[data-profile='1'] #contactAdd", timeout=20000)
 
         # ---- the profile's page's Emergency card (#1166: its page from the profile menu, About's group there), and the
         # palette's: the editor, nothing on the card, the records suggesting

@@ -159,7 +159,15 @@ function showAbout(p, a, drop = []) {
       for (const m of [$("#aboutMsg"), $("#targetsMsg")]) sayIn(m, m === msg ? text : "", false, {say: !quiet});
       (focus && document.getElementById(focus) || had && document.getElementById(had) || $("#aboutHeightHd")).focus();
       return text;
-    } catch (e) { fail(e, msg); return false; }
+    } catch (e) {
+      if (e.status === 409 && payload?.contactsWas && ABOUT_P === p) {   // (#1206) changed since: read again, a contact typed kept
+        const typed = ["contactName", "contactRel", "contactPhone"].map(id => [id, document.getElementById(id)?.value]);
+        try { showAbout(p, await call(`profiles/${p.id}/person`)); } catch (x) {}
+        for (const [id, v] of typed) { const f = document.getElementById(id); if (f && v) f.value = v; }
+        $("#aboutContactsHd")?.focus();
+      }
+      fail(e, msg); return false;
+    }
   }
   /* an Undo (#367): what a change took away put back, on p's own profile, only if what's there now is still what the
      change left (left(answer), on GET person's): otherwise it's left as it is, and since says so. Drawn and said as
@@ -277,7 +285,7 @@ function showAbout(p, a, drop = []) {
 /* For the emergency card (#1126, emergency.js): the blood type and the emergency contacts, under the rest (nothing
    above moves). A blood type lab result in the records is shown, and used, instead of one typed; with none, owners
    and editors choose one, a field the group's bar saves (bloodType). The contacts are a list in order, each added,
-   moved or removed at once (PUT person with the whole list), a removal with an Undo. */
+   moved or removed at once (PUT person with the whole list, and the list as read: #1206), a removal with an Undo. */
 function aboutEmergency(p, a, edit, notSaved, saveBar, send, undo) {
   const out = [], lab = a.bloodLab, list = a.contacts || [], path = `profiles/${p.id}/person`;
   const blood = lab ? `${lab.said}, from your lab result of ${aboutDay(lab.date)}` : a.bloodType ? a.bloodTypes[a.bloodType] : "Not set";
@@ -289,12 +297,13 @@ function aboutEmergency(p, a, edit, notSaved, saveBar, send, undo) {
   else out.push(setRow([el("p", {class: "set-row-name", text: "Blood type"}), el("p", {class: "hint", text: "For the emergency card."})],
     el("p", {id: "aboutBloodSaid", text: blood})));
   const said = c => c.name + (c.relationship ? ` (${c.relationship})` : "");
-  const put = (contacts, text, focus, quiet) => send(path, "PUT", {contacts}, text, focus, $("#aboutMsg"), quiet);
+  // (#1206) with the list as this page read it: refused (409) when it was changed since, and drawn again (send)
+  const put = (contacts, text, focus, quiet) => send(path, "PUT", {contacts, contactsWas: list}, text, focus, $("#aboutMsg"), quiet);
   const move = (i, by) => { const l = [...list]; [l[i], l[i + by]] = [l[i + by], l[i]];
     return put(l, `Moved ${said(list[i])} ${by < 0 ? "up" : "down"}.`, `contact${by < 0 ? "Up" : "Down"}-${i + by}`); };
   async function remove(i) {
     const left = list.filter((_, n) => n !== i), done = await put(left, `Removed ${said(list[i])} from the emergency contacts.`, "aboutContactsHd", true);
-    if (done) toast(done, {action: "Undo", onAction: () => undo(got => same(got.contacts, left), path, "PUT", {contacts: list},
+    if (done) toast(done, {action: "Undo", onAction: () => undo(got => same(got.contacts, left), path, "PUT", {contacts: list, contactsWas: left},
       `Undone: ${said(list[i])} is back.`, "The emergency contacts were changed since: they're left as they are.", "aboutContactsHd")});
   }
   const ctl = [list.length ? el("table", {class: "tbl about-heights", id: "aboutContacts"},

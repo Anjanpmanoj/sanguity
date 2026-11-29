@@ -328,6 +328,32 @@ class Api(unittest.TestCase):
         self.assertNotIn("135", json.dumps(log))
         self.assertEqual(put("robin", {"bp": None}).json()["targets"], {}, "cleared: nothing left")
 
+    def test_8_contacts_from_a_page_read_before_refused(self):   # #1206
+        """The emergency contacts are saved as the whole list, with the list as the page read it (contactsWas): one
+        added, moved or removed elsewhere since is never lost to a page read before (409, nothing saved)"""
+        ana, ben, cy = ({"name": n, "phone": "555-010" + str(i)} for i, n in enumerate(("Ana Example", "Ben Example", "Cy Example")))
+        put = lambda who, **b: self.c[who].put(self.url(), json=b, headers=H)
+        names = lambda: [c["name"] for c in self.c["kim"].get(self.url()).json()["contacts"]]
+        self.assertEqual(put("robin", contacts=[], contactsWas=self.c["robin"].get(self.url()).json()["contacts"]).status_code, 200)
+        read = self.c["lee"].get(self.url()).json()["contacts"]   # both pages read it here: none
+        r = put("robin", contacts=[ana], contactsWas=read)
+        self.assertEqual(r.status_code, 200, r.text)
+        got = r.json()["contacts"]
+        r = put("lee", contacts=[*read, ben], contactsWas=read)
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertIn("changed since this page read them", r.json()["detail"])
+        self.assertEqual(names(), ["Ana Example"], "the contact added elsewhere kept")
+        both = put("lee", contacts=[*got, ben], contactsWas=got).json()["contacts"]
+        self.assertEqual(names(), ["Ana Example", "Ben Example"])
+        added = put("robin", contacts=[*both, cy], contactsWas=both).json()["contacts"]
+        self.assertEqual(len(added), 3)
+        # a move and a remove from the page that read two
+        self.assertEqual(put("lee", contacts=[both[1], both[0]], contactsWas=both).status_code, 409)
+        self.assertEqual(put("lee", contacts=[both[1]], contactsWas=both).status_code, 409)
+        self.assertEqual(names(), ["Ana Example", "Ben Example", "Cy Example"])
+        self.assertEqual(put("kim", contacts=[], contactsWas=added).status_code, 403, "a viewer can't, as before")
+        self.assertEqual(put("robin", contacts=[], contactsWas=added).json()["contacts"], [])
+
     def test_5_export_carries_it(self):
         db = dbm.connect()
         try:

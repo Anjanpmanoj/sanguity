@@ -6,7 +6,11 @@ Viewers read them (and the heights a clinic recorded in the records, or the phon
 (#223), shown beside the history); owners and editors
 change them. They are profile settings (person.*; the due date since #196), so every change is checked by the setting's own check and
 logged in the profile's activity like any setting (which one, never its value); main.guard's CSRF check covers the
-PUT, POST and DELETE like every other change."""
+PUT, POST and DELETE like every other change.
+
+Changed since (#1206): the emergency contacts are saved as the whole list, so a change carries the list as the page read
+it (contactsWas), and is refused (409) when the list saved is another by then: a contact added, moved or removed in
+another tab or by someone else is never lost to a page read before it."""
 import json
 from typing import Literal, Optional
 
@@ -90,6 +94,11 @@ class Details(BaseModel):
     targets: Optional[dict] = None
     bloodType: Optional[str] = None     # #1126: "" clears it
     contacts: Optional[list] = None     # #1126: the emergency contacts, all of them in order ([] for none)
+    contactsWas: Optional[list] = None  # #1206: the contacts as the page read them; refused (409) when they're others now
+
+
+CONTACTS_CHANGED = ("The emergency contacts were changed since this page read them, in another tab or by someone else. "
+                    "They're shown again as saved now: make the change again.")
 
 
 @router.put("/api/profiles/{pid}/person")
@@ -104,6 +113,8 @@ def change(pid: int, body: Details, request: Request, s=Depends(user), db=Depend
         raise HTTPException(400, str(e))
 
     def changes(have):
+        if body.contacts is not None and body.contactsWas is not None and body.contactsWas != have["contacts"]:
+            raise HTTPException(409, CONTACTS_CHANGED)   # (#1206; read inside the transaction: none saved between)
         out = {k: v for k, v in (("birthDate", body.birthDate), ("sex", body.sex), ("maxHr", body.maxHr), ("dueDate", body.dueDate),
                                  ("bloodType", body.bloodType), ("contacts", body.contacts))
                if v is not None and v != have[k]}
