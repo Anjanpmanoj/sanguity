@@ -16,7 +16,8 @@ is warned about. .env.example sets none of them and shows the opt-in ones only c
 and the released image set none.
 
 --version VERSION       the version being released, which the TrueNAS and CasaOS templates must name as their image
-                        tag and app version (release.yml passes the tag's; by default CHANGELOG.md's newest release)
+                        tag and app version (release.yml passes the tag's; by default CHANGELOG.md's newest release);
+                        a prerelease's (X.Y.Z-rc.N) templates name the release it previews, X.Y.Z
 --truenas-lib DIR       also render the TrueNAS app with TrueNAS's app library (library/<version> of
                         github.com/truenas/apps), as their CI does, and compare the rendered compose file
 
@@ -168,7 +169,11 @@ def changelog_version():
 
 def versions_ok(version):
     """(#1195) Every tag a template pins is the version being released: a template naming another one (0.1.0, never
-    published) stops a catalog install at the image pull, and the tag's tree keeps it for good. Unraid's runs :latest."""
+    published) stops a catalog install at the image pull, and the tag's tree keeps it for good. Unraid's runs :latest.
+    A prerelease (0.2.0-rc.2, a vX.Y.Z-PRERELEASE tag) previews its release, so the templates name that release, 0.2.0:
+    the same tree then passes both this check and the templates job's, which has no --version (CHANGELOG's newest)."""
+    release = version.split("+")[0].split("-")[0]
+    previews = f" (the release {version} previews)" if release != version else ""
     app = load_yaml(os.path.join(HERE, "truenas", "sanguity", "app.yaml"))
     ixv = load_yaml(os.path.join(HERE, "truenas", "sanguity", "ix_values.yaml"))
     casa = load_yaml(os.path.join(HERE, "casaos", "Sanguity", "docker-compose.yml"))
@@ -178,7 +183,7 @@ def versions_ok(version):
     for name, svc in casa["services"].items():
         named[f"casaos: {name}'s image tag"] = str(svc.get("image")).split("@")[0].rsplit(":", 1)[-1]
     for label, got in named.items():
-        check(f"{label} is the version being released, {version}", str(got).split("@")[0] == version, got)
+        check(f"{label} is the version being released, {release}{previews}", str(got).split("@")[0] == release, got)
 
 
 def image_ok(label, image):
