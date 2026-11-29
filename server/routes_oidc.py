@@ -86,7 +86,7 @@ class Return(BaseModel):
 @router.post("/api/login/oidc/return")
 def login_return(body: Return, request: Request, response: Response, db=Depends(get_db)):
     ip = _client_ip(request)
-    keys = ("ip:oidc|" + ip,)
+    keys = (sec.key("ip", "oidc", ip),)
     if (w := sec.throttle.wait(*keys)):
         _audit("login.throttled", request, step="oidc")
         raise HTTPException(429, f"Too many failed sign-ins. Try again in {w} seconds.", headers={"Retry-After": str(w)})

@@ -1275,6 +1275,30 @@ class Api(unittest.TestCase):
         # and that account's wait never holds up the other's sign-in from the same browser
         self.assertEqual(tablet.post("/api/login", json={"username": "tab1187b", "password": PW["sam"]}, headers=H).status_code, 200)
 
+    def test_no_typed_username_spells_another_steps_throttle_key(self):   # #1187
+        import time
+        from server import accounts, crypto, twofactor
+        db = dbm.connect()
+        if not db.execute("SELECT 1 FROM users WHERE username='vic1187'").fetchone():
+            accounts.create(db, "vic1187", password="vic keeps a long passphrase")
+        uid = db.execute("SELECT id FROM users WHERE username='vic1187'").fetchone()[0]
+        secret = twofactor.new_secret()
+        db.execute("UPDATE users SET totp_secret=?, totp_last_step=0 WHERE id=?", (crypto.enc(secret), uid))
+        db.close()
+        stranger = client()   # no account, from the same address (as behind a reverse proxy)
+        for name in (f"2fa|{uid}", "pw|vic1187", "setup"):
+            codes = [stranger.post("/api/login", json={"username": name, "password": "not a password here"}, headers=H).status_code
+                     for _ in range(6)]
+            self.assertEqual(codes[-1], 429, name)   # (held back on its own keys)
+        c = client()
+        t = c.post("/api/login", json={"username": "vic1187", "password": "vic keeps a long passphrase"}, headers=H).json()["ticket"]
+        r = c.post("/api/login/code", json={"ticket": t, "code": twofactor._code(secret, int(time.time() // twofactor.PERIOD))}, headers=H)
+        self.assertEqual(r.status_code, 200, r.text)   # her code step isn't held back by "2fa|<her id>"'s tries
+        r = c.post("/api/me/reauth", json={"secret": "vic keeps a long passphrase"}, headers=H)
+        self.assertEqual(r.status_code, 200, r.text)   # nor her password checks by "pw|vic1187"'s
+        self.assertEqual(client().post("/api/setup", json={"code": "WRONG-CODE", "username": "x", "password": "y" * 16},
+                                       headers=H).status_code, 409)   # nor setup by "setup"'s (set up already: 409, not 429)
+
     def test_short_idle_timeout_keeps_active_sessions(self):
         db = dbm.connect()
         if not db.execute("SELECT 1 FROM users WHERE username='idle'").fetchone():
@@ -1603,6 +1627,14 @@ class Api(unittest.TestCase):
         t.clear(sec.login_keys("zoe", "10.4.0.1", device="d" * 64)[0])
         self.assertGreater(t.wait(*sec.login_keys("ben", "10.4.0.1", device="d" * 64)), 0)
         self.assertEqual(t.wait(*sec.login_keys("zoe", "10.4.0.1", device="d" * 64)), 0)
+        # (#1187) each step's keys are its own: no typed name spells another step's (its delimiter is escaped)
+        others = set(sec.password_keys("demo", "10.5.0.1") + sec.code_keys(1, "10.5.0.1")
+                     + (sec.key("pair", "setup", "10.5.0.1"), sec.key("ip", "passkey", "10.5.0.1"), sec.key("ip", "oidc", "10.5.0.1")))
+        for name in ("2fa|1", "2fa|1|10.5.0.1", "pw|demo", "in|demo", "setup", "dev|" + "d" * 64, "demo|10.5.0.1", "demo%7C"):
+            mine = set(sec.login_keys(name, "10.5.0.1")) | set(sec.login_keys(name, "10.5.0.1", device="d" * 64))
+            self.assertFalse(mine & others, name)
+        self.assertNotEqual(sec.login_keys("a|b", "10.5.0.1"), sec.login_keys("a%7Cb", "10.5.0.1"))
+        self.assertEqual(sec.password_keys(" Demo ", "10.5.0.1"), sec.password_keys("demo", "10.5.0.1"))
         # a flood of made-up usernames can't grow memory without bound
         t2 = sec.Throttle()
         t2.MAX_KEYS = 100

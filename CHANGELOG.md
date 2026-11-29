@@ -4211,6 +4211,10 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   the backup's profile N to read.
 - A browser two accounts have signed in from counts each account's wrong passwords apart: one person's sign-in
   there no longer clears the count of guesses at the other's account (#1187).
+- A made-up username at sign-in ("2fa|1", "pw|name", "setup") can no longer hold up an account's code step, its
+  password checks or setup: every throttle key is built in one place, each step under its own name, with what was
+  typed escaped (#1187).
+
 ### Upgrade notes
 
 From an install made before accounts:

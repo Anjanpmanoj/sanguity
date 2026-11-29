@@ -571,7 +571,7 @@ async def setup_refused(request: Request, exc: SetupRefused):
 
 @app.post("/api/setup")
 def setup(body: Setup, request: Request, response: Response, db=Depends(get_db)):
-    keys = ("pair:setup|" + _client_ip(request),)
+    keys = (sec.key("pair", "setup", _client_ip(request)),)
     if (w := sec.throttle.wait(*keys)):
         raise HTTPException(429, f"Too many tries. Wait {w} seconds.", headers={"Retry-After": str(w)})
     want = dbm.meta_get(db, "setup_code")
@@ -724,7 +724,7 @@ def login_code(body: LoginCode, request: Request, response: Response, db=Depends
     u = db.execute("SELECT * FROM users WHERE id=? AND disabled=0", (uid,)).fetchone() if uid else None
     if not u or not u["totp_secret"]:
         raise HTTPException(401, "That took too long. Enter your password again.")
-    keys = ("pair:2fa|" + str(uid) + "|" + _client_ip(request), "user:2fa|" + str(uid))
+    keys = sec.code_keys(uid, _client_ip(request))
     code = twofactor.looks_like_code(body.code)
     if code and accounts.codes_stopped(u):   # (#928: before the throttle, whose wait wouldn't help)
         _audit("login.fail", request, u, step="code", reason="codes stopped")
@@ -825,7 +825,7 @@ def login_passkey(body: PasskeyFinish, request: Request, response: Response, db=
     """Sign in with a passkey: the step after the password or the sign-in provider (with the ticket), or on its own."""
     if not body.ticket:
         _oidc_only(db, request, "passkey")
-    keys = ("ip:passkey|" + _client_ip(request),)
+    keys = (sec.key("ip", "passkey", _client_ip(request)),)
     if (w := sec.throttle.wait(*keys)):
         _audit("login.throttled", request, step="passkey")
         raise HTTPException(429, f"Too many failed sign-ins. Try again in {w} seconds.", headers={"Retry-After": str(w)})
@@ -1012,7 +1012,7 @@ def _verified(db, s, stepped=False):
 def reauth(body: FreshCheck, request: Request, s=Depends(user), db=Depends(get_db)):
     """The fresh check before a powerful admin action (see fresh): the password, or a code from the app."""
     if s["totp_secret"] and twofactor.looks_like_code(body.secret):   # no password is 6 digits (8 at least)
-        keys = ("pair:2fa|" + str(s["id"]) + "|" + _client_ip(request), "user:2fa|" + str(s["id"]))
+        keys = sec.code_keys(s["id"], _client_ip(request))
         if (w := sec.throttle.wait(*keys)) and not accounts.codes_stopped(s):
             raise HTTPException(429, f"Too many wrong codes. Try again in {w} seconds.", headers={"Retry-After": str(w)})
         if _code_checked(request, db, s, body.secret, "fresh check") is None:
@@ -1045,7 +1045,7 @@ def reauth_passkey_options(request: Request, s=Depends(user), db=Depends(get_db)
 def reauth_passkey(body: PasskeyFinish, request: Request, s=Depends(user), db=Depends(get_db)):
     """The fresh check with one of the account's own passkeys, which must verify the person (#930: a PIN or a
     fingerprint, as the password it stands in for would; a tap alone on a key left plugged in isn't enough)."""
-    keys = ("ip:passkey|" + _client_ip(request),)
+    keys = (sec.key("ip", "passkey", _client_ip(request)),)
     if (w := sec.throttle.wait(*keys)):
         raise HTTPException(429, f"Too many failed tries. Try again in {w} seconds.", headers={"Retry-After": str(w)})
     try:
@@ -1124,7 +1124,7 @@ def two_factor_confirm(body: TwoFactorConfirm, request: Request, s=Depends(settl
     if s["totp_secret"]:
         raise HTTPException(409, "Two-factor sign-in is already on.")
     _password(request, db, s, body.password, "turn on two-factor sign-in")
-    keys = ("pair:2fa|" + str(s["id"]) + "|" + _client_ip(request),)
+    keys = sec.code_keys(s["id"], _client_ip(request), per_account=False)
     if (w := sec.throttle.wait(*keys)):
         raise HTTPException(429, f"Too many wrong codes. Try again in {w} seconds.")
     step = twofactor.verify(crypto.dec(s["totp_pending"]), body.code)
@@ -1143,7 +1143,7 @@ def two_factor_new_codes(body: TwoFactorCode, request: Request, s=Depends(settle
     """Replace the recovery codes; needs a current code from the app."""
     if not s["totp_secret"]:
         raise HTTPException(409, "Two-factor sign-in is off.")
-    keys = ("pair:2fa|" + str(s["id"]) + "|" + _client_ip(request),)
+    keys = sec.code_keys(s["id"], _client_ip(request), per_account=False)
     if (w := sec.throttle.wait(*keys)) and not accounts.codes_stopped(s):
         raise HTTPException(429, f"Too many wrong codes. Try again in {w} seconds.")
     if _code_checked(request, db, s, body.code, "new recovery codes") is None:   # counted (#928)

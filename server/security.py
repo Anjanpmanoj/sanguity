@@ -178,10 +178,12 @@ def same(a, b):
 class Throttle:
     """Failed sign-ins, in memory (a restart clears them). Keys are "kind:value"; each kind gets its own free tries:
 
-      pair:<user>|<address>  5    one person guessing at one account
-      ip:<address>          20    one address guessing at many accounts (a household shares one, so more slack)
-      user:<user>           30    many addresses guessing at one account; high enough that a stranger can't
-                                  cheaply lock someone out, while still slowing a distributed guesser
+      pair:<step>|<user>|<address>  5    one person guessing at one account
+      ip:<step>|<address>          20    one address guessing at many accounts (a household shares one, so more slack)
+      user:<step>|<user>           30    many addresses guessing at one account; high enough that a stranger can't
+                                         cheaply lock someone out, while still slowing a distributed guesser
+
+    (each built by key(), below: its step's own name first, its parts escaped)
 
     After a key's free failures inside WINDOW seconds, each further try waits longer (doubling, capped at
     MAX_WAIT). NIST SP 800-63B asks for at most 100 consecutive failures before an account is locked; this stays
@@ -240,12 +242,25 @@ class Throttle:
                 self._fails.pop(k, None)
 
 
+def key(kind, step, *parts):
+    """A throttle key: "<kind>:<step>|<part>|<part>…". Every key is built here (#1187): each step (sign-in, its code,
+    a signed-in session's password, setup, passkeys, the sign-in provider) has its own fixed name, and each part
+    has its "%" and "|" escaped, so no typed text (a username) can spell another step's key, or another part's."""
+    return kind + ":" + "|".join([step] + [str(p).replace("%", "%25").replace("|", "%7C") for p in parts])
+
+
 def password_keys(username, address):
     """Throttle keys for the password asked of a signed-in session (the fresh check, a password change, turning
     two-factor sign-in on or off, adding or removing a passkey): this account at this address, and this account from
     any address (#931: the per-account limit sign-in has, so a session left signed in can't guess from many)."""
     u = username.strip().lower()
-    return ("pair:pw|" + u + "|" + address, "user:pw|" + u)
+    return (key("pair", "pw", u, address), key("user", "pw", u))
+
+
+def code_keys(uid, address, per_account=True):
+    """Throttle keys for a code from the authenticator app or a recovery code (sign-in's second step, the fresh
+    check; turning it on and new recovery codes with this address's alone): account uid at this address, and from any."""
+    return (key("pair", "2fa", uid, address),) + ((key("user", "2fa", uid),) if per_account else ())
 
 
 def login_keys(username, address, device=None):
@@ -256,8 +271,8 @@ def login_keys(username, address, device=None):
     from one to the other) counts each apart, so one's right password never clears the count of guesses at the other."""
     u = username.strip().lower()
     if device:
-        return ("pair:dev|" + device + "|" + u,)
-    return ("pair:" + u + "|" + address, "ip:" + address, "user:" + u)
+        return (key("pair", "dev", device, u),)
+    return (key("pair", "in", u, address), key("ip", "in", address), key("user", "in", u))
 
 
 class SignInThrottle(Throttle):
