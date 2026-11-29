@@ -361,7 +361,7 @@ def _migrate(slot):
             if os.path.exists(db + ext):
                 os.remove(db + ext)
         n += 1
-    paths = [p for _, p in raw_files(slot)] + [db, summary_file(slot)] + ecg_files(slot)   # ECG samples (#182)
+    paths = [p for _, p in raw_files(slot)] + [db, summary_file(slot), cycle_file(slot)] + ecg_files(slot)   # ECG samples (#182), cycle.json (#1189)
     for p in paths:
         if os.path.isfile(p):
             with open(p, "rb") as f:

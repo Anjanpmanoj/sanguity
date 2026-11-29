@@ -2076,6 +2076,8 @@ class Backups(unittest.TestCase):
         store = rx.Store("")   # the receiver's files, sealed with today's key
         store.save()
         store.write_summary()
+        os.makedirs(os.path.dirname(rx.cycle_file("")), exist_ok=True)
+        crypto.write_file(rx.cycle_file(""), b'{"periods":[]}')   # cycle tracking on: the receiver's cycle.json too
         # a secrets file sealed with a key the key file hasn't (one kept from another install's first start, put back
         # by a restore): the app never reads it, it writes it again from the database, so it stops neither its start
         # nor reencrypt
@@ -2106,6 +2108,7 @@ class Backups(unittest.TestCase):
         self.assertIn("can't be seen from here", said)
         self.assertIn("If you run the receiver, first restart the receiver", said)
         self.assertGreater(rx.migrate(), 0)   # what the receiver does as it starts
+        self.assertEqual(atrest.receiver_on_older_keys(), 0, "a restart of the receiver re-encrypts all it keeps")
         said = reencrypt()
         self.assertIn("Older keys can now be removed from the key file. Backups made before, and what a restore set aside", said)
 
