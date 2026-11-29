@@ -43,7 +43,7 @@ Nothing here judges a dose, a gap or an overlap; the page shows the spans and th
 fills are matched to a medication by the same key and never stretch or start a span. Hidden events (edits.py) are
 left out. records._assemble adds the result as "medications", only when the profile has medication records.
 """
-import json, re
+import json, math, re
 
 MED_KINDS = ("med", "rx")
 STOPPED = {"stopped", "completed", "discontinued", "inactive", "ended", "cancelled", "canceled", "aborted",
@@ -136,7 +136,7 @@ SUPPLY = re.compile(r"(?<!\d)(\d{1,4})-day supply")
 def _supply(d, e):
     for k in ("daysSupply", "supply"):
         v = d.get(k)
-        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < math.inf:   # not 1e999, read as inf
             return v
         if isinstance(v, str) and (v := v.strip()).isascii() and v.isdigit() and len(v) <= 4:   # not "²", nor 5,000 digits
             return int(v)

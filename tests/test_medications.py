@@ -116,16 +116,16 @@ class Rules(unittest.TestCase):
     def test_a_supply_of_thousands_of_digits_is_none(self):
         """(#1186) a fill's supply written as 5,000 digits (in daysSupply, or its sub's "-day supply") made its profile's
         records answer 500 until the import was undone: int() refuses more than 4,300 digits. And "²", which isdigit()
-        passes and int() refuses. At most 4 digits are read."""
+        passes and int() refuses. At most 4 digits are read. And 1e999, which json reads as infinity and writes as Infinity."""
         rx = [fill(1, "2025-02-05T17:00:00", "FICTORIN 5MG TAB", sub="Pharmacy fill · " + "9" * 5000 + "-day supply"),
               fill(2, "2025-03-05T17:00:00", "FICTORIN 5MG TAB", sub="Pharmacy fill · 9999-day supply"),
               fill(3, "2025-04-05T17:00:00", "FICTORIN 5MG TAB"), fill(4, "2025-05-05T17:00:00", "FICTORIN 5MG TAB"),
-              fill(5, "2025-06-05T17:00:00", "FICTORIN 5MG TAB")]
+              fill(5, "2025-06-05T17:00:00", "FICTORIN 5MG TAB"), fill(6, "2025-07-05T17:00:00", "FICTORIN 5MG TAB")]
         data = records_of(med(9, "2025-02-01T09:00:00", "Fictorin 5 mg tablet", status="Active"), rx=rx)
         data["details"].update({"3": {"type": "claim", "daysSupply": "9" * 5000}, "4": {"type": "claim", "daysSupply": "\u00b2"},
-                                "5": {"type": "claim", "daysSupply": " 30 "}})
+                                "5": {"type": "claim", "daysSupply": " 30 "}, "6": {"type": "claim", "daysSupply": 1e999}})
         (m,) = medications.history(data)
-        self.assertEqual([(f["id"], f["supply"]) for f in m["fills"]], [(1, None), (2, 9999), (3, None), (4, None), (5, 30)])
+        self.assertEqual([(f["id"], f["supply"]) for f in m["fills"]], [(1, None), (2, 9999), (3, None), (4, None), (5, 30), (6, None)])
         self.assertIsNone(medications.SUPPLY.search("9" * 5000 + "-day supply"))   # the FHIR export's too
 
     def test_no_end_in_the_records_is_open(self):

@@ -123,6 +123,10 @@ class Registry(unittest.TestCase):
         self.assertEqual(reg.check(out("s" * at, "b" * at)), [])
         self.assertEqual(reg.check(out(sub="s" * (at + 1))), [f"data['events'] holds a text longer than {at:,} characters"])
         self.assertEqual(reg.check(out(body="b" * (at + 1))), [f"data['details'] holds a text longer than {at:,} characters"])
+        for big in (float("inf"), float("-inf"), float("nan")):   # 1e999 in a file's JSON: written back as Infinity
+            o = out()
+            o["data"]["details"]["1"]["n"] = [{"x": big}]
+            self.assertEqual(reg.check(o), ["data['details'] holds a number too large to keep, or not a number"])
         deep = []
         for _ in range(100_000):
             deep = [deep]

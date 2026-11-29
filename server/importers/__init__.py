@@ -15,7 +15,7 @@ every time the same source data is parsed and unique within one parse's output.
 
 Standard library only here, so build.py can import common.py through this package.
 """
-import collections, importlib, logging, os, pkgutil, re
+import collections, importlib, logging, math, os, pkgutil, re
 
 log = logging.getLogger("sanguity.importers")
 
@@ -198,6 +198,10 @@ def check(out, files=None):
             if isinstance(x, str):
                 if len(x) > MAX_TEXT:
                     p.append(f"data[{k!r}] holds a text longer than {MAX_TEXT:,} characters")
+                    break
+            elif isinstance(x, float):   # 1e999 is read as infinity, and written as Infinity, which no browser reads
+                if not math.isfinite(x):
+                    p.append(f"data[{k!r}] holds a number too large to keep, or not a number")
                     break
             elif isinstance(x, dict):
                 stack += x.keys()
