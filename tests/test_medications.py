@@ -710,7 +710,7 @@ class InTheRecords(unittest.TestCase):
         listing, its name), and a change kept by a name starting with a form word ("potassium chloride er 20 meq
         tablet"): once, at start-up, each is keyed as its medication is now; again, nothing changes. An export from
         before is keyed the same way as it's loaded (export.restore: medications.rekeyed)."""
-        from server import crypto, med_log, med_reminders, profiles
+        from server import crypto, edits, med_log, med_reminders, profiles
         db = dbm.connect()
         uid = db.execute("SELECT id FROM users WHERE username='robin'").fetchone()[0]
         pid = profiles.create_profile(db, "Keys from before (fictional)", owner_id=uid)
@@ -765,6 +765,16 @@ class InTheRecords(unittest.TestCase):
             self.assertEqual([medications.get(db, two, x["id"])["key"] for x in medications.listing(db, two)], ["vitamin b6"])
             self.assertEqual([x["med"] for x in med_log.listing(db, two)], ["vitamin b6"])
             profiles.delete_profile(db, two)
+            # ...its records as its renames have them: a dose kept by the renamed title's key from before
+            three = profiles.create_profile(db, "An export from before, renamed (fictional)", owner_id=uid)
+            data = {**records_of(med("a", "2026-01-10T08:00:00", "Pyridoxine 50 mg tablet", status="Active")),
+                    "doses": [{"med": "vitamin b", "name": "Vitamin B6 50 mg tablet", "t": "2026-11-02T08:00", "status": "taken"}]}
+            data["corrections"] = {"edits": [{"action": "rename", "key": edits.key_of(data["events"][0]),
+                                              "value": {"title": "Vitamin B6 50 mg tablet", "was": {"title": "Pyridoxine 50 mg tablet"}}}]}
+            with dbm.transaction(db):
+                export.restore(db, three, data, lambda name: None, [])
+            self.assertEqual([x["med"] for x in med_log.listing(db, three)], ["vitamin b6"], "keyed as the renamed medication is now")
+            profiles.delete_profile(db, three)
         finally:
             profiles.delete_profile(db, pid)
             db.close()
