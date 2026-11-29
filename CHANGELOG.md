@@ -4225,6 +4225,44 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A profile whose only records are a problem typed in, an upcoming appointment or a relative's family history opens
   every records tab (it showed nothing, "Invalid time value"): its periods run from a problem's since date, or today,
   to today, and the Timeline says what would be there instead of an empty chart (#1207).
+- The visit summary's medication log counts each medication's doses against its own schedule, your own and renamed ones too, named as the Medications tab names it, and counts a renamed one's doses once (#1200).
+- A follow-up marked done, or a records request received or closed, no longer drops out of reach: the Overview's
+  Follow-ups card lists them under Done (n), each opening its drawer to read, change, reopen or remove it, and the
+  search palette finds every follow-up and request; open follow-ups past the first four are listed too, where "2 more
+  noted" was words only (#1201).
+- A file holding only family history can be saved: its review counts and lists the relatives ("Mother · Type 2
+  diabetes mellitus") and its button adds them, where it showed nothing and a disabled "Nothing to add"; in a file
+  with other records, the review, the result, Import history and the Undo now say the family history it brings (#1201).
+- An Overview key-lab tile says a change as Labs > Latest and the lab panel do, to the places its results are printed
+  with: PSA 0.018 then 0.021 was "no change" on the tile and "↑ 0.003" on Latest, and 0.012 then 0.018 "↑ 0.01" (#1201).
+- Changing a journal entry with photos to a Mood no longer deletes its photos, and the spot whose only photo it was,
+  with no word: a mood has no photos, so the form says so as Mood is picked and the server keeps the entry as it was;
+  remove its photos and save first, or add the mood as an entry of its own (#1201).
+- The TrueNAS and CasaOS templates name image 0.2.0, the version released, not 0.1.0, which was never published;
+  `deploy/check.py`, which release.yml runs with the tag's version, fails when a template names another (#1195).
+- A child's growth percentiles are in the visit summary and share links on every Docker install again: the server
+  finds the page's growth tables where the released image (nginx's folder) and a checkout install (`/srv/www`) keep
+  them, not only beside `server/` (#1195).
+- On an install from a git checkout, "What is this test?" links show again: compose.yaml mounts `lab-test-pages.json`
+  for the app, where `/api/lab-test-pages` answered 500; `deploy/check.py` checks it mounts every file the server
+  reads that the released image copies (#1195).
+- The README's command for rebuilding the data after adding exports is `docker compose run --rm setup`: `... setup
+  rebuild` asked Docker for a program named `rebuild`. `deploy/check.py` checks every `docker compose run` the docs
+  and messages give runs a program, or the service's own command (#1195).
+- A release is published only once anyone can pull its image: release.yml's last job asks GHCR for an anonymous pull
+  and fails while the package is private; CONTRIBUTING.md's Making a release says it must be public (#1195).
+- The emergency card's editor no longer scrolls sideways on a phone with larger text: each line's box, move and Remove
+  buttons stay on the screen, the buttons under the box at 320 to 412 px (#1197).
+- Settings → Notifications: the topic's address wraps instead of running past a phone's screen, and so does any long
+  address, path or word elsewhere (#1197).
+- Dashboard → Key labs on a phone with larger text: each lab's name keeps its room, its count and ⋯ under it, instead of
+  a letter or two a line (#1197).
+- Placeholder text at 4.5:1 in both themes (it was the browser's grey, 3.49:1 in dark), and a medication schedule's
+  Amount and Unit labelled on the screen, not by their placeholders alone (#1197).
+- Forced colours: a selected option, the records tab shown and a pressed button keep the system's highlight while the
+  pointer is over them (their label was 1.1:1) (#1197).
+- Turning off two-factor sign-in says so, with how many other devices it signed out (its reply now counts them), and
+  removing a passkey always says "Removed." (#1198).
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
 ### Security
@@ -4273,58 +4311,12 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - An uploaded Apple Health export whose file isn't named export.xml (an iPhone in another language's, or a renamed one) is written again without sexual activity, and its cycle records while tracking is off, as an export.xml is, and one an older version kept is written so once at the first start after updating; only an .xml that is an Apple Health export is read through, so an upload of thousands of a portal's .xml files finishes quickly (#1205).
 - Export everything with "Include the cycle records too" left unticked hands out each uploaded Apple Health export without its cycle records and basal body temperature, and an uploaded Sanguity export without its cycle/cycle.json, and its README says so: an upload kept while tracking is on held them (#1205).
 - Turning cycle tracking off, or deleting what's kept, is carried on at the next start when a stop cut short its rewrite of the uploaded Apple Health exports, and a rewrite that fails (no room for the copy) is no longer passed over: the deletion isn't done until it is, the card says so and each start tries again; an upload whose rewrite fails isn't kept; done again at a start, it leaves alone what was uploaded or imported after it was asked (#1205).
-
-### Fixed
-- The visit summary's medication log counts each medication's doses against its own schedule, your own and renamed ones too, named as the Medications tab names it, and counts a renamed one's doses once (#1200).
-
-### Fixed
-- A follow-up marked done, or a records request received or closed, no longer drops out of reach: the Overview's
-  Follow-ups card lists them under Done (n), each opening its drawer to read, change, reopen or remove it, and the
-  search palette finds every follow-up and request; open follow-ups past the first four are listed too, where "2 more
-  noted" was words only (#1201).
-- A file holding only family history can be saved: its review counts and lists the relatives ("Mother · Type 2
-  diabetes mellitus") and its button adds them, where it showed nothing and a disabled "Nothing to add"; in a file
-  with other records, the review, the result, Import history and the Undo now say the family history it brings (#1201).
-- An Overview key-lab tile says a change as Labs > Latest and the lab panel do, to the places its results are printed
-  with: PSA 0.018 then 0.021 was "no change" on the tile and "↑ 0.003" on Latest, and 0.012 then 0.018 "↑ 0.01" (#1201).
-- Changing a journal entry with photos to a Mood no longer deletes its photos, and the spot whose only photo it was,
-  with no word: a mood has no photos, so the form says so as Mood is picked and the server keeps the entry as it was;
-  remove its photos and save first, or add the mood as an entry of its own (#1201).
-
-### Fixed
-- The TrueNAS and CasaOS templates name image 0.2.0, the version released, not 0.1.0, which was never published;
-  `deploy/check.py`, which release.yml runs with the tag's version, fails when a template names another (#1195).
-- A child's growth percentiles are in the visit summary and share links on every Docker install again: the server
-  finds the page's growth tables where the released image (nginx's folder) and a checkout install (`/srv/www`) keep
-  them, not only beside `server/` (#1195).
-- On an install from a git checkout, "What is this test?" links show again: compose.yaml mounts `lab-test-pages.json`
-  for the app, where `/api/lab-test-pages` answered 500; `deploy/check.py` checks it mounts every file the server
-  reads that the released image copies (#1195).
-- The README's command for rebuilding the data after adding exports is `docker compose run --rm setup`: `... setup
-  rebuild` asked Docker for a program named `rebuild`. `deploy/check.py` checks every `docker compose run` the docs
-  and messages give runs a program, or the service's own command (#1195).
-- A release is published only once anyone can pull its image: release.yml's last job asks GHCR for an anonymous pull
-  and fails while the package is private; CONTRIBUTING.md's Making a release says it must be public (#1195).
-
-### Security
 - A page left open no longer keeps showing the records once its sign-in has ended, whether idle sign-out ended it or
   the sign-in's own length did (12 hours, 30 days with a second factor; so with idle sign-out off too): it clears what
   it shows and goes to the sign-in page, and a page in use stays signed in. With something written there and not
   saved, nothing is thrown away: the records and the form go out of sight, the text kept, and the page asks to sign in
   again in another tab, then shows the form again to save it (or leaves without saving, if asked to). Someone else
   signing in in the same browser doesn't bring the page back for them (#1202).
-
-### Fixed
-- The emergency card's editor no longer scrolls sideways on a phone with larger text: each line's box, move and Remove
-  buttons stay on the screen, the buttons under the box at 320 to 412 px (#1197).
-- Settings → Notifications: the topic's address wraps instead of running past a phone's screen, and so does any long
-  address, path or word elsewhere (#1197).
-- Dashboard → Key labs on a phone with larger text: each lab's name keeps its room, its count and ⋯ under it, instead of
-  a letter or two a line (#1197).
-- Placeholder text at 4.5:1 in both themes (it was the browser's grey, 3.49:1 in dark), and a medication schedule's
-  Amount and Unit labelled on the screen, not by their placeholders alone (#1197).
-- Forced colours: a selected option, the records tab shown and a pressed button keep the system's highlight while the
-  pointer is over them (their label was 1.1:1) (#1197).
 
 ### Upgrade notes
 

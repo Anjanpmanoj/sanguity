@@ -1211,11 +1211,13 @@ def two_factor_off(body: TwoFactorOff, request: Request, s=Depends(settled), db=
     _keeps_a_fresh_check(db, s, 0, passkeys.count(db, s["id"]))
     _password(request, db, s, body.password, "turn off two-factor sign-in")
     with dbm.transaction(db):
+        # how many other devices it signs out, for the page to say (#1198), as a password change's reply does
+        n = db.execute("SELECT COUNT(*) FROM sessions WHERE user_id=? AND id<>?", (s["id"], s["sid"])).fetchone()[0]
         accounts.turn_off_2fa(db, s["id"])
         activity.log(db, "2fa.off", s, ip=_client_ip(request))
     # turn_off_2fa ended every session, this one too: start a fresh one so the page keeps working
     after = db.execute("SELECT must_change_pw FROM users WHERE id=?", (s["id"],)).fetchone()
-    response = JSONResponse({"ok": True, "must_change_pw": must_change(db, after)})
+    response = JSONResponse({"ok": True, "must_change_pw": must_change(db, after), "signed_out_elsewhere": n})
     _start_session(request, response, db, s["id"])
     return response
 

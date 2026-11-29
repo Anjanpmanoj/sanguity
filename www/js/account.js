@@ -159,7 +159,9 @@ async function loadTwoFactor(focus = false) {
       try {
         const r = await proved(() => call("me/2fa/off", "POST", {password: pw.value}), $("#twofa"));
         if (r.must_change_pw) { location.replace(location.pathname + location.search + "#password"); location.reload(); return; }
-        loadTwoFactor(true); loadPasskeys(); loadSessions();
+        await Promise.all([loadTwoFactor(true), loadPasskeys(), loadSessions()]);
+        // said, with the devices it signed out (#1198: nothing was), once the card is drawn again (which clears its line)
+        say("#tfMsg", "Two-factor sign-in is off." + (r.signed_out_elsewhere ? ` Signed out ${plural(r.signed_out_elsewhere, "other device")}.` : ""));
       } catch (e) { say("#tfMsg", e.message, true); } }},
       pwOff() ? null : pwField(pw).box, el("button", {class: "btn small", type: "submit", text: "Turn off"})));   // with Show (#492)
   if (focus) tfFocus($("#twofa h2"));
@@ -284,9 +286,10 @@ function pkList(st) {
                 const r = await proved(() => call("me/passkeys/" + k.id, "DELETE", {password: pw.value}), $("#passkeys"));
                 if (r.must_change_pw) { location.replace(location.pathname + location.search + "#password"); location.reload(); return; }
                 await Promise.all([loadPasskeys(), loadSessions()]);
-                if (r.signed_out_elsewhere || r.calendar_feeds || r.notify_topic)   // and the calendar feeds and topic that went with it (#597, #1194)
-                  say("#pkMsg", "Removed." + (r.signed_out_elsewhere ? ` Signed out ${r.signed_out_elsewhere} other device${r.signed_out_elsewhere === 1 ? "" : "s"}.` : "") +
-                    feedsGone(r.calendar_feeds) + topicGone(r.notify_topic));
+                // said whatever else went with it (#1198: with no other device signed in and no feed, nothing was), and
+                // the calendar feeds and notification topic that did (#597, #1194)
+                say("#pkMsg", "Removed." + (r.signed_out_elsewhere ? ` Signed out ${plural(r.signed_out_elsewhere, "other device")}.` : "") +
+                  feedsGone(r.calendar_feeds) + topicGone(r.notify_topic));
                 if (r.calendar_feeds) { ME.calendar_feeds = 0; pwFeeds(); }
               } catch (e) { e.status === 404 ? pkGone(at, e.message) : say("#pkMsg", e.message, true); return; }
               pkFocus(at); }})));

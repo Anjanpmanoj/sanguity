@@ -740,8 +740,15 @@ class Api(unittest.TestCase):
         r = tess.post("/api/me/password", json={"current": "tess keeps a long passphrase", "new": "kq7 zv3m"}, headers=H)
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(tess.post("/api/me/2fa/off", json={"password": "wrong password!!"}, headers=H).status_code, 403)
+        # every other device signed out, and the reply says how many, so the page can say it (#1198)
+        x = dbm.connect()
+        uid = x.execute("SELECT id FROM users WHERE username='tess'").fetchone()[0]
+        for t in ("tess-1198-a", "tess-1198-b"):
+            x.execute("INSERT INTO sessions(token_hash, user_id, created, last_seen, expires, verified_at) VALUES(?, ?, ?, ?, ?, ?)",
+                       (t, uid, dbm.now(), dbm.now(), dbm.now() + 86400, dbm.now()))
+        x.close()
         r = tess.post("/api/me/2fa/off", json={"password": "kq7 zv3m"}, headers=H)
-        self.assertEqual((r.status_code, r.json()["must_change_pw"]), (200, True))
+        self.assertEqual((r.status_code, r.json()["must_change_pw"], r.json().get("signed_out_elsewhere")), (200, True, 2), r.text)
         self.assertTrue(tess.get("/api/me").json()["user"]["must_change_pw"])
         r = tess.post("/api/me/password", json={"current": "kq7 zv3m", "new": "kq7 zv3m again"}, headers=H)
         self.assertEqual(r.status_code, 400)   # 15 characters again without the second factor

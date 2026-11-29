@@ -32173,6 +32173,23 @@ def main():
             page.wait_for_selector("#tfBody form input[type=password], #tfBody .pw input", timeout=10000)
             page.wait_for_selector("#pkBody form input[type=password], #pkBody .pw input, #pkWhy:not([hidden])", timeout=10000)
             pw492 = {"account": js(pw_fields)}
+            # #1198: Turn off (answered here, as if it had signed out two other devices) says it's off and how many went,
+            # once the card is drawn again (nothing was said: the Turn on form came back silently), focus on its password
+            tf_off, tf_offed = json_ok('{"on": false, "required": false}'), json_ok('{"ok": true, "must_change_pw": false, "signed_out_elsewhere": 2}')
+            js("window._said1198 = []; for (const id of ['sgStatus', 'sgAlert']) new MutationObserver(() => { const t = document.getElementById(id).textContent; "
+               "if (t) window._said1198.push([id, t]); }).observe(document.getElementById(id), {childList: true, characterData: true, subtree: true})")
+            page.route("**/api/me/2fa/off", tf_offed)
+            page.locator("#tfBody input[type=password]").fill(PW)
+            page.route("**/api/me/2fa", tf_off)   # (the card drawn again after it: off)
+            page.locator("#twofa").get_by_role("button", name="Turn off").click()
+            answer_ask(page)
+            page.wait_for_function("document.querySelector('#tfBody form [type=submit]')?.textContent === 'Turn on' && document.getElementById('tfMsg').textContent", timeout=10000)
+            settle(300)
+            off1198 = [js("[...new Set(window._said1198.map(x => x[1]))]"), js("document.activeElement.getAttribute('aria-label')")]
+            page.unroute("**/api/me/2fa", tf_off)
+            page.unroute("**/api/me/2fa/off", tf_offed)
+            check("Turning off two-factor sign-in says so, with how many other devices it signed out, focus on the password beside Turn on "
+                  "(#1198: nothing was said)", any("Two-factor sign-in is off. Signed out 2 other devices." in t for t in off1198[0]) and off1198[1] == "Your password", off1198)
             page.unroute(re.compile(r".*/api/me/passkeys\?.*"), pk_ok)
             # #540: at 127.0.0.1 the passkeys card says where they work, its address a link to this page there (it
             # was words, and had no path)
