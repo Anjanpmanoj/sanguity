@@ -221,7 +221,8 @@ ID_SUFFIX = re.compile(r"(?:Id|ID|_id|-id|_ID|Number|_number|Num|_num|No|_no)$")
 PHONE_KEY = re.compile(r"(?i)phone|telephone|^tel$|mobile|^cell|fax|pager")
 EMAIL_KEY = re.compile(r"(?i)e-?mail")
 BIRTH_KEY = re.compile(r"(?i)birth|dob$|^dob|^born")
-BIRTH_DAY_KEY = re.compile(r"dob|dateofbirth|birthdate|birthtime|birthday|born")   # a key that names the day
+BIRTH_DAY_KEY = re.compile(r"dob|dateofbirth|birthdate|birthtime|birthday|born|^birth$|birthts|birthepoch|birthms|"
+                           r"birthunix|birthstamp")   # a key that names the day
 NOT_BIRTH_DAY = re.compile(r"year|age|order|weight|count|place|name|number|no$|id$")
 DATE_KEY = re.compile(r"(?i)date|time|instant|^dt$|when|period|start|end|issued|created|updated|recorded|"
                       r"written|authored|onset|abatement|collected|received|exported|built|^d$|^t$|^at$|^ts$|^changed$|"
@@ -487,7 +488,7 @@ CANT_FIND = (
     "names, places, employers and events it didn't recognise as such, in any text the copy keeps",
     "dates it can't read: \"last Tuesday\", a year on its own, month names in other languages, six digits with no "
     "separators, a two-digit year after a dot or hyphen (02.03.26, 03-02-26), \"mar 2\" in lower case, a date held "
-    "as a number under a key that doesn't say it is one, a Unix time in a JSON list that doesn't start with one or "
+    "as a number under a key that doesn't say it is one, a birth date in seconds within 115 days of 1970, a Unix time in a JSON list that doesn't start with one or "
     "used as a key; one left beside a moved date shows the shift",
     "web addresses and IPv6 addresses in text, which are kept",
     "rare diagnoses, treatments, exact times or long series of values that could identify you with other facts",
@@ -502,6 +503,7 @@ class Report:
         self.unknown = []          # rel: read as a format the tool doesn't know, cleaned by the general rules
         self.kept_text = []        # (rel, where): free text kept after cleaning
         self.unread_dates = collections.Counter()   # rel -> dates it couldn't read
+        self.uncleaned = collections.Counter()      # rel -> values it couldn't clean, written as null
         self.unchecked = []        # (rel, what): kept, but the tool couldn't look at all of it
         self.notes = []            # other things to say
         self.files = 0
@@ -513,6 +515,7 @@ class Report:
     def as_dict(self):
         return {"changed": dict(self.changed), "left_out": list(self.left_out), "unknown_format": list(self.unknown),
                 "kept_text": list(self.kept_text), "unreadable_dates": dict(self.unread_dates),
+                "uncleaned": dict(self.uncleaned),
                 "unchecked": list(self.unchecked),
                 "notes": list(self.notes), "files": self.files, "offset_days": self.offset_days}
 
@@ -558,6 +561,9 @@ class Report:
         if self.unread_dates:
             check.append("Dates it couldn't read were left as they are: " +
                          ", ".join(f"{r} ({n})" for r, n in self.unread_dates.most_common(8)))
+        if self.uncleaned:
+            check.append("Values it couldn't clean were left out (written as null): " +
+                         ", ".join(f"{r} ({n})" for r, n in self.uncleaned.most_common(8)))
         check += self.notes
         if check:
             lines.append("Look these over before you share the copy:")
@@ -1231,15 +1237,25 @@ class Anonymiser:
         return s.replace(m.group(0), out, 1)
 
     def birth_epoch(self, x):
-        """A birth date held as a Unix time (seconds, or milliseconds from 10^11): remembered in pass 1, then written
-        as midnight UTC on 1 January of its moved year, in the same unit."""
-        unit = 1000 if abs(x) >= 10 ** 11 else 1
-        day = date(1970, 1, 1) + timedelta(seconds=x / unit)
+        """A birth date held as a Unix time: remembered in pass 1, then written as midnight UTC on 1 January of its
+        moved year, in the same unit. In seconds a birth date lies between about -2.3e9 (1897) and now, so from 5e9 it
+        is milliseconds (10^11, the line for a present-day time, would read 1966 to 1973 in milliseconds as seconds).
+        A day outside 1880 to 2100 (.NET's empty date, 0001-01-01) is a placeholder and kept."""
+        if x in (-62135596800, -62135596800000):   # 0001-01-01 in seconds would read as 1968 in milliseconds
+            return x
+        unit = 1000 if abs(x) >= 5 * 10 ** 9 else 1
+        try:
+            day = date(1970, 1, 1) + timedelta(seconds=x / unit)
+            new_year = (day + self.offset).year
+        except OverflowError:
+            return x
+        if not 1880 <= day.year <= 2100:
+            return x
         if self.collecting:
             self.births.add((day.year, day.month, day.day))
             return x
         self.count("birth dates")
-        new = (date((day + self.offset).year, 1, 1) - date(1970, 1, 1)).days * 86400 * unit
+        new = (date(new_year, 1, 1) - date(1970, 1, 1)).days * 86400 * unit
         return type(x)(new)
 
     def epoch(self, x, keyed=False):
@@ -1669,6 +1685,15 @@ class Anonymiser:
         if isinstance(x, list):
             out = [self._field(k, v, parent, path + (i,), rt) for i, v in enumerate(x)]
             return self._times_after(x, out)
+        try:
+            return self._value(k, x, parent, path, rt)
+        except Exception:   # one odd value never stops the run: it is left out (null) and the report names its file
+            if self.collecting:
+                return x
+            self.report.uncleaned[self.rel] += 1
+            return None
+
+    def _value(self, k, x, parent, path, rt):
         if x is None or isinstance(x, bool):
             return x
         kl = k.lower() if isinstance(k, str) else ""

@@ -589,6 +589,36 @@ class DateShift(unittest.TestCase):
         self.assertEqual(out["dobF"], float(f"{y}0101"))
         self.assertEqual([out["birthYear"], out["birthWeight"]], [1978, 3400], "not a day")
         self.assertEqual(an.text("born 1978-06-23"), f"born {y}-01-01", "the same day in text, kept to the year")
+        for born in (date(1967, 5, 5), date(1971, 6, 23), date(1950, 2, 1)):   # milliseconds below 10^11 too
+            ms = (born - date(1970, 1, 1)).days * 86400000
+            an = A.Anonymiser(seed=SEED)
+            doc = {"dob": ms, "birth": ms, "birthTs": ms // 1000, "birthMs": ms, "seen": "2026-11-28"}
+            an.json_doc(doc)
+            an.finish_collecting()
+            out = an.json_doc(doc)
+            s = (date((born + an.offset).year, 1, 1) - date(1970, 1, 1)).days * 86400
+            self.assertEqual([out["dob"], out["birth"], out["birthTs"], out["birthMs"]], [s * 1000, s * 1000, s, s * 1000],
+                             born)
+        an = A.Anonymiser(seed=SEED)   # .NET's empty date (0001-01-01), in ms or seconds: a placeholder, no crash
+        doc = {"dob": -62135596800000, "dateOfBirth": -62135596800, "birthTime": 10 ** 13 * 9, "seen": "2026-11-28"}
+        an.json_doc(doc)
+        an.finish_collecting()
+        self.assertEqual(an.json_doc(doc), {**doc, "seen": str(date(2026, 11, 28) + an.offset)})
+
+    def test_a_value_it_cannot_clean_is_left_out_and_the_run_finishes(self):
+        self.write("a.json", json.dumps({"seen": "2026-11-28", "phone": 5035550142, "note2": "x"}))
+        self.write("b.json", json.dumps({"seen": "2026-11-28"}))
+        real = A.Anonymiser.phone
+        A.Anonymiser.phone = lambda self, x: 1 / 0
+        try:
+            rep = run(os.path.join(self.work, "in"), os.path.join(self.work, "out"))
+        finally:
+            A.Anonymiser.phone = real
+        with open(os.path.join(self.work, "out", "a.json")) as f:
+            out = json.load(f)
+        self.assertIsNone(out["phone"])
+        self.assertTrue(os.path.exists(os.path.join(self.work, "out", "b.json")))
+        self.assertEqual(rep["uncleaned"], {"a.json": 1})
 
     def test_free_text_under_a_birth_key_is_listed_as_kept(self):
         long = "Born at 38 weeks at Tillamook General after my sister drove us from the cannery"
