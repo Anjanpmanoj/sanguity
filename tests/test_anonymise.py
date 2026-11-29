@@ -519,6 +519,87 @@ class DateShift(unittest.TestCase):
         self.assertIn("hides exact dates from a casual reader only", guide)
 
 
+class OwnExport(unittest.TestCase):
+    """Sanguity's own Export everything keeps no account names, addresses, real times or short member IDs, and the
+    activity log is left out (#1203, 3)."""
+
+    SECRETS = ["tpomfrey", "philippa", "203.0.113.77", "2001:db8::8a2e:370:7334", "198.51.100.23", "482915",
+               "ABC-12-345", "774411", "55-1207", "Marlowe", "Pomfrey", "Bartholomew", "Wainscott", "1794298512",
+               "1981-03-17", "Hawthornbank"]
+
+    def setUp(self):
+        self.work = tempfile.mkdtemp(prefix="anonymise-test-")
+        self.addCleanup(shutil.rmtree, self.work, True)
+        src = os.path.join(FIX, "sanguity", "export")
+        with open(os.path.join(src, "data.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        who = {"by": "tpomfrey", "at": 1794298512, "changed": 1794300000, "changed_by": "philippa"}
+        data["journal"] = [{"id": 1, "kind": "symptom", "t": "2026-11-10T08:15", "title": "Nausea", "severity": 6,
+                            "note": "After dinner.", "med": None, **who}]
+        plan = {"kind": "dental", "order": "", "relation": "spouse", "start": "", "end": "", "rxbin": "", "rxpcn": "",
+                "rxgroup": "", "payer": "", "website": "", "years": [], "payers": [], "card": [], "phones": [],
+                "front": None, "back": None, **who}
+        data["insurance"] = [{**plan, "holder": "Philippa Marlowe", "name": "Pemberley Dental", "member": "482915",
+                              "group": "55-1207"},
+                             {**plan, "kind": "medical", "holder": "", "name": "Marblehead Mutual",
+                              "member": "ABC-12-345", "group": "774411"}]
+        card = {"name": "Thaddeus Bartholomew Pomfrey", "details": {"dob": "1981-03-17", "hospital": "Lakeside General"},
+                "sections": {"contacts": {"lines": [{"text": "Cordelia Wainscott (sister) 503-555-0171", "from": ""}]},
+                             "details": {"lines": [{"text": "4417 Hawthornbank Lane, Portland OR 97214", "from": ""}]}}}
+        activity = [{"at": 1794298512, "actor": "tpomfrey", "action": "journal", "detail": {"kind": "symptom"},
+                     "ip": "203.0.113.77"},
+                    {"at": 1794298600, "actor": "philippa", "action": "view", "detail": {}, "ip": "2001:db8::8a2e:370:7334"}]
+        self.src = os.path.join(self.work, "sanguity-pomfrey-20261128.zip")
+        with zipfile.ZipFile(self.src, "w") as z:
+            z.writestr("data.json", json.dumps(data, separators=(",", ":")))
+            z.writestr("settings.json", json.dumps({"_format": "sanguity-settings/2", "emergency": {"card": card}},
+                                                   indent=1))
+            z.writestr("activity.json", json.dumps(activity, indent=1))
+            z.writestr("README.txt", "Sanguity export: Thaddeus\nExported 2026-11-28 09:30 by tpomfrey.\n")
+            z.write(os.path.join(src, "documents", "3", "report.pdf"), "documents/3/report.pdf")
+        # what else a log or a list of its own might hold: an address in a note kept, an outside one in a field
+        self.extra = {"seen": [{"ip": "198.51.100.23", "who": "tpomfrey", "note": "from 203.0.113.77"}]}
+
+    def test_the_copy_keeps_no_accounts_addresses_or_real_times(self):
+        dst = os.path.join(self.work, "out.zip")
+        rep = run(self.src, dst)
+        with zipfile.ZipFile(dst) as z:
+            names = z.namelist()
+            text = "\n".join(z.read(n).decode("utf-8", "replace") for n in names)
+            data = json.loads(z.read("data.json"))
+        self.assertNotIn("activity.json", names, "the activity log is left out")
+        self.assertTrue(any(rel == "activity.json" and "activity log" in why for rel, why in rep["left_out"]))
+        for s in self.SECRETS:
+            self.assertNotIn(s, text, f"{s!r} is still in the copy")
+        j = data["journal"][0]
+        off = rep["offset_days"]
+        self.assertEqual(j["t"], f"{date(2026, 11, 10) + timedelta(days=off)}T08:15")
+        self.assertEqual(j["at"] - 1794298512, off * 86400, "at moves with t: their difference isn't the shift")
+        self.assertEqual(j["by"], data["insurance"][0]["by"], "the same account, the same made-up name")
+        self.assertNotIn("settings.json", rep["unknown_format"])
+        files = {n: os.path.join(self.work, "x", n) for n in names}
+        with zipfile.ZipFile(dst) as z:
+            z.extractall(os.path.join(self.work, "x"))
+        self.assertEqual(reg.match(files)["importer"].NAME, "sanguity")
+        out = reg.run(files, name="sanguity")
+        self.assertEqual(len(out["data"]["journal"]), 1)
+        self.assertEqual(len(out["data"]["insurance"]), 2)
+
+    def test_addresses_and_accounts_anywhere(self):
+        an = A.Anonymiser(seed=SEED)
+        an.json_doc(self.extra)
+        an.json_doc({"by": "tpomfrey"})
+        an.finish_collecting()
+        out = json.dumps(an.json_doc(self.extra))
+        for s in ("198.51.100.23", "203.0.113.77", "tpomfrey"):
+            self.assertNotIn(s, out)
+        self.assertNotIn("203.0.113.77", an.text("signed in from 203.0.113.77."))
+        self.assertEqual(an.ip("127.0.0.1"), "127.0.0.1")
+        self.assertEqual(an.ip("203.0.113.77, 10.1.2.3"), ", ".join(an.ip(x) for x in ("203.0.113.77", "10.1.2.3")))
+        self.assertTrue(A.Run._known_json([{"resourceType": "Patient"}]))
+        self.assertFalse(A.Run._known_json([{"at": 1, "who": "x"}]), "any list isn't a format it knows")
+
+
 class Refusals(unittest.TestCase):
     """Formats it can't clean and unsafe input are refused, and nothing is written."""
 

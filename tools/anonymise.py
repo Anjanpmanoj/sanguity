@@ -164,6 +164,7 @@ TEXT_RULES = [
     ("EM", r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"),
     ("KID", None),   # known identifiers too short for the shapes below (pass 2 only)
     ("KPH", None),   # known addresses and other phrases (pass 2 only)
+    ("IP", r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)"),   # IPv4
     ("SSN", r"(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])"),
     ("PH", r"(?<![\w+])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?![\d-])"
            r"|(?<![\w+])\+\d{1,3}(?:[\s.-]?\(?\d{1,4}\)?){2,5}(?![\d-])"),
@@ -204,6 +205,11 @@ ID_KEYS = {"mrn", "ssn", "npi", "mbi", "hicn", "medicareid", "medicaidid", "memb
            "cardnumber", "licensenumber", "license", "passport", "driverslicense", "insuranceid", "employeeid",
            "userid", "username", "login", "deviceid", "serialnumber", "udi", "mrnnumber", "chartnumber", "taxid",
            "ein", "dea", "deanumber", "nationalid", "nhsnumber", "healthcardnumber", "insurancenumber"}
+USER_KEYS = {"by", "changedby", "createdby", "updatedby", "deletedby", "modifiedby", "actor", "createdname",
+             "changedname"}   # the account that wrote or changed it (Sanguity's own export: journal, plans, bills)
+ID_IF_DIGIT = {"member", "group", "rxgroup", "subscriber", "policy"}   # "member": "482915", but "group": "Dental"
+IP_KEYS = {"ip", "ipaddress", "ipaddr", "remoteaddr", "remoteaddress", "remoteip", "clientip", "clientaddress",
+           "xforwardedfor", "forwardedfor", "sourceip"}
 ID_SUFFIX = re.compile(r"(?:Id|ID|_id|-id|_ID|Number|_number|Num|_num|No|_no)$")
 PHONE_KEY = re.compile(r"(?i)phone|telephone|^tel$|mobile|^cell|fax|pager")
 EMAIL_KEY = re.compile(r"(?i)e-?mail")
@@ -224,6 +230,7 @@ EITHER_KEYS = {"fullname", "patientname", "membername", "subscribername", "provi
                "clinicianname", "nursename", "guarantorname", "who", "doctor", "physician", "provider", "prescriber",
                "orderingprovider", "referringprovider", "attendingprovider", "renderingprovider", "author", "sender",
                "recipient", "pcp", "signedby", "orderedby", "performedby", "enteredby", "prov", "attending",
+               "holder", "policyholder", "cardholder", "insured",
                "authorizedby", "resultedby", "reviewedby", "contactname", "emergencycontact", "nextofkin", "patient"}
 ORG_KEYS = {"where", "location", "facility", "department", "clinic", "hospital", "practice", "pharmacy",
             "laboratory", "insurer", "ins", "payer", "payor", "organization", "organisation", "org", "custodian",
@@ -236,7 +243,8 @@ PERSON_HINT = re.compile(r"(?i)^(?:users?|authors?|senders?|recipients?|from|to|
                          r"doctors?|physicians?|clinicians?|careteam|patient|subject|beneficiary|subscriber|"
                          r"policyholder|guarantor|contacts?|emergencycontact|guardian|relatedperson|employees?|staff|"
                          r"nurses?|orderingprovider|renderingprovider|referringprovider|attendingprovider|pcp|signer|"
-                         r"verifier|enterer|informant|members?|people|persons?|caregivers?|generalpractitioner)$")
+                         r"verifier|enterer|informant|members?|people|persons?|caregivers?|generalpractitioner|"
+                         r"emergency)$")
 ORG_HINT = re.compile(r"(?i)^(?:departments?|organi[sz]ations?|orgs?|facility|facilities|locations?|sites?|"
                       r"resultinglab|performinglab|laborator(?:y|ies)|clinics?|hospitals?|practices?|pharmac(?:y|ies)|"
                       r"payors?|payers?|insurers?|insurance|custodian|serviceprovider|managingorganization|assigner|"
@@ -248,7 +256,8 @@ NOTE_KEYS = {"body", "bodyhtml", "bodytext", "html", "note", "notes", "comment",
              "message", "messagebody", "messagetext", "letter", "lettertext", "subject", "div", "notetext",
              "clinicalnotes", "progressnote", "freetext", "patientinstruction", "summarytext", "addendum"}
 NOTE_CTX = {"note", "notes", "comment", "comments", "providercomments", "addenda", "addendum", "annotation",
-            "annotations", "narrative", "impression", "findings", "messages", "remarks"}
+            "annotations", "narrative", "impression", "findings", "messages", "remarks",
+            "lines"}   # the lines typed on Sanguity's emergency card
 VALUE_KEYS = {"value", "numericvalue", "resultvalue", "result", "valuenumeric", "measurement", "reading"}
 NOT_VALUE_CTX = re.compile(r"(?i)range|amount|balance|billed|paid|pays|charge|cost|price|responsibility|allowed|"
                            r"deductible|copay|coinsurance|adjudication|total|benefit|owe|liability|limit|low|high")
@@ -571,7 +580,7 @@ class Anonymiser:
         self.fakes = {}            # normalised word -> made-up word
         self.fakes_used = set()
         self.ids, self.used_ids = {}, set()
-        self.phones, self.emails = {}, {}
+        self.phones, self.emails, self.ips = {}, {}, {}
         self.phrases = {}          # casefolded address line or city -> made-up one
         self.births = set()        # (y, m, d) of birth dates
         self.dayfirst_votes = [0, 0]
@@ -672,8 +681,9 @@ class Anonymiser:
                 if len(w) > 1:
                     self.person_tokens.setdefault(_norm(w), r)
             return s
-        if not parts:
-            return s
+        if not parts:   # no capitalised words: perhaps an account's name ("tpomfrey") found elsewhere
+            core = s.strip()
+            return s.replace(core, self.ident(core)) if len(core) >= 4 and core in self.ids else s
         out, at = [], 0
         for a, b, w, r in parts:
             out.append(s[at:a])
@@ -802,6 +812,46 @@ class Anonymiser:
                 d = d - 9 if d > 9 else d
             total += d
         return body + str((10 - total % 10) % 10)
+
+    def username(self, s):
+        """An account's name (who wrote an entry, who opened the profile): a made-up one, the same everywhere, even
+        when it is short. Known from pass 1, so the same name in free text is replaced too."""
+        if not isinstance(s, str) or not s.strip():
+            return s
+        if "@" in s:
+            return self.email(s)
+        core = s.strip()
+        if self.collecting:
+            if not self.ids.get(core):
+                r = self.rng("user", core)
+                for _ in range(100):
+                    fake = f"{r.choice(GIVEN).lower()}{r.randint(10, 99)}"
+                    if fake not in self.used_ids and fake != core:
+                        break
+                self.ids[core] = fake
+                self.used_ids.add(fake)
+            return s
+        self.count("identifiers")
+        return s.replace(core, self.ids.get(core) or core)
+
+    def ip(self, s):
+        """An IP address: a made-up one from the ranges kept for documentation (192.0.2.x, 198.51.100.x,
+        203.0.113.x, 2001:db8::), the same for the same address. A loopback address says nothing and is kept."""
+        if not isinstance(s, str) or not s.strip() or self.collecting:
+            return s
+        parts = [p.strip() for p in s.split(",")]   # X-Forwarded-For: a list
+        out = []
+        for p in parts:
+            if p in ("127.0.0.1", "::1", "") or not re.fullmatch(r"[0-9A-Fa-f:.]+", p):
+                out.append(p)
+                continue
+            if p not in self.ips:
+                r = self.rng("ip", p)
+                self.ips[p] = (f"2001:db8::{r.getrandbits(16):x}:{r.getrandbits(16):x}" if ":" in p else
+                               f"{r.choice(('192.0.2', '198.51.100', '203.0.113'))}.{r.randint(1, 254)}")
+            out.append(self.ips[p])
+            self.count("identifiers")
+        return ", ".join(out) if len(parts) > 1 else s.replace(parts[0], out[0])
 
     def phone(self, s):
         if not isinstance(s, str) or not any(c.isdigit() for c in s):
@@ -1196,6 +1246,8 @@ class Anonymiser:
             return t[:t.index(":") + 1] + ","   # an empty data: address
         if kind == "EM":
             return self.email(t)
+        if kind == "IP":
+            return self.ip(t)
         if kind == "KID":
             return self.ident(t)
         if kind == "KPH":
@@ -1480,7 +1532,7 @@ class Anonymiser:
         kl = k.lower() if isinstance(k, str) else ""
         kn = kl.replace("_", "").replace("-", "").replace(" ", "")
         if isinstance(x, (int, float)):
-            if self._id_key(k) and not (rt and kl == "id"):
+            if (self._id_key(k) and not (rt and kl == "id")) or kn in ID_IF_DIGIT:
                 return self.ident(x)
             if PHONE_KEY.search(kn) and not kn.endswith(("type", "use")):
                 return self.phone(x)
@@ -1502,6 +1554,12 @@ class Anonymiser:
         if kn.endswith("uid") and re.fullmatch(r"(?:urn:oid:)?\d+(?:\.\d+)+", x):   # a DICOM study's or series' UID
             pre = "urn:oid:" if x.startswith("urn:oid:") else ""
             return pre + self.oid(x[len(pre):])
+        if kn in USER_KEYS:
+            return self.username(x)
+        if kn in IP_KEYS:
+            return self.ip(x)
+        if kn in ID_IF_DIGIT and any(c.isdigit() for c in x):
+            return self.ident(x)
         if kn == "npi" or self._id_key(k):
             if self.keep_orgs and (rt in ORG_RT or self._context(path, rt, parent) == "org"):
                 return x
@@ -2217,6 +2275,9 @@ class Run:
                 tree.not_json.add(rel)
             text_file(an, dst, text, enc, bom)
             return
+        if self._activity_log(obj):
+            raise Skip("Sanguity's activity log (who opened the profile, when and from where), which isn't needed to "
+                       "write an importer")
         if an.collecting and not self._known_json(obj):
             tree.unknown.add(rel)
         new = an.json_doc(obj)
@@ -2233,13 +2294,21 @@ class Run:
         write_text(dst, body + ("\n" if text.endswith("\n") else ""), enc, bom)
 
     @staticmethod
+    def _activity_log(obj):
+        """Sanguity's activity.json (an owner's Export everything): [{at, actor, action, detail, ip}]."""
+        return (isinstance(obj, list) and bool(obj) and
+                all(isinstance(e, dict) and {"at", "actor", "action"} <= set(e) for e in obj))
+
+    @staticmethod
     def _known_json(obj):
+        """A format whose fields the tool knows; any other is cleaned by the general rules, and the report says so."""
         if isinstance(obj, dict):
             keys = set(obj)
             return bool(keys & {"resourceType", "events", "groups", "details", "letters", "users", "list", "data",
                                 "admissions", "departments"}) or any(isinstance(v, dict) and "messages" in v
-                                                                     for v in obj.values())
-        return isinstance(obj, list)
+                                                                     for v in obj.values()) \
+                or str(obj.get("_format", "")).startswith("sanguity-settings")
+        return isinstance(obj, list) and bool(obj) and all(isinstance(e, dict) and "resourceType" in e for e in obj)
 
 
 def write_zip(src_dir, dst):

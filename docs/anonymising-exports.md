@@ -59,6 +59,8 @@ Look these over before you share the copy:
 | **Notes and messages**: message bodies and subjects, letters, comments, clinical notes, narrative paragraphs in C-CDA, impressions and conclusions | "Text removed." A note that holds markup (HTML or XML) keeps none of it: the attributes, comments and pictures inside its tags hold as much as its text, so only a note that is one element keeps that element (a FHIR narrative is still `<div xmlns="http://www.w3.org/1999/xhtml">Text removed.</div>`). Text files and web pages in the export (`.txt`, `.html`) are replaced the same way, except a `.txt` that holds a table, which is read as one. |
 | **Documents**: PDFs, pictures, scans; documents embedded as base64, XML ones too (a C-CDA attached to a FHIR DocumentReference); pictures inside a page or a field (`data:` addresses) | A placeholder of the same type: a one-page PDF saying "Document removed by anonymise.py", a one-pixel image, an XML file that says the same. An embedded XML document isn't cleaned like a C-CDA file in the export: it is replaced whole. A `data:` address becomes an empty one (`data:,`). Other document types (Word, TIFF, HEIC...) become empty files. The file names stay (cleaned), so the records that link to them still do. |
 | **Workout routes** (`.gpx` and other location tracks) | Left out: they show where you live and go. |
+| **Accounts and IP addresses**: who wrote or changed an entry (`by`, `changed_by`, `actor`), an `ip` field, an IPv4 address in text | Made-up account names, the same everywhere (and in free text once found), and made-up addresses from the ranges kept for documentation (`192.0.2.x`, `2001:db8::`). |
+| **Sanguity's own export** | Its activity log (`activity.json`: who opened the profile, when and from where) is left out. Times an entry was written or changed (`at`, `changed`) move with the dates; member and group numbers on insurance plans (even short ones, `482915`, `ABC-12-345`) and the policyholder are replaced; the emergency card's name is a person's and its typed lines are notes. |
 | **Comments inside XML files** | Left out. |
 | **File and folder names** | Changed the same way as the contents, so a path in a record still points to its file. |
 
@@ -85,6 +87,11 @@ like the organisation's name it says where you get care, so it is replaced too, 
 
 Be clear about the limits: they are why the checklist below matters.
 
+**What it doesn't promise.** It doesn't promise that nobody can tell the copy is yours: it replaces what it
+recognises, where it looks, and nothing else. It doesn't promise that every date is hidden (the shift can be
+undone, below), that free text it keeps is clean, or that a file in a format it doesn't know, or a part of a file
+it can't read, holds nothing of yours: the report lists those, and what it left out, and you check the rest.
+
 - **Free text is the weak spot.** A name mentioned only in passing ("my sister Ana drove me home", "saw Kim at the
   front desk") isn't recognised, nor is a place, an employer, a school or a rare event. That is why notes are
   replaced by default. Text it keeps (table cells in a C-CDA, short descriptions, and everything with
@@ -95,6 +102,7 @@ Be clear about the limits: they are why the checklist below matters.
   a code of letters and four or more digits, are replaced; so is a number after "MRN", "ID", "Member", "Account" and
   the like. A bare four- to six-digit number in a sentence is kept, unless the same number appears as an
   identifier somewhere else in the export.
+- **IPv6 addresses** in free text are kept (one in a field named `ip` or the like is replaced).
 - **Dates it can't read**: "the 3rd", "last Tuesday", "two weeks ago", a year on its own ("since 2010" in a
   sentence), month names in other languages ("23. Juni 1978", "14 septembre"), a date run into other digits.
   Dates that look like dates but aren't real ones (31 April) are kept and counted in the report.
