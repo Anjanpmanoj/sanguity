@@ -364,7 +364,8 @@ class Payments(Written):
 
     def test_signs_from_a_files_own_columns(self):   # #1199
         """A bank's Debit and Credit, a budgeting app's Outflow and Inflow, a Transaction Type of debit or credit: each
-        row says which it is, whatever most amounts are, and there's nothing to flip"""
+        row says which it is, whatever most amounts are, and there's nothing to flip; a row whose Transaction Type doesn't
+        say goes by the file's signs, and those can be flipped"""
         bank = self.pays("Date,Description,Debit,Credit,Balance\n2026-05-01,Lakeside Clinic,40.00,,960.00\n"
                          "2026-05-02,Lakeside Clinic,,15.00,975.00\n2026-05-03,Corner Pharmacy,-12.50,,962.50\n")
         self.assertEqual(sorted(a for _, a in self.amounts(bank)), [-15.0, 12.5, 40.0])
@@ -378,6 +379,36 @@ class Payments(Written):
                          "5/04/2026,Lakeside Clinic,LAKESIDE CLINIC,10.00,credit,Doctor,Visa\n")
         self.assertEqual(self.amounts(mint), [("Lakeside Clinic", 40.0), ("Lakeside Clinic", -10.0)])
         self.assertFalse([x for x in (bank, ynab, mint) if "signs" in x])
+        # a Transaction Type left blank, or not a debit or credit word (POS), says nothing: those rows go by the file's signs
+        blank = self.pays("Date,Payee,Amount,Transaction Type\n2026-01-10,Lakeside Clinic,-40.00,\n2026-02-11,Corner Pharmacy,-12.50,\n")
+        self.assertEqual([a for _, a in self.amounts(blank)], [40.0, 12.5])
+        self.assertTrue(any("every amount is negative" in w for w in blank["warnings"]), blank["warnings"])
+        pos = self.pays("Date,Payee,Amount,Transaction Type\n2026-01-10,Lakeside Clinic,-40.00,POS\n"
+                        "2026-02-11,Corner Pharmacy,15.00,ACH_CREDIT\n2026-02-12,Corner Pharmacy,-12.50,POS\n")
+        self.assertEqual(self.amounts(pos), [("Lakeside Clinic", 40.0), ("Corner Pharmacy", -15.0), ("Corner Pharmacy", 12.5)])
+        self.assertEqual(pos["signs"]["payments.csv"], {"out": "negative", "payments": 2, "refunds": 0, "chosen": False})
+        self.assertIn("payments.csv: 2 rows with a blank or unknown Transaction Type were read by the file's signs, negative "
+                      "amounts as money paid out, as most of the file's amounts are negative.", pos["warnings"])
+        flipped = self.pays("Date,Payee,Amount,Transaction Type\n2026-01-10,Lakeside Clinic,-40.00,POS\n"
+                            "2026-02-11,Corner Pharmacy,15.00,ACH_CREDIT\n2026-02-12,Corner Pharmacy,-12.50,POS\n", money_out="positive")
+        self.assertEqual([a for _, a in self.amounts(flipped)], [-40.0, -15.0, -12.5], "the flip turns the unsaid rows only")
+        part = self.pays("Date,Payee,Amount,Transaction Type\n2026-01-10,Lakeside Clinic,-40.00,debit\n"
+                         "2026-02-11,Corner Pharmacy,-12.50,\n2026-02-12,Corner Pharmacy,10,\n")
+        self.assertEqual([a for _, a in self.amounts(part)], [40.0, 12.5, -10.0])
+        self.assertEqual(part["signs"]["payments.csv"]["refunds"], 1)
+
+    def test_a_money_in_column_that_isnt_money(self):   # #1199
+        """A Refund column of Yes and No isn't money in: the amounts keep their signs, read by the file's; an HSA's
+        Deposit column is contributions, not refunds, and isn't read as payments at all"""
+        flag = self.pays("Date,Payee,Amount,Refund\n2026-01-10,Lakeside Clinic,40.00,No\n2026-02-11,Corner Pharmacy,-12.50,Yes\n"
+                         "2026-02-12,Corner Pharmacy,30,No\n")
+        self.assertEqual([a for _, a in self.amounts(flag)], [40.0, -12.5, 30.0])
+        self.assertEqual(flag["signs"]["payments.csv"]["refunds"], 1)
+        hsa = self.pays("Date,Description,Withdrawal,Deposit,Balance\n2026-01-05,Payroll contribution,,200.00,200.00\n"
+                        "2026-01-10,Lakeside Clinic,40.00,,160.00\n2026-02-05,Payroll contribution,,200.00,360.00\n"
+                        "2026-02-11,Corner Pharmacy,12.50,,347.50\n")
+        self.assertEqual(self.amounts(hsa), [("Lakeside Clinic", 40.0), ("Corner Pharmacy", 12.5)])
+        self.assertTrue(any("no amount that could be read" in w for w in hsa["warnings"]), hsa["warnings"])
 
 
 if __name__ == "__main__":

@@ -4217,8 +4217,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A payments spreadsheet with both signs is read by the file as a whole: the sign most amounts have is money paid
   out and the others refunds (a budgeting app's export with one refund row no longer turns every payment into a
   refund, nor adds an overlapping export's payments again); a bank's Debit and Credit, a budgeting app's Outflow and
-  Inflow, or a Transaction Type say it row by row. The review says how it read each file, and reads it the other
-  way with one button (#1199).
+  Inflow, or a Transaction Type say it row by row. A blank or unknown Transaction Type (POS) goes by the file's
+  signs, a Yes/No Refund column isn't money in, and an HSA's Deposits (contributions) aren't refunds. The review says
+  how it read each file, and reads it the other way with one button (#1199).
 - Costs' tax-year report says the year's figures after a change to the payments or bills (a payment marked as two,
   a bill saved), not the ones fetched before it, so its line always says what the zip holds (#1199).
 ### Removed
