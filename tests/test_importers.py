@@ -206,6 +206,8 @@ class Fixtures(unittest.TestCase):
                 from server import sandbox
                 here = reg.read(lambda found: None, None, files, False)
                 there = sandbox.run("server.importers:read", None, files, False)
+                for r in (here, there):   # a watch summary's "updated" is when it was read, to the second
+                    (r["data"].get("watch") or {}).pop("updated", None)
                 self.assertEqual(typed(there), typed(here))
 
 
