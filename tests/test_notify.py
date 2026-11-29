@@ -437,6 +437,14 @@ class Notify(unittest.TestCase):
         # the page says it, for each of the three: subscribe again
         page = open(os.path.join(ROOT, "www", "js", "account.js"), encoding="utf-8").read()
         self.assertEqual(page.count("topicGone(r.notify_topic)"), 3)
+        # with the server since unset, the topic is still made new, but the reply doesn't say so: the page's
+        # Notifications section isn't shown, so it couldn't be subscribed to there
+        settings.clear(db, ["notify.url"], "install")
+        before = notify.topic(db, self.uid["kim"], make=False)
+        r = kim.post("/api/sessions/revoke-others", headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertNotIn("notify_topic", r.json())
+        self.assertNotEqual(notify.topic(db, self.uid["kim"], make=False), before)
         db.execute("DELETE FROM notify_topics WHERE user_id=?", (self.uid["kim"],))
         r = kim.post("/api/sessions/revoke-others", headers=H)
         self.assertNotIn("notify_topic", r.json())

@@ -1013,8 +1013,10 @@ def change_password(body: PasswordChange, request: Request, s=Depends(any_user),
 
 
 def _topic_new(renewed):
-    """(#1194) A reply's word that the person's notification topic is new, for the page to say: subscribe again."""
-    return {"notify_topic": True} if renewed else {}
+    """(#1194) A reply's word that the person's notification topic is new, for the page to say: subscribe again; only
+    while a notification server is set, as the page's Notifications section is only then shown (renewed either way)."""
+    from . import notify
+    return {"notify_topic": True} if renewed and notify.configured() else {}
 
 
 class FreshCheck(BaseModel):
