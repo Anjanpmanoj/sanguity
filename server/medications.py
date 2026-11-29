@@ -59,7 +59,8 @@ _CUT = re.compile(rf"[(\[]|(?<![a-z\d-])\d(?!\d*-[a-z])|(?<=[a-z]{{2}})\d|\b(?:{
 # "0.025 MG/HR", "50 mcg/dose", "100 mg/5 mL"), which is one medication's
 _DENOM = r"actuat\w*|hr|hrs|hours?|h|doses?|day|kg|puffs?|sprays?|inh\w*|ml|l|g|gm|grams?"
 _AND = re.compile(rf"\s[/+]\s|(?<![a-z])(?:mg|mcg|ml|meq|g|units?|iu|%)\s*[-/]\s*(?=(?!(?:{_DENOM})\b)[a-z][a-z\s-]*\d)", re.I)
-_WORD = re.compile(r"\d+-[a-z][a-z'-]*|[a-z][a-z'-]*\d*")
+# (a number's word starts at its first digit: tried at each digit of a long run, it read the run again each time)
+_WORD = re.compile(r"(?<!\d)\d+-[a-z][a-z'-]*|[a-z][a-z'-]*\d*")
 _OLD_STRENGTH = re.compile(rf"[\d(\[]|\b(?:{_FORM})\b", re.I)
 
 
