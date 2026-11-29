@@ -220,7 +220,8 @@ storeOn("medications", () => { const m = medShown(); if (m) medAgain(m); });
 const MED_FORM = "tab|tabs|tablet|tablets|cap|caps|capsule|capsules|oral|solution|injection|suspension|cream|ointment|patch|inhaler|er|xr|sr|dr|hcl|hydrochloride|sodium|calcium|potassium|mg|mcg|ml";
 const MED_FORM_WORD = new RegExp(`^(?:${MED_FORM}|meq|units?|iu|g)$`);
 const MED_CUT = new RegExp(`[(\\[]|(?<![a-z\\d-])\\d(?!\\d*-[a-z])|(?<=[a-z]{2})\\d|\\b(?:${MED_FORM})\\b`, "gi");
-const MED_AND = /\s[/+]\s|(?<![a-z])(?:mg|mcg|ml|meq|g|units?|iu|%)\s*[-/]\s*(?=[a-z])/i;
+const MED_DENOM = "actuat\\w*|hr|hrs|hours?|h|doses?|day|kg|puffs?|sprays?|inh\\w*|ml|l";
+const MED_AND = new RegExp(`\\s[/+]\\s|(?<![a-z])(?:mg|mcg|ml|meq|g|units?|iu|%)\\s*[-/]\\s*(?=(?!(?:${MED_DENOM})\\b)[a-z][a-z\\s-]*\\d)`, "i");
 const medWords = t => (t.toLowerCase().match(/\d+-[a-z][a-z'-]*|[a-z][a-z'-]*\d*/g) || [])
   .filter(w => w.replace(/^[-']+|[-']+$/g, "")).map(w => /\d$/.test(w) ? w : w.replace(/[-']+$/, ""));
 function medHead(t) {

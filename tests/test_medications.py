@@ -66,7 +66,13 @@ class Rules(unittest.TestCase):
             self.assertNotEqual(k(a), k(b), (a, b))
         for a, b in (("Vitamin B12 1000 mcg tablet", "VITAMIN B-12 500MCG TAB"), ("Potassium chloride ER 20 mEq tablet", "Potassium chloride ER 10 mEq tablet"),
                      ("Amlodipine 5 mg-benazepril 20 mg capsule", "Amlodipine-benazepril 5-20 mg capsule"), ("Insulin glargine 100 unit/mL", "Insulin glargine"),
-                     ("Losartan potassium 50 mg", "Losartan 100 mg tablet"), ("Humalog Mix 75/25", "Humalog Mix 50/50"), ("5-fluorouracil cream", "5-Fluorouracil 5% cream")):
+                     ("Losartan potassium 50 mg", "Losartan 100 mg tablet"), ("Humalog Mix 75/25", "Humalog Mix 50/50"), ("5-fluorouracil cream", "5-Fluorouracil 5% cream"),
+                     # a unit's denominator isn't a second ingredient (RxNorm names)
+                     ("albuterol 0.09 MG/ACTUAT Metered Dose Inhaler", "Albuterol 90 mcg inhaler"),
+                     ("fluticasone propionate 0.05 MG/ACTUAT Nasal Spray", "Fluticasone propionate 50 mcg nasal spray"),
+                     ("fentanyl 0.025 MG/HR Transdermal System", "Fentanyl 25 mcg/hr patch"),
+                     ("Fluticasone-salmeterol 250-50 mcg/dose inhaler", "fluticasone-salmeterol"),
+                     ("Amoxicillin 250 MG/5ML Oral Suspension", "Amoxicillin 500 mg capsule")):
             self.assertEqual(k(a), k(b), (a, b))
         self.assertEqual([k(n) for n in ("Vitamin B12 1000 mcg tablet", "Potassium chloride ER 20 mEq tablet", "Sodium chloride 0.9% nasal spray",
                                          "Amlodipine 5 mg-benazepril 20 mg capsule", "Oral rehydration salts")],
