@@ -740,6 +740,12 @@ class OwnExport(unittest.TestCase):
         self.assertNotIn("203.0.113.77", an.text("signed in from 203.0.113.77."))
         self.assertEqual(an.ip("127.0.0.1"), "127.0.0.1")
         self.assertEqual(an.ip("203.0.113.77, 10.1.2.3"), ", ".join(an.ip(x) for x in ("203.0.113.77", "10.1.2.3")))
+        an = A.Anonymiser(seed=SEED)   # an account named for a month, before a number
+        an.json_doc({"journal": [{"by": "june"}, {"by": "tpomfrey"}]})
+        an.finish_collecting()
+        said = an.text("dose logged by june 5 mg, tpomfrey agreed")
+        self.assertNotIn("june", said)
+        self.assertIn(" 5 mg, ", said)
         self.assertTrue(A.Run._known_json([{"resourceType": "Patient"}]))
         self.assertFalse(A.Run._known_json([{"at": 1, "who": "x"}]), "any list isn't a format it knows")
 

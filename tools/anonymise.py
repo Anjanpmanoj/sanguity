@@ -1076,6 +1076,8 @@ class Anonymiser:
             mo, d = self._month_no(g("n5")), int(g("d5"))
             if g("y5") is None:
                 if g("n5").islower() or self.collecting:   # "may 5" is probably not a date
+                    if not self.collecting and g("n5") in self.ids:   # but "june" may be someone's account name
+                        return self.ident(g("n5")) + m.group()[len(g("n5")):]
                     return m.group()
                 try:
                     new = date(2000 if (mo, d) == (2, 29) else 2001, mo, d) + self.offset
