@@ -4319,6 +4319,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   buttons stay on the screen, the buttons under the box at 320 to 412 px (#1197).
 - Settings → Notifications: the topic's address wraps instead of running past a phone's screen, and so does any long
   address, path or word elsewhere (#1197).
+- Dashboard → Key labs on a phone with larger text: each lab's name keeps its room, its count and ⋯ under it, instead of
+  a letter or two a line (#1197).
 
 ### Upgrade notes
 

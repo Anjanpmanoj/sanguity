@@ -5073,6 +5073,31 @@ def closing_1197_check(check, browser, base, cookies):
         check("…Settings → Notifications with a long topic address: no wider than the screen at 320, 375 and 412 px with text at 200% and as usual, "
               "Copy and Send a test on it (#1197 items 3 and 4: 349 px at 320 as usual, 670 px at 200%)", not got, got)
 
+        # ---- item 5: the Dashboard's Key labs rows on a phone: the name 6 em wide at least (or the row's width), its
+        # count and ⋯ under it at 200%; one line as usual
+        page.goto(base + "/sharing.html?profile=1#dashboard")
+        page.wait_for_selector(".set-order.has-more .set-name", state="attached", timeout=20000)
+        ROWS = r"""() => [...document.querySelectorAll('.set-order.has-more li:not(.muted)')].filter(li => li.checkVisibility()).map(li => {
+          const n = li.querySelector('.set-name'), r = e => e.getBoundingClientRect(), cs = getComputedStyle(li), em = parseFloat(getComputedStyle(n).fontSize);
+          const box = li.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          const kids = [...li.children].filter(e => e.checkVisibility() && r(e).width > 2), tops = new Set(kids.map(e => r(e).top + r(e).height / 2 < r(n).bottom ? 1 : 2));
+          return {name: n.textContent, w: Math.round(r(n).width), floor: Math.round(Math.min(6 * em, box)), lines: tops.size}; })"""
+        bad5, n5 = {}, 0
+        for w in (320, 360, 412):
+            page.set_viewport_size({"width": w, "height": 900})
+            for big in (True, False):
+                js(ADOPT_CSS_JS, BIG_TEXT_CSS if big else "")
+                page.wait_for_timeout(200)
+                rows = js(ROWS)
+                n5 += len(rows)
+                for x in rows:
+                    if x["w"] + 1 < x["floor"] or (not big and x["lines"] != 1):
+                        bad5[f"{x['name']} at {w} px{', 200%' if big else ''}"] = x
+        js(ADOPT_CSS_JS, "")
+        page.set_viewport_size({"width": 1400, "height": 900})
+        check("…the Dashboard's Key labs rows at 320, 360 and 412 px: each lab's name at least 6 em wide (or the row's width) with text at 200%, "
+              "its count and ⋯ under it; one line as usual (#1197 item 5: 28 px wide at 320 px, a letter or two a line)", n5 >= 12 and not bad5, bad5 or n5)
+
     except Exception as e:
         check("The closing check's layout and contrast fixes (#1197) ran", False, stopped(e))
     finally:

@@ -1266,8 +1266,8 @@ dialog.ins-desk:not([open]){display:none}
 @media (max-width:600px){
   .sets .set-top h1{font-size:var(--fs-5)}
   .sets .set-order.has-more{padding-left:0}
-  .sets .set-order.has-more li:not(.muted){flex-wrap:nowrap;gap:var(--sp-2)}
-  .sets .set-order.has-more .set-name{flex:1 1 auto}
+  .sets .set-order.has-more li:not(.muted){gap:var(--sp-2)}
+  .sets .set-order.has-more .set-name{flex:1 1 0;min-width:min(6em,100%)}   /* one line as usual; with larger text the name keeps 6 em, its count and ⋯ under it (#1197: 28 px, a letter a line) */
   .sets .set-order.has-more .set-count{white-space:nowrap}
   .sets .set-order.has-more .set-acts{display:none}
   .sets .set-order.has-more .set-more{display:block}
