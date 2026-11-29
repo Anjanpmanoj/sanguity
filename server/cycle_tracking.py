@@ -207,8 +207,9 @@ def imported(db, pid):
 def strip_uploads(db, pid, upload_id=None, on=False):
     """Write a profile's uploaded Apple Health exports again without what isn't kept (#555): sexual activity always,
     and while tracking is off (on False) every cycle record and basal body temperature, as the receiver leaves them out
-    of a phone's upload (cycle.strip): each export.xml among its ready uploads (or upload_id's alone), streamed, the
-    rest of it as it was. Called when tracking is turned off or everything deleted (drop_imported), and as an upload is
+    of a phone's upload (cycle.strip): each Apple Health export among its ready uploads (or upload_id's alone), whatever
+    its .xml file is called (#1205, as apple_health._export_file reads it: <HealthData in its head), streamed, the rest
+    of it as it was. Called when tracking is turned off or everything deleted (drop_imported), and as an upload is
     finished (routes_uploads.py, export.py), so an upload holds none while it's off. One that can't be read (not
     well-formed, entities) is left as it came: its import refuses it, and the upload goes with that (#547). Returns
     how many records were left out."""
@@ -218,8 +219,8 @@ def strip_uploads(db, pid, upload_id=None, on=False):
     n = 0
     for (uid,) in db.execute(q, (pid,) + ((upload_id,) if upload_id is not None else ())).fetchall():
         for rel in uploads.manifest(db, pid, uid):
-            if rel.rsplit("/", 1)[-1].lower() != "export.xml":
-                continue
+            if not rel.lower().endswith(".xml"):   # any name (#1205: an iPhone in another language names it so, as
+                continue   # "eksport.xml"; or "export (1).xml"), as the importer reads it: <HealthData in its head
             try:
                 n += uploads.rewrite(db, pid, uid, rel, lambda pieces, write: apple_health.without(_health_data(pieces), write, types))
             except (ValueError, uploads.UploadError, crypto.KeyError_, OSError):
@@ -255,7 +256,7 @@ def strip_old(db):
 
 
 def _health_data(pieces):
-    """An export.xml's pieces, refused (ValueError) unless it's an Apple Health export: <HealthData in its head."""
+    """An uploaded .xml file's pieces, refused (ValueError) unless it's an Apple Health export: <HealthData in its head."""
     head, it = bytearray(), iter(pieces)
     for piece in it:
         head += piece

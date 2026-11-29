@@ -4243,7 +4243,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   people who ticked it, each for their own feed, never in another member's (a viewer's Minimal feed included); a
   save changes only the saver's own choice, one whose chooser can no longer view the profile ends, an owner can end
   anyone's, and one ticked before is its author's while nobody else has changed it since (#1194).
-
+- An uploaded Apple Health export whose file isn't named export.xml (an iPhone in another language's, or a renamed one) is written again without sexual activity, and its cycle records while tracking is off, as an export.xml is (#1205).
 ### Upgrade notes
 
 From an install made before accounts:

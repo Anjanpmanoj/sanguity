@@ -866,6 +866,64 @@ class App(unittest.TestCase):
             db.close()
 
 
+    def _upload(self, pid, files, zipped=False):
+        """Upload files as the page does (zipped: as one zip, unpacked as it's finished); the upload's id."""
+        c = self.c["robin"]
+        if zipped:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                for rel, body in files.items():
+                    z.writestr(rel, body)
+            files = {"export.zip": buf.getvalue()}
+        up = c.post(f"/api/profiles/{pid}/uploads", headers=H).json()["id"]
+        for rel, body in files.items():
+            self.assertEqual(c.put(f"/api/profiles/{pid}/uploads/{up}/files", params={"path": rel}, content=body,
+                                   headers={**H, "Content-Type": "application/octet-stream"}).status_code, 200)
+        r = c.post(f"/api/profiles/{pid}/uploads/{up}/finish", headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        return up
+
+    def _kept(self, pid, up=None):
+        """{(upload id, relpath): the sealed file's plaintext} of the profile's ready uploads (or up's alone)."""
+        from server import uploads
+        d = dbm.connect()
+        try:
+            return {(u, rel): crypto.read_file(p) for u, rel, p in uploads.stored_files(d, pid) if up in (None, u)}
+        finally:
+            d.close()
+
+    def test_9f_an_uploaded_export_whatever_its_file_is_called(self):   # #1205
+        """An Apple Health export whose file isn't named export.xml (an iPhone in another language names it so, as
+        "eksport.xml"; or one renamed "export (1).xml") was imported, as the importer reads any .xml with <HealthData
+        in its head, but never written again: its upload kept every sexual activity and cycle record with tracking off,
+        after it was turned off, and in Export everything. Now it's written again as an export.xml is."""
+        with open(os.path.join(ROOT, "tests", "fixtures", "apple_health", "apple_health_export", "export.xml"), "rb") as f:
+            src = f.read()
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Siv (fictional)", owner_id=self.uid["robin"])
+        finally:
+            db.close()
+        url = f"/api/profiles/{pid}/cycle"
+
+        def holds(xml):
+            return [w.decode() for w in HK_CYCLE + HK_NEVER if w in xml.lower()]
+        never = self._upload(pid, {"apple_health_export/eksport.xml": src}, zipped=True)   # tracking never on
+        renamed = self._upload(pid, {"Export (1).XML": src})
+        for up in (never, renamed):
+            (xml,) = self._kept(pid, up).values()
+            self.assertEqual(holds(xml), [], "off: written again without them, whatever it's called")
+            self.assertIn(b"HKQuantityTypeIdentifierStepCount", xml, "the rest as it was")
+        self.assertEqual(self.c["robin"].put(url, json={"on": True}, headers=H).status_code, 200)
+        on_up = self._upload(pid, {"apple_health_export/exportar.xml": src}, zipped=True)
+        (xml,) = self._kept(pid, on_up).values()
+        self.assertEqual(holds(xml), [w.decode() for w in HK_CYCLE], "on: its cycle records kept, sexual activity not")
+        self.assertEqual(self.c["robin"].put(url, json={"on": False}, headers=H).status_code, 200)
+        self.assertEqual([holds(x) for x in self._kept(pid).values()], [[]] * 3, "turned off: written again")
+        z = zipfile.ZipFile(io.BytesIO(self.c["robin"].get(f"/api/profiles/{pid}/export").content))
+        self.assertEqual([n for n in z.namelist() if holds(z.read(n))], [], "nor in Export everything")
+
+
 def watch_store_own(pid):
     from server import watch_store
     return watch_store.own_path(pid)
