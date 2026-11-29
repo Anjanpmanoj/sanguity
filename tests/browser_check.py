@@ -14173,10 +14173,11 @@ def main():
                 page.click("#dbody button:text-is('Mark done')")
                 page.wait_for_function("DATA.followups[0].done", timeout=20000)
                 settle(300)
-                listed1138.append(js("!!document.getElementById('ovFollowups')"))
+                # (#1201) off the card's open ones, and under its Done
+                listed1138.append(js("[document.querySelectorAll('#ovFollowups > [data-fu]').length, [...document.querySelectorAll('#ovFollowups details.fu-done [data-fu] .n')].map(n => n.textContent)]"))
                 text1138 += page.inner_text("#dbody")
-                check("…listed in the visit's drawer and on the Overview's card; done, off the card; no verdict words",
-                      listed1138 == [["Repeat bloodwork (fictional)"], ["Repeat bloodwork (fictional)"], False]
+                check("…listed in the visit's drawer and on the Overview's card; done, off the card's open ones, under its Done; no verdict words",
+                      listed1138 == [["Repeat bloodwork (fictional)"], ["Repeat bloodwork (fictional)"], [0, ["Repeat bloodwork (fictional)"]]]
                       and not re.search(r"(?i)\b(overdue|should|late|missed)\b", text1138), [listed1138, text1138])
                 page.click("#dbody button:text-is('Mark not done')")
                 page.wait_for_function("!DATA.followups[0].done", timeout=20000)
@@ -14283,13 +14284,13 @@ def main():
                       link1133[0] == "received" and re.fullmatch(r"\w{3} \d{1,2}, \d{4}, imported [\d,]+ records?", link1133[1] or "") is not None and link1133[2], link1133)
                 js("closeDrawer(); switchTab('overview')")
                 page.wait_for_timeout(300)
-                card1133 = [js("document.querySelectorAll('#ovFollowups [data-rq]').length")]
+                card1133 = [js("[document.querySelectorAll('#ovFollowups > [data-rq]').length, document.querySelectorAll('#ovFollowups details.fu-done [data-rq]').length]")]   # (#1201: under Done)
                 js("async () => { const r = DATA.requests[0]; await ownSend('PUT', `requests/${r.id}/import`, {import_id: null}); await ownSend('PUT', `requests/${r.id}`, {...r, status: 'waiting', received: null}); }")
                 settle(400)
                 card1133.append(js("[...document.querySelectorAll('#ovFollowups [data-rq] > span')].map(s => s.textContent)"))
                 text1133 = page.inner_text("#ovFollowups") + letter1133 + page.inner_text("#dbody")
-                check("…received, off the Overview; waiting, one line there: who, the date and the days; no verdict words",
-                      card1133[0] == 0 and card1133[1][0] == "Records request to Riverside Clinic (fictional)" and card1133[1][1].startswith("due by Feb 28, 2026")
+                check("…received, off the Overview's open ones (under its Done); waiting, one line there: who, the date and the days; no verdict words",
+                      card1133[0] == [0, 1] and card1133[1][0] == "Records request to Riverside Clinic (fictional)" and card1133[1][1].startswith("due by Feb 28, 2026")
                       and not re.search(r"(?i)\b(violation|overdue|illegal|breach|should)\b", text1133), [card1133, text1133])
                 bad1133, axe1133 = [], []
                 js("rqForm(DATA.requests[0])")
@@ -14312,6 +14313,51 @@ def main():
                 page.emulate_media(forced_colors="none")
                 page.keyboard.press("Escape")
                 check("…the form and the letter fit 412 px at 200% text, and pass axe-core's WCAG A and AA rules", not bad1133 and not axe1133, (bad1133 + axe1133)[:6])
+                # ---- #1201: a follow-up marked done that's about no record, and a request received or closed, stay reachable:
+                # under the Overview card's Done (n), each opening its own drawer (to read, change, reopen or remove it); the
+                # palette finds both, done ones too, and opens them, from another page too
+                js("""async () => { await ownSend('POST', 'followups', {text: 'Zebra done follow-up (fictional)', done: true});
+                    const r = DATA.requests[0]; await ownSend('PUT', `requests/${r.id}`, {...r, status: 'closed'}); }""")
+                js("closeDrawer(); switchTab('overview')")
+                settle(400)
+                done1201 = [js("[document.querySelector('#ovFollowups details.fu-done > summary')?.textContent, document.querySelectorAll('#ovFollowups > .ov-row').length]")]
+                page.click("#ovFollowups details.fu-done > summary")
+                settle(200)
+                done1201.append(js("[...document.querySelectorAll('#ovFollowups details.fu-done .ov-row')].map(r => [r.querySelector('.n').textContent, r.querySelector('.r')?.textContent.split(' ')[0]])"))
+                page.locator("#ovFollowups details.fu-done [data-fu]").click()
+                settle(300)
+                done1201.append(js("[document.getElementById('dtitle').textContent, [...document.querySelectorAll('#dbody .btns button')].some(b => b.textContent === 'Mark not done')]"))
+                page.keyboard.press("Escape")
+                settle(200)
+                page.locator("#ovFollowups details.fu-done [data-rq]").click()
+                settle(300)
+                done1201.append(js("[document.getElementById('dtitle').textContent, [...document.querySelectorAll('#dbody .btns button')].some(b => b.textContent === 'Edit')]"))
+                page.keyboard.press("Escape")
+                settle(200)
+                for q1201 in ("zebra done", "records request riverside"):
+                    js("q => SgPalette.open(q)", q1201)
+                    page.wait_for_selector("dialog.palette[open]", timeout=5000)
+                    settle(500)
+                    first1201 = js("document.querySelector('dialog.palette [role=option]')?.textContent.trim() || ''")
+                    page.keyboard.press("Enter")
+                    settle(400)
+                    done1201.append([first1201.split(", ")[0], js("document.getElementById('dtitle')?.textContent")])
+                    page.keyboard.press("Escape")
+                    settle(200)
+                page.goto(base + "/sharing.html?profile=1")
+                page.wait_for_selector("#addMenuBtn", timeout=20000)
+                js("SgPalette.open('zebra done')")
+                page.wait_for_function("[...document.querySelectorAll('dialog.palette [role=option]')].some(o => o.textContent.includes('Zebra done'))", timeout=20000)
+                page.keyboard.press("Enter")
+                page.wait_for_function("typeof booted !== 'undefined' && booted && document.getElementById('dtitle')?.textContent === 'Zebra done follow-up (fictional)'", timeout=20000)
+                settle(300)
+                done1201.append(js("state.tab"))
+                page.keyboard.press("Escape")
+                zeb1201, riv1201 = "Zebra done follow-up (fictional)", "Records request to Riverside Clinic (fictional)"
+                check("done follow-ups and received or closed requests under the Overview card's Done (n), each opening its drawer; the palette finds and opens them (#1201)",
+                      done1201 == [["Done (2)", 0], [[zeb1201, "done"], [riv1201, "closed"]], [zeb1201, True], [riv1201, True], [zeb1201, zeb1201], [riv1201, riv1201], "overview"],
+                      done1201)
+                js("async () => { for (const f of DATA.followups || []) await ownSend('DELETE', `followups/${f.id}`); }")
                 js("async () => { for (const r of DATA.requests || []) await ownSend('DELETE', `requests/${r.id}`); }")
                 settle(300)
                 page.goto(base + "/")

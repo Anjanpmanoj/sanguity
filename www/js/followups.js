@@ -2,7 +2,8 @@
    MRI", "repeat bloodwork in 3 months"), each with an optional date, the record it's about and done or not. DATA.followups
    lists them ({id, text, due, said, from, about: {id, title, t}, show, done, by...}). Its words say what was noted, never
    what's due: "You noted: repeat bloodwork by Jun 3", and a date that's gone by "date passed". Open ones are a card on
-   the Overview (fuCard) and in the drawer of the record each is about (fuDrawerPart); owners and editors add one there
+   the Overview (fuCard), done ones under its Done (n), and in the drawer of the record each is about (fuDrawerPart) and
+   the palette (palette.js, #1201); owners and editors add one there
    or from Add → Follow-up (#add-followup), and in its own drawer mark it done, change or remove it. Every change's reply
    carries the records whole, put in place (ownSend). Plain script, loaded by index.html after overview.js; all files
    share one global scope. */
@@ -36,22 +37,31 @@ async function ownSend(method, path, body, msg) {
 }
 const fuById = id => fuAll().find(f => f.id === id);
 const fuOrder = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.id - b.id;
-/* a follow-up as a row: its words, its date and how far off ("in 3 weeks", "date passed"), what it's about */
+/* a follow-up as a row: its words, its date and how far off ("in 3 weeks", "date passed"), or the day it was marked
+   done, and what it's about */
 function fuRow(f) {
+  const when = f.done ? (f.done_at ? `done ${fmtD(f.done_at * 1000)}` : "done") : f.due ? `by ${fmtD(dayTs(f.due))} · ${fuDue(f)}` : "";
   return el("div", {class: "ov-row", "data-fu": f.id, ...pressable(ev => openFrom(ev.currentTarget, () => openFollowup(f.id)))},
-    el("span", {class: "n", text: f.text}), f.due ? el("span", {class: "r"}, ...keepDates(`by ${fmtD(dayTs(f.due))} · ${fuDue(f)}`)) : null,
+    el("span", {class: "n", text: f.text}), when ? el("span", {class: "r"}, ...keepDates(when)) : null,
     f.about ? el("span", {class: "s", text: `From ${f.about.title}${f.about.t ? " · " + fmtD(dayTs(f.about.t)) : ""}`}) : null);
 }
 
 /* the Overview's card (in Today): the open follow-ups, the soonest first, and the open records requests (requests.js)
-   one line each; nothing when there are none */
+   one line each; then under Done (n) the follow-ups marked done, the latest first, and the requests received or
+   closed (#1201: once done, one with no record, or a request received, could never be opened again: read, changed,
+   reopened or removed); nothing when there are none at all */
+let fuDoneOpen = false;   // Done (n) open, kept as the card's drawn again
 function fuCard() {
   const open = fuAll().filter(f => !f.done).sort(fuOrder), reqs = typeof rqCardRows === "function" ? rqCardRows() : [];
-  if (!open.length && !reqs.length) return null;
+  const done = fuAll().filter(f => f.done).sort((a, b) => (b.done_at || 0) - (a.done_at || 0) || b.id - a.id), past = typeof rqDoneRows === "function" ? rqDoneRows() : [];
+  if (!open.length && !reqs.length && !done.length && !past.length) return null;
   const FEW = 4, card = el("div", {class: "card", id: "ovFollowups"}, el("h3", {text: "Follow-ups"}),
-    el("p", {class: "hint", text: reqs.length ? "What you noted to do, and records you asked for" : "What you noted to do"}));
+    el("p", {class: "hint", text: reqs.length || past.length ? "What you noted to do, and records you asked for" : "What you noted to do"}));
   card.append(...open.slice(0, FEW).map(fuRow), ...reqs);
-  if (open.length > FEW) card.append(el("p", {class: "hint mt-2", text: `${open.length - FEW} more noted`}));
+  // the rest, reachable too (#1201: "2 more noted" was words only)
+  if (open.length > FEW) card.append(el("details", {class: "mt-2"}, el("summary", {text: `${open.length - FEW} more noted`}), ...open.slice(FEW).map(fuRow)));
+  if (done.length || past.length) card.append(el("details", {class: "mt-2 fu-done", open: fuDoneOpen || null, ontoggle: ev => { fuDoneOpen = ev.target.open; }},
+    el("summary", {text: `Done (${done.length + past.length})`}), ...done.map(fuRow), ...past));
   if (canEdit()) card.append(el("button", {class: "btn mt-3 needs-server", type: "button", text: "Add a follow-up", onclick: () => fuForm(null)}));
   return card;
 }

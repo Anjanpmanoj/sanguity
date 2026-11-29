@@ -158,8 +158,17 @@ const SgPalette = (() => {
       for (const x of c.spans || []) cy(x.from + "T00:00:00", x.to + "T23:59:59", x, x.text);
       for (const x of c.marks || []) cy(x.day + "T12:00:00", x.day + "T12:00:00", x, x.app);
     }
-    return {labs: [...by.values()], events, meds: current(d.medications), steps: !!w?.metrics?.some(m => m && m.key === "steps" && m.pts?.length)};
+    return {labs: [...by.values()], events, own: ownOf(d), meds: current(d.medications), steps: !!w?.metrics?.some(m => m && m.key === "steps" && m.pts?.length)};
   }
+  /* (#1201) the person's follow-ups and records requests (followups.js, requests.js), done, received and closed ones
+     too: each found by its words and opened in its own drawer, where it's read, changed, reopened or removed */
+  const RQ_SAID = {waiting: "waiting", extended: "extended", received: "received", closed: "closed"};   // requests.js RQ_STATUS
+  const ownOf = d => [
+    ...(Array.isArray(d?.followups) ? d.followups : []).filter(f => f && f.text).map(f => ({kind: "followup", id: f.id, icon: "list-todo", title: f.text,
+      ctx: f.done ? "Follow-up · done" : "Follow-up", words: ["follow-up followup to do", f.about?.title].filter(Boolean).join(" ")})),
+    ...(Array.isArray(d?.requests) ? d.requests : []).filter(r => r && r.to).map(r => ({kind: "request", id: r.id, icon: "mail", title: `Records request to ${r.to}`,
+      ctx: `Records request · ${RQ_SAID[r.status] || r.status}`, words: "records request letter"}))];
+  const owned = () => onRecords ? (recs() && drawn() ? ownOf(DATA) : []) : REC && REC.own;
   /* the names of the medications the records list as current (meds.js mrCurrent), Log a dose's words */
   const current = ms => (Array.isArray(ms) ? ms : []).filter(m => m && m.spans?.at?.(-1)?.open).map(m => m.name);
   const medNames = () => (onRecords ? (recs() ? current(DATA.medications) : []) : REC?.meds || []).join(" ");
@@ -371,6 +380,8 @@ const SgPalette = (() => {
     if (L) groups.push(["Labs", ranked(L.map(s => ({icon: "test-tube-diagonal", title: s.shown, n: s.n, s: score(s.shown, [s.name, s.panel].join(" "), words),
       ctx: [s.shown !== s.name && "In the records: " + s.name, `${s.n} result${s.n === 1 ? "" : "s"}`].filter(Boolean).join(" · "), go: () => openLab(s.name)})),
       words, 8, (a, b) => b.n - a.n)]);
+    const O = owned();   // (#1201) follow-ups and records requests, done ones too
+    if (O?.length) groups.push(["Follow-ups and requests", ranked(O.map(x => ({...x, go: () => openOwn(x.kind, x.id)})), words, 6)]);
     if (E) {
       // the Timeline's own search: the whole of what's typed in an event's words (core.js matchQ); listed, those with
       // each word at the start of one of theirs, the most recent first; the rest through the Timeline's search
@@ -534,6 +545,13 @@ const SgPalette = (() => {
     keepFocus(() => pickTab("timeline"));   // what had focus before the palette opened, if it's drawn again: what the drawer gives it back to (#417)
     openEvent(e);
   }
+  /* (#1201) a follow-up or a records request: the Overview, with it open in its own drawer */
+  function openOwn(kind, id) {
+    if (!onRecords) return arrive(kind, id, "#overview");
+    const go = kind === "followup" ? openFollowup : openRequest;
+    keepFocus(() => pickTab("overview"));
+    go(id);
+  }
   /* the Timeline's search, for what was typed; focus on the list's heading, which says how many it shows. From another
      page (all), on everything on file, as the line said (tlCount, #470) */
   function timeline(q, all) {
@@ -576,7 +594,7 @@ const SgPalette = (() => {
     if (!w || (onRecords ? w.do === "new-link" : w.do !== "new-link")) return;
     try { sessionStorage.removeItem(KEY); } catch (e) {}
     if (String(w.pid || "") !== pid()) return;   // another profile since
-    ({lab: openLab, event: openEv, timeline: q => timeline(q, true), "new-link": newLink})[w.do]?.(w.v);
+    ({lab: openLab, event: openEv, followup: id => openOwn("followup", id), request: id => openOwn("request", id), timeline: q => timeline(q, true), "new-link": newLink})[w.do]?.(w.v);
   }
   if (page === "sharing.html") document.addEventListener("DOMContentLoaded", () => waitFor(() => pid(), resume));
   // the records page with none coming (app.js's empty card in place of the page, offline with no copy too): drawn again

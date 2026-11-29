@@ -4,7 +4,8 @@
    came in. DATA.requests lists them, each with its dates worked out by the server (due, due_first, due_ext, rule_words)
    and its import ({id, at, records}) when linked. Facts only: "Sent Mar 3 · response due by Apr 2 (US HIPAA, 30 days)",
    "Extended to May 2", "Past the date you set"; never a verdict, never legal advice. Open ones are a line each on the
-   Overview's Follow-ups card (rqCardRows); Add → Records request (#records-request) starts one; an import's result
+   Overview's Follow-ups card (rqCardRows), received or closed ones under its Done (rqDoneRows, #1201), and every one
+   in the palette (palette.js); Add → Records request (#records-request) starts one; an import's result
    on the Sources page links it (#link-import-<id>). Plain script, loaded by index.html after followups.js. */
 "use strict";
 const RQ_HOW = [["", "Not said"], ["portal", "Patient portal"], ["email", "Email"], ["fax", "Fax"], ["post", "Post"], ["in person", "In person"]];
@@ -25,14 +26,16 @@ function rqLeft(r) {
 }
 /* "Sent Mar 3 · response due by Apr 2 (US HIPAA, 30 days)" */
 const rqSays = r => `Sent ${rqD(r.sent)} · response due by ${rqD(r.due_first)} (${r.rule_words})`;
-/* the Overview's lines (followups.js fuCard): one per open request */
-function rqCardRows() {
-  return rqAll().filter(rqIsOpen).sort((a, b) => a.due.localeCompare(b.due)).map(r =>
-    el("div", {class: "ov-row", "data-rq": r.id, ...pressable(ev => openFrom(ev.currentTarget, () => openRequest(r.id)))},
-      el("span", {class: "n", text: `Records request to ${r.to}`}),
-      el("span", {class: "r"}, ...keepDates(`due by ${rqD(r.due)} · ${rqLeft(r)}`)),
-      el("span", {class: "s", text: `Sent ${rqD(r.sent)}${r.extended && r.due_ext ? ` · extended to ${rqD(r.due_ext)}` : ""}`})));
-}
+/* the Overview's lines (followups.js fuCard): one per open request, the soonest due first; and (rqDoneRows) one per
+   request received or closed, the latest sent first, under the card's Done (#1201: off the card, one could never be
+   opened again) */
+const rqRow = r => el("div", {class: "ov-row", "data-rq": r.id, ...pressable(ev => openFrom(ev.currentTarget, () => openRequest(r.id)))},
+  el("span", {class: "n", text: `Records request to ${r.to}`}),
+  el("span", {class: "r"}, ...keepDates(rqIsOpen(r) ? `due by ${rqD(r.due)} · ${rqLeft(r)}`
+    : `${rqWord(RQ_STATUS, r.status).toLowerCase()}${r.received ? " " + rqD(r.received) : ""}`)),
+  el("span", {class: "s", text: `Sent ${rqD(r.sent)}${r.extended && r.due_ext ? ` · extended to ${rqD(r.due_ext)}` : ""}`}));
+function rqCardRows() { return rqAll().filter(rqIsOpen).sort((a, b) => a.due.localeCompare(b.due)).map(rqRow); }
+function rqDoneRows() { return rqAll().filter(r => !rqIsOpen(r)).sort((a, b) => b.sent.localeCompare(a.sent) || b.id - a.id).map(rqRow); }
 const rqSource = r => r.import && DATA.imports?.[r.import.id];
 const rqSourceName = r => { const s = rqSource(r); return s ? s.name || s.label : "an import"; };
 

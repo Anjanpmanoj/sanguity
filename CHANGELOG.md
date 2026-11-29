@@ -4278,6 +4278,10 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - The visit summary's medication log counts each medication's doses against its own schedule, your own and renamed ones too, named as the Medications tab names it, and counts a renamed one's doses once (#1200).
 
 ### Fixed
+- A follow-up marked done, or a records request received or closed, no longer drops out of reach: the Overview's
+  Follow-ups card lists them under Done (n), each opening its drawer to read, change, reopen or remove it, and the
+  search palette finds every follow-up and request; open follow-ups past the first four are listed too, where "2 more
+  noted" was words only (#1201).
 - A file holding only family history can be saved: its review counts and lists the relatives ("Mother · Type 2
   diabetes mellitus") and its button adds them, where it showed nothing and a disabled "Nothing to add"; in a file
   with other records, the review, the result, Import history and the Undo now say the family history it brings (#1201).
