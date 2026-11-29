@@ -492,6 +492,11 @@ def info(db, pid):
                       **({"spot": {"id": r["spot_id"], "name": names[r["spot_id"]]}} if r["spot_id"] in names else {})} for r in rows}
 
 
+def of_entry(db, pid, jid):
+    """How many photos the entry has (#1201: one with photos isn't made a mood, journal.check)."""
+    return db.execute("SELECT COUNT(*) FROM journal_photos WHERE profile_id=? AND entry_id=?", (pid, jid)).fetchone()[0]
+
+
 def stored(db, pid):
     """[(photo id, its type, its sealed file)] of every photo an entry lists, for Export everything."""
     return [(r["id"], r["type"], _path(pid, r["file"])) for r in

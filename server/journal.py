@@ -150,7 +150,13 @@ def check(db, pid, e, keep_med=None, jid=None):
             raise JournalError("Give a mood, an energy level, or both.")
         if title or med or e.get("severity") is not None or e.get("photos"):
             raise JournalError("A mood entry has a mood, an energy level and a note, nothing else.")
-        day = [x for x in listing(db, pid) if x["kind"] == "mood" and x["t"] == t]
+        # (#1201) an entry with photos isn't made a mood: its photos (and a spot of only them) were deleted unsaid
+        n = photos_store.of_entry(db, pid, jid) if jid is not None else 0
+        if n:
+            raise JournalError(f"This entry has {n} photo{'s' if n > 1 else ''}, and a mood entry has none: to keep "
+                               f"{'them' if n > 1 else 'it'}, add the mood as an entry of its own, or remove "
+                               f"{'its photos' if n > 1 else 'its photo'} and save first.")
+        day =[x for x in listing(db, pid) if x["kind"] == "mood" and x["t"] == t]
         # a mood changed on its own day is fine, even beside a second one two saves at once left before #925
         if any(x["id"] != jid for x in day) and not any(x["id"] == jid for x in day):
             raise JournalError("There's a mood entry for that day already: change that one instead.")

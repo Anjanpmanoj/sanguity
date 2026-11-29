@@ -430,11 +430,17 @@ function journalForm(j, preset, back) {
     where.node, jRow2("Linked medication (optional)", med)].filter(Boolean);
   const moods = [mood.node, energy.node];
   const noteRow = jRow2("Note", note), timeRow = jRow2("Time (optional)", time);
+  // (#1201) a mood has no photos, so an entry that has some isn't made one (the server refuses: journal.check), said
+  // here as Mood is picked, under it; its photos were hidden, then deleted on Save unsaid
+  const saved = j?.photos?.length || 0;
+  const picsSaid = `This entry has ${saved > 1 ? saved + " photos" : "a photo"}, and a mood entry has none: to keep ${saved > 1 ? "them" : "it"}, add the mood as an entry of its own, or remove ${saved > 1 ? "its photos" : "its photo"} and save first.`;
+  const moodPics = saved ? el("p", {class: "hint", text: picsSaid, hidden: ""}) : null;
   const setKind = k => {
     kind = k;
     for (const b of kinds.children) { b.setAttribute("aria-checked", b.dataset.kind === k); b.tabIndex = b.dataset.kind === k ? 0 : -1; }
     for (const r of rated) r.hidden = k === "note" || k === "mood";
     for (const r of moods) r.hidden = k !== "mood";
+    if (moodPics && moodPics.hidden !== (k !== "mood")) { moodPics.hidden = k !== "mood"; if (k === "mood") announce(picsSaid); }
     photos.node.hidden = k === "mood"; timeRow.hidden = k === "mood";   // a mood is a day's, with no photos
     noteRow.querySelector("label").textContent = k === "note" ? "Note" : "Note (optional)";
     title.placeholder = k === "side_effect" ? "e.g. Nausea" : k === "symptom" ? "e.g. Headache" : "";
@@ -446,7 +452,7 @@ function journalForm(j, preset, back) {
   const form = el("form", {class: "jform", novalidate: true},
     el("div", {class: "jfield"}, el("span", {class: "jlabel", text: "Kind"}), kinds),
     el("div", {class: "jwhen"}, jRow2("Date", date), timeRow),
-    ...rated, ...moods, noteRow, photos.node,
+    ...rated, ...moods, moodPics, noteRow, photos.node,
     el("div", {class: "btns"}, el("button", {class: "btn primary", type: "submit", text: isNew ? "Add to journal" : "Save"}),
       el("button", {class: "btn", type: "button", text: "Cancel", onclick: () => back()})), msg);
   const reopen = isNew ? {created: true} : {entry: j.id, stale: said => jStale(j, msg, back, said, () => ({kind, t: date.value + (time.value ? "T" + time.value.slice(0, 5) : ""),

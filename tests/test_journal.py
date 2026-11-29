@@ -645,6 +645,30 @@ class Journal(unittest.TestCase):
         finally:
             db.close()
 
+    def test_an_entry_with_photos_doesnt_become_a_mood(self):
+        """#1201: Edit, Mood, Save sent the entry as a mood with no photos, and the server's attach() deleted its photos,
+        their files, and the spot whose only photo it was, with no word ("Saved."). A mood has no photos, so an entry
+        that has some isn't made one: refused, saying why, with its photos and spot kept; once its photos are removed
+        (each said "deleted once the entry is saved") it can be."""
+        sent = self.photo(JPEG)
+        jid = self.add(kind="note", t="2026-04-03", note="Fictional look", photos=[{"id": sent["id"], "alt": "", "spot": "Left forearm mole"}])["id"]
+        r = self.robin.put(self.url(f"/{jid}"), json={"kind": "mood", "t": "2026-04-03", "mood": 5, "energy": None, "note": "Fictional look"}, headers=H)
+        self.assertEqual(r.status_code, 400, r.text)
+        self.assertIn("photo", r.json()["detail"])
+        e = next(x for x in self.robin.get(self.url()).json()["entries"] if x["id"] == jid)
+        self.assertEqual((e["kind"], [p["id"] for p in e["photos"]], e["photos"][0]["spot"]["name"]), ("note", [sent["id"]], "Left forearm mole"))
+        self.assertEqual(self.robin.get(self.url(f"/photos/{sent['id']}")).status_code, 200, "its file kept")
+        db = dbm.connect()
+        try:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM journal_spots WHERE profile_id=?", (self.pid,)).fetchone()[0], 1, "and its spot")
+        finally:
+            db.close()
+        # its photo removed first (the page says it's deleted once saved): then it's a mood
+        self.assertEqual(self.robin.put(self.url(f"/{jid}"), json={"kind": "note", "t": "2026-04-03", "note": "Fictional look", "photos": []}, headers=H).status_code, 200)
+        r = self.robin.put(self.url(f"/{jid}"), json={"kind": "mood", "t": "2026-04-03", "mood": 5, "energy": None, "note": "Fictional look"}, headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["journal"][0]["kind"], "mood")
+
     def test_spots(self):   # #1139: one spot over time
         def entry(t, spot, note=""):
             sent = self.photo(JPEG)

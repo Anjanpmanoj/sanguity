@@ -4283,6 +4283,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   with other records, the review, the result, Import history and the Undo now say the family history it brings (#1201).
 - An Overview key-lab tile says a change as Labs > Latest and the lab panel do, to the places its results are printed
   with: PSA 0.018 then 0.021 was "no change" on the tile and "↑ 0.003" on Latest, and 0.012 then 0.018 "↑ 0.01" (#1201).
+- Changing a journal entry with photos to a Mood no longer deletes its photos, and the spot whose only photo it was,
+  with no word: a mood has no photos, so the form says so as Mood is picked and the server keeps the entry as it was;
+  remove its photos and save first, or add the mood as an entry of its own (#1201).
 
 ### Upgrade notes
 
