@@ -924,6 +924,49 @@ class App(unittest.TestCase):
         self.assertEqual([n for n in z.namelist() if holds(z.read(n))], [], "nor in Export everything")
 
 
+    def test_9g_an_export_unticked_leaves_out_an_uploaded_exports_cycle_records(self):   # #1205
+        """With tracking on, an uploaded Apple Health export keeps its cycle records (#555), and Export everything put
+        each upload's files in uploads/ as they're kept: with "Include the cycle records too" left unticked, the zip had
+        no cycle/cycle.json and its README said nothing, but the export.xml in it held every one. Now an Apple Health
+        export is handed out without them unless the box is ticked; with it ticked, as it's kept."""
+        with open(os.path.join(ROOT, "tests", "fixtures", "apple_health", "apple_health_export", "export.xml"), "rb") as f:
+            src = f.read()
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Tove (fictional)", owner_id=self.uid["robin"])
+            db.execute("INSERT INTO memberships(user_id, profile_id, role) VALUES(?, ?, 'editor')", (self.uid["lee"], pid))
+        finally:
+            db.close()
+        self.assertEqual(self.c["robin"].put(f"/api/profiles/{pid}/cycle", json={"on": True}, headers=H).status_code, 200)
+        up = self._upload(pid, {"apple_health_export/export.xml": src, "renamed.xml": src, "notes.txt": b"menstrualflow"})
+        self.assertIn(HK_CYCLE[0], self._kept(pid, up)[(up, "apple_health_export/export.xml")].lower(), "kept while on")
+
+        def holds(xml):
+            return [w.decode() for w in HK_CYCLE + HK_NEVER if w in xml.lower()]
+        for who in ("robin", "lee"):
+            r = self.c[who].get(f"/api/profiles/{pid}/export")
+            self.assertEqual(r.status_code, 200)
+            z = zipfile.ZipFile(io.BytesIO(r.content))
+            self.assertNotIn("cycle/cycle.json", z.namelist())
+            got = {n: z.read(n) for n in z.namelist() if n.startswith(f"uploads/{up}/")}
+            for rel in ("apple_health_export/export.xml", "renamed.xml"):
+                xml = got[f"uploads/{up}/{rel}"]
+                self.assertEqual(holds(xml), [], f"unticked: {rel} without them")
+                self.assertIn(b"HKQuantityTypeIdentifierStepCount", xml, "the rest as it's kept")
+                self.assertTrue(xml.rstrip().endswith(b"</HealthData>"), "whole")
+            self.assertEqual(got[f"uploads/{up}/notes.txt"], b"menstrualflow", "not an Apple Health export: as it's kept")
+            self.assertIn("without its cycle records", z.read("README.txt").decode(), "and the README says so")
+        z = zipfile.ZipFile(io.BytesIO(self.c["lee"].get(f"/api/profiles/{pid}/export?cycle=1").content))
+        self.assertEqual(holds(z.read(f"uploads/{up}/apple_health_export/export.xml")), [w.decode() for w in HK_CYCLE],
+                         "ticked: as it's kept, sexual activity never")
+        self.assertNotIn("without its cycle records", z.read("README.txt").decode())
+        # cut where it stops being readable: what's handed out holds none of them either way
+        broken = src.replace(b"</HealthData>", b"<Record type=\"HKCategoryTypeIdentifierMenstrualFlow\" value=\"1\"></HealthData>")
+        out = b"".join(cycle_tracking.handed_out("x/export.xml", (broken[i:i + 999] for i in range(0, len(broken), 999)), False))
+        self.assertEqual(holds(out), [])
+        self.assertEqual(b"".join(cycle_tracking.handed_out("a.xml", [b"<Notes/>"], False)), b"<Notes/>")
+
+
 def watch_store_own(pid):
     from server import watch_store
     return watch_store.own_path(pid)

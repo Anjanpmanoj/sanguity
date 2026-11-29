@@ -201,7 +201,19 @@ def without(pieces, write, types):
     no more memory than a piece and a record. Returns how many records were left out (0: nothing changed). An entity
     declaration, or XML that isn't well-formed, is refused (ValueError) before the end: what was written then is no
     copy to keep."""
+    left = {}
+    for b in stripped(pieces, types, left):
+        write(b)
+    return left["n"]
+
+
+def stripped(pieces, types, left=None):
+    """without() as a generator of what it writes, a piece at a time (Export everything's, #1205: each piece handed on
+    as the zip is streamed); left["n"] says how many records were left out once it's done. What it yielded before a
+    refusal (ValueError) holds none of those records."""
     from xml.parsers import expat
+    out = []
+    write = out.append
     p = expat.ParserCreate()
     p.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
     buf, at = bytearray(), {"base": 0, "out": 0, "final": 0, "depth": 0, "gap": None, "cut": None, "opened": False, "n": 0}
@@ -271,11 +283,15 @@ def without(pieces, write, types):
                 at["out"] = keep
             del buf[:at["out"] - at["base"]]
             at["base"] = at["out"]
+            yield from out
+            out.clear()
         p.Parse(b"", True)
     except expat.ExpatError as e:
         raise ValueError(f"export.xml isn't well-formed XML ({e}).") from None
-    write(bytes(buf[at["out"] - at["base"]:]))
-    return at["n"]
+    yield from out
+    yield bytes(buf[at["out"] - at["base"]:])
+    if left is not None:
+        left["n"] = at["n"]
 
 
 # ------------------------------------------------------------------ dates

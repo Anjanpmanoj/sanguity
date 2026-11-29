@@ -199,11 +199,11 @@ def stream(p, exported_by, now=None):
         zf.writestr(info(name), data)
         return sink.take()
 
-    def add_file(name, path, compress=True):
+    def add_file(name, path, compress=True, pieces=None):
         # Sanguity's own copies are decrypted (an export is plaintext on purpose): a stream a chunk at a time, so
         # a large upload never sits in memory whole
         with zf.open(info(name, compress), "w", force_zip64=True) as dst:
-            for piece in crypto.iter_file(path):
+            for piece in pieces if pieces is not None else crypto.iter_file(path):
                 dst.write(piece)
                 yield sink.take()
         yield sink.take()
@@ -248,9 +248,10 @@ def stream(p, exported_by, now=None):
         yield add_bytes(f"watch/ecg/{name}.json", raw)
     if p.get("cycle"):   # ticked in for this export (#183)
         yield add_bytes("cycle/cycle.json", json.dumps(p["cycle"], indent=1, ensure_ascii=False).encode())
-    for upload_id, rel, path in p["uploads"]:
+    for upload_id, rel, path in p["uploads"]:   # an Apple Health export's cycle records only when ticked in (#1205)
         if os.path.isfile(path):
-            yield from add_file(f"uploads/{upload_id}/{rel}", path, not rel.lower().endswith(STORED))
+            yield from add_file(f"uploads/{upload_id}/{rel}", path, not rel.lower().endswith(STORED),
+                                cycle_tracking.handed_out(rel, crypto.iter_file(path), bool(p.get("cycle"))))
     for photo_id, kind, path in p.get("photos") or []:   # #161: pictures are compressed already
         if os.path.isfile(path):
             yield from add_file(journal_photos.export_name(photo_id, kind), path, False)
@@ -281,7 +282,7 @@ no longer need.
   settings.json     the profile's settings{'' if len(p['settings']) > 1 else ' (none set: all at their defaults)'}
   documents/         the documents, one folder each
   watch/daily.json   watch and scale summary{'' if p['watch'] else ' (none)'}
-{f"  watch/ecg/         each ECG recording's samples, by the key in daily.json: {len(p['waves'])}" + chr(10) if p.get('waves') else ''}{"  cycle/cycle.json   menstrual cycle records from the phone apps, ticked in for this export" + chr(10) if p.get('cycle') else ''}{f"  journal/photos/    the photos attached to journal entries: {len(p['photos'])}" + chr(10) if p.get('photos') else ''}{f"  insurance/         the photos of the insurance cards: {len(p['cards'])}" + chr(10) if p.get('cards') else ''}  uploads/           the files uploaded to import, as they were sent (zips unpacked): {len({u for u, _, _ in p['uploads']})} upload(s)
+{f"  watch/ecg/         each ECG recording's samples, by the key in daily.json: {len(p['waves'])}" + chr(10) if p.get('waves') else ''}{"  cycle/cycle.json   menstrual cycle records from the phone apps, ticked in for this export" + chr(10) if p.get('cycle') else ''}{f"  journal/photos/    the photos attached to journal entries: {len(p['photos'])}" + chr(10) if p.get('photos') else ''}{f"  insurance/         the photos of the insurance cards: {len(p['cards'])}" + chr(10) if p.get('cards') else ''}  uploads/           the files uploaded to import, as they were sent (zips unpacked): {len({u for u, _, _ in p['uploads']})} upload(s){'' if p.get('cycle') else chr(10) + "                     (an Apple Health export among them without its cycle records: they weren't ticked in)"}
 {"  activity.json      who opened, shared or changed this profile, and when" + chr(10) if p['activity'] is not None else ''}{f'''
 {len(missing)} document link(s) pointed at files that are no longer on the server and are left out.
 ''' if missing else ''}

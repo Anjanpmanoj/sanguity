@@ -4203,8 +4203,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Medications whose names differ only after a digit (Vitamin B12 and Vitamin B6), and a drug and its combination product (Amlodipine, Amlodipine-benazepril), are two medications, each current, no longer one with the other as an earlier dose; strengths of a name that starts with a form word (Potassium chloride ER 20 and 10 mEq) are one. Reminders, doses and your changes saved before are keyed as their medication is now, once at start-up and as an export from before is loaded (#1191).
 - Built-in HTTPS serves `/connect/return` (and the old `connect.html`) as nginx does: a connected source's sign-in
   on an install reached at that listener came back to a "Not Found" (#1188).
-
 ### Security
+- An uploaded Apple Health export whose file isn't named export.xml (an iPhone in another language's, or a renamed one) is written again without sexual activity, and its cycle records while tracking is off, as an export.xml is (#1205).
+- Export everything with "Include the cycle records too" left unticked hands out each uploaded Apple Health export without its cycle records and basal body temperature, and its README says so: an upload kept while tracking is on held them (#1205).
 - A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than
   the backup's (made on another copy of the install, or a number given again by an older version), its members,
   share links, calendar feeds, notifications and phone secret no longer go to the backup's profile N, which comes
@@ -4244,6 +4245,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   save changes only the saver's own choice, one whose chooser can no longer view the profile ends, an owner can end
   anyone's, and one ticked before is its author's while nobody else has changed it since (#1194).
 - An uploaded Apple Health export whose file isn't named export.xml (an iPhone in another language's, or a renamed one) is written again without sexual activity, and its cycle records while tracking is off, as an export.xml is (#1205).
+
 ### Upgrade notes
 
 From an install made before accounts:

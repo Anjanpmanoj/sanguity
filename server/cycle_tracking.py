@@ -29,7 +29,7 @@ receiver rewrites its archived uploads, and as it's uploaded while tracking is o
 cycle records only while tracking is on, and sexual activity never. One an older version kept as it came, or a backup
 made by one brings back, is written so once at start-up (strip_old).
 """
-import json, os, secrets, shutil
+import itertools, json, os, secrets, shutil
 
 from . import crypto, cycle, db as dbm, uploads
 
@@ -214,7 +214,7 @@ def strip_uploads(db, pid, upload_id=None, on=False):
     well-formed, entities) is left as it came: its import refuses it, and the upload goes with that (#547). Returns
     how many records were left out."""
     from .importers import apple_health
-    types = cycle.HAE_NEVER | (set() if on else set(cycle.HAE) | cycle.HAE_ALSO)
+    types = _left_out(on)
     q = "SELECT id FROM uploads WHERE profile_id=? AND state='ready'" + (" AND id=?" if upload_id is not None else "") + " ORDER BY id"
     n = 0
     for (uid,) in db.execute(q, (pid,) + ((upload_id,) if upload_id is not None else ())).fetchall():
@@ -255,18 +255,50 @@ def strip_old(db):
     return n
 
 
-def _health_data(pieces):
-    """An uploaded .xml file's pieces, refused (ValueError) unless it's an Apple Health export: <HealthData in its head."""
+def _left_out(on):
+    """The record types an uploaded Apple Health export never holds as the app keeps or hands it out (HealthKit
+    identifiers, lower-cased): sexual activity always, and without cycle tracking on (or, in an export, its box
+    ticked) every cycle record and basal body temperature."""
+    return cycle.HAE_NEVER | (set() if on else set(cycle.HAE) | cycle.HAE_ALSO)
+
+
+def _peek(pieces):
+    """(whether a file's pieces are an Apple Health export's: <HealthData in its head, its pieces all the same)."""
+    from .importers import apple_health
     head, it = bytearray(), iter(pieces)
     for piece in it:
         head += piece
-        if b"<HealthData" in head:
-            yield bytes(head)
-            yield from it
-            return
-        if len(head) > 256 * 1024:   # (apple_health.HEAD_BYTES: Apple's DTD is ~10 KB)
+        if b"<HealthData" in head or len(head) > apple_health.HEAD_BYTES:
             break
-    raise ValueError("not an Apple Health export")
+    return b"<HealthData" in head, itertools.chain([bytes(head)], it)
+
+
+def _health_data(pieces):
+    """An uploaded .xml file's pieces, refused (ValueError) unless it's an Apple Health export: <HealthData in its head."""
+    health, pieces = _peek(pieces)
+    if not health:
+        raise ValueError("not an Apple Health export")
+    yield from pieces
+
+
+def handed_out(rel, pieces, cycle_ticked):
+    """One of an upload's files as Export everything hands it out (#1205), a piece at a time: an Apple Health export
+    (any .xml with <HealthData in its head, as strip_uploads takes) without its cycle records and basal body temperature
+    unless the export's cycle box is ticked (with tracking on: while it's on, the upload keeps them, #555), as
+    cycle/cycle.json is left out then; anything else as it's kept. One that stops being readable part-way is cut there:
+    what's handed out holds none of them either way."""
+    from .importers import apple_health
+    if cycle_ticked or not rel.lower().endswith(".xml"):
+        return pieces
+    health, pieces = _peek(pieces)
+    return _cut(apple_health.stripped(pieces, _left_out(False))) if health else pieces
+
+
+def _cut(pieces):
+    try:
+        yield from pieces
+    except ValueError:
+        return
 
 
 def drop_imported(db, pid, who=None, ip=None):
