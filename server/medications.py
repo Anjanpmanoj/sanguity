@@ -57,7 +57,7 @@ _CUT = re.compile(rf"[(\[]|(?<![a-z\d-])\d(?!\d*-[a-z])|(?<=[a-z]{{2}})\d|\b(?:{
 # a later ingredient of a combination: after " / " or " + ", or a unit joined to it ("5 mg-benazepril 20 mg",
 # "325 MG/oxycodone 5 MG"): only a word with its own strength after it, and not a unit's denominator ("0.09 MG/ACTUAT",
 # "0.025 MG/HR", "50 mcg/dose", "100 mg/5 mL"), which is one medication's
-_DENOM = r"actuat\w*|hr|hrs|hours?|h|doses?|day|kg|puffs?|sprays?|inh\w*|ml|l"
+_DENOM = r"actuat\w*|hr|hrs|hours?|h|doses?|day|kg|puffs?|sprays?|inh\w*|ml|l|g|gm|grams?"
 _AND = re.compile(rf"\s[/+]\s|(?<![a-z])(?:mg|mcg|ml|meq|g|units?|iu|%)\s*[-/]\s*(?=(?!(?:{_DENOM})\b)[a-z][a-z\s-]*\d)", re.I)
 _WORD = re.compile(r"\d+-[a-z][a-z'-]*|[a-z][a-z'-]*\d*")
 _OLD_STRENGTH = re.compile(rf"[\d(\[]|\b(?:{_FORM})\b", re.I)

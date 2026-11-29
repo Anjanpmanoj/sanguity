@@ -72,7 +72,9 @@ class Rules(unittest.TestCase):
                      ("fluticasone propionate 0.05 MG/ACTUAT Nasal Spray", "Fluticasone propionate 50 mcg nasal spray"),
                      ("fentanyl 0.025 MG/HR Transdermal System", "Fentanyl 25 mcg/hr patch"),
                      ("Fluticasone-salmeterol 250-50 mcg/dose inhaler", "fluticasone-salmeterol"),
-                     ("Amoxicillin 250 MG/5ML Oral Suspension", "Amoxicillin 500 mg capsule")):
+                     ("Amoxicillin 250 MG/5ML Oral Suspension", "Amoxicillin 500 mg capsule"),
+                     ("mupirocin 20 MG/G Topical Ointment 22 g", "Mupirocin 2% ointment"),
+                     ("hydrocortisone 10 MG/G topical cream 30 g tube", "hydrocortisone 10 MG/G Topical Cream")):
             self.assertEqual(k(a), k(b), (a, b))
         self.assertEqual([k(n) for n in ("Vitamin B12 1000 mcg tablet", "Potassium chloride ER 20 mEq tablet", "Sodium chloride 0.9% nasal spray",
                                          "Amlodipine 5 mg-benazepril 20 mg capsule", "Oral rehydration salts")],
