@@ -13,6 +13,8 @@
 - The newest features (the emergency card, Costs, insurance cards, notifications) have had the least use.
 - Check your emergency card against your records before relying on it.
 - Keep your original exports: Sanguity shouldn't be your only copy.
+- The sample anonymiser (`tools/anonymise.py`) is a first pass, not a guarantee: read its copy through before you
+  post it anywhere.
 - Take a backup before upgrading; things may change between versions.
 - Found a problem? Report it on [GitHub Issues](https://github.com/sanguity/sanguity/issues); a security problem, as
   [SECURITY.md](SECURITY.md) says.
