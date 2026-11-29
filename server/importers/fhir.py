@@ -371,6 +371,26 @@ def status_of(x):
     return cap(x if isinstance(x, str) else text_of(x))
 
 
+# "Type/id" at the end of a full URL or a reference (before a "/_history/<version>"). Each is tried only where a run of
+# letters starts and takes the run whole (#1186: "[A-Za-z]+/" tried at every letter of a long one, which a 1 MB fullUrl
+# made minutes)
+_TAIL = re.compile(r"(?<![A-Za-z])([A-Za-z]++/[^/]++)$")
+_REF_TAIL = re.compile(r"(?<![A-Za-z])([A-Za-z]++/[^/]++)(?:/_history/.*)?$")
+
+
+def _paragraphs(div):
+    """The text of each <p>...</p> in a narrative, as re.findall("<p>(.*?)</p>", re.S) finds them, in time linear in
+    the narrative (#1186: that pattern looked for an end from every "<p>", which "<p>" * 66,666 made 26 seconds)."""
+    out, i = [], div.find("<p>")
+    while i >= 0:
+        j = div.find("</p>", i + 3)
+        if j < 0:
+            break
+        out.append(div[i + 3:j])
+        i = div.find("<p>", j + 4)
+    return out
+
+
 class Index:
     """Resolve references: "Type/id", "urn:uuid:..." full URLs, and contained resources ("#id")."""
 
@@ -381,7 +401,7 @@ class Index:
                 self.by[f"{r['resourceType']}/{r['id']}"] = r
             if r.get("_fullUrl"):
                 self.by[r["_fullUrl"]] = r
-                tail = re.search(r"([A-Za-z]+/[^/]+)$", r["_fullUrl"])
+                tail = _TAIL.search(r["_fullUrl"])
                 if tail:
                     self.by.setdefault(tail.group(1), r)
 
@@ -393,7 +413,7 @@ class Index:
             return next((c for c in owner.get("contained") or [] if c.get("id") == s[1:]), None)
         if s in self.by:
             return self.by[s]
-        m = re.search(r"([A-Za-z]+/[^/]+?)(?:/_history/.*)?$", s)
+        m = _REF_TAIL.search(s)
         return self.by.get(m.group(1)) if m else None
 
     def name(self, ref, owner=None):
@@ -1185,7 +1205,7 @@ def parse(files):
                 continue
             # #205: the narrative a record adds to its Encounter ("additional", not one generated from its elements): the
             # visit's note, and the procedures done there as a paragraph "Procedures: a; b" (Sanguity's export writes them so)
-            paras = [common.strip_html(x).strip() for x in re.findall(r"<p>(.*?)</p>", (r.get("text") or {}).get("div") or "", re.S)] \
+            paras = [common.strip_html(x).strip() for x in _paragraphs((r.get("text") or {}).get("div") or "")] \
                 if (r.get("text") or {}).get("status") == "additional" else []
             procs = [x for p in paras if p.startswith("Procedures: ") for x in p[len("Procedures: "):].split("; ") if x]
             note = "\n\n".join(p for p in paras if p and not p.startswith("Procedures: "))

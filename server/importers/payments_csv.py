@@ -82,7 +82,7 @@ def _field(header):
     n = _csv._norm(header)
     if n in _LOOKUP:
         return _LOOKUP[n]
-    bare = _csv._norm(re.sub(r"\([^)]*\)|\[[^\]]*\]|\$", " ", header or ""))
+    bare = _csv.bare_header((header or "").replace("$", " "))
     return _LOOKUP.get(bare)
 
 

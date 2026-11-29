@@ -4334,6 +4334,10 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   saved, nothing is thrown away: the records and the form go out of sight, the text kept, and the page asks to sign in
   again in another tab, then shows the form again to save it (or leaves without saving, if asked to). Someone else
   signing in in the same browser doesn't bring the page back for them (#1202).
+### Security
+- A few kilobytes of crafted spreadsheet, FHIR or MyChart text no longer stop the whole server while an import reads
+  them: every pattern the importers match text with runs in time linear in it (a spreadsheet's Time and value cells,
+  a FHIR narrative and references, HTML tags, a unit's brackets), and a test times each one on crafted text (#1186).
 
 ### Upgrade notes
 

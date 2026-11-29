@@ -249,7 +249,9 @@ def stable_source(src):
     return src.split("#", 1)[0].strip() if isinstance(src, str) else ""
 
 
-TAG_RE = re.compile(r"<[^>]+>")
+# a tag; one never holds a "<" (#1186: "<[^>]+>" looked for the end of one from every "<", which 1 MB of them made
+# minutes, and took in what followed a stray "<" up to the next tag's end)
+TAG_RE = re.compile(r"<[^<>]+>")
 
 
 def strip_html(h):

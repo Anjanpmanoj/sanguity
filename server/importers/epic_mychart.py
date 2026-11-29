@@ -233,7 +233,7 @@ def _results(out, tr, rel, org, tag, infer_stays):
                 p = study.get(part) or {}
                 if p.get("hasContent"):
                     h = p.get("contentAsHtml") or ""
-                    if re.search(r"<[a-z][^>]*>", h, re.I):
+                    if re.search(r"<[a-z][^<>]*>", h, re.I):   # a tag (#1186: never a "<" in one, so it is linear)
                         report.append([part, h, 1])
                     else:
                         report.append([part, p.get("contentAsString") or html.unescape(h), 0])

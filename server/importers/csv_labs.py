@@ -87,13 +87,25 @@ def _norm(h):
 _LOOKUP = {s: f for f, spellings in FIELDS.items() for s in spellings}
 
 
+# a header's notes, parenthesised or in brackets ("Value (numeric)", "Result [mg/dL]"); a header cell longer than
+# MAX_HEADER names no field (the longest spelling is under 40), and isn't searched for them: the search is quadratic in a
+# run of "(" (#1186)
+_NOTES = re.compile(r"\([^)]*\)|\[[^\]]*\]")
+MAX_HEADER = 200
+
+
+def bare_header(header):
+    """A header without its notes, _norm'ed ("" for one longer than MAX_HEADER); claims_csv and payments_csv's too."""
+    h = header or ""
+    return _norm(_NOTES.sub(" ", h)) if len(h) <= MAX_HEADER else ""
+
+
 def _field(header):
     """The field a header names, or None. Parenthesised notes ("Value (numeric)") are tried without."""
     n = _norm(header)
     if n in _LOOKUP:
         return _LOOKUP[n]
-    bare = _norm(re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", header or ""))
-    return _LOOKUP.get(bare)
+    return _LOOKUP.get(bare_header(header))
 
 
 def _columns(header):
@@ -192,16 +204,20 @@ def detect(files):
 # common.number_text, the one reader of a number (#870), with the file's decimal_comma ("1,200" in a comma-delimited
 # file is a thousands separator, "4,5" or "1,25" a decimal comma); a range by common.range_text, the one parser of a
 # range as text, with it too (#850)
-_VALUE_RE = re.compile(rf"\s*({BOUNDS})?\s*({NUMBER})\s*(.*?)\s*$")
+# (#1186) every pattern a cell meets runs in time linear in the cell: no two runs that can match the same spaces sit side
+# by side (a run of spaces is taken whole, \s*+), and no lazy run before a test at the end ("(.*?)\s*$" tries each
+# length against the rest of the cell); a 2 KB cell of spaces held the server for seconds, csv's 131,072-character one
+# for days. tests/test_importer_redos.py times every pattern in the importers on such text.
+_VALUE_RE = re.compile(rf"\s*+({BOUNDS})?\s*+({NUMBER})\s*+(.*)$")   # on the cell stripped: group 3 has no trailing space
 _UNIT_RE = re.compile(r"(?=.*[A-Za-z%µμ])[A-Za-zµμ%/^*0-9.\s]+")
-_TRAILING_FLAG = re.compile(r"^(?:(.*?)\s+)?(HH|LL|H|L|(?i:high|low))\s*\*?$")   # a flag after the value or unit
+_TRAILING_FLAG = re.compile(r"(?<!\S)(HH|LL|H|L|(?i:high|low))\s*+\*?$")   # a flag after the value or unit, searched for
 
 
 def _value(s, decimal_comma):
     """(number or None, comparator or "", trailing text, unread) for a reported value like "<5", "4,5" or "18.1 H";
     unread: it's printed as a number (with a unit, maybe) that can't be read, as "0,500" can't in a file whose commas
     group thousands (#859), so it's kept as text and said so."""
-    m = _VALUE_RE.match(s or "")
+    m = _VALUE_RE.match((s or "").strip())
     if not m:
         return None, "", "", False
     x = number_text(m.group(2), decimal_comma)
@@ -221,7 +237,7 @@ _COMPACT = re.compile(r"(\d{4})(\d{2})(\d{2})(?:[T ]?(\d{2})(\d{2})(\d{2})?)?$")
 _NUMERIC = re.compile(r"(\d{1,2})([-/.])(\d{1,2})\2(\d{2}|\d{4})(?:[T ,]+(.*))?$")
 _TEXT_DMY = re.compile(r"(\d{1,2})[- ]([A-Za-z]{3,9})\.?[- ,]+(\d{2}|\d{4})(?:[T ,]+(.*))?$")
 _TEXT_MDY = re.compile(r"([A-Za-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})(?:[T ,]+(.*))?$")
-_TIME = re.compile(r"(\d{1,2})[:.h](\d{2})(?:[:.](\d{2}))?(?:[.,]\d+)?\s*([AaPp]\.?[Mm]\.?)?\s*(Z|[+-]\d{2}:?\d{2})?\s*$")
+_TIME = re.compile(r"(\d{1,2})[:.h](\d{2})(?:[:.](\d{2}))?(?:[.,]\d+)?\s*+([AaPp]\.?[Mm]\.?)?\s*+(Z|[+-]\d{2}:?\d{2})?\s*+$")
 
 
 def _year(y):
@@ -448,8 +464,8 @@ def parse(files, mapping=None):
         decimal_comma = delim != ","
         if delim == ",":   # a comma-delimited file with decimal commas has them quoted: "4,5", "0,500" (#859: no
             vals = [c[cols["value"]] for _, c in rows if len(c) > cols["value"]]   # thousands follow a leading 0)
-            decimal_comma = any(re.fullmatch(r"\s*[<>≤≥=]*\s*-?(?:\d+,\d{1,2}|0,\d+)\s*", v) for v in vals) and \
-                not any(re.fullmatch(r"\s*[<>≤≥=]*\s*-?\d+\.\d+\s*", v) for v in vals)
+            decimal_comma = any(re.fullmatch(r"\s*+[<>≤≥=]*+\s*+-?(?:\d+,\d{1,2}|0,\d+)\s*", v) for v in vals) and \
+                not any(re.fullmatch(r"\s*+[<>≤≥=]*+\s*+-?\d+\.\d+\s*", v) for v in vals)
         get = lambda cells, f: cells[cols[f]].strip() if f in cols and cols[f] < len(cells) else ""   # noqa: E731
         order, guessed = _date_order(get(c, "date") for _, c in rows)
         for sep in sorted(guessed):
@@ -506,9 +522,9 @@ def read_row(get, decimal_comma=False, order=None, bounds=True):
     unread = [("value", reported)] if gone else []   # printed as numbers but unread, each kept and said (#859)
     flag_text = get("flag")
     if x is not None and rest:
-        fm = _TRAILING_FLAG.match(rest)
+        fm = _TRAILING_FLAG.search(rest)
         if fm:                       # "18.1 H", "18.1 g/dL H"
-            flag_text, rest = flag_text or fm.group(2), fm.group(1)
+            flag_text, rest = flag_text or fm.group(1), rest[:fm.start()].rstrip() or None
         if rest and _UNIT_RE.fullmatch(rest):
             unit = unit or rest      # "5.2 mg/dL" in one cell
         elif rest:
