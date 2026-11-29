@@ -1174,6 +1174,17 @@ def two_factor_new_codes(body: TwoFactorCode, request: Request, s=Depends(settle
     return {"recovery_codes": codes}
 
 
+def _keeps_a_fresh_check(db, s, codes, keys):
+    """With Sign in with OIDC only on and a provider whose ID tokens never say when it signed its person in, an admin's
+    code or passkey is the only fresh check left (#1187's review): the last can't go, as OIDC only couldn't go on
+    without it (routes_oidc). codes, keys: what the account would have after the change."""
+    if s["is_admin"] and not (codes or keys) and oidc.only(db) and not oidc.says_when(db):
+        label = oidc.load(db)["label"]
+        raise HTTPException(409, f"{label} doesn't say when it signed you in (its ID token has no auth_time), so with "
+                                 "Sign in with OIDC only on this is the last thing here that can confirm it's you. Turn Sign "
+                                 f"in with {label} only off first, or set the provider to send auth_time and sign in with it again.")
+
+
 @app.post("/api/me/2fa/off")
 def two_factor_off(body: TwoFactorOff, request: Request, s=Depends(settled), db=Depends(get_db)):
     """Turn it off; needs the password. Signs out everywhere else."""
@@ -1182,6 +1193,7 @@ def two_factor_off(body: TwoFactorOff, request: Request, s=Depends(settled), db=
     if accounts.two_factor_required(db) and not passkeys.count(db, s["id"]):
         raise HTTPException(409, "This server requires two-factor sign-in, so it can't be turned off. "
                                  "Add a passkey first if you want to stop using the authenticator app.")
+    _keeps_a_fresh_check(db, s, 0, passkeys.count(db, s["id"]))
     _password(request, db, s, body.password, "turn off two-factor sign-in")
     with dbm.transaction(db):
         accounts.turn_off_2fa(db, s["id"])
@@ -1260,6 +1272,8 @@ def passkey_remove(pk: int, body: PasskeyRemove, request: Request, s=Depends(set
     can't take away its person's way in, nor keep a device it signed in on. The account's calendar feeds end too (#597,
     the owner's decision): a passkey is removed when its device is lost, and that device's calendar app holds their
     addresses (turning off one's own authenticator app keeps them: accounts.turn_off_2fa)."""
+    if db.execute("SELECT 1 FROM passkeys WHERE id=? AND user_id=?", (pk, s["id"])).fetchone():
+        _keeps_a_fresh_check(db, s, s["totp_secret"], passkeys.count(db, s["id"]) - 1)
     _password(request, db, s, body.password, "remove a passkey")
     with dbm.transaction(db):
         r = db.execute("SELECT name FROM passkeys WHERE id=? AND user_id=?", (pk, s["id"])).fetchone()

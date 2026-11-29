@@ -4225,7 +4225,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - After a provider's sign-in with one factor, a passkey's tap alone keeps the provider's sign-in time: only a passkey
   that verifies the person, or a code, counts as having just confirmed it's you. A provider sign-in without
   `auth_time` never counts so, and Sign in with OIDC only goes on only for an admin with a code or a passkey, or once
-  the provider sends `auth_time` (#1187).
+  the provider sends `auth_time`; until it does, an admin's last code or passkey can't be removed while it's on (#1187).
 
 ### Upgrade notes
 

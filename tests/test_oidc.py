@@ -619,10 +619,24 @@ class OIDC(unittest.TestCase):
             self.idp.token = {}   # (it says now)
             self.assertEqual(self.oidc_sign_in()[1].status_code, 200)
             self.assertEqual(ada.put("/api/settings/install/oidc", json={"only": True}, headers=H).status_code, 200)
+            # on, and the provider stops saying when: her last code or passkey can't go, the same dead end by another door
+            self.idp.token = {"auth_time": None}
+            self.assertEqual(self.oidc_sign_in()[1].status_code, 200)
+            db.execute("UPDATE users SET totp_secret=? WHERE id=?", (secret, self.uid["ada"]))
+            r = ada.post("/api/me/2fa/off", json={"password": PW["ada"]}, headers=H)
+            self.assertEqual(r.status_code, 409, r.text)
+            self.assertIn("auth_time", r.json()["detail"])
+            db.execute("UPDATE users SET totp_secret=NULL WHERE id=?", (self.uid["ada"],))
+            pk = db.execute("INSERT INTO passkeys(user_id, credential_id, public_key, rp_id, name, created) VALUES(?,?,?,?,?,?)",
+                            (self.uid["ada"], "c1187", b"k", "localhost", "Phone", 0)).lastrowid
+            r = ada.request("DELETE", f"/api/me/passkeys/{pk}", json={"password": PW["ada"]}, headers=H)
+            self.assertEqual(r.status_code, 409, r.text)
+            self.assertIn("auth_time", r.json()["detail"])
             with redirect_stdout(io.StringIO()):
                 manage.run(["oidc-only", "off"])
         finally:
             solo.stop()
+            db.execute("DELETE FROM passkeys WHERE credential_id='c1187'")
             db.execute("UPDATE users SET totp_secret=? WHERE id=?", (secret, self.uid["ada"]))
             db.close()
 

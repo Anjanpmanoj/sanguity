@@ -872,7 +872,7 @@ passkey confirms it's you.
 
 **Sign in with OIDC only** turns off passwords and passkeys on their own for every account: everyone signs in with the
 provider. It's offered only once your own identity there has signed in, and, unless you have a code or a passkey,
-once its ID tokens carry `auth_time`; while it's on the provider's settings can't be changed. Where Sanguity would ask for the password (to confirm it's you, to turn on two-factor sign-in, to
+once its ID tokens carry `auth_time` (until they do, your last code or passkey can't be removed while it's on); while it's on the provider's settings can't be changed. Where Sanguity would ask for the password (to confirm it's you, to turn on two-factor sign-in, to
 add a passkey), it asks for a code, a passkey or signing in again at the provider instead, and nobody is held at a
 password change. If the provider stops working, turn it back on the server:
 `docker compose exec app python -m server.manage oidc-only off`.

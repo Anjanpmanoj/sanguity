@@ -739,7 +739,8 @@ What each added, and how it keeps to the rules above. Each file named has its ow
   its own key, any other on its address's. A return refused before that (a state that matches nothing, or started in
   another browser, or the provider's own refusal) is neither counted nor kept: `login.refused`, logged only (#1187).
   Sign in with OIDC only goes on only for an admin with a code or a passkey, or once the provider's ID tokens carry
-  `auth_time`, so a fresh check stays possible.
+  `auth_time`, so a fresh check stays possible; while it's on and they don't, an admin's last code or passkey can't
+  be removed either.
 - The provider's second factor counts only where its ID token says so (`amr` saying `mfa` or naming RFC 8176 methods of
   two factors, knowledge, possession and inherence, or the admin's `acr`; methods of one factor, or `user`, `pop`,
   `rba`, `geo`, `mca` and `wia`, which say nothing of factors, are one), the provider's fresh check's `auth_time` no
