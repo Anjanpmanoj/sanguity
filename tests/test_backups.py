@@ -1132,6 +1132,62 @@ class Backups(unittest.TestCase):
         accounts.remove(db, sitter)
         db.close()
 
+    def test_13bb_the_receivers_data_of_another_profile_with_the_same_number(self):   # #1189
+        """A backup with no phone and watch data leaves the receiver's as it is, but not today's profile N's where the
+        backup's profile N is another: the restore asks the receiver to set that slot aside as it starts (it moves it to
+        before-restore-<time>/), so the backup's profile doesn't read today's one's steps once it has a phone; the
+        other slots stay. With the receiver's keys folder not writable here, the restore says how to do it by hand."""
+        robin = self.uids["robin"]
+        db = dbm.connect()
+        mom = prof.create_profile(db, "Mom (fictional)", owner_id=robin)
+        db.close()
+        empty = os.path.join(TMP, "store-1189-none")   # a receiver with nothing kept: a backup with no phone data
+        os.makedirs(empty)
+        with mock.patch.object(config, "WATCH_STORE", empty):
+            path = backup.create(os.path.join(TMP, "backups-1189-slot"))
+        self.assertFalse([n for n in backup.verify(path)["files"] if n.startswith("watch/")])
+
+        def kid(con):   # today's profile number mom is Kid, with a phone of its own
+            con.execute("PRAGMA foreign_keys=ON")
+            created = con.execute("SELECT created FROM profiles WHERE id=?", (mom,)).fetchone()[0]
+            con.execute("DELETE FROM profiles WHERE id=?", (mom,))
+            con.execute("INSERT INTO profiles(id, name, created) VALUES(?, 'Kid (fictional)', ?)", (mom, created + 7))
+            con.execute("INSERT INTO memberships(user_id, profile_id, role) VALUES(?, ?, 'owner')", (robin, mom))
+            con.execute("INSERT INTO settings(key, profile_id, sealed, changed) VALUES('_watch.receiver', ?, ?, 0)",
+                        (mom, crypto.enc(json.dumps({"secret": "kid's", "slot": str(mom), "created": 0, "by": robin}))))
+        where = os.path.join(TMP, "watch-1189-slot")   # the receiver's folder, as compose's WATCH_DIR
+        keys = os.path.join(where, "keys", "receiver-secrets.json")
+        os.makedirs(os.path.dirname(keys))
+        with mock.patch.object(config, "WATCH_KEYS", keys):
+            said, _ = self.restore_into(os.path.join(TMP, "restored-1189-slot"), path, today=True, change=kid)
+        self.assertIn(f"but for what it keeps for today's profile {mom}, another profile than the backup's", said)
+        self.assertIn("when it starts it moves that to before-restore-<time>/", said)
+        with open(os.path.join(where, "keys", "restore", "restore.json")) as f:
+            self.assertEqual(json.load(f)["aside"], [str(mom)])
+
+        saved = (rx.DATA, rx.KEYS_FILE)
+        self.addCleanup(lambda: setattr(rx, "DATA", saved[0]) or setattr(rx, "KEYS_FILE", saved[1]))
+        rx.DATA, rx.KEYS_FILE = where, keys
+        for slot in ("", str(mom)):   # what the receiver keeps: the first profile's, and Kid's
+            for p in (os.path.join(rx.slot_dir(slot), "watch.db"), rx.summary_file(slot)):
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                crypto.write_file(p, b"Kid's 4321 steps (fictional)" if slot else b"the first profile's (fictional)")
+        aside = rx.apply_restore()   # as the receiver starts
+        self.assertTrue(aside and os.path.basename(aside).startswith("before-restore-"))
+        self.assertFalse(os.path.lexists(rx.slot_dir(str(mom))), "Kid's data isn't left for Mom")
+        self.assertFalse(os.path.lexists(rx.summary_file(str(mom))))
+        self.assertTrue(os.path.isfile(os.path.join(aside, "profiles", str(mom), "watch.db")), "it's set aside, not deleted")
+        self.assertTrue(os.path.isfile(os.path.join(rx.slot_dir(""), "watch.db")), "the rest stays as it is")
+        self.assertTrue(os.path.isfile(rx.summary_file("")))
+        self.assertFalse(os.path.exists(rx.restore_dir()))
+
+        with mock.patch.object(config, "WATCH_KEYS", os.path.join(TMP, "no-keys-1189", "receiver-secrets.json")):
+            said, _ = self.restore_into(os.path.join(TMP, "restored-1189-slot-b"), path, today=True, change=kid)
+        self.assertIn("can't be asked to set that aside: with the receiver stopped, move WATCH_DIR/profiles/N", said)
+        db = dbm.connect()
+        prof.delete_profile(db, mom)
+        db.close()
+
     def test_13c_a_restore_keeps_the_visit_summary_drafts(self):   # #1189
         """Each person's questions draft for the next visit (#219) is a record: the backup's, for everyone who may still
         see the profile, as their journal is. Today's access replacing the backup's (memberships deleted and copied

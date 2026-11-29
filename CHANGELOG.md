@@ -4188,6 +4188,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   the backup's (made on another copy of the install, or a number given again by an older version), its members,
   share links, calendar feeds, notifications and phone secret no longer go to the backup's profile N, which comes
   back with nobody's access, and the restore names both (profiles carry their own identity, schema version 59, #1189).
+  A backup with no phone and watch data has the receiver set today's profile N's aside as it starts, not left for
+  the backup's profile N to read.
 
 ### Upgrade notes
 

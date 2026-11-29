@@ -375,7 +375,21 @@ def _backup_command(cmd, args):
             if m.get("server"):
                 _say_server_files(m["server"])
             w = m.get("watch_restored")   # the receiver's data (#227)
-            if w and w["staged"]:
+            a = m.get("watch_aside")   # (#1189) none in the backup, but today's profile N's is another's
+            if a:
+                which = ", ".join(f"profile {s}" if s else "the first profile" for s in a["slots"])
+                kept = ("This backup has no phone and watch data (made by an older version, or there was none): the watch "
+                        f"receiver's data was left as it is, but for what it keeps for today's {which}, another profile "
+                        "than the backup's with the same number, which the backup's would read once it has a phone set up.")
+                if a["staged"]:
+                    print(kept + " Restart the receiver too (docker compose restart receiver; the all-in-one container: "
+                          "restart it): when it starts it moves that to before-restore-<time>/ in its folder.")
+                else:
+                    print(kept + f" The receiver's keys folder ({os.path.dirname(config.WATCH_KEYS)}) can't be written "
+                          "here, so it can't be asked to set that aside: with the receiver stopped, move WATCH_DIR/profiles/N "
+                          "and WATCH_DIR/public/profiles/N aside for each (for the first profile: WATCH_DIR's watch.db and "
+                          "raw/, and public/daily.json, public/ecg/ and public/cycle.json), then start the receiver.")
+            elif w and w["staged"]:
                 print(f"The phone and watch data is waiting for the watch receiver in {w['folder']}. Restart the receiver "
                       "too (docker compose restart receiver; the all-in-one container: restart it): when it starts it "
                       "puts the data back, and moves what it has now to before-restore-<time>/ in its folder.")

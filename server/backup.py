@@ -742,20 +742,60 @@ def _extract(tar, m, target):
         shutil.copyfileobj(src, out)
 
 
-def _stage_watch(archive, manifest, stamp):
+def _other_slots(live, other):
+    """(#1189) The receiver's slots today's database gives the profiles a restore found are another profile than the
+    backup's with the same number (other: _ready's [[id, ...]]): what the receiver keeps there is today's profile's, which
+    the backup's would read once it has a phone set up. Not a slot another of today's profiles reads too (as
+    watch_keys.forget). [] when today's database can't be read."""
+    from . import watch_keys
+    ids = {int(r[0]) for r in other or ()}
+    if not ids or not live:
+        return []
+    try:
+        con = sqlite3.connect(f"file:{live}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return []
+    try:
+        con.row_factory = sqlite3.Row
+        theirs = {watch_keys._slot_for(con, pid) for pid in ids}
+        shared = set()
+        for r in con.execute("SELECT id, watch_file FROM profiles").fetchall():
+            if r["id"] not in ids:
+                shared.add(watch_keys._slot_for(con, r["id"]))
+                shared |= {s for s in theirs if watch_keys._same(r["watch_file"], watch_keys.summary_path(s))}
+        return sorted(theirs - shared, key=lambda s: (s != "", int(s) if s.isdigit() else 0))
+    except (sqlite3.Error, ValueError):
+        return []
+    finally:
+        con.close()
+
+
+def _stage_watch(archive, manifest, stamp, aside=()):
     """The receiver's data from a backup (#227), where the receiver takes it from when it starts: its keys folder's
     restore/ (written as restore.part/ first, renamed by restore() once the rest is restored), or, when that folder
     can't be written here, DATA_DIR/watch-restored-<time>/ for the operator to move in by hand (listed with what restores
     replaced, and deleted as they are, #603). An earlier restore's
-    that the receiver hasn't taken yet goes (this one replaces it). Returns (folder, staged) or (None, False)."""
+    that the receiver hasn't taken yet goes (this one replaces it). A backup with no receiver data leaves the receiver's
+    as it is, but for the slots in aside (#1189, _other_slots): a restore.json alone asks the receiver to set those aside
+    as it starts (watch/receiver.py apply_restore); where its keys folder can't be written, nothing is staged. Returns
+    (folder, staged) or (None, False)."""
     keys = os.path.dirname(config.WATCH_KEYS)
     stage = os.path.join(keys, WATCH_STAGE)
     for old in (stage, stage + ".part"):
         if os.path.isdir(old) and not os.path.islink(old):
             shutil.rmtree(old)
-    if not any(n.startswith(WATCH + "/") for n in manifest.get("files") or {}):
-        return None, False
     staged = os.path.isdir(keys) and os.access(keys, os.W_OK)
+    if not any(n.startswith(WATCH + "/") for n in manifest.get("files") or {}):
+        if not (aside and staged):
+            return None, False
+        os.makedirs(stage + ".part")
+        try:
+            with open(os.path.join(stage + ".part", "restore.json"), "w", encoding="utf-8") as f:   # slot names only
+                json.dump({"backup": os.path.basename(archive), "created": manifest.get("created"), "aside": list(aside)}, f)
+        except BaseException:
+            shutil.rmtree(stage + ".part", ignore_errors=True)
+            raise
+        return stage + ".part", True
     where = stage + ".part" if staged else os.path.join(config.DATA_DIR, f"{WATCH_LEFT}{stamp}")
     while not staged and os.path.lexists(where):   # a second restore in the same second (REPLACED's -1)
         where += "-1"
@@ -1148,7 +1188,8 @@ def restore(archive):
             con.close()
         manifest["access"] = _ready(ready, live if os.path.isfile(live) else None)
         # the receiver's data, once the restore will go ahead (#958): a restore that fails before leaves none of it
-        watch, staged = _stage_watch(archive, manifest, stamp)
+        others = _other_slots(live if os.path.isfile(live) else None, manifest["access"].get("other"))
+        watch, staged = _stage_watch(archive, manifest, stamp, aside=others)
     except BaseException:
         shutil.rmtree(aside, ignore_errors=True)
         raise
@@ -1201,6 +1242,9 @@ def restore(archive):
         watch = watch[:-len(".part")]
     if watch:
         manifest["watch_restored"] = {"folder": watch, "staged": staged}
+    if others and not any(n.startswith(WATCH + "/") for n in manifest.get("files") or {}):   # (#1189) slots only
+        manifest["watch_aside"] = {"slots": others, "staged": staged}
+        manifest.pop("watch_restored", None)
     if not any(names for _, _, names in os.walk(aside)):   # (#1104) nothing was replaced (disaster recovery): no folder
         shutil.rmtree(aside, ignore_errors=True)
         aside = None
