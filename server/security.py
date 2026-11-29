@@ -251,10 +251,12 @@ def password_keys(username, address):
 def login_keys(username, address, device=None):
     """Throttle keys for a sign-in. A browser that has signed in to this account before (device = its cookie's
     hash) is counted on its own: other people's failures, from the same address behind a reverse proxy or
-    aimed at this account from anywhere, never hold it up, and its own wrong guesses still get the 5 free tries."""
+    aimed at this account from anywhere, never hold it up, and its own wrong guesses still get the 5 free tries.
+    Its key names the account too (#1187): a browser known to two accounts (a shared tablet, or a cookie copied
+    from one to the other) counts each apart, so one's right password never clears the count of guesses at the other."""
     u = username.strip().lower()
     if device:
-        return ("pair:dev|" + device,)
+        return ("pair:dev|" + device + "|" + u,)
     return ("pair:" + u + "|" + address, "ip:" + address, "user:" + u)
 
 

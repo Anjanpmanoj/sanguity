@@ -4209,7 +4209,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   back with nobody's access, and the restore names both (profiles carry their own identity, schema version 59, #1189).
   A backup with no phone and watch data has the receiver set today's profile N's aside as it starts, not left for
   the backup's profile N to read.
-
+- A browser two accounts have signed in from counts each account's wrong passwords apart: one person's sign-in
+  there no longer clears the count of guesses at the other's account (#1187).
 ### Upgrade notes
 
 From an install made before accounts:

@@ -1256,6 +1256,25 @@ class Api(unittest.TestCase):
         db.close()
         self.assertEqual(kim.post("/api/login", json={"username": "kim", "password": PW["sam"]}, headers=H).status_code, 429)
 
+    def test_a_shared_browser_counts_each_account_apart(self):   # #1187: the known-browser key names its account
+        db = dbm.connect()
+        for n in ("tab1187a", "tab1187b"):
+            if not db.execute("SELECT 1 FROM users WHERE username=?", (n,)).fetchone():
+                db.execute("INSERT INTO users(username, pw_hash, created) VALUES(?, ?, 0)", (n, sec.hash_password(PW["sam"])))
+        db.close()
+        tablet = client()   # one browser both have signed in from, so it's known to each
+        for n in ("tab1187a", "tab1187b"):
+            self.assertEqual(tablet.post("/api/login", json={"username": n, "password": PW["sam"]}, headers=H).status_code, 200)
+        wrong = lambda: tablet.post("/api/login", json={"username": "tab1187a", "password": "not the password"}, headers=H).status_code  # noqa: E731
+        self.assertEqual([wrong() for _ in range(4)], [401] * 4)
+        # the other account's right password clears only its own count, never the one guessed at
+        self.assertEqual(tablet.post("/api/login", json={"username": "tab1187b", "password": PW["sam"]}, headers=H).status_code, 200)
+        self.assertEqual(wrong(), 401)
+        self.assertEqual(wrong(), 429)
+        self.assertEqual(tablet.post("/api/login", json={"username": "tab1187a", "password": PW["sam"]}, headers=H).status_code, 429)
+        # and that account's wait never holds up the other's sign-in from the same browser
+        self.assertEqual(tablet.post("/api/login", json={"username": "tab1187b", "password": PW["sam"]}, headers=H).status_code, 200)
+
     def test_short_idle_timeout_keeps_active_sessions(self):
         db = dbm.connect()
         if not db.execute("SELECT 1 FROM users WHERE username='idle'").fetchone():
@@ -1578,6 +1597,12 @@ class Api(unittest.TestCase):
         for i in range(20):
             t.fail(*sec.login_keys(f"user{i}", "10.2.0.1"))
         self.assertGreater(t.wait(*sec.login_keys("someone-else", "10.2.0.1")), 0)
+        # (#1187) a browser known to two accounts counts each apart: one's sign-in never clears the other's count
+        for _ in range(5):
+            t.fail(*sec.login_keys("ben", "10.4.0.1", device="d" * 64))
+        t.clear(sec.login_keys("zoe", "10.4.0.1", device="d" * 64)[0])
+        self.assertGreater(t.wait(*sec.login_keys("ben", "10.4.0.1", device="d" * 64)), 0)
+        self.assertEqual(t.wait(*sec.login_keys("zoe", "10.4.0.1", device="d" * 64)), 0)
         # a flood of made-up usernames can't grow memory without bound
         t2 = sec.Throttle()
         t2.MAX_KEYS = 100
