@@ -93,6 +93,18 @@ class Registry(unittest.TestCase):
         self.assertEqual(reg.check(out([{"key": "x:1"}], [{"key": "x:1"}])), [])   # events and series are separate spaces
         split = out([], [{"key": "loinc:2345-7|mg/dL"}, {"key": "loinc:2345-7|mmol/L"}])   # one code split by unit
         self.assertEqual(reg.check(split), [])
+
+    def test_long_titles_names_and_units(self):
+        """(#1186) a title, a lab series' name or unit over MAX_NAME is refused: a visit titled 50,000 spaces and "a"
+        held the server each time its profile's records were put together."""
+        def out(title="V", name="L", unit="mg/dL"):
+            return {"data": {"events": [{"id": 1, "t": "2026-01-01", "k": "visit", "title": title}], "details": {},
+                             "labs": [{"name": name, "unit": unit, "pts": []}], "costs": []}}
+        at = reg.MAX_NAME
+        self.assertEqual(reg.check(out("V" * at, "L" * at, "u" * at)), [])
+        self.assertEqual(reg.check(out(" " * 50_000 + "a")), [f"event 1: its title is longer than {at:,} characters"])
+        for o in (out(name="L" * (at + 1)), out(unit="u" * (at + 1))):
+            self.assertEqual(reg.check(o), [f"lab series 0: its name or unit is longer than {at:,} characters"])
         o = out([{"key": "x:1"}])
         o["data"]["problems"] = [{"name": "A", "key": "x:p1"}, {"name": "B", "key": "x:p1"}]
         o["data"]["upcoming"] = [{"t": "2026-12-01", "key": "x:1"}, {"t": "2026-12-02", "key": ""}]

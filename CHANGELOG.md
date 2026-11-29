@@ -4338,6 +4338,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A few kilobytes of crafted spreadsheet, FHIR or MyChart text no longer stop the whole server while an import reads
   them: every pattern the importers match text with runs in time linear in it (a spreadsheet's Time and value cells,
   a FHIR narrative and references, HTML tags, a unit's brackets), and a test times each one on crafted text (#1186).
+- A record titled with a long run of spaces no longer stops the whole server each time its profile's records are put
+  together: a title over 300 characters isn't matched as a billing description, chart activity or reminder, those
+  patterns are linear, and an import whose title, lab name or unit is over 4,096 characters is refused (#1186).
 
 ### Upgrade notes
 

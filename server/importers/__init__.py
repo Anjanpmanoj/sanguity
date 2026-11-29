@@ -25,6 +25,9 @@ NOT_IMPORTERS = {"common"}   # modules in this package that hold shared code, no
 REQUIRED_KEYS = {"events": list, "details": dict, "labs": list, "costs": list}
 OPTIONAL_KEYS = {"upcoming": list, "problems": list, "milestones": list, "clinicWeights": list, "outOfPocket": dict,
                  "watch": dict}   # a daily watch summary (watch_store.py), saved apart from the records
+# (#1186) an event's title, a lab series' name and its unit, at most: no record has a longer one, and what's put
+# together from the records each time they change (encounters.tidy, the lab pages) needn't read megabytes of one
+MAX_NAME = 4096
 
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]*$")
@@ -163,6 +166,8 @@ def check(out, files=None):
         if not isinstance(e, dict) or any(k not in e for k in ("id", "t", "k", "title")):
             p.append(f"event {i} needs id, t, k and title")
             continue
+        if len(str(e["title"])) > MAX_NAME:
+            p.append(f"event {e['id']!r}: its title is longer than {MAX_NAME:,} characters")
         if e["id"] in ids:
             p.append(f"event id {e['id']!r} is used twice")
         ids.add(e["id"])
@@ -178,6 +183,9 @@ def check(out, files=None):
     for i, s in enumerate(data["labs"]):
         if not isinstance(s, dict) or "name" not in s or not isinstance(s.get("pts", []), list):
             p.append(f"lab series {i} needs a name and a pts list")
+            continue
+        if len(str(s["name"])) > MAX_NAME or len(str(s.get("unit") or "")) > MAX_NAME:
+            p.append(f"lab series {i}: its name or unit is longer than {MAX_NAME:,} characters")
             continue
         key_ok(f"lab series {s['name']!r}", s, lab_keys)
     for k in ("problems", "upcoming"):   # entries may carry keys too, unique within their own list

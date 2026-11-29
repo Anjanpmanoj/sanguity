@@ -18,10 +18,11 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bounded   # noqa: E402
+from server import encounters   # noqa: E402
 from server.importers import claims_csv, common, csv_labs, epic_mychart, fhir, payments_csv   # noqa: E402
 
 FILES = sorted(glob.glob(os.path.join(ROOT, "server", "importers", "*.py"))) + \
-    [os.path.join(ROOT, "server", f) for f in ("preview.py", "units.py")]
+    [os.path.join(ROOT, "server", f) for f in ("encounters.py", "preview.py", "units.py")]
 N = 200_000         # the length of each crafted text: a pattern linear in it takes milliseconds, a quadratic one minutes
 SECONDS = 5.0       # for every crafted text against one pattern, generously
 # patterns that do backtrack on some text, with the length their text is held to before they see it
@@ -119,6 +120,12 @@ def _parse(parse, files, kw):
         pass
 
 
+def _tidy(events):
+    details = {str(e["id"]): {} for e in events}
+    encounters.tidy(events, details)
+    return [(e["k"], e["title"]) for e in events], details
+
+
 def _write(d, files):
     out = {}
     for rel, data in files.items():
@@ -205,6 +212,23 @@ class CraftedFiles(unittest.TestCase):
         self.read(epic_mychart.parse, {"letters/x_letters.json": json.dumps(letters),
                                        "messages/x_messages.json": '{"details": {}, "users": {}, "list": {}}',
                                        "test-results/x_test_results_raw.json": json.dumps(results)})
+
+    def test_stored_titles(self):
+        # encounters.tidy runs on every stored event each time a profile's records are put together: a visit titled
+        # 50,000 spaces and "a" held the server 5 s each time, until its import was undone
+        long = [" " * 1_000_000 + "a", " " * 1_000_000 + "OFFICE VISIT MDM", "PR " + " " * 1_000_000 + "a",
+                "appointment reminder" + " " * 1_000_000 + "for 3/27/26x", "Chart review" + " " * 1_000_000 + "!"]
+        events = [{"id": i * 2 + j, "k": k, "t": "2026-03-27", "title": t} for i, t in enumerate(long)
+                  for j, k in enumerate(("visit", "appt_msg"))]
+        r = bounded.run(_tidy, events, seconds=SECONDS)
+        self.assertTrue(r.ok, r)
+        self.assertEqual(r.value[0], [(e["k"], e["title"]) for e in events], "a title that long is left as it is")
+        r = bounded.run(_tidy, [{"id": 1, "k": "visit", "t": "2026-03-27", "title": " PR OFFICE/OUTPATIENT ESTABLISHED HIGH MDM 40 MIN"},
+                                {"id": 2, "k": "visit", "t": "2026-03-27", "title": "Chart review"},
+                                {"id": 3, "k": "auto_msg", "t": "2026-03-27", "title": "Appointment reminder  for 3/27/26  "}],
+                        seconds=SECONDS)
+        self.assertEqual(r.value[0], [("visit", "Office visit"), ("contact", "Chart review"), ("appt_msg", "Appointment reminder")])
+        self.assertEqual(r.value[1]["1"], {"billed": " PR OFFICE/OUTPATIENT ESTABLISHED HIGH MDM 40 MIN"})
 
     def test_strip_html(self):
         for s in ("<" * 2_000_000, "<a" * 1_000_000, "<a " * 700_000 + ">"):
