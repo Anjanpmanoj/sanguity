@@ -2153,6 +2153,11 @@ class Backups(unittest.TestCase):
         store.write_summary()
         os.makedirs(os.path.dirname(rx.cycle_file("")), exist_ok=True)
         crypto.write_file(rx.cycle_file(""), b'{"periods":[]}')   # cycle tracking on: the receiver's cycle.json too
+        lone = rx.cycle_file("97")   # one asked to forget a slot with no uploads: its cycle.json alone, no profiles/97/
+        self.assertFalse(os.path.lexists(rx.slot_dir("97")))
+        os.makedirs(os.path.dirname(lone), exist_ok=True)
+        self.addCleanup(shutil.rmtree, os.path.dirname(lone), True)
+        crypto.write_file(lone, b'{"periods":[],"forget":true}')
         # a secrets file sealed with a key the key file hasn't (one kept from another install's first start, put back
         # by a restore): the app never reads it, it writes it again from the database, so it stops neither its start
         # nor reencrypt
@@ -2184,6 +2189,8 @@ class Backups(unittest.TestCase):
         self.assertIn("If you run the receiver, first restart the receiver", said)
         self.assertGreater(rx.migrate(), 0)   # what the receiver does as it starts
         self.assertEqual(atrest.receiver_on_older_keys(), 0, "a restart of the receiver re-encrypts all it keeps")
+        with open(lone, "rb") as f:
+            self.assertFalse(crypto.needs_resealing(f.read(8)), "a slot's cycle.json with no profiles/ folder too")
         said = reencrypt()
         self.assertIn("Older keys can now be removed from the key file. Backups made before, and what a restore set aside", said)
 

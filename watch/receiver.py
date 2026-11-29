@@ -346,8 +346,9 @@ def read_raw(path):
 
 
 def migrate():
-    """Seal what is still plaintext, or sealed with an older key, with the current key. Returns the count."""
-    return sum(_migrate(slot) for slot in slots_on_disk())
+    """Seal what is still plaintext, or sealed with an older key, with the current key, in every slot something is kept
+    for (a cycle.json alone under public/profiles/N included, #1189). Returns the count."""
+    return sum(_migrate(slot) for slot in slots_found())
 
 
 def _migrate(slot):
