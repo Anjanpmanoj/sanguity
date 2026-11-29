@@ -4307,8 +4307,11 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   and fails while the package is private; CONTRIBUTING.md's Making a release says it must be public (#1195).
 
 ### Security
-- With idle sign-out on, a page left open no longer keeps showing the records once the sign-in has ended: it clears
-  what it shows and goes to the sign-in page, and a page in use stays signed in (#1202).
+- A page left open no longer keeps showing the records once its sign-in has ended, whether idle sign-out ended it or
+  the sign-in's own length did (12 hours, 30 days with a second factor; so with idle sign-out off too): it clears what
+  it shows and goes to the sign-in page, and a page in use stays signed in. With something written there and not
+  saved, nothing is thrown away: the records and the form go out of sight, the text kept, and the page asks to sign in
+  again in another tab, then shows the form again to save it (or leaves without saving, if asked to) (#1202).
 
 ### Upgrade notes
 

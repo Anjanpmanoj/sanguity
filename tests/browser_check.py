@@ -3854,7 +3854,10 @@ def idle_page_check(check, browser, base, cookies):
     early, by its 5 minutes (and a minute) after. A click into a document's frame is use. The server not answering (or
     not reachable) once the end has passed: what it shows is hidden at once and it goes in 10 s. A tell that fails puts
     up no offline notice nor reloads the page. A second page, its tab hidden past the end, leaves as it's shown again.
-    And with idle sign-out off, a page leaves at the sign-in's own end. Puts idle sign-out back as it was."""
+    A tell unanswered as the end passes doesn't keep the page up, and a failed one is told again; shown again on a 200,
+    the page is scrolled and focused as it was. Something written and not saved as the sign-in ends is kept out of sight
+    while the page asks to sign in again, then shown to save (or left, if asked). And with idle sign-out off, a page
+    leaves at the sign-in's own end. Puts idle sign-out back as it was."""
     from server import db as dbm1202, security as sec1202
     admin = browser.new_context(viewport={"width": 1400, "height": 900}, bypass_csp=True)
     admin.add_cookies([c for c in cookies if c["name"] == "sg_session"])
@@ -4004,6 +4007,38 @@ def idle_page_check(check, browser, base, cookies):
     check("…shown again on a 200, the page is where it was: scrolled as it was, focus where it was (#1202)",
           was[0] == 700 and now == [was[0], was[1], "#labs-latest"] and any(b == "1" and s == 200 for p, b, s in mes(asked)), [was, now, asked])
     ctx.close()
+    # something written and not saved (a journal entry typed into its form) as the sign-in ends: not thrown away. What
+    # the page shows stays out of sight, form and text with it, and it asks to sign in again in another tab; signed in
+    # again, the page is back as it was, the text in its field to save. Or it leaves without saving, as said
+    for leave in (False, True):
+        ctx, pg, asked, st, th = signed_in()
+        pg.evaluate("journalNew()")
+        pg.wait_for_selector("dialog[open] textarea", timeout=10000)
+        pg.focus("dialog[open] textarea")
+        pg.keyboard.type("Written and not saved")
+        gone = until_gone(pg, th, 400)
+        kept = pg.evaluate("""() => { const t = document.querySelector('dialog[open] textarea'), q = [...document.querySelectorAll('dialog:modal')].at(-1);
+          return [location.hash, t && t.value, !!t && t.checkVisibility(), document.querySelector('main').checkVisibility(), q && q.querySelector('h2').textContent,
+                  document.activeElement.textContent]; }""")
+        if leave:
+            pg.get_by_role("button", name="Leave without saving").click()
+            pg.wait_for_url("**/login.html", timeout=10000)
+            check("…said to leave without saving, it goes to the sign-in page (#1202)", gone is None and pg.url.endswith("/login.html"), [gone, kept])
+            ctx.close()
+            break
+        pg.get_by_role("button", name="I've signed in again").click()
+        pg.wait_for_function("document.getElementById('sgEndedS')?.textContent.startsWith('Still not signed in')", timeout=10000)
+        again = ctx.request.post(base + "/api/login", headers={"X-Sanguity": "1"}, data={"username": USER, "password": PW}).status
+        pg.get_by_role("button", name="I've signed in again").click()
+        pg.wait_for_function("document.querySelector('main').checkVisibility()", timeout=10000)
+        back = pg.evaluate("""() => { const t = document.querySelector('dialog[open] textarea');
+          return [location.hash, t.value, t.checkVisibility(), document.activeElement === t, !document.querySelector('[data-sg-ended]'),
+                  [...document.querySelectorAll('dialog')].some(d => d.textContent.includes('sign-in has ended'))]; }""")
+        check("…something written and not saved as the sign-in ends: it stays, out of sight with the records, the page asking to sign in again in another tab (#1202)",
+              gone is None and kept == ["#labs-latest", "Written and not saved", False, False, "Your sign-in has ended", "sign in again in a new tab"], [gone, kept])
+        check("…signed in again, the page is back as it was: the text in its field, focus in it, to save (#1202)",
+              again == 200 and back == ["#labs-latest", "Written and not saved", True, True, True, False], [again, back])
+        ctx.close()
     # the records page showing its offline copy (offline.js: the server not reachable as it loads) leaves at the
     # copy's end, the sign-in's as the server said it (5 minutes from its last use)
     ctx, pg, asked, st, th = signed_in()
