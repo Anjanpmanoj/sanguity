@@ -4311,7 +4311,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   the sign-in's own length did (12 hours, 30 days with a second factor; so with idle sign-out off too): it clears what
   it shows and goes to the sign-in page, and a page in use stays signed in. With something written there and not
   saved, nothing is thrown away: the records and the form go out of sight, the text kept, and the page asks to sign in
-  again in another tab, then shows the form again to save it (or leaves without saving, if asked to) (#1202).
+  again in another tab, then shows the form again to save it (or leaves without saving, if asked to). Someone else
+  signing in in the same browser doesn't bring the page back for them (#1202).
 
 ### Upgrade notes
 

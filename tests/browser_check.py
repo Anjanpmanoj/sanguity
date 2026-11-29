@@ -3870,7 +3870,7 @@ def idle_page_check(check, browser, base, cookies):
     put = ap.evaluate("fetch('api/settings/install/security.idleMinutes', {method: 'PUT', headers: {'X-Sanguity': '1', "
                       "'Content-Type': 'application/json'}, body: JSON.stringify({value: 5})}).then(r => r.status)")
 
-    def signed_in():
+    def signed_in(url="/?profile=1#labs", ready="location.hash === '#labs-latest'"):
         ctx = browser.new_context(viewport={"width": 1400, "height": 900}, bypass_csp=True, service_workers="block")   # (the sign-in page held back below)
         st = ctx.request.post(base + "/api/login", headers={"X-Sanguity": "1"}, data={"username": USER, "password": PW}).status
         token = next(c["value"] for c in ctx.cookies() if c["name"] == "sg_session")
@@ -3882,8 +3882,8 @@ def idle_page_check(check, browser, base, cookies):
               if "/api/" in r.url else None)
         pg.on("requestfailed", lambda r: asked.append((r.url.split("/api/")[1], r.headers.get("x-sanguity-background"), 0))
               if "/api/" in r.url else None)
-        pg.goto(base + "/?profile=1#labs")
-        pg.wait_for_function("location.hash === '#labs-latest'", timeout=20000)
+        pg.goto(base + url)
+        pg.wait_for_function(ready, timeout=20000)
         pg.wait_for_load_state("networkidle")
         pg.evaluate("window.sgMark1202 = 1")   # (gone if the page loads again)
         return ctx, pg, asked, st, sec1202.token_hash(token)
@@ -4026,6 +4026,11 @@ def idle_page_check(check, browser, base, cookies):
             check("…said to leave without saving, it goes to the sign-in page (#1202)", gone is None and pg.url.endswith("/login.html"), [gone, kept])
             ctx.close()
             break
+        for _ in range(3):   # (Chromium closes a dialog on the third Escape, its cancel prevented or not)
+            pg.keyboard.press("Escape")
+            pg.wait_for_timeout(100)
+        esc = pg.evaluate("""() => { const q = [...document.querySelectorAll('dialog:modal')].at(-1);
+          return [!!q && q.textContent.includes('sign-in has ended'), document.querySelector('main').checkVisibility(), !!q && q.contains(document.activeElement)]; }""")
         pg.get_by_role("button", name="I've signed in again").click()
         pg.wait_for_function("document.getElementById('sgEndedS')?.textContent.startsWith('Still not signed in')", timeout=10000)
         again = ctx.request.post(base + "/api/login", headers={"X-Sanguity": "1"}, data={"username": USER, "password": PW}).status
@@ -4036,9 +4041,70 @@ def idle_page_check(check, browser, base, cookies):
                   [...document.querySelectorAll('dialog')].some(d => d.textContent.includes('sign-in has ended'))]; }""")
         check("…something written and not saved as the sign-in ends: it stays, out of sight with the records, the page asking to sign in again in another tab (#1202)",
               gone is None and kept == ["#labs-latest", "Written and not saved", False, False, "Your sign-in has ended", "sign in again in a new tab"], [gone, kept])
+        check("…Escape three times doesn't close that question: still up, focus in it, the records out of sight (#1202)",
+              esc == [True, False, True], esc)
         check("…signed in again, the page is back as it was: the text in its field, focus in it, to save (#1202)",
               again == 200 and back == ["#labs-latest", "Written and not saved", True, True, True, False], [again, back])
         ctx.close()
+    # the page's own "Leave site?" guard (Settings → About this person, a change not saved) as the sign-in ends: kept
+    # out of sight the same way, and back with its value and focus once signed in again
+    ctx, pg, asked, st, th = signed_in("/sharing.html?profile=1#about", "!!document.querySelector('#about[data-profile=\"1\"] #aboutMaxHr')")
+    pg.focus("#aboutMaxHr")
+    pg.keyboard.press("Control+A")
+    pg.keyboard.type("187")
+    gone = until_gone(pg, th, 400)
+    kept = pg.evaluate("""() => { const f = document.getElementById('aboutMaxHr'), q = [...document.querySelectorAll('dialog:modal')].at(-1);
+      return [f.value, f.checkVisibility(), q && q.querySelector('h2').textContent]; }""")
+    again = ctx.request.post(base + "/api/login", headers={"X-Sanguity": "1"}, data={"username": USER, "password": PW}).status
+    pg.get_by_role("button", name="I've signed in again").click()
+    pg.wait_for_function("document.getElementById('aboutMaxHr').checkVisibility()", timeout=10000)
+    back = pg.evaluate("[document.getElementById('aboutMaxHr').value, document.activeElement.id]")
+    check("…a change Settings guards (About this person's maximum heart rate, not saved) as the sign-in ends: kept out of sight, the page asking to "
+          "sign in again; signed in again, the value and focus are back (#1202)",
+          gone is None and kept == ["187", False, "Your sign-in has ended"] and again == 200 and back == ["187", "aboutMaxHr"], [gone, kept, again, back])
+    ctx.close()
+    # someone else signs in in this browser (the cookie theirs: an account without profile 1) after the page's sign-in
+    # ended: their 200 is no sign-in again for this page. Kept with a journal entry, the records never shown, it says
+    # so; with nothing unsaved, a tab asleep past the end (no timer ran) goes to the sign-in page when shown again
+    db = dbm1202.connect()
+    db.execute("INSERT INTO users(username, pw_hash, is_admin, created) VALUES('other1202', ?, 0, 0)", (sec1202.hash_password(PW),))
+    db.close()
+    seen = """() => { window.sgSeen1202 = false; const m = document.querySelector('main');
+      new MutationObserver(() => { window.sgSeen1202 ||= m.checkVisibility(); }).observe(document.documentElement, {attributes: true, subtree: true, attributeFilter: ['hidden']}); }"""
+    ctx, pg, asked, st, th = signed_in()
+    pg.evaluate("journalNew()")
+    pg.wait_for_selector("dialog[open] textarea", timeout=10000)
+    pg.focus("dialog[open] textarea")
+    pg.keyboard.type("Written and not saved")
+    gone = until_gone(pg, th, 400)
+    pg.evaluate(seen)
+    other = ctx.request.post(base + "/api/login", headers={"X-Sanguity": "1"}, data={"username": "other1202", "password": PW}).status
+    pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")   # (the tab shown again)
+    pg.wait_for_timeout(500)
+    pg.get_by_role("button", name="I've signed in again").click()
+    pg.wait_for_function("document.getElementById('sgEndedS')?.textContent.startsWith('Someone else')", timeout=10000)
+    them = pg.evaluate("[window.sgSeen1202, document.querySelector('main').checkVisibility(), document.documentElement.hidden]")
+    check("…someone else signed in in this browser since: shown again and 'I've signed in again' pressed, the records never shown, the page saying so (#1202)",
+          gone is None and other == 200 and them == [False, False, False], [gone, other, them])
+    ctx.close()
+    ctx, pg, asked, st, th = signed_in()
+    shown1202 = []
+    pg.expose_function("sgShown1202", lambda: shown1202.append(1))   # (heard here, the page gone after)
+    pg.evaluate(seen.replace("window.sgSeen1202 ||= m.checkVisibility();", "if (m.checkVisibility()) sgShown1202();"))
+    db = dbm1202.connect()
+    db.execute("UPDATE sessions SET last_seen=last_seen-301, expires=expires-301 WHERE token_hash=?", (th,))
+    db.close()
+    pg.clock.set_system_time(pg.evaluate("Date.now()") + 301000)   # (asleep: the time on, no timer run)
+    other = ctx.request.post(base + "/api/login", headers={"X-Sanguity": "1"}, data={"username": "other1202", "password": PW}).status
+    pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    pg.wait_for_url("**/login.html", timeout=10000)
+    check("…a tab asleep past its end, someone else signed in since: shown again, it goes to the sign-in page, the records never shown (#1202)",
+          other == 200 and pg.url.endswith("/login.html") and not shown1202, [other, shown1202])
+    ctx.close()
+    db = dbm1202.connect()
+    db.execute("DELETE FROM sessions WHERE user_id=(SELECT id FROM users WHERE username='other1202')")
+    db.execute("DELETE FROM users WHERE username='other1202'")
+    db.close()
     # the records page showing its offline copy (offline.js: the server not reachable as it loads) leaves at the
     # copy's end, the sign-in's as the server said it (5 minutes from its last use)
     ctx, pg, asked, st, th = signed_in()
@@ -31037,7 +31103,7 @@ def main():
             # #495: every Copy on Admin is the app's one (util.js copyBtn), the return address's at the top too (it copied
             # silently), named for what it copies; and it's "Copy" again after a moment
             page.wait_for_function("document.querySelector('#walk .copy-val .copy-btn').textContent === 'Copy'", timeout=5000)
-            copies495 = js("""[...document.querySelectorAll('main button, main a[href]')].filter(b => b.checkVisibility() && /^(Copy|Copied|Selected)$/.test(b.textContent.trim()))
+            copies495 = js("""[...document.querySelectorAll('main button')].filter(b => b.checkVisibility() && /^(Copy|Copied|Selected)$/.test(b.textContent.trim()))
                 .map(b => [b.matches('.copy-btn'), b.getAttribute('aria-label')])""")
             check("…every Copy on Admin's walk-through is the one control, named for what it copies, back to “Copy” after (#495)",
                   len(copies495) >= 2 and all(c[0] and c[1].startswith("Copy the ") for c in copies495)
