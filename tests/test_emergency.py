@@ -181,8 +181,10 @@ class Rules(unittest.TestCase):
                               ("⅐ ⅑ ⅒ ⅕ ⅖ ⅗ ⅘ ⅙ ⅚ ⅜ ⅝ ⅞", "1/7 1/9 1/10 1/5 2/5 3/5 4/5 1/6 5/6 3/8 5/8 7/8"),
                               ("Levothyroxine 50 μg daily", "Levothyroxine 50 µg daily"), ("10 ㎍, 5 ㎕", "10 µg, 5 µl"),
                               ("INR ≠ 3", "INR != 3"), ("a ≮ b ≯ c", "a ? b ? c"), ("½ ¼ ¾ µ ≤ ≥ °", "½ ¼ ¾ µ <= >= °"),
-                              ("10⁹/L", "10^9/L"), ("Łukasz", "?ukasz")):
+                              ("10⁹/L", "10^9/L"), ("Łukasz", "?ukasz"),
+                              ("1⁄3 tablet", "1/3 tablet"), ("5 1⁄3", "5 1/3")):
             self.assertEqual(pdfdoc.plain(text), printed, text)
+        self.assertEqual(pdfdoc.changed("1⁄3 tablet, ⅓ tablet"), [], "a typed fraction slash prints as a slash, as ⅓ does: nothing to say")
         card = ecard.check({"name": "Łukasz Example", "sections": {
             "alerts": {"lines": ["INR ≠ 3: call the clinic"]}, "medications": {"lines": ["Prednisone 5 mg: ⅓ tablet each morning",
                                                                                          "Levothyroxine 50 μg daily"]},

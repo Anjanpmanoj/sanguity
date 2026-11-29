@@ -53,7 +53,7 @@ def _power(m):
 
 # (#1192) characters Windows-1252 lacks whose plain form above, or below, says exactly the same: not worth a word to
 # the person. Any other character not kept is said (changed()), so a card's editor can tell them before it's printed.
-_SAME = set(_PLAIN) - {"▲", "▼", "✓"} | {"μ"}
+_SAME = set(_PLAIN) - {"▲", "▼", "✓"} | {"μ", "⁄"}
 _PLAIN.update({"μ": "µ", "≠": "!=", "⁄": "/"})   # Greek mu is the micro sign; the fraction slash a slash
 _STRUCK = "\u0338"   # a sign struck through (≮ "not less than"): its plain form would say the sign itself
 
@@ -78,7 +78,8 @@ def _char(ch):
 
 
 def _fraction(ch):
-    return "⁄" in unicodedata.normalize("NFKD", ch)
+    """A precomposed fraction (⅓), not the fraction slash itself: 1⁄3 typed is "1/3", never "1 /3"."""
+    return ch != "⁄" and "⁄" in unicodedata.normalize("NFKD", ch)
 
 
 def plain(text):
