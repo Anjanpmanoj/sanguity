@@ -417,6 +417,24 @@ class Log(unittest.TestCase):
         for word in ("due", "should", "missed", "adherence"):
             self.assertNotIn(word, json.dumps(b).lower())
 
+    def test_summary_groups_by_the_doses_medication(self):
+        """#1200: the summary grouped doses by the grouping key of the name each was logged under, so your own
+        medication's schedule (key "own:...") was never found and a renamed one's new doses made a second line, counted
+        in both. Grouped by the dose's medication, named as the page names it, each dose counted once"""
+        days = ["mo", "tu", "we", "th", "fr", "sa", "su"]
+        data = {"medications": [{"key": "own:abc", "name": "Magnesium"}, {"key": "fictionamide", "name": "Zyloprim"}],
+                "reminders": [{"med": "own:abc", "times": ["07:00", "19:00"], "amounts": [None, None], "days": days,
+                               "from": D(-3), "until": None},
+                              {"med": "fictionamide", "times": ["08:00"], "amounts": [None], "days": days,
+                               "from": D(-3), "until": None}],
+                "doses": [{"med": "own:abc", "name": "Magnesium", "t": D(-2) + "T07:05", "status": "taken"},
+                          {"med": "fictionamide", "name": "Fictionamide 10 mg tablet", "t": D(-2) + "T08:00", "status": "taken"},
+                          {"med": "fictionamide", "name": "Zyloprim", "t": D(-1) + "T08:00", "status": "taken"}]}
+        b = measures.blocks(measures.Ctx({"tz": "UTC"}, data, {}), ["medlog"], lambda d: D(-3) <= d <= D(-1))["medlog"]
+        self.assertEqual(b["lead"], ["Magnesium: 1 of 6 scheduled doses taken", "Zyloprim: 2 of 3 scheduled doses taken"])
+        self.assertEqual(sorted(r[1] for r in b["rows"]), ["Fictionamide 10 mg tablet", "Magnesium", "Zyloprim"],
+                         "each row as it was logged")
+
     def test_summary_counts_in_the_persons_today(self):
         """#1095, seen on CI after midnight: the visit summary counted up to today in the watch summary's zone, a day
         behind the person's, so today's doses were left out and the line fell back to the logged count. A schedule

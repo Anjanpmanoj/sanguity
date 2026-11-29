@@ -4274,6 +4274,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Export everything with "Include the cycle records too" left unticked hands out each uploaded Apple Health export without its cycle records and basal body temperature, and an uploaded Sanguity export without its cycle/cycle.json, and its README says so: an upload kept while tracking is on held them (#1205).
 - Turning cycle tracking off, or deleting what's kept, is carried on at the next start when a stop cut short its rewrite of the uploaded Apple Health exports, and a rewrite that fails (no room for the copy) is no longer passed over: the deletion isn't done until it is, the card says so and each start tries again; an upload whose rewrite fails isn't kept; done again at a start, it leaves alone what was uploaded or imported after it was asked (#1205).
 
+### Fixed
+- The visit summary's medication log counts each medication's doses against its own schedule, your own and renamed ones too, named as the Medications tab names it, and counts a renamed one's doses once (#1200).
+
 ### Upgrade notes
 
 From an install made before accounts:
