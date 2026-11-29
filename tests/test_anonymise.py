@@ -8,7 +8,7 @@ inputs it must refuse, and the pieces (dates, free text, identifiers) on their o
 
   python tests/test_anonymise.py
 """
-import ast, io, json, os, re, shutil, stat, subprocess, sys, tempfile, unittest, zipfile
+import ast, base64, io, json, os, re, shutil, stat, subprocess, sys, tempfile, unittest, zipfile
 from datetime import date, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -322,6 +322,117 @@ class Options(unittest.TestCase):
         self.assertIn("location track", why)
         self.assertFalse(os.path.exists(os.path.join(dst, "workout-routes")))
         self.assertEqual(reg.run(reg.files_in(dst), name="apple-health")["warnings"], [])
+
+
+def b64(s):
+    return base64.b64encode(s.encode("utf-8")).decode("ascii")
+
+
+def unpacked(root):
+    """Every file's text under root, zips unpacked, and every base64 run in it decoded too: what a reader of the copy
+    can get at, not only what a search of it finds."""
+    out = []
+    for _, t in texts(root):
+        out.append(t)
+        for m in re.finditer(r"[A-Za-z0-9+/]{16,}={0,2}", t):
+            try:
+                out.append(base64.b64decode(m.group(), validate=True).decode("utf-8"))
+            except ValueError:
+                pass
+    return "\n".join(out)
+
+
+# A fictional patient whose details hide where the tool didn't look (#1203): the adversarial fixtures below.
+WHO = {"surname": "Pomfrey", "given": "Thaddeus", "mrn": "00736152", "ssn": "612-44-9031", "dob": "19810317",
+       "dob_us": "3/17/1981", "email": "thad.pomfrey@mail.example", "email2": "tpomfrey81@mail.example",
+       "phone": "5035550188", "doctor": "Wolstenholme"}
+
+
+class Markup(unittest.TestCase):
+    """Notes and attached documents that hold HTML or XML keep nothing inside their tags (#1203, 1)."""
+
+    HTML = ('<html><head><meta name="patient" content="Thaddeus R Pomfrey"><title>Visit note</title></head><body>'
+            '<!-- printed for POMFREY,THADDEUS R MRN 00736152 -->'
+            '<div data-mrn="00736152" title="DOB 3/17/1981"><p>Seen today for follow-up.</p>'
+            '<a href="mailto:thad.pomfrey@mail.example">mail</a> <a href="tel:+15035550188">call</a>'
+            '<img alt="Wolstenholme signature" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAE"></div>'
+            '</body></html>')
+    CCD = ('<?xml version="1.0"?><ClinicalDocument xmlns="urn:hl7-org:v3"><effectiveTime value="20261128093012-0800"/>'
+           '<recordTarget><patientRole><id root="1.2.840.114350.1.13.77.2.7.5.737384.14" extension="00736152"/>'
+           '<id root="2.16.840.1.113883.4.1" extension="612-44-9031"/><telecom value="tel:+1-503-555-0188"/><patient>'
+           '<name><given>Thaddeus</given><family>Pomfrey</family></name><birthTime value="19810317"/></patient>'
+           '</patientRole></recordTarget></ClinicalDocument>')
+    PLAIN = "On Sep 14, 2026 Thaddeus Pomfrey <tpomfrey81@mail.example> wrote:\n> see you then"
+    BARE = "<p>Your glucose was <60 on 9/14. Thaddeus, please call Dr. Wolstenholme at 503-555-0188.</p>"
+
+    def setUp(self):
+        self.work = tempfile.mkdtemp(prefix="anonymise-test-")
+        self.addCleanup(shutil.rmtree, self.work, True)
+        self.src = os.path.join(self.work, "fhir")
+        os.makedirs(os.path.join(self.src, "letters"))
+
+        def att(ct, body):
+            return {"attachment": {"contentType": ct, "data": b64(body)}}
+        bundle = {"resourceType": "Bundle", "type": "searchset", "entry": [
+            {"resource": {"resourceType": "Patient", "id": "pt1", "birthDate": "1981-03-17",
+                          "identifier": [{"system": "urn:oid:1.2.3", "value": "00736152"}],
+                          "name": [{"family": "Pomfrey", "given": ["Thaddeus"]}],
+                          "telecom": [{"system": "phone", "value": "503-555-0188"}]}},
+            {"resource": {"resourceType": "Observation", "id": "o1", "status": "final", "code": {"text": "Glucose"},
+                          "category": [{"coding": [{"code": "laboratory"}]}], "subject": {"reference": "Patient/pt1"},
+                          "effectiveDateTime": "2026-09-14T10:15:00-07:00",
+                          "valueQuantity": {"value": 58, "unit": "mg/dL"}}},
+            {"resource": {"resourceType": "DocumentReference", "id": "d1", "status": "current",
+                          "subject": {"reference": "Patient/pt1"}, "date": "2026-09-14T18:02:11Z",
+                          "content": [att("text/html", self.HTML), att("application/xml", self.CCD),
+                                      att("text/xml; charset=utf-8", self.CCD), att("text/plain", self.PLAIN)]}},
+            {"resource": {"resourceType": "DiagnosticReport", "id": "r1", "status": "final", "code": {"text": "Glucose"},
+                          "subject": {"reference": "Patient/pt1"}, "effectiveDateTime": "2026-09-14",
+                          "presentedForm": [{"contentType": "text/html", "data": b64(self.BARE)}],
+                          "text": {"status": "generated", "div": '<div xmlns="http://www.w3.org/1999/xhtml" '
+                                   'title="Thaddeus Pomfrey MRN 00736152"><!-- DOB 3/17/1981 -->Seen for glucose '
+                                   'follow up today in clinic.</div>'}}}]}
+        with open(os.path.join(self.src, "patient-everything.json"), "w", encoding="utf-8") as f:
+            json.dump(bundle, f, indent=1)
+        with open(os.path.join(self.src, "letters", "letter.html"), "w", encoding="utf-8") as f:
+            f.write(self.HTML)
+
+    def assert_clean(self, text):
+        for k, v in WHO.items():
+            self.assertNotIn(v, text, f"the {k} is still in the copy")
+        self.assertIsNone(re.search(r"(?i)pomfrey|thaddeus|wolstenholme|00736152", text))
+        self.assertNotIn("iVBORw0KGgo", text, "an inline picture is still in the copy")
+        self.assertNotIn("<!--", text)
+
+    def test_notes_with_markup_keep_nothing_inside_their_tags(self):
+        dst = os.path.join(self.work, "out")
+        rep = run(self.src, dst)
+        self.assert_clean(unpacked(dst))
+        self.assertEqual(reg.match(reg.files_in(dst))["importer"].NAME, "fhir")
+        with open(os.path.join(dst, "patient-everything.json"), encoding="utf-8") as f:
+            copy = {e["resource"]["resourceType"]: e["resource"] for e in json.load(f)["entry"]}
+        self.assertEqual(copy["DiagnosticReport"]["text"]["div"],
+                         '<div xmlns="http://www.w3.org/1999/xhtml">Text removed.</div>', "a FHIR narrative is still a div")
+        bodies = [base64.b64decode(c["attachment"]["data"]).decode() for c in copy["DocumentReference"]["content"]]
+        self.assertEqual(bodies[0], "<html>Text removed.</html>")
+        self.assertIn("Document removed by anonymise.py", bodies[1], "an XML document is replaced as a document")
+        self.assertIn("Document removed by anonymise.py", bodies[2])
+        self.assertEqual(bodies[3], "Text removed.")
+        self.assertEqual(rep["changed"]["documents replaced"], 2)
+        with open(os.path.join(dst, "letters", "letter.html"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "<html>Text removed.</html>")
+
+    def test_kept_notes_lose_comments_and_pictures_and_are_listed(self):
+        dst = os.path.join(self.work, "out")
+        rep = run(self.src, dst, notes="scrub")
+        text = unpacked(dst)
+        self.assertNotIn("iVBORw0KGgo", text)
+        self.assertNotIn("<!--", text)
+        for v in ("00736152", "612-44-9031", "19810317", "thad.pomfrey@mail.example", "Pomfrey"):
+            self.assertNotIn(v, text)
+        said = rep["_report"].text(dst)
+        self.assertIn("hold markup (HTML or XML)", said)
+        self.assertIn("letter.html", said.split("hold markup")[1])
 
 
 class Refusals(unittest.TestCase):

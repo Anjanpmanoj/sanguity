@@ -159,6 +159,7 @@ _KINDS = ["Hospital", "Hospitals", "Clinic", "Clinics", "Medical Center", "Medic
 ORG_KINDS = "(?:" + "|".join(k.replace(" ", r"\s+") for k in sorted(_KINDS + [k.upper() for k in _KINDS], key=len,
                                                                      reverse=True)) + r")(?![A-Za-z])"
 TEXT_RULES = [
+    ("URI", r"(?i:data):[A-Za-z0-9.+/-]*(?:;[A-Za-z0-9=.+-]+)*,[A-Za-z0-9+/=%._~-]*"),   # an inline picture or file
     ("EM", r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"),
     ("KID", None),   # known identifiers too short for the shapes below (pass 2 only)
     ("KPH", None),   # known addresses and other phrases (pass 2 only)
@@ -181,7 +182,9 @@ HL7_TS = re.compile(r"^(?P<y>(?:19|20|21)\d\d)(?P<m>0[1-9]|1[0-2])?(?P<d>0[1-9]|
 UNIT_NUMBER = re.compile(r"^\d+(?:\.\d+)?[A-Za-z%/]{1,6}$")
 NUMBER = re.compile(r"^(\s*[<>]=?\s*)?(-?)(\d+)(?:([.,])(\d+))?(\s*)$")
 WORD = re.compile(r"[A-Za-z][A-Za-z'’]*")
-HTML_TEXT = re.compile(r"(^|>)([^<]+)(?=<|$)")
+MARKUP = re.compile(r"<[A-Za-z/!?]")                      # a tag, a comment or a declaration: HTML or XML
+COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.S)
+XHTML = "http://www.w3.org/1999/xhtml"
 
 # ------------------------------------------------------------------ JSON keys
 
@@ -324,18 +327,22 @@ def _jpeg():
 
 GIF = (b"GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00"
        b",\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;")
-PLACEHOLDERS = {"pdf": _pdf, "png": _png, "jpeg": _jpeg, "gif": lambda: GIF}
+PLACEHOLDERS = {"pdf": _pdf, "png": _png, "jpeg": _jpeg, "gif": lambda: GIF,
+                "xml": lambda: f'<?xml version="1.0" encoding="UTF-8"?>\n<removed>{PLACEHOLDER_TEXT}</removed>\n'.encode()}
 
 
 def media_kind(content_type):
-    """"pdf", "png", "jpeg", "gif", "text" or None for a MIME type."""
+    """"pdf", "png", "jpeg", "gif", "xml", "text" or None for a MIME type. An XML document (a C-CDA, a FHIR resource
+    as XML) is replaced as a document: the rules for notes would keep its elements and attributes, and the records in
+    them, as they were."""
     ct = (content_type or "").split(";")[0].strip().lower()
     if ct == "application/pdf":
         return "pdf"
     if ct in ("image/png", "image/jpeg", "image/jpg", "image/gif"):
         return {"image/png": "png", "image/gif": "gif"}.get(ct, "jpeg")
-    if ct.startswith("text/") or ct in ("application/xml", "application/json", "application/xhtml+xml",
-                                       "application/fhir+json", "application/fhir+xml", "application/hl7-v3+xml"):
+    if ct in ("application/xml", "text/xml") or (ct.endswith("+xml") and ct != "application/xhtml+xml"):
+        return "xml"
+    if ct.startswith("text/") or ct in ("application/json", "application/xhtml+xml", "application/fhir+json"):
         return "text"
     return None
 
@@ -456,6 +463,7 @@ class Report:
         self.unknown = []          # rel: read as a format the tool doesn't know, cleaned by the general rules
         self.kept_text = []        # (rel, where): free text kept after cleaning
         self.unread_dates = collections.Counter()   # rel -> dates it couldn't read
+        self.unchecked = []        # (rel, what): kept, but the tool couldn't look at all of it
         self.notes = []            # other things to say
         self.files = 0
         self.offset_days = 0
@@ -466,6 +474,7 @@ class Report:
     def as_dict(self):
         return {"changed": dict(self.changed), "left_out": list(self.left_out), "unknown_format": list(self.unknown),
                 "kept_text": list(self.kept_text), "unreadable_dates": dict(self.unread_dates),
+                "unchecked": list(self.unchecked),
                 "notes": list(self.notes), "files": self.files, "offset_days": self.offset_days}
 
     def text(self, out_path):
@@ -495,6 +504,16 @@ class Report:
                 check.append(f"    {rel}: {where}")
             if len(files) > 1 or len(self.kept_text) > 12:
                 check.append("    (" + ", ".join(f"{r}: {n}" for r, n in files.most_common(8)) + ")")
+        if self.unchecked:
+            what = collections.defaultdict(collections.Counter)
+            for rel, w in self.unchecked:
+                what[w][rel] += 1
+            if what.get("markup"):
+                n = what["markup"]
+                check.append(f"{sum(n.values())} note(s) kept with --keep-notes hold markup (HTML or XML): their "
+                             "comments and inline pictures were dropped, but their tags and attributes were only "
+                             "cleaned by the general rules, like free text: " + ", ".join(
+                                 f"{r} ({c})" for r, c in n.most_common(8)))
         if self.unread_dates:
             check.append("Dates it couldn't read were left as they are: " +
                          ", ".join(f"{r} ({n})" for r, n in self.unread_dates.most_common(8)))
@@ -1123,6 +1142,11 @@ class Anonymiser:
         kind, t = m.lastgroup, m.group()
         if not names and kind in ("KPH", "HON", "CRD", "LAB", "ORG", "KNM"):
             return t
+        if kind == "URI":
+            if self.collecting:
+                return t
+            self.count("documents replaced")
+            return t[:t.index(":") + 1] + ","   # an empty data: address
         if kind == "EM":
             return self.email(t)
         if kind == "KID":
@@ -1190,27 +1214,26 @@ class Anonymiser:
         return t
 
     def note(self, s, where=None):
-        """A note or message: replaced with "Text removed." (HTML keeps its tags), or with --keep-notes cleaned."""
+        """A note or message: replaced with "Text removed.", or with --keep-notes cleaned. Markup (HTML, XML) keeps
+        none of its tags: their attributes, comments and inline pictures hold as much as the text between them. Only
+        a note that is one element keeps that element's name (and the XHTML namespace a FHIR narrative needs), so a
+        <div> is still a <div>."""
         if not isinstance(s, str) or not s.strip() or not re.search(r"[A-Za-z]", s):
             return s
+        markup = bool(MARKUP.search(s))
         if self.notes != "replace":
-            return self.text(s, where)
+            if markup and not self.collecting:
+                self.report.unchecked.append((self.rel, "markup"))
+            return self.text(COMMENT.sub("", s) if markup else s, where)
         if self.collecting:
             self.text(s)   # names in a note still count as names to find elsewhere
             return s
         self.count("notes replaced")
-        if re.search(r"<[A-Za-z/][^>]*>", s):
-            first = [True]
-
-            def run(m):
-                if not re.search(r"[A-Za-z]", m.group(2)):
-                    return m.group(0)
-                lead = re.match(r"\s*", m.group(2)).group()
-                out = m.group(1) + lead + (REMOVED if first[0] else "")
-                first[0] = False
-                return out
-            return HTML_TEXT.sub(run, s)
         lead, trail = re.match(r"\s*", s).group(), re.search(r"\s*$", s).group()
+        one = re.fullmatch(r"<([A-Za-z][\w.-]*)(\s[^<>]*)?>.*</\1\s*>", s.strip(), re.S) if markup else None
+        if one:
+            ns = f' xmlns="{XHTML}"' if re.search(rf"\sxmlns\s*=\s*[\"']{re.escape(XHTML)}[\"']", one.group(2) or "") else ""
+            return f"{lead}<{one.group(1)}{ns}>{REMOVED}</{one.group(1)}>{trail}"
         return lead + REMOVED + trail
 
     def path(self, rel):
@@ -1339,7 +1362,7 @@ class Anonymiser:
     def _data(self, b64, kind, path):
         """Inline base64 content (a FHIR attachment, a C-CDA nonXMLBody): text cleaned like a note, a document
         replaced by a placeholder of its type."""
-        if self.collecting and kind != "text":
+        if self.collecting and kind not in ("text", "xml"):
             return b64
         try:
             raw = base64.b64decode(b64, validate=False)
@@ -1352,6 +1375,9 @@ class Anonymiser:
                 text = raw.decode("latin-1")
             new = self.note(text, self._where(path))
             return b64 if self.collecting else base64.b64encode(new.encode("utf-8")).decode("ascii")
+        if self.collecting:   # an XML document: its names still count as names to find elsewhere
+            self.text(raw.decode("utf-8", "replace"))
+            return b64
         self.count("documents replaced")
         return base64.b64encode(PLACEHOLDERS[kind]() if kind in PLACEHOLDERS else b"").decode("ascii")
 
@@ -1934,10 +1960,7 @@ def csv_file(an, dst, text, enc, bom, newline, delim):
 
 
 def text_file(an, dst, text, enc, bom):
-    if an.notes == "replace":
-        new = an.note(text, "the whole file")
-    else:
-        new = an.text(text, "the whole file")
+    new = an.note(text, "the whole file")   # replaced, or with --keep-notes cleaned (markup without its comments)
     if not an.collecting:
         write_text(dst, new, enc, bom)
 

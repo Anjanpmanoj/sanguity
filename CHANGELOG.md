@@ -4334,7 +4334,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   saved, nothing is thrown away: the records and the form go out of sight, the text kept, and the page asks to sign in
   again in another tab, then shows the form again to save it (or leaves without saving, if asked to). Someone else
   signing in in the same browser doesn't bring the page back for them (#1202).
-### Security
 - A few kilobytes of crafted spreadsheet, FHIR or MyChart text no longer stop the whole server while an import reads
   them: every pattern the importers match text with runs in time linear in it (a spreadsheet's Date, Time and value
   cells, a FHIR narrative and references, HTML tags, a unit's brackets, a lab report's lines), as do the FHIR export's
@@ -4369,6 +4368,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A pharmacy fill whose supply was written as thousands of digits no longer makes its profile's records and FHIR
   export fail until the import is undone: a supply of more than 4 digits isn't read (#1186). Nor does a number
   written 1e999, which was kept as infinity: an import holding one is refused (#1186).
+- `tools/anonymise.py` keeps nothing inside the tags of a note or attached document that holds HTML or XML (#1203): attributes, comments and inline pictures went into the copy as they were (a record number, a birth date, an email in a link), and an XML document attached as base64 (a C-CDA in a FHIR bundle) is now replaced as a document; with `--keep-notes` such notes lose their comments and pictures and the report names them.
 
 ### Upgrade notes
 

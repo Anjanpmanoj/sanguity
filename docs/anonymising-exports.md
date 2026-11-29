@@ -56,8 +56,8 @@ Look these over before you share the copy:
 | **Addresses, phone numbers, email addresses** | Made-up ones. State and country stay. |
 | **Dates** | All moved back by the same random number of whole weeks (between six months and three years, the same for the whole run), so their order, the days between them, the weekday and the time of day stay right. Dates in every spelling it knows move: `2026-03-02`, `20260302083000-0500`, `03/02/2026`, `02.03.2026`, `Mar 2, 2026`, `2 March 2026`, `March 2026`, `March 2`. |
 | **Birth dates** | 1 January of the (moved) year. The same birth date written elsewhere becomes the same. |
-| **Notes and messages**: message bodies and subjects, letters, comments, clinical notes, narrative paragraphs in C-CDA, impressions and conclusions | "Text removed." (HTML keeps its tags). Text files and web pages in the export (`.txt`, `.html`) are replaced the same way, except a `.txt` that holds a table, which is read as one. |
-| **Documents**: PDFs, pictures, scans; documents embedded as base64 | A placeholder of the same type: a one-page PDF saying "Document removed by anonymise.py", a one-pixel image. Other document types (Word, TIFF, HEIC...) become empty files. The file names stay (cleaned), so the records that link to them still do. |
+| **Notes and messages**: message bodies and subjects, letters, comments, clinical notes, narrative paragraphs in C-CDA, impressions and conclusions | "Text removed." A note that holds markup (HTML or XML) keeps none of it: the attributes, comments and pictures inside its tags hold as much as its text, so only a note that is one element keeps that element (a FHIR narrative is still `<div xmlns="http://www.w3.org/1999/xhtml">Text removed.</div>`). Text files and web pages in the export (`.txt`, `.html`) are replaced the same way, except a `.txt` that holds a table, which is read as one. |
+| **Documents**: PDFs, pictures, scans; documents embedded as base64, XML ones too (a C-CDA attached to a FHIR DocumentReference); pictures inside a page or a field (`data:` addresses) | A placeholder of the same type: a one-page PDF saying "Document removed by anonymise.py", a one-pixel image, an XML file that says the same. An embedded XML document isn't cleaned like a C-CDA file in the export: it is replaced whole. A `data:` address becomes an empty one (`data:,`). Other document types (Word, TIFF, HEIC...) become empty files. The file names stay (cleaned), so the records that link to them still do. |
 | **Workout routes** (`.gpx` and other location tracks) | Left out: they show where you live and go. |
 | **Comments inside XML files** | Left out. |
 | **File and folder names** | Changed the same way as the contents, so a path in a record still points to its file. |
@@ -88,7 +88,9 @@ Be clear about the limits: they are why the checklist below matters.
 - **Free text is the weak spot.** A name mentioned only in passing ("my sister Ana drove me home", "saw Kim at the
   front desk") isn't recognised, nor is a place, an employer, a school or a rare event. That is why notes are
   replaced by default. Text it keeps (table cells in a C-CDA, short descriptions, and everything with
-  `--keep-notes`) is listed in the report: read each one.
+  `--keep-notes`) is listed in the report: read each one. With `--keep-notes`, a note in HTML or XML loses its
+  comments and pictures, but its tags and attributes (a `title`, a `<meta>`, a link's address) are only cleaned like
+  free text; the report names those notes.
 - **Numbers without a label.** Numbers of seven digits or more, and anything shaped like an SSN, a phone number or
   a code of letters and four or more digits, are replaced; so is a number after "MRN", "ID", "Member", "Account" and
   the like. A bare four- to six-digit number in a sentence is kept, unless the same number appears as an
