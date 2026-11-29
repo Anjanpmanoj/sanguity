@@ -198,13 +198,18 @@ class _Guarded:
         return chunk
 
 
+UNWRITTEN = 8 * 1024 ** 2   # without(): what may wait unwritten, a token or a record left out (#1186)
+
+
 def without(pieces, write, types):
     """An export.xml written again without its <Record>s of these types (HealthKit identifiers, lower-cased; cycle.py's
     never-kept and cycle records, #555), each with what it holds and the line it stands on; everything else byte for
     byte as it was. pieces: the file's bytes, a piece at a time; write(bytes). Streamed, so an export of gigabytes needs
     no more memory than a piece and a record. Returns how many records were left out (0: nothing changed). An entity
     declaration, or XML that isn't well-formed, is refused (ValueError) before the end: what was written then is no
-    copy to keep."""
+    copy to keep. So is a token, or a record left out, that runs on past UNWRITTEN (#1186): a record is a few hundred
+    bytes, and what isn't written yet (with expat's own buffer) would otherwise grow with a file crafted never to end
+    one, in the server's process."""
     left = {}
     for b in stripped(pieces, types, left):
         write(b)
@@ -289,6 +294,8 @@ def stripped(pieces, types, left=None):
             at["base"] = at["out"]
             yield from out
             out.clear()
+            if len(buf) > UNWRITTEN:
+                raise ValueError("export.xml holds a tag or a record far longer than Apple Health writes; it was left as it came.")
         p.Parse(b"", True)
     except expat.ExpatError as e:
         raise ValueError(f"export.xml isn't well-formed XML ({e}).") from None

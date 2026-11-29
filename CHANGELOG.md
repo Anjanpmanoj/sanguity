@@ -4356,7 +4356,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - An upload is read in a process of its own, not the server's: one crafted to take a long time or a great deal of
   memory takes that process's, the server goes on answering everyone, and a file that needs more than 1.5 GB or 10
   minutes is refused, saying "This file needs more time or memory to read than this server allows" (#1186). A
-  connected source's pull is read the same way.
+  connected source's pull is read the same way. An Apple Health export written again as it's uploaded, in the
+  server's own process, is left as it came when a tag or a record left out runs past 8 MB: a 1.4 MB zip took 770 MB.
 
 ### Upgrade notes
 

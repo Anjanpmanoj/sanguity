@@ -818,6 +818,37 @@ class App(unittest.TestCase):
         for up in (off_up, on_up, again):
             self.assertFalse([w for w in HK_CYCLE + HK_NEVER if w in stored(up)["apple_health_export/export.xml"].lower()])
 
+    def test_9d2_a_tag_that_never_ends_is_left_as_it_came_in_bounded_memory(self):   # #1186
+        """without() runs in the server's own process, as an upload is finished. An export.xml crafted with a <Record>
+        start tag whose attribute never ends (or a record left out that never closes) kept all of it unwritten, with
+        expat's buffer beside it: a zip of 1.4 MB took the server's memory up by 770 MB. Now it's refused past a few
+        MB, with the file left as it came: fed a gigabyte of each, a process allowed 400 MB peaks under 150."""
+        import subprocess
+        code = r"""
+import resource, sys
+sys.path.insert(0, sys.argv[1])
+from server.importers import apple_health
+resource.setrlimit(resource.RLIMIT_AS, (400 * 1024 ** 2, 400 * 1024 ** 2))
+def pieces(head, filler):
+    yield head
+    for _ in range(1024):
+        yield filler
+for head, filler in ((b'<HealthData><Record type="HKCategoryTypeIdentifierSexualActivity" value="', b"a" * (1 << 20)),
+                     (b'<HealthData><Record type="HKCategoryTypeIdentifierSexualActivity">', b"<M k='v'/>" * 104858)):
+    try:
+        apple_health.without(pieces(head, filler), lambda b: None, {"hkcategorytypeidentifiersexualactivity"})
+    except MemoryError:
+        print("memory"); continue
+    except ValueError as e:
+        print("refused"); continue
+    print("read")
+print(next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.startswith("VmHWM")))   # this program's, not its parent's
+"""
+        r = subprocess.run([sys.executable, "-I", "-c", code, ROOT], capture_output=True, text=True, timeout=300)
+        *said, peak = r.stdout.split() or ["?", "0"]
+        self.assertEqual(said, ["refused", "refused"], r.stderr[-2000:])
+        self.assertLess(int(peak), 150, "MB at its peak")
+
     def test_9e_an_older_versions_uploads_are_written_so_once_at_start(self):   # #555
         """An upload an older version kept as it came (before #555, or brought back by a backup made by one) held its
         sexual activity, and its cycle records whatever tracking was, until tracking was turned off: nothing wrote it
