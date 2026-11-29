@@ -8,7 +8,8 @@ groups both by medication and lays each one out as what the records say, in orde
 
   {"name": what it's shown as (the newest listing's title),
    "key": the grouping key (the drug's leading words, before any strength: "tacrolimus" for "Tacrolimus 1 mg
-          capsule" and "TACROLIMUS 0.5MG CAP"),
+          capsule" and "TACROLIMUS 0.5MG CAP"; #1191: "vitamin b12" apart from "vitamin b6", a combination's
+          ingredients each, "amlodipine-benazepril" apart from "amlodipine"; med_key()),
    "rxnorm": [the RxNorm codes its listings carry],
    "spans": [{"from": YYYY-MM-DD, "to": YYYY-MM-DD | null, "open": the records give no end, "stopped": a listing
               says it was stopped (a status like Stopped, Completed or Discontinued, or an end date),
@@ -47,9 +48,16 @@ import json, re
 MED_KINDS = ("med", "rx")
 STOPPED = {"stopped", "completed", "discontinued", "inactive", "ended", "cancelled", "canceled", "aborted",
            "entered in error", "not taken", "held", "on hold", "suspended"}
-_STRENGTH = re.compile(r"[\d(\[]|\b(?:tab|tabs|tablet|tablets|cap|caps|capsule|capsules|oral|solution|injection|"
-                       r"suspension|cream|ointment|patch|inhaler|er|xr|sr|dr|hcl|hydrochloride|sodium|calcium|"
-                       r"potassium|mg|mcg|ml)\b", re.I)
+_FORM = (r"tab|tabs|tablet|tablets|cap|caps|capsule|capsules|oral|solution|injection|suspension|cream|ointment|patch|"
+         r"inhaler|er|xr|sr|dr|hcl|hydrochloride|sodium|calcium|potassium|mg|mcg|ml")
+_FORM_WORD = re.compile(rf"^(?:{_FORM}|meq|units?|iu|g)$")
+# (#1191) where the name's strength or form begins: a bracket, a number (not one that's part of a name: B12, D3, Q10,
+# Omega-3, 5-fluorouracil), or a form word
+_CUT = re.compile(rf"[(\[]|(?<![a-z\d-])\d(?!\d*-[a-z])|(?<=[a-z]{{2}})\d|\b(?:{_FORM})\b", re.I)
+# a later ingredient of a combination: after " / " or " + ", or a unit joined to it ("5 mg-benazepril", "325 MG/oxycodone")
+_AND = re.compile(r"\s[/+]\s|(?<![a-z])(?:mg|mcg|ml|meq|g|units?|iu|%)\s*[-/]\s*(?=[a-z])", re.I)
+_WORD = re.compile(r"\d+-[a-z][a-z'-]*|[a-z][a-z'-]*\d*")
+_OLD_STRENGTH = re.compile(rf"[\d(\[]|\b(?:{_FORM})\b", re.I)
 
 
 def _day(t):
@@ -57,10 +65,46 @@ def _day(t):
     return t[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", t) else None
 
 
+def _head(text):
+    """The leading words of text before its strength or form, lower case, and where they end: ([word], index). A form
+    word it starts with is one of them (Potassium chloride, Sodium bicarbonate, Oral rehydration salts)."""
+    pos = 0
+    while (m := _CUT.search(text, pos)) is not None:
+        if m.group(0)[0].isalpha() and not _words(text[:m.start()]):
+            pos = m.end()
+            continue
+        return _words(text[:m.start()]), m.start()
+    return _words(text), len(text)
+
+
+def _words(text):
+    return [w if w[-1].isdigit() else w.rstrip("-'") for w in _WORD.findall(text.lower()) if w.strip("-'")]
+
+
 def med_key(name):
-    """The grouping key of a medication name: its leading words, lower case, before any strength or form."""
+    """The grouping key of a medication name: its leading words, lower case, before any strength or form (B12, D3 and
+    the like kept: Vitamin B12 isn't Vitamin B6), and a combination's each ingredient, joined by "-" in order
+    (amlodipine-benazepril for "Amlodipine 5 mg-benazepril 20 mg" and "Amlodipine-benazepril 5-20 mg": not
+    Amlodipine's) (#1191)."""
     name = " ".join(str(name or "").split())
-    m = _STRENGTH.search(name)
+    first, cut = _head(name)
+    if not first:
+        return name.lower()
+    parts = [" ".join(first)]
+    for seg in _AND.split(name[cut:])[1:]:
+        w = _head(seg)[0]
+        if any(not _FORM_WORD.match(x) for x in w):
+            parts.append(" ".join(w))
+    parts = [p for x in parts for p in (x.split("-") if re.fullmatch(r"[a-z]{4,}-[a-z]{4,}", x) else [x])]
+    key = "-".join(sorted(parts)) if len(parts) > 1 else parts[0]
+    return re.sub(r"\b([a-z])-(\d)", r"\1\2", key)
+
+
+def _old_key(name):
+    """The grouping key before #1191, which cut at any digit and keyed a name starting with a form word by the whole
+    of it: what saved marks were kept by then (rekey_old())."""
+    name = " ".join(str(name or "").split())
+    m = _OLD_STRENGTH.search(name)
     head = (name[:m.start()] if m else name).strip(" ,;:-/").lower()
     words = re.findall(r"[a-z][a-z'-]*", head)
     return " ".join(words) or " ".join(name.lower().split())
@@ -93,7 +137,7 @@ def _supply(d, e):
     return int(m.group(1)) if m else None
 
 
-def history(data):
+def history(data, keyed=None):
     """The profile's medications as spans, changes and fills (see above), sorted by name. data: the assembled records."""
     details, groups = data.get("details") or {}, {}
     for e in data.get("events") or []:
@@ -104,7 +148,7 @@ def history(data):
             continue
         d = details.get(str(e.get("id")))
         d = d if isinstance(d, dict) else {}
-        g = groups.setdefault(med_key(title), {"listings": [], "fills": []})
+        g = groups.setdefault((keyed or med_key)(title), {"listings": [], "fills": []})
         if e["k"] == "rx":
             g["fills"].append({"t": day, "id": e.get("id"), "title": title,
                                "pharmacy": _text(d.get("provider") or d.get("pharmacy")) or None, "supply": _supply(d, e)})
@@ -226,7 +270,8 @@ def follow(db, pid, before, gone_only=False):
     return _move(db, pid, to) if to else {}
 
 
-def _move(db, pid, to):
+def _move(db, pid, to, names=True):
+    """What hangs on each key of to goes to to[key]["key"]; names: the side effects linked by name too."""
     from . import crypto, journal, med_log, med_reminders, records
     out = {"reminders": [], "doses": [], "journal": []}
     for table, field, enc in (("med_reminders", "reminders", med_reminders._enc), ("med_doses", "doses", med_log._enc)):
@@ -235,7 +280,7 @@ def _move(db, pid, to):
             if b.get("med") in to:
                 out[field].append([r["id"], b["med"], to[b["med"]]["key"]])
                 db.execute(f"UPDATE {table} SET body=? WHERE id=?", (enc({**b, "med": to[b["med"]]["key"]}), r["id"]))
-    for r in db.execute("SELECT id, body FROM journal WHERE profile_id=?", (pid,)).fetchall():
+    for r in db.execute("SELECT id, body FROM journal WHERE profile_id=?", (pid,)).fetchall() if names else ():
         b = json.loads(crypto.dec(r["body"]))
         k = med_key(b["med"]) if b.get("med") else None
         if k in to and b["med"] != to[k]["name"]:
@@ -256,6 +301,46 @@ def _move(db, pid, to):
     if out:
         records._bump(db, pid)
     return out
+
+
+OLD_KEYS = "med_keys_1191"   # meta: "done" once rekey_old has run (absent: an install from before #1191, or a new one)
+
+
+def rekeyed(data):
+    """(#1191) {a key from before #1191 (_old_key): the key of the medication its newest record is in now}, for the
+    keys no medication of data (records) has now: what a mark saved by one is kept by now."""
+    new = history(data)
+    keys, where = {m["key"] for m in new}, {}
+    for m in new:
+        for i in [i for sp in m["spans"] for i in sp["ids"]] + [f["id"] for f in m["fills"]]:
+            where[i] = m["key"]
+    return {m["key"]: where[_newest(m)] for m in history(data, _old_key)
+            if m["key"] not in keys and where.get(_newest(m)) not in (None, m["key"])}
+
+
+def rekey_old(db):
+    """(#1191) Once, at start-up: what's kept by a medication's key from before #1191 (reminders, doses, the person's
+    changes), keyed as the medication is now (rekeyed(): Vitamin B12 and B6 were one key then). The side effects are
+    linked by name, so they need nothing. Profile by profile; one that fails is left as it is, named in the install
+    log, and the mark kept for the next start. -> how many profiles changed"""
+    from . import db as dbm, records
+    if dbm.meta_get(db, OLD_KEYS) == "done":
+        return 0
+    n, left = 0, False
+    pids = {r[0] for t in ("med_reminders", "med_doses", "med_entries") for r in db.execute(f"SELECT DISTINCT profile_id FROM {t}")}
+    for pid in sorted(pids):
+        try:
+            with dbm.transaction(db):
+                to = rekeyed(records.assemble(db, pid) or {})
+                if to and _move(db, pid, {k: {"key": v} for k, v in to.items()}, names=False):
+                    n += 1
+        except Exception as x:   # noqa: BLE001 - one profile's failure leaves the others keyed
+            left = True
+            print(f"Couldn't key profile {pid}'s medication marks as medications are grouped now ({type(x).__name__}); "
+                  "tried again at the next start.", flush=True)
+    if not left:
+        dbm.meta_set(db, OLD_KEYS, "done")
+    return n
 
 
 def merged(a, b):

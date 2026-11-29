@@ -11,7 +11,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import accounts, activity, alerts, atrest, backup, backup_jobs, calendar, config, crypto, db as dbm, demo, edits, export, fhir_export, general, hrzones, jobs, milestones, notify, ocr, oidc, passkeys, profiles as prof, records, security as sec, server_settings as restart_settings, settings, sync, twofactor, units, uploads, watch_keys, watch_store
+from . import accounts, activity, alerts, atrest, backup, backup_jobs, calendar, config, crypto, db as dbm, demo, edits, export, fhir_export, general, hrzones, jobs, medications, milestones, notify, ocr, oidc, passkeys, profiles as prof, records, security as sec, server_settings as restart_settings, settings, sync, twofactor, units, uploads, watch_keys, watch_store
 
 log = logging.getLogger("sanguity")
 # security events (sign-ins, refused second steps and access): one JSON line each on the app's output, so
@@ -131,6 +131,9 @@ async def lifespan(app):
                 print(f"Keyed {rekeyed} record(s) from a FHIR server that stamps each write by the server itself, as they "
                       "are now, so a change at the source updates them in place.", flush=True)
             records.merge_copies(db)   # the copies #1022's bug made, which the keying left sharing one key (#1068)
+            if (rekeyed := medications.rekey_old(db)):   # (#1191) medication marks kept by a key from before
+                print(f"Keyed the medication reminders, doses and changes of {rekeyed} profile(s) as their medications are "
+                      "grouped now (Vitamin B12 apart from B6, a combination apart from its first drug).", flush=True)
             from . import labmap   # lab-name matches reviews made before schema version 41: their profile's own (#927)
             labmap.scope_old(db)
             if (given := sync.backfill_keys(db)):   # a lab event's rows' own records, from before #885 (schema version 40)

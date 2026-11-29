@@ -702,6 +702,13 @@ def restore(db, pid, data, photo, written):
             n["photos"] += 1
         if pics:
             db.execute("UPDATE journal SET body=? WHERE id=?", (_enc({**body, "photos": pics}), jid))
+    # (#1191) an export from before medications were grouped as now: what it keeps by a medication's key, keyed as the
+    # medication its records have is now
+    old = medications.rekeyed(data) if got["doses"] or got["reminders"] or got["medEntries"] else {}
+    for field, part in (("med", "doses"), ("med", "reminders"), ("key", "medEntries")):
+        for _, body in got[part]:
+            if not body.get("own") and body.get(field) in old:
+                body[field] = old[body[field]]
     for table, name in (("med_doses", "doses"), ("med_reminders", "reminders")):
         kept = seen(table)
         for x, body in got[name]:
