@@ -17,18 +17,23 @@ function tvCurrent() {
 }
 let tvMsg = "", tvBad = false, tvFormOpen = false, tvQuiet = false;
 /* saved with the views they were made from (was, #923): changed since elsewhere, refused (409), and read again */
-async function tvStore(views, said, {quiet = false, was = CFG.trends.views} = {}) {   // quiet: shown beside the views, said by a toast instead (#263)
-  let ok = false;
+/* focus: where focus goes once the bar is drawn again if what had it was drawn away (Make default's, whose name changes) */
+async function tvStore(views, said, {quiet = false, was = CFG.trends.views, focus = null} = {}) {   // quiet: shown beside the views, said by a toast instead (#263)
+  let ok = false, refused = false;
   try {
     const r = await saveWhole(`profiles/${PROFILE.id}/settings/trends.views`, views, was);   // (util.js, #956)
     const j = await r.json().catch(() => ({}));
     if (r.status === 409) { const now = await api(`profiles/${PROFILE.id}/settings`).then(x => x.ok ? x.json() : null).catch(() => null); if (now) applySettings(now); }
-    if (!r.ok) { tvMsg = typeof j.detail === "string" ? j.detail : `Couldn't save the views (${r.status}).`; tvBad = true; renderSeriesList(); return false; }
-    applySettings(j);
-    tvMsg = said; tvQuiet = quiet; ok = true;
+    if (!r.ok) { tvMsg = typeof j.detail === "string" ? j.detail : `Couldn't save the views (${r.status}).`; tvBad = refused = true; }
+    else { applySettings(j); tvMsg = said; tvQuiet = quiet; ok = true; }
   } catch (e) { tvMsg = "Couldn't reach the server: " + e.message; tvBad = true; }
-  tvFormOpen = false;
-  renderSeriesList();
+  if (!refused) tvFormOpen = false;   // (refused: the form stays, to fix the name)
+  // drawn again, focus kept on what had it (store.js keepFocus); drawn away with no twin (Save's form, Delete, Make
+  // default), never <body> (#1198: Save's fell there): on focus, else the picker, else Save view… (#361)
+  const a = document.activeElement;
+  keepFocus(renderSeriesList);
+  if (a && a !== document.body && !a.isConnected && document.activeElement === document.body)
+    ((focus && $(focus)) || $("#viewPick:not(:disabled)") || $("#viewSaveOpen:not(:disabled)") || $("#tab-labs"))?.focus();
   return ok;
 }
 /* after a lab is ticked or unticked in the list: the bar again (the current view, Save's count), keeping a typed name */
@@ -79,16 +84,13 @@ function viewsBar() {
       el("button", {class: "btn", type: "button", id: "viewDefault", "aria-pressed": cur.default ? "true" : "false",
         "data-tip": cur.default ? "Labs starts with this view. Press to stop." : "Start Labs with this view",
         onclick: async () => { await tvStore(views.map(v => ({...tvPlain(v), default: v === cur ? !cur.default : false})),
-          cur.default ? `“${cur.name}” is no longer the default.` : `Labs now starts with “${cur.name}”.`);
-          $("#viewDefault")?.focus(); }}, ...(cur.default ? ["Default ", icon("check")] : ["Make default"])),   // drawn again: focus on it again (#376)
+          cur.default ? `“${cur.name}” is no longer the default.` : `Labs now starts with “${cur.name}”.`, {focus: "#viewDefault"}); }},
+        ...(cur.default ? ["Default ", icon("check")] : ["Make default"])),   // drawn again: focus on it again (#376)
       el("button", {class: "btn", type: "button", text: "Delete", "aria-label": `Delete the view ${cur.name}`,
         onclick: async () => {   // at once, with an Undo that puts this view back (#263; it asked first before)
           const gone = tvPlain(cur), order = views.map(v => v.name), said = `Deleted “${cur.name}”.`;
-          if (await tvStore(views.filter(v => v !== cur).map(tvPlain), said, {quiet: true})) {
-            // the Delete button is drawn away: focus on what stays, to come back to from the toast (#361)
-            ($("#viewPick:not(:disabled)") || $("#viewSaveOpen:not(:disabled)") || $("#tab-labs"))?.focus();
-            toast(said, {action: "Undo", onAction: () => tvPutBack(gone, order)});
-          } }}));
+          // the Delete button is drawn away: focus on what stays (tvStore), to come back to from the toast (#361)
+          if (await tvStore(views.filter(v => v !== cur).map(tvPlain), said, {quiet: true})) toast(said, {action: "Undo", onAction: () => tvPutBack(gone, order)}); }}));
   }
   if (can && !tvFormOpen) bar.append(el("button", {class: "btn", type: "button", id: "viewSaveOpen", text: "Save view…", disabled: state.sel.size ? null : "",
     "data-tip": state.sel.size ? "Save the labs charted now as a view" : "Pick some labs first",

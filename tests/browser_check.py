@@ -15548,6 +15548,7 @@ def main():
             page.fill("#viewName", "CBC (browser check)")
             page.press("#viewName", "Enter")
             page.wait_for_function("document.getElementById('viewPick') && document.getElementById('viewPick').value === 'CBC (browser check)'", timeout=10000)
+            saved1198 = [js("document.activeElement.id")]   # #1198: focus then on the picker (its form drawn away, it fell to <body>)
             check("a view is saved from what's charted, and shown as the current one",
                   js("CFG.trends.views.map(v => [v.name, v.labs])") == [["CBC (browser check)", labs3[:2]]]
                   and "Saved “CBC (browser check)”" in page.inner_text("#tvBox"), page.inner_text("#tvBox"))
@@ -15559,6 +15560,10 @@ def main():
             page.fill("#viewName", "Kidney (browser check)")
             page.click("#viewSave")
             page.wait_for_function("CFG.trends.views.length === 2", timeout=10000)
+            settle(200)
+            saved1198.append(js("document.activeElement.id"))
+            check("…saved by Enter in its name, or by its Save, focus then on the picker (#1198: the form drawn away, it fell to the page)",
+                  saved1198 == ["viewPick", "viewPick"], saved1198)
             page.select_option("#viewPick", "CBC (browser check)")
             settle(300)
             charted = js("[...document.querySelectorAll('#charts .chart .name')].map(n => n.textContent)")
