@@ -1,7 +1,8 @@
 """Which of check.yml's jobs a pull request runs (.github/scripts/changes.py): documentation alone runs none but the
-changelog check, the install templates alone only the templates job, tests alone only the tests, and anything else,
-or any change to CI itself, everything that can be affected. And a release's notes (.github/scripts/changelog.py,
-#1179): the overview and Upgrade notes, within GitHub's 125,000 characters, ready before the version's heading is cut."""
+changelog check (and the templates job for the docs deploy/check.py reads, #1195), the install templates alone only
+the templates job, tests alone only the tests, and anything else, or any change to CI itself, everything that can be
+affected. And a release's notes (.github/scripts/changelog.py, #1179): the overview and Upgrade notes, within GitHub's
+125,000 characters, ready before the version's heading is cut."""
 import contextlib, io, os, sys, tempfile, unittest
 from unittest import mock
 
@@ -18,8 +19,15 @@ def run(*paths, **kw):
 
 class Changes(unittest.TestCase):
     def test_documentation_alone_runs_nothing(self):
-        self.assertEqual(run("README.md", "docs/screenshots/overview.png", "docs/database.md", "CHANGELOG.md"),
+        self.assertEqual(run("CODE_OF_CONDUCT.md", "LICENSE", ".github/ISSUE_TEMPLATE/bug.yml", ".github/pull_request_template.md"),
                          {"app": False, "image": False, "templates": False})
+
+    def test_documentation_deploy_check_reads_runs_the_templates_job(self):
+        """(#1195) deploy/check.py checks the docs' `docker compose run` commands and the version CHANGELOG.md
+        releases: a pull request that brings back `setup rebuild` in the README, or cuts a release without bumping the
+        templates, fails before it merges. Still neither the tests nor the image."""
+        for p in ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "docs/database.md", "docs/screenshots/overview.png"):
+            self.assertEqual(run(p), {"app": False, "image": False, "templates": True}, p)
 
     def test_templates_alone(self):
         self.assertEqual(run("deploy/truenas/sanguity/templates/docker-compose.yaml", "deploy/check.py"),
@@ -31,9 +39,15 @@ class Changes(unittest.TestCase):
             self.assertTrue(run(p)["image"], (p, "the image jobs run it"))
 
     def test_app_code_runs_tests_and_image(self):
-        for p in ("server/db.py", "www/js/app.js", "www/css/tokens.css", "www/login.html",   # styles and pages: test_css_tokens.py (#252)
-                  "watch/receiver.py", "requirements.txt", "nginx.conf", "build.py"):
-            self.assertEqual(run(p, "README.md"), {"app": True, "image": True, "templates": False}, p)
+        for p in ("www/js/app.js", "www/css/tokens.css", "www/login.html",   # styles and pages: test_css_tokens.py (#252)
+                  "watch/receiver.py", "requirements.txt", "build.py", "server/importers/pdf_layouts/x.json"):
+            self.assertEqual(run(p, "CODE_OF_CONDUCT.md"), {"app": True, "image": True, "templates": False}, p)
+
+    def test_what_deploy_check_reads_runs_the_templates_job_too(self):
+        """(#1195) The settings and files the server opens (server/*.py), the web container's nginx.conf and
+        .env.example: deploy/check.py checks the templates against each."""
+        for p in ("server/db.py", "server/config.py", "server/importers/fhir.py", "nginx.conf", ".env.example"):
+            self.assertEqual(run(p), ALL, p)
 
     def test_compose_and_docker_run_everything(self):
         for p in ("compose.release.yaml", "docker/app.Dockerfile"):
