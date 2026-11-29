@@ -13336,6 +13336,25 @@ def main():
                     const r = await api(`profiles/${PROFILE.id}/medications/doses/${d.id}`, {method: 'DELETE'}); storePut('doses', await r.json()); } }""", ids417)
                 page.keyboard.press("Escape")
                 settle(200)
+                # #1206: Taken tapped twice before the answer is in (a slow reply): one POST, one dose
+                posts1206 = []
+                on1206 = lambda q: posts1206.append(q.headers.get("x-sanguity-once")) if q.method == "POST" and "/medications/doses" in q.url else None
+                page.on("request", on1206)
+                slow1206 = lambda r: (page.wait_for_timeout(400), r.continue_())
+                page.route("**/medications/doses", slow1206)
+                n1206 = js("(DATA.doses || []).length")
+                tap1206 = page.locator("#ovDoses .dose-today", has=page.locator(".dose-quick")).filter(has_text=cur["name"]).last.locator(".dose-quick button:text-is('Taken')")
+                tap1206.click()
+                held1206 = js("[...document.querySelectorAll('#ovDoses .dose-quick button[data-sending]')].map(b => b.getAttribute('aria-disabled'))")
+                tap1206.click(force=True, no_wait_after=True)
+                page.wait_for_function("n => (DATA.doses || []).length === n + 1", arg=n1206, timeout=20000)
+                settle(600)
+                page.unroute("**/medications/doses", slow1206)
+                check("…Taken tapped twice before the answer is in: held (aria-disabled) while it's on its way, one POST with its key, one dose (#1206)",
+                      held1206 == ["true"] and len(posts1206) == 1 and posts1206[0] and js("(DATA.doses || []).length") == n1206 + 1, [held1206, posts1206])
+                page.remove_listener("request", on1206)
+                js("""async ids => { for (const d of DATA.doses.filter(d => !ids.includes(d.id))) {
+                    const r = await api(`profiles/${PROFILE.id}/medications/doses/${d.id}`, {method: 'DELETE'}); storePut('doses', await r.json()); } }""", ids417)
                 # the Timeline: marks on the span, by shape, with a tooltip
                 js("setRange(Date.now() - 20 * DAY, Date.now() + 5 * DAY); switchTab('timeline')")
                 settle(400)

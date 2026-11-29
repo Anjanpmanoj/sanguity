@@ -414,9 +414,56 @@ const keepDates = s => String(s).split(/((?<!\p{L})as of(?!\p{L})|(?:(?<![\d.])\
 /* a tile's change in words (#298, #623): "↑ 5.3 lb", "↓ 0.2", or "no change" where its size is written as nothing (m,
    as the tile writes it; u its unit). Never ▲ / ▼, which mark a result's own flags (#301) */
 const chgWords = (d, m, u = "") => +String(m).replace(/[^\d.]/g, "") === 0 ? "no change" : `${d > 0 ? "↑" : "↓"} ${m}${u}`;
-/* every backend call: same-origin cookie, never cached, and the X-Sanguity header the API requires on changes */
-const api = (path, opts = {}) => fetch("api/" + path, {cache: "no-store", credentials: "same-origin", ...opts,
-  headers: {...(opts.method && opts.method !== "GET" ? {"X-Sanguity": "1", "Content-Type": "application/json"} : {}), ...opts.headers}});
+/* every backend call: same-origin cookie, never cached, and the X-Sanguity header the API requires on changes; a
+   change sent once at a time from where it was sent (#1206, sendingFrom), a create with its key (onceKey) */
+const api = (path, opts = {}) => {
+  const change = !!opts.method && opts.method !== "GET" && opts.method !== "HEAD";
+  const got = fetch("api/" + path, {cache: "no-store", credentials: "same-origin", ...opts,
+    headers: {...(change ? {"X-Sanguity": "1", "Content-Type": "application/json", ...onceKey(path, opts)} : {}), ...opts.headers}});
+  if (change && !opts.headers?.["X-Sanguity-Background"]) sendingFrom(got);
+  return got;
+};
+/* (#1206) one create, however often it's sent. A create (a POST) carries a key made here (X-Sanguity-Once), the same
+   one for the same request sent again within ONCE_MS while it's the last change this page sent (a double tap on Taken,
+   Enter pressed again on Save): the server answers the second with the first's reply (server/once.py), so nothing is
+   made twice. Any other change sent between starts a new key, so a dose taken, undone and taken again is two. */
+const ONCE_MS = 30000;
+let ONCE = null;   // {sig: the request, key, at}
+function onceKey(path, opts) {
+  if (opts.method !== "POST" || typeof opts.body !== "string") { ONCE = null; return {}; }
+  const sig = path + "\n" + opts.body, now = Date.now();
+  if (!ONCE || ONCE.sig !== sig || now - ONCE.at > ONCE_MS)
+    ONCE = {sig, at: now, key: Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("")};
+  return {"X-Sanguity-Once": ONCE.key};
+}
+/* (#1206) the button a change was sent from (clicked, or a form's submit button: Enter clicks it too), held while the
+   change is on its way: aria-disabled (focus stays on it), and a click on it, or its form sent, does nothing until the
+   answer is in. One at a time from each button, on every page, whichever form sends it. */
+let SENT_FROM = null;   // {el, at}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest?.("button, input[type=submit], [role=button]");
+  if (b?.dataset.sending) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+  if (b) SENT_FROM = {el: b, at: performance.now()};
+}, true);
+document.addEventListener("submit", ev => {
+  const b = ev.submitter || ev.target.querySelector?.("[type=submit]");
+  if (b?.dataset.sending) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+}, true);
+function sendingFrom(got) {
+  const b = SENT_FROM && performance.now() - SENT_FROM.at < 1000 && SENT_FROM.el.isConnected ? SENT_FROM.el : null;
+  if (!b) return;
+  const n = +(b.dataset.sending || 0);
+  if (!n) b.dataset.mine = b.getAttribute("aria-disabled") === "true" ? "" : "1";
+  b.dataset.sending = n + 1;
+  if (!n && b.dataset.mine) b.setAttribute("aria-disabled", "true");
+  const done = () => {
+    const left = +(b.dataset.sending || 1) - 1;
+    if (left) { b.dataset.sending = left; return; }
+    if (b.dataset.mine) b.removeAttribute("aria-disabled");
+    delete b.dataset.sending; delete b.dataset.mine;
+  };
+  got.then(done, done);
+}
 /* (#1063) the options of a request the page makes on its own, not its person (a poll, a background refresh): marked so
    the server doesn't count it as use (main.py _session), and idle sign-out ends a sign-in left open on a page that
    polls. Every poll and background refresh asks with these: api(path, background()), or background(opts) */

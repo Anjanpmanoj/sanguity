@@ -11,7 +11,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import accounts, activity, alerts, atrest, backup, backup_jobs, calendar, config, crypto, db as dbm, demo, edits, export, fhir_export, general, hrzones, jobs, medications, milestones, notify, ocr, oidc, passkeys, profiles as prof, records, security as sec, server_settings as restart_settings, settings, sync, twofactor, units, uploads, watch_keys, watch_store
+from . import accounts, activity, alerts, atrest, backup, backup_jobs, calendar, config, crypto, db as dbm, demo, edits, export, fhir_export, general, hrzones, jobs, medications, milestones, notify, ocr, oidc, once, passkeys, profiles as prof, records, security as sec, server_settings as restart_settings, settings, sync, twofactor, units, uploads, watch_keys, watch_store
 
 log = logging.getLogger("sanguity")
 # security events (sign-ins, refused second steps and access): one JSON line each on the app's output, so
@@ -324,7 +324,11 @@ async def guard(request: Request, call_next):
             _audit("csrf.refused", request, path=request.url.path, origin=(origin or "")[:200])
             return JSONResponse({"detail": "Request refused (cross-site check)."}, status_code=403)
     began = time.monotonic()
-    resp = await call_next(request)
+    if request.url.path.startswith("/api/") and request.method == "POST":   # (#1206) a create sent twice made once
+        token = next((t for n in config.session_cookies() if (t := request.cookies.get(n))), None)
+        resp = await once.handle(request, call_next, token)
+    else:
+        resp = await call_next(request)
     if log.isEnabledFor(logging.DEBUG):   # (#1159) the route's pattern and the status, never the path or a value
         route = getattr(request.scope.get("route"), "path", None) or "(no route)"
         fields = sorted(request.query_params.keys())[:20] if log.isEnabledFor(TRACE) else None
