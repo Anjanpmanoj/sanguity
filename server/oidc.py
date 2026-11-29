@@ -75,7 +75,8 @@ class OidcError(Exception):
     def __init__(self, message, status=400, counted=True):
         super().__init__(message)
         self.status = status
-        self.counted = counted   # (#1187) False: a return whose state matches nothing, which the sign-in throttle doesn't count
+        self.counted = counted   # (#1187) False: a return refused before its code reached the provider, which the
+        # sign-in throttle doesn't count
 
 
 # ---------------------------------------------------------------- the provider's settings
@@ -593,20 +594,22 @@ def _exchange(db, c, conf, cfg, code, entry):
 def finish(db, state, code, browser, error=None, who=None, ip=None):
     """(what start() kept, the ID token's claims, whether the provider says more than one factor was used)."""
     entry = pending.take(state)   # used up now, whatever follows: a state is never good twice
+    # Not counted (#1187), up to the code sent to the provider: nothing before it can be guessed (a state and the
+    # browser cookie are 256 bits each, and a state is used up), so failures there, made up behind a shared address or
+    # sent by a page elsewhere through a visitor's own browser, would only shut people out
     if not entry or entry["expires"] <= time.time():
-        # not counted (#1187): it never reached the provider, and a state (256 bits) can't be guessed, so made-up ones
-        # from behind a shared address would only shut everyone at it out
         raise OidcError("That sign-in took too long, or was used already. Start it again.", 401, counted=False)
     if not isinstance(browser, str) or not hmac.compare_digest(_hash(browser), entry["browser"]):
-        raise OidcError("That sign-in was started in another browser, or this one's cookies were cleared. Start it again here.", 401)
+        raise OidcError("That sign-in was started in another browser, or this one's cookies were cleared. Start it again here.", 401,
+                        counted=False)
     if error:
         raise OidcError("The sign-in provider didn't sign you in" + (f" ({str(error)[:60]})" if error != "access_denied" else "")
-                        + ". Nothing changed here.", 401)
+                        + ". Nothing changed here.", 401, counted=False)
     cfg = load(db)
     if not configured(cfg) or (cfg["issuer"], cfg["client_id"]) != (entry["issuer"], entry["client_id"]):
-        raise OidcError("The sign-in provider was changed meanwhile. Start again.", 409)
+        raise OidcError("The sign-in provider was changed meanwhile. Start again.", 409, counted=False)
     if not isinstance(code, str) or not 0 < len(code) <= 2000:
-        raise OidcError("The sign-in provider sent no code back. Start again.", 401)
+        raise OidcError("The sign-in provider sent no code back. Start again.", 401, counted=False)
     c = client(db, who, ip)
     conf = discover(db, c)
     token = _exchange(db, c, conf, cfg, code, entry)

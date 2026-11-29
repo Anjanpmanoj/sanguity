@@ -466,6 +466,15 @@ class OIDC(unittest.TestCase):
             r = stranger.post("/api/login/oidc/return", json={"state": f"made-up-{i}", "code": "x"}, headers=H)
             self.assertEqual(r.status_code, 401, r.text)
         self.assertEqual(failures(), kept, "nor kept as failed sign-ins: anyone could add them without limit")
+        backs = [q(self.idp.authorize(self.start(stranger)[1])) for _ in range(8)]   # real states, from another browser
+        before = len(self.idp.requests)
+        for back in backs:   # sent through kim's browser (a page elsewhere opening login.html?state=…&code=x)
+            r = kim.post("/api/login/oidc/return", json={"code": "x", "state": back["state"]}, headers=H)
+            self.assertIn("another browser", r.json()["detail"])
+        self.assertEqual(len(self.idp.requests), before, "the provider isn't asked")
+        self.assertEqual(failures(), kept)
+        c, url = self.start(kim)
+        self.assertEqual(self.come_back(c, url).status_code, 200, "nor counted: nothing in them reached the provider")
         self.assertEqual(self.oidc_sign_in()[1].status_code, 200, "made-up states aren't counted: a new browser still gets in")
         before = len(self.idp.requests)
         for _ in range(20):   # real starts, back with a code the provider never gave
