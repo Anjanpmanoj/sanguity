@@ -5130,6 +5130,34 @@ def closing_1197_check(check, browser, base, cookies):
         check("…a medication schedule's Amount and Unit each named on the screen by a label of its own, not by its placeholder alone, "
               "the label's words in its name (#1197 item 6, 2.5.3)", named == [["Amount at time 1", "Amount", True], ["Unit at time 1", "Unit", True]], named)
 
+        # ---- item 7: in forced colours a selected option, the records tab shown and a pressed button keep the system's
+        # highlight under the pointer (a :hover rule outranked the forced-colours one: the app's ink on Highlight, 1.1:1)
+        bad7, n7 = {}, 0
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme, forced_colors="active")
+            for path7, sel7 in (("?profile=1#timeline", "main .seg>[aria-pressed=true]"), ("?profile=1#labs", "main .seg>[aria-pressed=true]"),
+                                ("?profile=1#timeline", ".tabs>[aria-current=page]"), ("?profile=1#timeline", "#barSearch[aria-pressed=true]")):
+                page.goto(base + "/" + path7)
+                page.wait_for_load_state("networkidle")
+                page.wait_for_timeout(400)
+                if sel7.startswith("#barSearch"):   # (an icon button made a pressed toggle, as a .btn or .iconbtn is when it's on)
+                    js("() => document.getElementById('barSearch').setAttribute('aria-pressed', 'true')")
+                loc = page.locator(sel7).locator("visible=true").first
+                if not loc.count():
+                    bad7[f"{sel7} on {path7}"] = "none shown"
+                    continue
+                page.mouse.move(0, 0)
+                page.wait_for_timeout(100)
+                rest = loc.evaluate("e => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]")
+                loc.hover()
+                page.wait_for_timeout(100)
+                over = loc.evaluate("e => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]")
+                n7 += 1
+                if over != rest:
+                    bad7[f"{sel7} on {path7}, {scheme}"] = [rest, over]
+        page.emulate_media(color_scheme="light", forced_colors="none")
+        check("…in forced colours, light and dark, a selected option (the Timeline's and Lab tests'), the records tab shown and a pressed button the "
+              "same under the pointer as away from it: the system's highlight and its text (#1197 item 7: the app's ink on Highlight, 1.1:1)", n7 == 8 and not bad7, bad7 or n7)
     except Exception as e:
         check("The closing check's layout and contrast fixes (#1197) ran", False, stopped(e))
     finally:

@@ -4323,6 +4323,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   a letter or two a line (#1197).
 - Placeholder text at 4.5:1 in both themes (it was the browser's grey, 3.49:1 in dark), and a medication schedule's
   Amount and Unit labelled on the screen, not by their placeholders alone (#1197).
+- Forced colours: a selected option, the records tab shown and a pressed button keep the system's highlight while the
+  pointer is over them (their label was 1.1:1) (#1197).
 
 ### Upgrade notes
 
