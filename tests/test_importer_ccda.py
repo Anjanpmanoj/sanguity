@@ -392,6 +392,40 @@ class Refuse(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "DOCTYPE or ENTITY"):
             ccda.parse({"u16.xml": p})
 
+    def test_more_tags_than_a_health_summary(self):
+        """(#1186) a tree takes about 25 times its XML when the XML is all tags: 40 MB of "<a/>" was 1 GB."""
+        head = b'<ClinicalDocument xmlns="urn:hl7-org:v3">'
+        with self.assertRaisesRegex(ValueError, "more than 3,000,000 tags"):
+            ccda.load_bytes("x.xml", head + b"<a/>" * ccda.MAX_TAGS + b"</ClinicalDocument>")
+        self.assertEqual(len(ccda.load_bytes("x.xml", head + b"<a/>" * 1000 + b"</ClinicalDocument>")), 1000)
+
+    def test_documents_are_read_one_at_a_time(self):
+        """(#1186) each document's tree is let go once it's been read, not kept until all have been."""
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import bounded, random
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        with open(os.path.join(FIX, "maple-grove-ccd.xml"), encoding="utf-8") as f:
+            doc = f.read()
+        rnd, up = random.Random(1186), {}
+        for i in range(4):   # each about 100 MB as a tree
+            body = "".join(f'<a b="{rnd.getrandbits(32):08x}"/>' for _ in range(250_000))
+            up[f"d{i}.xml"] = p = os.path.join(tmp, f"d{i}.xml")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(doc.replace("</ClinicalDocument>", f"<x>{body}</x></ClinicalDocument>"))
+        for name in sorted(os.listdir(FIX)):   # MyChart's vote for its health system reads a document's header alone
+            with open(os.path.join(FIX, name), "rb") as f:
+                raw = f.read()
+            try:
+                want = ccda.Doc(name, ccda.load_bytes(name, raw)).org
+            except ValueError:
+                continue   # (a document cut short in its body still names its system in its header)
+            self.assertEqual(ccda.header_org(raw), want, name)
+        r = bounded.run(ccda.parse, up, seconds=120, memory_mb=300)
+        self.assertTrue(r.ok, r)
+        self.assertEqual(r.value["warnings"], [f"d{i}.xml: skipped 1 medication with no start date." for i in range(4)])
+        self.assertEqual(len(r.value["data"]["events"]), len(ccda.parse(files("maple-grove-ccd.xml"))["data"]["events"]))   # the same four times
+
 
 class Immunizations(unittest.TestCase):
     """#179: the Immunizations section, and allergies with their severity, criticality and status observations

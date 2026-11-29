@@ -258,6 +258,43 @@ def strip_html(h):
     return html.unescape(TAG_RE.sub(" ", h or "")).replace("\xa0", " ")
 
 
+# ------------------------------------------------------------------ zips (#1186)
+# The zip-bomb rule, one for every zip: a file unpacked from a zip may be at most the server's UPLOAD_MAX_ZIP_RATIO
+# times its packed size (the zip's own size where that's smaller), once it's bigger than RATIO_FROM, counting what is
+# actually unpacked, not what its header says. uploads._unzip holds a zip that was sent to it; an importer that opens a
+# zip inside one (MyChart's visit-records/*.zip) to it too, through read_member: a 40 KB export whose inner zip held
+# 40 MB of "<a/>" deflated 1000:1 took 1 GB of the server's memory.
+RATIO_FROM = 1 << 20
+ZIP_RATIO = 200   # UPLOAD_MAX_ZIP_RATIO's default, where the server's settings aren't loaded (build.py)
+
+
+def zip_ratio():
+    """The ratio in force: the server's UPLOAD_MAX_ZIP_RATIO where its settings are loaded, else ZIP_RATIO. Looked up,
+    not imported, so build.py keeps to the standard library."""
+    import sys
+    config = sys.modules.get("server.config")
+    return config.setting("UPLOAD_MAX_ZIP_RATIO") if config else ZIP_RATIO
+
+
+def unpacks_too_far(n, info, zip_size, ratio=None):
+    """Whether n bytes unpacked so far from zip entry `info`, in a zip of zip_size bytes, break the zip-bomb rule."""
+    return n > RATIO_FROM and n > (ratio or zip_ratio()) * max(min(info.compress_size, zip_size), 1)
+
+
+def read_member(zf, info, zip_size, limit):
+    """Up to limit + 1 bytes of zip entry `info` (more than limit: too large, for the caller to say), read a piece at a
+    time; ValueError, in words, when it unpacks to more than the zip-bomb rule allows."""
+    out, n, ratio = [], 0, zip_ratio()
+    with zf.open(info) as f:
+        while n <= limit and (piece := f.read(min(1 << 20, limit + 1 - n))):
+            n += len(piece)
+            if unpacks_too_far(n, info, zip_size, ratio):
+                raise ValueError(f"{info.filename[:200]} unpacks to far more than its size: it looks like a zip bomb, "
+                                 "so it was left out.")
+            out.append(piece)
+    return b"".join(out)
+
+
 # ------------------------------------------------------------------ lab names
 
 LAB_ALIASES_FILE = os.environ.get("SANGUITY_LAB_ALIASES") or os.path.join(

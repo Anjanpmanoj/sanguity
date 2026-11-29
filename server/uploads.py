@@ -27,10 +27,10 @@ file unpacked from a zip may be bigger than it was compressed.
 import contextlib, errno, json, os, re, secrets, shutil, sqlite3, stat, tempfile, threading, unicodedata, zipfile, zlib
 
 from . import config, crypto, db as dbm, profiles as prof
+from .importers import common
 
 STALE = 86400   # an upload still receiving after this long was abandoned: removed at the next start
 UNPACKED = "__MACOSX/"   # resource forks macOS adds to zips it makes; not records
-RATIO_FROM = 1 << 20     # the ratio limit applies once an unpacked file is bigger than this
 
 
 class UploadError(Exception):
@@ -247,7 +247,8 @@ def _unzip(upload_id, dest, entry, prefix, files_left, bytes_left, out):
     """Unpack the zip `entry` (a pending file) into dest as new sealed files, appended to out as manifest entries.
     Symlinks, absolute or .. entries, encrypted entries, and more files or bytes than are left are refused; so is
     an entry that unpacks to more than UPLOAD_MAX_ZIP_RATIO times its compressed size, counting what is actually
-    written, not the size its header claims. Zips inside are kept as files."""
+    written, not the size its header claims (common.unpacks_too_far, the one rule for every zip). Zips inside are kept as
+    files: an importer that opens one holds it to the same rule (common.read_member, #1186)."""
     zname = entry["p"]
     work = tempfile.mkdtemp(prefix="sanguity-unzip-")   # the zip's plaintext, private (mode 700), never kept
     try:
@@ -270,13 +271,13 @@ def _unzip(upload_id, dest, entry, prefix, files_left, bytes_left, out):
                     raise UploadError(f"{zname}: {e}") from None
                 name = _new_file()
                 path = os.path.join(dest, name)
-                limit, denom = min(max_file(), bytes_left), max(min(i.compress_size, zsize), 1)
+                limit = min(max_file(), bytes_left)
                 with crypto.StreamWriter(path) as w, zf.open(i) as src:
                     while piece := src.read(crypto.CHUNK):
                         n = w.size + len(piece)
                         if n > limit:
                             raise too_big(max_file() <= bytes_left)
-                        if n > RATIO_FROM and n > config.setting("UPLOAD_MAX_ZIP_RATIO") * denom:
+                        if common.unpacks_too_far(n, i, zsize, config.setting("UPLOAD_MAX_ZIP_RATIO")):
                             raise UploadError(f"{zname} unpacks to far more than its size (at {i.filename[:200]}): "
                                               "it looks like a zip bomb, so it was refused.", 413)
                         w.write(piece)

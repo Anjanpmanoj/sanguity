@@ -363,6 +363,43 @@ class Parse(Tmp):
         self.assertIn("cut.xml is not well-formed XML", w)
         self.assertEqual(len([e for e in out["data"]["events"] if e["k"] == "visit"]), 2)   # the good ones still read
 
+    def test_a_zip_inside_is_held_to_the_zip_bomb_rule(self):
+        """(#1186) visit-records/*.zip is a zip inside the upload, kept as a file and unpacked here: a 40 KB export whose
+        one XML was 40 MB of "<a/>" deflated 1000:1 took 1 GB of the server's memory, three of them more than 3 GB."""
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import bounded
+        d = copy_tree(FIXTURE, os.path.join(self.tmp(), "export"))
+        bomb = b'<ClinicalDocument xmlns="urn:hl7-org:v3">' + b"<a/>" * (10 * 2 ** 20) + b"</ClinicalDocument>"
+        with zipfile.ZipFile(os.path.join(d, "visit-records", "records.zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for i in range(3):
+                z.writestr(f"visit{i}.xml", bomb)
+        del bomb
+        self.assertLess(os.path.getsize(os.path.join(d, "visit-records", "records.zip")), 200_000)
+        r = bounded.run(epic.parse, reg.files_in(d), seconds=60, memory_mb=300)
+        self.assertTrue(r.ok, r)
+        w = [x for x in r.value["warnings"] if "zip bomb" in x]
+        self.assertEqual(w, [f"visit-records/records.zip: visit{i}.xml unpacks to far more than its size: it looks like a zip "
+                             "bomb, so it was left out." for i in range(3)])
+        self.assertEqual(len([e for e in r.value["data"]["events"] if e["k"] == "visit"]), 2)   # the export's own still read
+
+    def test_visit_records_are_read_one_at_a_time(self):
+        """(#1186) each visit record's tree is let go once it's been read: four of 4 MB, each within the zip-bomb rule,
+        took about 400 MB kept together."""
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import bounded, random
+        d = copy_tree(FIXTURE, os.path.join(self.tmp(), "export"))
+        rnd = random.Random(1186)
+        with zipfile.ZipFile(os.path.join(d, "visit-records", "big.zip"), "w", zipfile.ZIP_DEFLATED) as z:
+            for i in range(4):
+                body = "".join(f'<a b="{rnd.getrandbits(32):08x}"/>' for _ in range(250_000))
+                z.writestr(f"visit{i}.xml", '<ClinicalDocument xmlns="urn:hl7-org:v3"><custodian><assignedCustodian>'
+                                            '<representedCustodianOrganization><name>Big Clinic</name>'
+                                            f'</representedCustodianOrganization></assignedCustodian></custodian>{body}'
+                                            '</ClinicalDocument>')
+        r = bounded.run(epic.parse, reg.files_in(d), seconds=120, memory_mb=300)
+        self.assertTrue(r.ok, r)
+        self.assertFalse([x for x in r.value["warnings"] if "big.zip" in x], r.value["warnings"])
+
     def test_a_damaged_json_file_is_left_out(self):
         d = copy_tree(FIXTURE, os.path.join(self.tmp(), "export"))
         with open(os.path.join(d, "letters", "willowbrook_letters.json"), "w") as f:

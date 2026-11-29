@@ -36,13 +36,15 @@ import collections
 import hashlib
 import html
 import json
+import os
 import re
+import types
 import zipfile
 
 from . import ccda
 from .common import text_results
 from .common import (canonical_lab, comparator, ext_alias, inferred_stays, iso, lab_alias, lab_day_sub, lab_day_title,
-                     lab_defs, range_edge, range_text, report_flag, resolve_name, stay, strip_html, unit_key)
+                     lab_defs, range_edge, range_text, read_member, report_flag, resolve_name, stay, strip_html, unit_key)
 
 NAME = "epic-mychart"
 LABEL = "Epic MyChart export"
@@ -57,7 +59,7 @@ PARTS = {   # what marks an export folder, and where its root is
 DOC_NAME = re.compile(r"(\d{4}-\d{2}-\d{2})(?:T[\d:Z]+)?_(.+?)(?:_\d+)?\.(\w+)$")   # 2026-01-10_Visit_Summary_1.pdf
 HEAD_BYTES = 4096
 MAX_ZIP_MEMBERS = 5000          # C-CDA files read from the zips in visit-records/, at most
-MAX_ZIP_BYTES = 1024 ** 3       # and at most this much of them, unpacked
+MAX_ZIP_BYTES = 512 * 1024 ** 2  # and at most this much of them, unpacked; each by the zip-bomb rule (#1186)
 
 KIND = {"LAB": "lab", "IMAGING": "imaging", "PROCEDURE": "procedure", "OTHER": "study",
         1: "lab", 2: "imaging", 3: "study", 4: "procedure", "1": "lab", "2": "imaging", "3": "study", "4": "procedure"}
@@ -355,7 +357,9 @@ def _documents(out, files, root, org):
 # ------------------------------------------------------------------ C-CDA visit records
 
 def _cda_files(out, files, root):
-    """(name, bytes) of each C-CDA document under visit-records/, loose or inside a zip."""
+    """(name, bytes) of each C-CDA document under visit-records/, loose or inside a zip, one at a time. A zip's are
+    held to the zip-bomb rule a zip that was sent is held to (common.read_member, #1186: they weren't, so a 40 KB
+    export unpacked 40 MB of XML here), MAX_ZIP_MEMBERS and MAX_ZIP_BYTES, counted by what is unpacked."""
     pre, members, total = root + "visit-records/", 0, 0
     for rel in sorted(k for k in files if k.startswith(pre)):
         low = rel.lower()
@@ -365,6 +369,7 @@ def _cda_files(out, files, root):
         elif low.endswith(".zip"):
             try:
                 with zipfile.ZipFile(files[rel]) as z:
+                    zsize = os.path.getsize(files[rel])
                     for info in sorted(z.infolist(), key=lambda i: i.filename):
                         if info.is_dir() or not info.filename.lower().endswith(".xml"):
                             continue
@@ -376,24 +381,43 @@ def _cda_files(out, files, root):
                         if members > MAX_ZIP_MEMBERS or total + info.file_size > MAX_ZIP_BYTES:
                             out.warnings.append(f"The zips in {pre} hold more than can be read; the rest was left out.")
                             return
-                        with z.open(info) as f:
-                            raw = f.read(ccda.MAX_BYTES + 1)
+                        try:
+                            raw = read_member(z, info, zsize, min(ccda.MAX_BYTES, MAX_ZIP_BYTES - total))
+                        except ValueError as e:
+                            out.warnings.append(f"{rel}: {e}")
+                            continue
                         total += len(raw)
+                        if total > MAX_ZIP_BYTES:
+                            out.warnings.append(f"The zips in {pre} hold more than can be read; the rest was left out.")
+                            return
                         yield name, raw
             except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, EOFError, OSError, RuntimeError) as e:
                 out.warnings.append(f"{rel} couldn't be unpacked ({type(e).__name__}) and was left out.")
 
 
 def _cda_docs(out, files, root):
-    docs = []
+    """Each C-CDA visit record as a ccda.Doc, parsed as it's reached and let go once it's been read: an export's visit
+    records take the memory of the largest of them, not of them all (#1186: every tree was kept, about 25 times its
+    XML)."""
     for name, raw in _cda_files(out, files, root):
         if ccda._score(raw[:ccda.HEAD_BYTES]) == 0:     # not a C-CDA (an XDM METADATA.XML, a stylesheet...): not a record
             continue
         try:
-            docs.append(ccda.Doc(name, ccda.load_bytes(name, raw)))
+            doc = ccda.Doc(name, ccda.load_bytes(name, raw))
         except ValueError as e:
             out.warnings.append(str(e))
-    return docs
+            continue
+        del raw
+        yield doc
+        del doc   # before the next is parsed
+
+
+def _cda_orgs(files, root):
+    """The health system each visit record names (ccda.header_org: its header alone, parsed up to its body)."""
+    sink = types.SimpleNamespace(warnings=[])   # what reading them says is said when they're read for their records
+    for name, raw in _cda_files(sink, files, root):
+        if ccda._score(raw[:ccda.HEAD_BYTES]):
+            yield ccda.header_org(raw)
 
 
 def _weights(out, doc, org):
@@ -432,13 +456,10 @@ def _vitals(out, doc, tag):
 # ------------------------------------------------------------------ the importer
 
 def _export(out, files, root, parts, org=None, tag=None):
-    docs = _cda_docs(out, files, root)
+    mark, named = len(out.warnings), org is not None   # the visit records' warnings go here, first, as they always have
     if org is None:
-        orgs = collections.Counter(d.org for d in docs if d.org)
+        orgs = collections.Counter(o for o in _cda_orgs(files, root) if o)
         org = orgs.most_common(1)[0][0] if orgs else ""   # the health system, as its own visit records name it
-    else:   # named by the caller (build.py, from sources.json): the visit records' stays and visits use it too
-        for d in docs:
-            d.org = org
     tag = (org or None) if tag is None else (tag or None)
     adm_rel = root + "admissions.json"
     if parts.get("results"):
@@ -462,12 +483,17 @@ def _export(out, files, root, parts, org=None, tag=None):
         if let is not None:
             _letters(out, let)
     _documents(out, files, root, org)
-    for doc in docs:
+    cda = types.SimpleNamespace(warnings=[])
+    for doc in _cda_docs(cda, files, root):   # one at a time (#1186)
+        if named:   # named by the caller (build.py, from sources.json): the visit records' stays and visits use it too
+            doc.org = org
         _weights(out, doc, org)
         _vitals(out, doc, tag)
         ee = ccda._f(doc.root, "h:componentOf/h:encompassingEncounter")
         if ee is not None:
             ccda._visit(doc, out, ee)
+        del doc, ee
+    out.warnings[mark:mark] = cda.warnings
 
 
 def _fold_external(out):

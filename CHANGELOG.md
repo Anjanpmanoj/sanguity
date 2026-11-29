@@ -4344,6 +4344,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A 288-byte Apple Health export no longer takes gigabytes of the server's memory: a step, distance or active energy
   record spanning more than 8 days is skipped, and the import's warnings say how many, instead of being split into
   each of its days (one from the year 1 to 9998 was 3.6 million) (#1186).
+- A zip inside an uploaded zip (a MyChart export's visit records) is held to the same zip-bomb rule as the zip that
+  was sent, at most 512 MB of it is read, and its visit records, like a C-CDA upload's documents, are read one at a
+  time, each of at most 3,000,000 tags: a 40 KB export took 1 GB of the server's memory (#1186).
 
 ### Upgrade notes
 
