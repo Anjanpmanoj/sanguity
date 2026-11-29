@@ -4174,6 +4174,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   longer say to set in `.env` what's set in the app); a test fails when one names a place that doesn't exist.
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
+### Fixed
+- Saving a journal entry from a page that read it before it was changed elsewhere no longer deletes the photos added since, or takes them off their spots (#1206): the save is refused (409), saying so, with Load it again, which keeps the title and note typed.
 
 ### Fixed
 - A restore that keeps today's access no longer deletes every person's visit-summary questions draft: each is the

@@ -29,8 +29,12 @@ folder.
 
 A share link (#47) leaves the journal out unless the person sharing ticks it in: these are the person's own words,
 not their records; and its photos unless "Photos in the journal" is ticked too (#161).
+
+Changed since (#1206): each entry listed has its version ("rev", version()), which a page sends back with a change
+("was"); the change is refused (409) when the entry is another by then: a photo added, a spot named, its words changed
+in another tab or by someone else. A change from a page read before never deletes a photo or a spot it didn't know of.
 """
-import json, re
+import hashlib, json, re
 
 from . import crypto, journal_photos as photos_store
 
@@ -292,9 +296,22 @@ def listing(db, pid, ids=None):
         if e.get("photos"):
             pics = photos_store.info(db, pid) if pics is None else pics
             row["photos"] = [{**p, **pics[p["id"]]} for p in e["photos"] if p.get("id") in pics]
+        row["rev"] = version(row)
         out.append(row)
     out.sort(key=lambda e: (str(e["t"] or ""), e["id"]))
     return out
+
+
+def version(row):
+    """An entry's version (#1206): the entry as listed (its photos and their spots too) hashed, without its rev."""
+    keep = {k: v for k, v in row.items() if k != "rev"}
+    return hashlib.sha256(json.dumps(keep, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:20]
+
+
+def current(db, pid, jid):
+    """The entry's version as it's saved now, or None when there's no such entry."""
+    got = listing(db, pid, [jid])
+    return got[0]["rev"] if got else None
 
 
 def log_detail(action, entry):

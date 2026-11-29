@@ -1,7 +1,8 @@
 /* Sanguity · the journal (#49): notes, symptoms and side effects the person writes, beside the records; and (#161) a
    day's mood and energy, symptom groups logged in one go, where on the body, and photos.
    The records (GET api/profiles/{pid}/data) list them as DATA.journal = [{id, kind, t, title, severity, note, med, by,
-   at, changed, changed_by, where?, group?, photos?, mood?, energy?}]; each becomes an event of kind "journal" in EV (a
+   at, changed, changed_by, rev (its version, sent back as "was" with a change: #1206), where?, group?, photos?, mood?,
+   energy?}]; each becomes an event of kind "journal" in EV (a
    mood: kind "mood", its own lane; id: minus the entry's id, so it never meets a record's), drawn in its timeline lane
    and opened in the drawer like any event. Labs shows them as markers in a row of its event track over the charts
    (CHART_LAYERS, trends.js; event-track.js, #294), and moods in a row of their own. Severity is shown by the marker's size, the kind by its
@@ -446,23 +447,38 @@ function journalForm(j, preset, back) {
     ...rated, ...moods, noteRow, photos.node,
     el("div", {class: "btns"}, el("button", {class: "btn primary", type: "submit", text: isNew ? "Add to journal" : "Save"}),
       el("button", {class: "btn", type: "button", text: "Cancel", onclick: () => back()})), msg);
+  const reopen = isNew ? {created: true} : {entry: j.id, stale: said => jStale(j, msg, back, said, () => ({title: title.value, note: note.value}))};
   form.onsubmit = ev => {
     ev.preventDefault();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) { sayIn(msg, "Pick a date.", true); date.focus(); return; }
     if (date.value > date.max) { sayIn(msg, "That date is more than a year ahead: check the year.", true); date.focus(); return; }   // typed past the picker's max (#479)
     if (kind === "mood") {
       if (mood.get() == null && energy.get() == null) { sayIn(msg, "Tick Mood, Energy or both.", true); return; }
-      const out = {kind, t: date.value, mood: mood.get(), energy: energy.get(), note: note.value};
-      return jSend(isNew ? "" : `/${j.id}`, {method: isNew ? "POST" : "PUT", body: JSON.stringify(out)}, msg, isNew ? {created: true} : {entry: j.id});
+      const out = {kind, t: date.value, mood: mood.get(), energy: energy.get(), note: note.value, ...(isNew ? {} : {was: j.rev})};
+      return jSend(isNew ? "" : `/${j.id}`, {method: isNew ? "POST" : "PUT", body: JSON.stringify(out)}, msg, reopen);
     }
     const out = {kind, t: date.value + (time.value ? "T" + time.value.slice(0, 5) : ""), note: note.value, photos: photos.get()};
     if (kind !== "note") Object.assign(out, {title: title.value, severity: +sev.input.value, med: med.value || null, where: where.get(), group: j?.group || null});
     else if (j && j.title) out.title = j.title;
-    jSend(isNew ? "" : `/${j.id}`, {method: isNew ? "POST" : "PUT", body: JSON.stringify(out)}, msg, isNew ? {created: true} : {entry: j.id});
+    if (!isNew) out.was = j.rev;   // (#1206) refused when the entry was changed since
+    jSend(isNew ? "" : `/${j.id}`, {method: isNew ? "POST" : "PUT", body: JSON.stringify(out)}, msg, reopen);
   };
   body.append(form);
   showDrawer();
+  if (preset.keep) { title.value = preset.keep.title; note.value = preset.keep.note; sayIn(msg, preset.keep.said, true); }
   (kind === "note" || kind === "mood" ? note : title).focus({preventScroll: true});
+}
+/* (#1206) a change refused because the entry was changed since this page read it (409, said): a button to read it again,
+   as it's saved now (its photos and spots too), into the form, with the title and note typed here kept */
+function jStale(j, msg, back, said, typed) {
+  sayIn(msg, [said + " ", el("button", {class: "btn", type: "button", text: "Load it again", onclick: async () => {
+    let now;
+    try { const r = await api(`profiles/${PROFILE.id}/journal`); now = r.ok ? (await r.json()).entries.find(x => x.id === j.id) : undefined; }
+    catch (err) { sayIn(msg, "Couldn't reach the server: " + err.message, true); return; }
+    if (!now) { storePut("journal", {removed: [j.id]}); sayIn(msg, "This entry was deleted since: it can't be saved.", true); return; }
+    storePut("journal", {journal: [now]});
+    journalForm(now, {keep: {...typed(), said: "Loaded again as it's saved now, with the title and note you typed kept: check it, then save."}}, back);
+  }})], true);
 }
 
 /* ---------------------------------------------------------------- symptom groups (#161)
@@ -591,6 +607,7 @@ function journalGroupForm(g, back) {
     el("div", {class: "jwhen"}, jRow2("Date", date), jRow2("Time (optional)", time)),
     ...rows.map(r => r.node), jRow2("Note for all of them (optional)", note),
     el("div", {class: "btns"}, el("button", {class: "btn primary", type: "submit", text: "Add to journal"}), el("button", {class: "btn", type: "button", text: "Cancel", onclick: () => back()})), msg);
+  const reopen = isNew ? {created: true} : {entry: j.id, stale: said => jStale(j, msg, back, said, () => ({title: title.value, note: note.value}))};
   form.onsubmit = ev => {
     ev.preventDefault();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) { sayIn(msg, "Pick a date.", true); date.focus(); return; }
@@ -612,7 +629,11 @@ async function jSend(path, opts, msg, reopen) {
   let r, j;
   try { r = await api(`profiles/${PROFILE.id}/journal${path}`, opts); j = await r.json().catch(() => ({})); }
   catch (err) { sayIn(msg, "Couldn't reach the server: " + err.message, true); return; }
-  if (!r.ok) { sayIn(msg, typeof j.detail === "string" ? j.detail : `Couldn't save the entry (${r.status}).`, true); return; }
+  if (!r.ok) {
+    const said = typeof j.detail === "string" ? j.detail : `Couldn't save the entry (${r.status}).`;
+    if (r.status === 409 && reopen.stale) reopen.stale(said); else sayIn(msg, said, true);
+    return;
+  }
   // a profile with no records yet (#401): the page again, with the entry on the Timeline's Journal view (#472: the
   // empty card has no tabs to draw it in), the entry opened there and its saving said (#477: journalSaved)
   if (!DATA) {
