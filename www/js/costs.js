@@ -563,7 +563,7 @@ function planCard(y) {
         el("button", {class: "btn needs-server", type: "button", text: "Remove", onclick: async () => {
           if (await ask({title: `Remove the plan year from ${fmtD(dayTs(p.start))}?`, message: "The claims stay as they are.", action: "Remove", danger: true}))
             costSend(`plans/${p.id}`, "DELETE", null, msg, () => { if (planState.edit === p.id) planState.edit = null; summaryState.year = null;
-              requestAnimationFrame(() => $("#planCard h2").focus()); });
+              requestAnimationFrame(() => { ($("#planAdd") || $("#planCard h2")).focus(); announce(`Removed the plan year from ${fmtD(dayTs(p.start))}.`); }); });
         }})), msg);
       if (planState.edit === p.id) part.append(planForm(p));
     }
@@ -692,7 +692,11 @@ function billCard() {
       onclick: () => { billState.edit = billState.edit === b.id ? null : b.id; keepFocus(renderCosts); $("#bill-service")?.focus(); }}),
       el("button", {class: "btn needs-server", type: "button", text: "Remove", onclick: async () => {
         if (await ask({title: `Remove the bill from ${b.provider}?`, message: "Its file, if it has one, stays among the records' documents.", action: "Remove", danger: true}))
-          costSend(`bills/${b.id}`, "DELETE", null, msg, () => { if (billState.edit === b.id) billState.edit = null; requestAnimationFrame(() => $("#billCard h2").focus()); });
+          costSend(`bills/${b.id}`, "DELETE", null, msg, () => { if (billState.edit === b.id) billState.edit = null;
+            const at = [...document.querySelectorAll("#billCard .bill-lines")].findIndex(x => x.id === "bill-" + b.id);
+            requestAnimationFrame(() => {   // focus on the next bill's Remove, else the one before's, else Add a bill (#1204)
+              focusNear([...document.querySelectorAll("#billCard .bill-lines")], Math.max(at, 0), ".btns button:last-child", $("#billAdd") || $("#billCard h2"));
+              announce(`Removed the bill from ${b.provider}.`); }); });
       }}));
     if (btns.childNodes.length) part.append(btns);
     part.append(msg);

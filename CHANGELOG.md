@@ -4274,6 +4274,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Calendar feed: Done leaves focus on Get a new address, and Turn off my feed and an owner's Turn off in the feeds' list on the next feed's Turn off or Create my calendar feed, not on the page (#1204).
 - Import history's category rules: Remove leaves focus on the next rule's Remove, else the heading once none is left, not on the page (#1204).
 - Removing a passkey with no other device signed in and no calendar feed says "Removed." too, now checked (#1204, fixed with #1198).
+- Costs: removing a plan year or a bill says "Removed the plan year from …" or "Removed the bill from …", and leaves focus on the next bill's Remove or the card's Add button, not only "Saving…" with focus on the heading (#1204).
 
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
@@ -4329,6 +4330,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   saved, nothing is thrown away: the records and the form go out of sight, the text kept, and the page asks to sign in
   again in another tab, then shows the form again to save it (or leaves without saving, if asked to). Someone else
   signing in in the same browser doesn't bring the page back for them (#1202).
+
 
 
 

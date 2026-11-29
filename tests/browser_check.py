@@ -21251,11 +21251,16 @@ def main():
             settle(300)
             check("…the plan years card fits 320 px", js("document.documentElement.scrollWidth") <= 320, js("document.documentElement.scrollWidth"))
             page.set_viewport_size({"width": 1400, "height": 900})
+            start1204 = js("p => fmtD(dayTs(p.start))", js("DATA.oop.plans[0]"))
             page.click("#planCard .btns button:text-is('Remove')")
             page.click(".sg-ask button:text-is('Remove')")
             page.wait_for_function("!(DATA.oop.plans || []).length", timeout=10000)
-            check("…and removed, its claims are summed by calendar year again", js("DATA.oop.years.every(y => y.plan == null)") and
-                  js("document.activeElement.textContent") == "Deductible and out-of-pocket max", js("document.activeElement.outerHTML.slice(0, 80)"))
+            page.wait_for_function("document.getElementById('sgStatus').textContent.includes('Removed')", timeout=5000)
+            # #1204: its removal said, as its save is, and focus on Add a plan year (only "Saving…" was said, focus on the heading)
+            check("…and removed, its claims are summed by calendar year again, “Removed the plan year from …” said, focus on Add a plan year (#1204)",
+                  js("DATA.oop.years.every(y => y.plan == null)") and js("document.activeElement.id") == "planAdd"
+                  and f"Removed the plan year from {start1204}." in js("document.getElementById('sgStatus').textContent"),
+                  [js("document.activeElement.outerHTML.slice(0, 80)"), js("document.getElementById('sgStatus').textContent")])
             # ---- bills (#1128): a provider's bill typed in on What you paid, with its file, lined up against the claim
             # with the same provider and date of service (what the plan says you owe, paid so far); "No claim yet"
             # chosen; 320 px; removed
@@ -21299,7 +21304,11 @@ def main():
             page.click(f"#bill-{b1128['id']} button:text-is('Remove')")
             page.click(".sg-ask button:text-is('Remove')")
             page.wait_for_function("!(DATA.oop.bills || []).length", timeout=10000)
-            check("…and removed, focus on the bills' heading", js("document.activeElement.textContent") == "Bills", js("document.activeElement.outerHTML.slice(0, 80)"))
+            page.wait_for_function("document.getElementById('sgStatus').textContent.includes('Removed')", timeout=5000)
+            check("…and removed, “Removed the bill from …” said, focus on Add a bill, no other bill left (#1204: only "
+                  "“Saving…” was said, focus on the heading)", js("document.activeElement.id") == "billAdd"
+                  and f"Removed the bill from {c1128['prov']}." in js("document.getElementById('sgStatus').textContent"),
+                  [js("document.activeElement.outerHTML.slice(0, 80)"), js("document.getElementById('sgStatus').textContent")])
             js("billState.edit = null; costState.view = 'claims'; renderCosts()")
             # ---- the tax-year report (#1136): a year picked, its preview (the server's: total, how many, without a
             # receipt), the tax year's start month changed and kept, the zip downloaded (summary.pdf, payments.csv);
