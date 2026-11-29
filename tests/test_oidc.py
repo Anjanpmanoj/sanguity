@@ -84,7 +84,7 @@ class OIDC(unittest.TestCase):
         main.sec.throttle._fails.clear()   # (each test from the same address)
         db = dbm.connect()
         db.execute("DELETE FROM oidc_identities")
-        db.execute("DELETE FROM meta WHERE k IN ('oidc', 'oidc.secret', 'require_2fa')")
+        db.execute("DELETE FROM meta WHERE k IN ('oidc', 'oidc.secret', 'oidc.auth_time', 'require_2fa')")
         db.close()
         oidc._cache.clear()
         oidc.pending.clear()
@@ -619,10 +619,17 @@ class OIDC(unittest.TestCase):
             self.idp.token = {}   # (it says now)
             self.assertEqual(self.oidc_sign_in()[1].status_code, 200)
             self.assertEqual(ada.put("/api/settings/install/oidc", json={"only": True}, headers=H).status_code, 200)
-            # on, and the provider stops saying when: her last code or passkey can't go, the same dead end by another door
+            # an ordinary sign-in without it changes nothing: OIDC Core makes auth_time required only when max_age is asked
             self.idp.token = {"auth_time": None}
             self.assertEqual(self.oidc_sign_in()[1].status_code, 200)
             db.execute("UPDATE users SET totp_secret=? WHERE id=?", (secret, self.uid["ada"]))
+            r = ada.post("/api/me/2fa/off", json={"password": PW["ada"]}, headers=H)
+            self.assertEqual((r.status_code, r.json()["detail"]), (403, "reauth_required"), "not the 409")
+            # on, and the provider's fresh check comes back without it: her last code or passkey can't go, the same
+            # dead end by another door
+            r = ada.post("/api/me/reauth/oidc/start", headers=H)
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(self.come_back(ada, r.json()["url"]).status_code, 401)
             r = ada.post("/api/me/2fa/off", json={"password": PW["ada"]}, headers=H)
             self.assertEqual(r.status_code, 409, r.text)
             self.assertIn("auth_time", r.json()["detail"])

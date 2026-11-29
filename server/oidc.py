@@ -615,7 +615,12 @@ def finish(db, state, code, browser, error=None, who=None, ip=None):
     conf = discover(db, c)
     token = _exchange(db, c, conf, cfg, code, entry)
     claims = verify(token, lambda force: _jwks(c, conf["jwks_uri"], force), conf["issuer"], cfg["client_id"], entry["nonce"])
-    dbm.meta_set(db, AUTH_TIME_META, _set_up_as(cfg) if signed_in_at(claims) is not None else None)
+    # (#1187's review) said when: set; not said: cleared only for a fresh check, asked with max_age, the one time OIDC
+    # Core makes a provider say it (others, such as node-oidc-provider, send it then only)
+    if signed_in_at(claims) is not None:
+        dbm.meta_set(db, AUTH_TIME_META, _set_up_as(cfg))
+    elif entry["purpose"] == "reauth":
+        dbm.meta_set(db, AUTH_TIME_META, None)
     # signed in at the provider after this check was started (whole seconds): no skew back, so a provider that ignored
     # max_age=0 and prompt=login doesn't pass on a sign-in from minutes before (#1109's recheck)
     if entry["purpose"] == "reauth" and not (signed_in_at(claims) or 0) >= int(entry["started"]):
