@@ -3968,6 +3968,42 @@ def idle_page_check(check, browser, base, cookies):
     check("…a server that doesn't answer past the end: what the page shows is hidden at once, and it goes in 10 s (#1202)",
           hid and pg.url.endswith("/login.html"), [hid, asked])
     ctx.close()
+    # a key 5 s before the end, its tell never answered: the end passes while it's asked, and the page still goes
+    ctx, pg, asked, st, th = signed_in()
+    later(pg, th, 295)
+    pg.route("**/api/me", lambda r: None)   # (never answered)
+    pg.keyboard.press("Shift")
+    pg.wait_for_timeout(100)
+    gone = until_gone(pg, th, 120)
+    check("…a key 5 s before the end, its tell never answered: the page still goes, within 30 s (#1202)",
+          gone is not None and gone <= 30, [gone, asked])
+    ctx.close()
+    # a tell that failed is told again: a key at 100 s, its tell not got, then nothing: still signed in at 5 and a half minutes
+    ctx, pg, asked, st, th = signed_in()
+    later(pg, th, 100)
+    pg.route("**/api/me", lambda r: r.abort(), times=1)
+    pg.keyboard.press("Shift")
+    pg.wait_for_timeout(300)
+    for _ in range(23):
+        later(pg, th)
+    here = pg.evaluate("location.hash")
+    check("…a tell that failed is told again later: a key at 100 s whose tell failed still counts at 5 and a half minutes (#1202)",
+          here == "#labs-latest" and [s for _, b, s in mes(asked) if b is None][-2:] == [0, 200], [here, asked])
+    ctx.close()
+    # the page's known end behind the server's (the sign-in used in another tab): hidden while it asks, and shown again
+    # where it was, scrolled as it was and focus where it was
+    ctx, pg, asked, st, th = signed_in()
+    pg.set_viewport_size({"width": 390, "height": 800})
+    was = pg.evaluate("""() => { scrollTo(0, 700); const b = [...document.querySelectorAll('main button, main a[href]')].find(b => b.getBoundingClientRect().top > 100
+        && b.getBoundingClientRect().bottom < innerHeight); b.id ||= 'b1202'; b.focus({preventScroll: true}); return [scrollY, b.id]; }""")
+    pg.clock.run_for(301000)   # (the server's sign-in not moved on: used elsewhere, as far as the page knows)
+    pg.wait_for_timeout(300)
+    pg.clock.run_for(1000)
+    pg.wait_for_function("!document.documentElement.hidden", timeout=10000)
+    now = pg.evaluate("[scrollY, document.activeElement.id, location.hash]")
+    check("…shown again on a 200, the page is where it was: scrolled as it was, focus where it was (#1202)",
+          was[0] == 700 and now == [was[0], was[1], "#labs-latest"] and any(b == "1" and s == 200 for p, b, s in mes(asked)), [was, now, asked])
+    ctx.close()
     # the records page showing its offline copy (offline.js: the server not reachable as it loads) leaves at the
     # copy's end, the sign-in's as the server said it (5 minutes from its last use)
     ctx, pg, asked, st, th = signed_in()
@@ -30966,7 +31002,7 @@ def main():
             # #495: every Copy on Admin is the app's one (util.js copyBtn), the return address's at the top too (it copied
             # silently), named for what it copies; and it's "Copy" again after a moment
             page.wait_for_function("document.querySelector('#walk .copy-val .copy-btn').textContent === 'Copy'", timeout=5000)
-            copies495 = js("""[...document.querySelectorAll('main button')].filter(b => b.checkVisibility() && /^(Copy|Copied|Selected)$/.test(b.textContent.trim()))
+            copies495 = js("""[...document.querySelectorAll('main button, main a[href]')].filter(b => b.checkVisibility() && /^(Copy|Copied|Selected)$/.test(b.textContent.trim()))
                 .map(b => [b.matches('.copy-btn'), b.getAttribute('aria-label')])""")
             check("…every Copy on Admin's walk-through is the one control, named for what it copies, back to “Copy” after (#495)",
                   len(copies495) >= 2 and all(c[0] and c[1].startswith("Copy the ") for c in copies495)

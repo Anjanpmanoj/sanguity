@@ -191,15 +191,16 @@ function sgSignedOut() {
    clock (a device's may be off). Once that time has passed, timer or tab shown again, the page covers what it shows and
    asks the server in the background (not use, #1063), at most 10 s: signed out, or no answer (no connection, a server
    down or hanging), it clears what it shows and goes to the sign-in page (whose page the service worker keeps); only a
-   200 (another tab of the sign-in used it) shows the page again. Its own requests the server has counted already, so
+   200 (another tab of the sign-in used it) shows the page again, scrolled and focused as it was. Its own requests the server has counted already, so
    they aren't told again; the person's keys, clicks, touches, wheel and a click into a document's frame are told as
-   they happen (one /api/me, which is use), at most once in near() and at once near the end. These asks go past
+   they happen (one /api/me, which is use), at most once in near() and at once near the end, one not answered told
+   again. These asks go past
    offline.js and offline-page.js (the fetch from before they wrap it), as one that fails mid-session says nothing of
    the page's load. Reading inside a document's frame isn't seen (its events stay in it): Sign-in rules' help says so. */
 const SgIdle = (() => {
   if (!SG_SIGNED_IN) return null;
   const quiet = window.fetch.bind(window);
-  let end = 0, idle = 0, timer = 0, later = 0, told = 0, owed = false, asking = false;
+  let end = 0, idle = 0, timer = 0, later = 0, told = 0, owed = false, asking = false, place = null;
   const near = () => idle ? Math.min(60000, idle / 4) : 60000;   // (as often as main.py _session notes use, at most)
   function heard(j) {
     if (!j || j.offline) return;   // (offline.js answering from the copy: nothing heard from the server)
@@ -215,8 +216,22 @@ const SgIdle = (() => {
   function check() {
     if (!end || asking) return;
     if (Date.now() < end) return plan();
-    document.documentElement.hidden = true;   // out of sight before the answer: what it shows may be signed out
+    cover();   // out of sight before the answer: what it shows may be signed out
     ask(true);
+  }
+  // hiding the page tears its layout down: where it was scrolled to and what had focus are kept, and put back with it
+  function cover() {
+    const root = document.documentElement;
+    if (!root.hidden) place = {at: document.activeElement, x: scrollX, y: scrollY};
+    root.hidden = true;
+  }
+  function uncover() {
+    document.documentElement.hidden = false;
+    if (!place) return;
+    const {at, x, y} = place;
+    place = null;
+    scrollTo(x, y);
+    if (at && at.isConnected && at !== document.body) at.focus({preventScroll: true});
   }
   async function ask(bg) {
     asking = true;
@@ -229,11 +244,17 @@ const SgIdle = (() => {
     clearTimeout(t);
     asking = false;
     if (r && r.status === 401 || bg && !j) return sgSignedOut();
-    document.documentElement.hidden = false;
-    heard(j);   // (a tell not answered: the end known before stands, and its check asks again)
+    if (j) { uncover(); heard(j); }
+    // a tell not answered: the end known before stands, its check planned again (the end may have passed while it was
+    // asked, the check then waiting on it), and the use told again later
+    else { owed = true; plan(); }
     if (owed) use();
   }
-  function tell() { clearTimeout(later); later = 0; owed = false; told = Date.now(); ask(false); }
+  function tell() {
+    clearTimeout(later); later = 0;
+    if (asking) { owed = true; return; }   // (told once that ask is answered)
+    owed = false; told = Date.now(); ask(false);
+  }
   function use() {
     if (!end || !idle) return;   // (idle sign-out off: use doesn't move the end)
     if (asking) { owed = true; return; }
