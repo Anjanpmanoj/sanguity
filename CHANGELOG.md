@@ -4281,6 +4281,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A file holding only family history can be saved: its review counts and lists the relatives ("Mother · Type 2
   diabetes mellitus") and its button adds them, where it showed nothing and a disabled "Nothing to add"; in a file
   with other records, the review, the result, Import history and the Undo now say the family history it brings (#1201).
+- An Overview key-lab tile says a change as Labs > Latest and the lab panel do, to the places its results are printed
+  with: PSA 0.018 then 0.021 was "no change" on the tile and "↑ 0.003" on Latest, and 0.012 then 0.018 "↑ 0.01" (#1201).
 
 ### Upgrade notes
 
