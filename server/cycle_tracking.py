@@ -400,7 +400,8 @@ def handed_out(rel, path, cycle_ticked, lock=None):
     keeps them, #555), as cycle/cycle.json is left out then; anything else as it's kept. One that stops being readable
     part-way is cut there: what's handed out holds none of them either way. The export is read in a child process
     (uploads.handed_on, #1186), as strip_uploads' rewrite is, never in the server's: one refused there (its memory, or
-    its time) is cut there too. lock: uploads.account_rewrites, held while the child runs."""
+    its time, which grows with the file: uploads.HANDING_RATE) is cut there too. lock: uploads.account_handouts, held
+    while the child runs: one hand-out child at a time per account, beside its one rewrite child (account_rewrites)."""
     if cycle_ticked or not rel.lower().endswith(".xml") or not _is_health(path):
         return crypto.iter_file(path)
     return _cut(uploads.handed_on(path, "server.cycle_tracking:_handed", sorted(_left_out(False)), lock=lock))

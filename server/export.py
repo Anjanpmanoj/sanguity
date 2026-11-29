@@ -205,7 +205,8 @@ def _uploads_cycle_json(stored):
 
 
 def stream(p, exported_by, now=None, uid=None):
-    """uid: the account exporting, whose uploaded Apple Health exports are read one at a time (cycle_tracking.handed_out)."""
+    """uid: the account exporting, whose uploaded Apple Health exports are read one at a time (cycle_tracking.handed_out), on a
+    lock of their own (uploads.account_handouts): a slow download never holds up the account's upload finishes."""
     now = now or datetime.datetime.now()   # the exporting person's wall-clock time (settings.local_now)
     stamp = now.timetuple()[:6]
     sink = _Sink()
@@ -277,7 +278,7 @@ def stream(p, exported_by, now=None, uid=None):
         if os.path.isfile(path):
             yield from add_file(f"uploads/{upload_id}/{rel}", path, not rel.lower().endswith(STORED),
                                 cycle_tracking.handed_out(rel, path, bool(p.get("cycle")),
-                                                          uploads.account_rewrites(uid) if uid is not None else None))
+                                                          uploads.account_handouts(uid) if uid is not None else None))
     for photo_id, kind, path in p.get("photos") or []:   # #161: pictures are compressed already
         if os.path.isfile(path):
             yield from add_file(journal_photos.export_name(photo_id, kind), path, False)

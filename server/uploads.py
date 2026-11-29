@@ -416,6 +416,14 @@ def account_rewrites(uid):
         return _rewriting.setdefault(("account", int(uid)), threading.Lock())
 
 
+def account_handouts(uid):
+    """Held around an account's hand-outs (export.stream -> cycle_tracking.handed_out, #1186): one hand-out child at
+    a time per account, on a lock of its own, so a download read slowly (or paused) never holds up that account's
+    upload finishes, which take account_rewrites: at most one rewrite child and one hand-out child per account."""
+    with _rewriting_lock:
+        return _rewriting.setdefault(("handouts", int(uid)), threading.Lock())
+
+
 def rewrite(db, pid, upload_id, rel, target, *args):
     """One of a ready upload's files written again through the function named by target ("package.module:name"),
     fn(pieces, write, *args) -> how many things it left out (#555: an Apple Health export without its cycle records):
@@ -491,13 +499,19 @@ def rewritten(send, key_file, path, new, target, args):
     return n, w.size
 
 
+# bytes of the sealed file a second: the slowest reader an export still waits for. A hand-out's child runs while
+# its download is read (paced by the queue), so its time grows with the file: SECONDS, and a second for each of these
+HANDING_RATE = 100 * 1024
+
+
 def handed_on(path, target, *args, lock=None):
     """A sealed file's plaintext through the function named by target ("package.module:name"), fn(pieces, *args) ->
     its pieces, handed on here a piece at a time (Export everything's, #1205): fn runs in a child process (sandbox,
     #1186: handing_on), as rewrite's does, since what it reads is a person's file, so whatever the file holds takes the
     child's memory and time, not the server's. fn's ValueError, or the child refused (sandbox.Refused: past its memory,
-    or its time, which is all of the handing on), ends it with a ValueError once what came before is handed on. lock:
-    held while the child runs (account_rewrites: one child at a time per account, the rewrites' too). A thread of its
+    or its time: sandbox.SECONDS and a second for each HANDING_RATE bytes of the file, as it runs while the download
+    is read), ends it with a ValueError once what came before is handed on. lock: held while the child runs
+    (account_handouts: one hand-out child at a time per account, beside its one rewrite child). A thread of its
     own starts the child and stays with it (the child dies with the thread that started it, and each piece here may be
     asked for by another); closed early, the child is stopped at its next piece, or its time limit."""
     from . import sandbox
@@ -516,7 +530,9 @@ def handed_on(path, target, *args, lock=None):
         try:
             with lock or contextlib.nullcontext():
                 if not closed.is_set():
-                    sandbox.run("server.uploads:handing_on", crypto.keyring.path, path, target, args, on_message=put)
+                    seconds = sandbox.SECONDS + os.path.getsize(path) // HANDING_RATE
+                    sandbox.run("server.uploads:handing_on", crypto.keyring.path, path, target, args,
+                                seconds=seconds, on_message=put)
         except BaseException as e:   # noqa: BLE001  handed to whoever reads the pieces
             end = e
         with contextlib.suppress(sandbox.Refused):

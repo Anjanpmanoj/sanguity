@@ -1215,7 +1215,7 @@ print(next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.sta
             path = next(p for u, rel, p in uploads.stored_files(db, pid) if u == up2)
         finally:
             db.close()
-        lock = uploads.account_rewrites(self.uid["robin"])
+        lock = uploads.account_handouts(self.uid["robin"])
         pieces = cycle_tracking.handed_out("apple_health_export/export.xml", path, False, lock)
         self.assertTrue(next(pieces).startswith(b"<?xml"))
         pieces.close()
@@ -1225,6 +1225,71 @@ print(next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.sta
         self.assertLess(time.monotonic() - t, 20)
         whole = b"".join(cycle_tracking.handed_out("apple_health_export/export.xml", path, False, lock))
         self.assertEqual(whole, slow, "nothing to leave out: handed out as it's kept")
+
+    def test_9g3_a_hand_out_read_slowly_is_whole_and_holds_up_no_upload(self):   # #1186 with #1205
+        """The hand-out's child (9g2) had the sandbox's 600 s, wall-clock, while its download was read (the child is
+        paced by it): a 2 GB export.xml fetched over a slow uplink was cut with no word said. Its time grows with the
+        file now (uploads.HANDING_RATE), a crafted one still cut by its own. And it held account_rewrites, which an
+        upload's finish takes: a download paused held up the account's uploads. It has a lock of its own now."""
+        import itertools, threading, time
+        from unittest import mock
+        from server import sandbox, uploads
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Uli (fictional)", owner_id=self.uid["robin"])
+        finally:
+            db.close()
+        self.addCleanup(self._drop_uploads, pid)
+        slow = b'<?xml version="1.0"?>\n<HealthData>\n' + b' <Record type="HKQuantityTypeIdentifierStepCount" value="1"/>\n' * 400_000 + b"</HealthData>\n"
+        up = self._upload(pid, {"apple_health_export/export.xml": slow})
+        db = dbm.connect()
+        try:
+            path = next(p for u, rel, p in uploads.stored_files(db, pid) if u == up)
+        finally:
+            db.close()
+        rel = "apple_health_export/export.xml"
+        # SECONDS of 1, and this file's allowance about 30 s: a read that takes 3 s is whole
+        with mock.patch.object(sandbox, "SECONDS", 1), \
+                mock.patch.object(uploads, "HANDING_RATE", max(1, os.path.getsize(path) // 30)):
+            whole = b"".join(cycle_tracking.handed_out(rel, path, False))
+            self.assertEqual(whole, slow, "read straight through: whole")
+            pieces = cycle_tracking.handed_out(rel, path, False)
+            first = next(pieces)
+            time.sleep(3)   # the reader pauses, past SECONDS
+            self.assertEqual(first + b"".join(pieces), whole, "read with a pause: every byte, not cut")
+            # a child that never ends its work (it hands a small file out again and again) is cut by its allowance
+            small = os.path.join(TMP, "handed-small.xml")
+            crypto.write_file(small, b"<HealthData/>" * 64)
+            t, n = time.monotonic(), 0
+            with self.assertRaises(ValueError):
+                for piece in uploads.handed_on(small, "itertools:cycle"):
+                    n += len(piece)
+            self.assertLess(time.monotonic() - t, 120, "cut by its allowance (about SECONDS), not left to run")
+            self.assertGreater(n, 0)
+        # a hand-out open and unread holds its own lock, not the one an upload's finish takes
+        uid = self.uid["robin"]
+        db = dbm.connect()
+        try:
+            p = export.plan(db, pid)
+        finally:
+            db.close()
+        out = export.stream(p, "robin", uid=uid)
+        self.addCleanup(out.close)
+        for _ in out:
+            if uploads.account_handouts(uid).locked():
+                break
+        self.assertTrue(uploads.account_handouts(uid).locked(), "the hand-out holds account_handouts")
+        rewrites = uploads.account_rewrites(uid)
+        self.assertTrue(rewrites.acquire(blocking=False), "an upload's finish isn't kept waiting by the download")
+        rewrites.release()
+        done = []
+        th = threading.Thread(target=lambda: done.append(self._upload(pid, {"notes.txt": b"meanwhile"})), daemon=True)
+        th.start()
+        th.join(60)
+        self.assertTrue(done, "an upload finished while the export's download waited")
+        out.close()
+        self.assertTrue(uploads.account_handouts(uid).acquire(timeout=20), "closed: its child stopped, the lock free")
+        uploads.account_handouts(uid).release()
 
     def test_9h_turning_it_off_carried_on_after_a_stop_or_a_failure(self):   # #1205
         """Turning tracking off committed, then rewrote the uploads (drop_imported) with nothing noted: a stop in the
