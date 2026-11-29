@@ -182,7 +182,7 @@ TEXT_RULES = [
 ]
 DATE_RE = re.compile("|".join(f"(?P<{n}>{p})" for n, p in DATES))
 DATEISH = re.compile(rf"(?i)^\s*(?:\d|[-/.,:+T ]|Z|AM|PM|UTC|GMT|{MON}|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*|st|nd|rd|th)+\s*$")
-HL7_TS = re.compile(r"^(?P<y>(?:19|20|21)\d\d)(?P<m>0[1-9]|1[0-2])?(?P<d>0[1-9]|[12]\d|3[01])?(?P<rest>(?:\d\d){0,3}(?:\.\d+)?(?:[+-]\d{4})?)$")
+HL7_TS = re.compile(r"^(?P<y>(?:19|20|21)\d\d)(?:(?P<m>0[1-9]|1[0-2])(?P<d>0[1-9]|[12]\d|3[01])?)?(?P<rest>(?:\d\d){0,3}(?:\.\d+)?(?:[+-]\d{4})?)$")
 UNIT_NUMBER = re.compile(r"^\d+(?:\.\d+)?[A-Za-z%/]{1,6}$")
 NUMBER = re.compile(r"^(\s*[<>]=?\s*)?(-?)(\d+)(?:([.,])(\d+))?(\s*)$")
 WORD = re.compile(r"[A-Za-z][A-Za-z'’]*")
@@ -1595,6 +1595,10 @@ class Anonymiser:
                 return self.ident(x)
             if PHONE_KEY.search(kn) and not kn.endswith(("type", "use")):
                 return self.phone(x)
+            if BIRTH_KEY.search(kn) and isinstance(x, int) and 19000101 <= x <= 21991231:   # "dob": 19780623
+                bv = self.birth(str(x))
+                if isinstance(bv, str) and bv.isdigit():
+                    return int(bv)
             keyed = bool(DATE_KEY.search(kl))
             if keyed and isinstance(x, int) and 19000101 <= x <= 21991231:   # "date": 20261128
                 dv = self.date_value(str(x))

@@ -541,7 +541,7 @@ class DateShift(unittest.TestCase):
 
     def test_birth_dates_under_keys_of_their_own(self):
         self.write("member.json", json.dumps({"patientDob": "1981-03-17", "member_dob": "03/17/1981",
-                                              "visit": "2026-09-14"}))
+                                              "visit": "2026-09-14", "dob": 19810317, "birthDate": 19810317}))
         self.write("card.xml", '<?xml version="1.0"?><Card><Holder dob="1981-03-17"/><PatientDOB>1981-03-17'
                    '</PatientDOB><Seen>2026-09-14</Seen></Card>')
         self.write("people.csv", "Name,Patient_DOB,Visit Date\nX,1981-03-17,2026-09-14\n")
@@ -563,6 +563,11 @@ class DateShift(unittest.TestCase):
         y = (date(1981, 3, 17) + timedelta(days=rep["offset_days"])).year
         self.assertEqual(text.count(f"{y}-01-01"), 5)
         self.assertEqual(text.count(f"01/01/{y}"), 1)
+        self.assertEqual(text.count(f'":{y}0101'), 2, "a birth date held as a number is kept to the year")
+        an = A.Anonymiser(seed=SEED)
+        an.finish_collecting()
+        odd = an.json_doc({"birthDate": "19781399", "dob": 19781399})   # no such month: no crash, and nothing kept
+        self.assertNotIn("1399", json.dumps(odd))
         self.assertEqual(text.count(f"DOB 1/01/{y} MRN "), 1, "a birth date beside other words is kept to the year too")
 
     def test_a_dicom_uid_is_replaced(self):
