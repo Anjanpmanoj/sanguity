@@ -1097,8 +1097,9 @@ class App(unittest.TestCase):
             src = f.read()
         db = dbm.connect()
         try:
-            off, on, was, deleted, again = (prof.create_profile(db, f"{n} (fictional)", owner_id=self.uid["robin"])
-                                            for n in ("Ada", "Bea", "Cai", "Dag", "Eir"))
+            off, on, was, deleted, again, late, tie, tie_del = (
+                prof.create_profile(db, f"{n} (fictional)", owner_id=self.uid["robin"])
+                for n in ("Ada", "Bea", "Cai", "Dag", "Eir", "Fen", "Gry", "Hal"))
 
             def back(pid, by=10):   # (the setting's times a little earlier: an upload made after them, not in the same second)
                 v = cycle_tracking.setting(db, pid)
@@ -1128,26 +1129,50 @@ class App(unittest.TestCase):
             del_on = old(deleted, "apple_health_export/eksport.xml")
             # made while tracking was on, turned off (#555's rewrite passed over it), then on again before the update
             off_on = old(again, "apple_health_export/eksport.xml")
+            # made while tracking was off, turned on later (#555's rewrite at the turn-on passed over it): only "since" guards
+            off_then = old(late, "apple_health_export/eksport.xml")
+            # turned on, or a deletion asked, in the very second of the upload: can't be told apart, so it holds none
+            same_on = old(tie, "apple_health_export/eksport.xml")
+            same_del = old(tie_del, "apple_health_export/eksport.xml")
             with dbm.transaction(db):
                 cycle_tracking.turn(db, was, True, self.uid["robin"])
                 cycle_tracking.turn(db, was, False, self.uid["robin"])
                 cycle_tracking.delete_all(db, deleted, self.uid["robin"])
                 cycle_tracking.turn(db, again, False, self.uid["robin"])
+                # (the turn-off's deletion done, its row gone as forget_done leaves it: the turn-on's row has no purge_at)
+                db.execute("DELETE FROM settings WHERE key=? AND profile_id=? AND user_id IS NULL",
+                           (cycle_tracking.KEY, again))
                 cycle_tracking.turn(db, again, True, self.uid["robin"])
+                cycle_tracking.turn(db, late, True, self.uid["robin"])
+                cycle_tracking.turn(db, tie, True, self.uid["robin"])
+                cycle_tracking.turn(db, tie_del, True, self.uid["robin"])
+                cycle_tracking.delete_all(db, tie_del, self.uid["robin"])
                 cycle_tracking._set_owed(db, {})   # (as #555 left it: nothing owed)
-            for pid in (deleted, again):   # (the deletion and turn-on after the upload, not in its second)
+            for pid in (deleted, again, late):   # (the deletion and turn-on after the upload, not in its second)
                 v = cycle_tracking.setting(db, pid)
                 v.update({k: v[k] + 10 for k in ("since", "purge_at") if k in v})
                 with dbm.transaction(db):
                     cycle_tracking._store(db, pid, v, self.uid["robin"])
-            self.assertTrue(cycle_tracking.is_on(db, deleted) and cycle_tracking.is_on(db, again))
+            for pid_up, keys in ((same_on, ("since",)), (same_del, ("purge_at",))):   # (the upload's own second)
+                pid, up = pid_up
+                created = db.execute("SELECT created FROM uploads WHERE id=?", (up,)).fetchone()["created"]
+                v = cycle_tracking.setting(db, pid)
+                v["since"] = created - 10
+                v.update({k: created for k in keys})
+                with dbm.transaction(db):
+                    cycle_tracking._store(db, pid, v, self.uid["robin"])
+            self.assertTrue(all(cycle_tracking.is_on(db, p) for p in (deleted, again, late, tie, tie_del)))
+            self.assertNotIn("purge_at", cycle_tracking.setting(db, again))
+            self.assertNotIn("purge_at", cycle_tracking.setting(db, late))
             # as #555's first start left the meta row: every upload read
-            top = off_on[1]
+            top = same_del[1]
             dbm.meta_set(db, cycle_tracking.STRIPPED, None)
             dbm.meta_set(db, "uploads_health_stripped", f"{top}:{top}")
             self.assertGreater(cycle_tracking.strip_old(db), 0)
-            self.assertEqual([holds(x) for x in (renamed_off, renamed_on, left, del_on, off_on)],
-                             [[False, False], [True, False], [False, False], [False, False], [False, False]])
+            self.assertEqual([holds(x) for x in (renamed_off, renamed_on, left, del_on, off_on, off_then, same_on,
+                                                    same_del)],
+                             [[False, False], [True, False], [False, False], [False, False], [False, False],
+                              [False, False], [False, False], [False, False]])
             self.assertEqual(dbm.meta_get(db, cycle_tracking.STRIPPED), f"{top}:{top}")
             self.assertIsNone(dbm.meta_get(db, "uploads_health_stripped"), "#555's row gone")
             self.assertEqual(cycle_tracking.strip_old(db), 0, "once")
