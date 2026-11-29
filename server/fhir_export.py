@@ -757,13 +757,22 @@ def _med_said(s):
             "end": s.get("to") if s.get("stopped") else None, "reason": s.get("reason") if s.get("stopped") else None}
 
 
+def _med_moved(m):
+    """(#1191) The listed spans of a changed medication m whose listings take what the span says: the latest, and each
+    one your change made differ from what the records say (m["listed"]'s spans, by their records)."""
+    spans = [x for x in m.get("spans") or [] if x.get("ids")]
+    was = {tuple(x["ids"]): x for x in (m.get("listed") or {}).get("spans") or [] if x.get("ids")}
+    return [x for x in spans[:-1] if was.get(tuple(x["ids"])) != x] + spans[-1:]
+
+
 def _meds(b, data):
     details = data.get("details") or {}
     costs = {c.get("id") for c in data.get("costs") or [] if isinstance(c, dict)}
-    # (#1091) the listings of a medication you changed say what its latest listed span says now (#1161: stopped by you, its
-    # status and end); your own medications, and the times one was started again, follow
-    changed = {i: s for m in data.get("medications") or [] if m.get("change")
-               for s in [x for x in m.get("spans") or [] if x.get("ids")][-1:] for i in s["ids"]}
+    # (#1091) the listings of a medication you changed say what their spans say now (#1161: stopped by you, its status
+    # and end): its latest listed span, and each other one your change moved (#1191: a stop stays on the listing it was
+    # made on); one it left as the records say keeps its own end and status. Your own medications, and the times one was
+    # started again, follow
+    changed = {i: s for m in data.get("medications") or [] if m.get("change") for s in _med_moved(m) for i in s["ids"]}
     for e in data.get("events") or []:
         d = details.get(str(e.get("id")))
         d = d if isinstance(d, dict) else {}

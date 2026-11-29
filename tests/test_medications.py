@@ -634,6 +634,7 @@ class InTheRecords(unittest.TestCase):
         stop stays on the day it was made, with its reason, and the later listing is a new time it's taken, current
         (the visit summary, the schedule), not stopped on its own day. Stopping the later listing keeps the first stop;
         Undo puts it back as it was; Started again and stopped after it, each time its own."""
+        import io, zipfile
         from datetime import date
         from server import med_log, profiles, summary
         db = dbm.connect()
@@ -671,6 +672,15 @@ class InTheRecords(unittest.TestCase):
             self.assertEqual([x["name"] for x in summary._medications(self.c.get(p + "/data").json(), "2026-11-29")], [later[0]["title"]],
                              "prescribed again: current")
             self.assertEqual(medications.gaps(m), [("2025-06-02", "2026-01-31")])
+            r = self.c.get(p + "/export?format=fhir")
+            self.assertEqual(r.status_code, 200, r.text[:300])
+            z = zipfile.ZipFile(io.BytesIO(r.content))
+            bundle = json.loads(z.read(next(n for n in z.namelist() if n.endswith(".json"))))
+            self.assertEqual(sorted((x["medicationCodeableConcept"]["text"], x["status"], x["effectivePeriod"].get("end", "")[:10],
+                                     [c.get("text") for c in x.get("statusReason") or []])
+                                    for x in (e["resource"] for e in bundle["entry"]) if x["resourceType"] == "MedicationStatement"),
+                             sorted([("Fictorin 10 mg tablet", "stopped", "2025-06-01", ["cough"]), (later[0]["title"], "active", "", [])]),
+                             "the FHIR export: the stop on the listing it was made on, the later listing active")
             lines = [{"times": ["09:00"], "days": ["mo", "tu", "we", "th", "fr", "sa", "su"], "from": "2025-01-01"}]
             self.assertEqual([len(med_log.scheduled(lines, date.fromisoformat(d), m.get("stop"), medications.gaps(m))) for d in ("2025-09-01", "2026-03-01")],
                              [0, 1], "no dose between, doses again from the later listing")
