@@ -18,8 +18,10 @@
   DELETE /api/users/{uid}/oidc/{iid}      admin, after the fresh check: unlink one (the account signed out everywhere)
 
 A sign-in ends in main._start_session as a password's does: the sign-in lengths, the device cookie, the security log
-(login.ok method "oidc", or "oidc + code", "oidc + passkey"). A failure is login.fail, step "oidc", counted by the
-address's throttle as a failed passkey is; an identity linked to no account is refused plainly, and no account is made."""
+(login.ok method "oidc", or "oidc + code", "oidc + passkey"), fresh only as the ID token's auth_time says (#1187). A
+failure once the code reached the provider is login.fail, step "oidc", counted as a passkey's is: a browser known here
+on its own, any other with its address; one before (oidc.OidcError.counted False) is only logged, login.refused. An
+identity linked to no account is refused plainly, and no account is made."""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response

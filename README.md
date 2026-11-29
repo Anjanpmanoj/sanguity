@@ -908,8 +908,8 @@ Examples (`health.example.com` is your Sanguity's address):
   `https://accounts.google.com`; its token endpoint and signing keys are on other hosts (`oauth2.googleapis.com`,
   `www.googleapis.com`), which Sanguity contacts because Google's own discovery document names them, as listed under
   Outside connections. Google's ID tokens don't say whether two factors were used, so the account's own code or
-  passkey follows, where it has one; nor, unless asked, when it signed you in (`auth_time`), so its sign-in never
-  counts as having just confirmed it's you.
+  passkey follows, where it has one; and where they don't say when it signed you in (`auth_time`), its sign-in
+  never counts as having just confirmed it's you.
 
 ### Install as a phone app
 
