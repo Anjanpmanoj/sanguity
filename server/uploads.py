@@ -24,7 +24,7 @@ in upload_files; once ready, the upload's manifest. So the folder says nothing a
 Limits (config.UPLOAD_*): bytes per file, bytes and files per upload (counted after unpacking), and how much a
 file unpacked from a zip may be bigger than it was compressed.
 """
-import contextlib, errno, json, os, re, secrets, shutil, sqlite3, stat, tempfile, threading, unicodedata, zipfile, zlib
+import contextlib, errno, json, os, queue, re, secrets, shutil, sqlite3, stat, tempfile, threading, unicodedata, zipfile, zlib
 
 from . import config, crypto, db as dbm, profiles as prof
 from .importers import common
@@ -489,6 +489,65 @@ def rewritten(send, key_file, path, new, target, args):
     except (crypto.KeyError_, OSError) as e:
         return None, type(e).__name__
     return n, w.size
+
+
+def handed_on(path, target, *args, lock=None):
+    """A sealed file's plaintext through the function named by target ("package.module:name"), fn(pieces, *args) ->
+    its pieces, handed on here a piece at a time (Export everything's, #1205): fn runs in a child process (sandbox,
+    #1186: handing_on), as rewrite's does, since what it reads is a person's file, so whatever the file holds takes the
+    child's memory and time, not the server's. fn's ValueError, or the child refused (sandbox.Refused: past its memory,
+    or its time, which is all of the handing on), ends it with a ValueError once what came before is handed on. lock:
+    held while the child runs (account_rewrites: one child at a time per account, the rewrites' too). A thread of its
+    own starts the child and stays with it (the child dies with the thread that started it, and each piece here may be
+    asked for by another); closed early, the child is stopped at its next piece, or its time limit."""
+    from . import sandbox
+    pieces, closed = queue.Queue(8), threading.Event()
+
+    def put(x):
+        while not closed.is_set():
+            try:
+                return pieces.put(x, timeout=0.2)
+            except queue.Full:
+                continue
+        raise sandbox.Refused()   # nobody reads any more: run() stops the child
+
+    def work():
+        end = None
+        try:
+            with lock or contextlib.nullcontext():
+                if not closed.is_set():
+                    sandbox.run("server.uploads:handing_on", crypto.keyring.path, path, target, args, on_message=put)
+        except BaseException as e:   # noqa: BLE001  handed to whoever reads the pieces
+            end = e
+        with contextlib.suppress(sandbox.Refused):
+            put((end,))
+
+    threading.Thread(target=work, name="sanguity-handing-on", daemon=True).start()
+    try:
+        while True:
+            x = pieces.get()
+            if isinstance(x, tuple):
+                if x[0] is not None:
+                    raise x[0]
+                return
+            yield x
+    finally:
+        closed.set()
+
+
+def handing_on(send, key_file, path, target, args):
+    """In handed_on's child: path's plaintext through target's fn(pieces, *args), each piece it gives sent on. Returns
+    how many were."""
+    import importlib
+    if crypto.keyring.path != key_file:
+        crypto.keyring = crypto.Keyring(key_file)
+    module, name = target.split(":")
+    n = 0
+    for piece in getattr(importlib.import_module(module), name)(crypto.iter_file(path), *args):
+        if piece:
+            send(bytes(piece))
+            n += 1
+    return n
 
 
 def stored_files(db, pid):

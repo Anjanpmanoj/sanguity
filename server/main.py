@@ -1559,7 +1559,7 @@ def profile_export(pid: int, request: Request, cycle: bool = False, format: str 
     p = export.plan(db, pid, cycle=cycle, activity=role == "owner")   # the activity log is owners' only (#589)
     activity.log(db, "export", s, pid, {"cycle": True} if p["cycle"] else None, ip=_client_ip(request))
     now = settings.local_now(db, s["id"])   # dated in the exporting person's own time zone (#42)
-    return StreamingResponse(export.stream(p, s["username"], now), media_type="application/zip",
+    return StreamingResponse(export.stream(p, s["username"], now, uid=s["id"]), media_type="application/zip",
                              headers={"Content-Disposition": f'attachment; filename="{export.filename(p["name"], now)}"'})
 
 
