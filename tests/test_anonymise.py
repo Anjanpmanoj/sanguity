@@ -531,13 +531,19 @@ class DateShift(unittest.TestCase):
         out = an.json_doc({"claims": [{"date": 20261128, "amount": 310.0}], "snomed": 1119302008, "code": 1119302008,
                            "coding": [{"code": 1200000000}], "labs": [{"unit": "IU/mL",
                                                                        "pts": [["2026-11-28", 1200000000]]}],
-                           "pts": [[1794298512, 1200000000]]})
+                           "pts": [[1794298512, 1200000000]], "sleep": [[1794298512, 1794327312, "deep"]],
+                           "samples": [1794298512000, 1794298572000, 1794298632000], "hr": [[1794298512, 98]]})
         moved = date(2026, 11, 28) + an.offset
         self.assertEqual(out["claims"][0]["date"], int(f"{moved:%Y%m%d}"), "a date held as a number moves")
         self.assertEqual((out["snomed"], out["code"], out["coding"][0]["code"]), (1119302008,) * 2 + (1200000000,),
                          "a code isn't a time")
         self.assertEqual(out["labs"][0]["pts"][0], [str(moved), 1200000000], "a value beside its time isn't one")
         self.assertEqual(out["pts"][0], [1794298512 + an.offset.days * 86400, 1200000000])
+        s = an.offset.days * 86400
+        self.assertEqual(out["sleep"][0], [1794298512 + s, 1794327312 + s, "deep"], "an end moves with its start")
+        self.assertEqual(out["samples"], [t + s * 1000 for t in (1794298512000, 1794298572000, 1794298632000)],
+                         "a run of times moves together")
+        self.assertEqual(out["hr"][0], [1794298512 + s, 98])
 
     def test_birth_dates_under_keys_of_their_own(self):
         self.write("member.json", json.dumps({"patientDob": "1981-03-17", "member_dob": "03/17/1981",

@@ -1581,11 +1581,31 @@ class Anonymiser:
                 break
         return None
 
+    def _times_after(self, x, out):
+        """A list whose first item is a Unix time that moved ([start, end, "deep"], a run of sample times): a later
+        number of the same unit within about 400 days of it is a time too and moves with it, so end - start can't
+        give the shift; a value or a code beside it ([t, 98], [t, 1200000000]) is far from it and stays."""
+        if self.collecting or not x or not isinstance(x[0], (int, float)) or isinstance(x[0], bool):
+            return out
+        ms = abs(x[0]) >= 10 ** 11
+        step = self.offset.days * 86400 * (1000 if ms else 1)
+        if not step or out[0] != x[0] + step:
+            return out
+        near = 400 * 86400 * (1000 if ms else 1)
+        for i in range(1, len(x)):
+            v = x[i]
+            if (isinstance(v, (int, float)) and not isinstance(v, bool) and out[i] == v
+                    and (abs(v) >= 10 ** 11) == ms and abs(v - x[0]) <= near):
+                self.count("dates")
+                out[i] = v + step
+        return out
+
     def _field(self, k, x, parent, path, rt):
         if isinstance(x, dict):
             return self._walk(x, path, rt, k)
         if isinstance(x, list):
-            return [self._field(k, v, parent, path + (i,), rt) for i, v in enumerate(x)]
+            out = [self._field(k, v, parent, path + (i,), rt) for i, v in enumerate(x)]
+            return self._times_after(x, out)
         if x is None or isinstance(x, bool):
             return x
         kl = k.lower() if isinstance(k, str) else ""
