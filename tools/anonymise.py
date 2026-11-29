@@ -128,13 +128,14 @@ YEAR = r"(?:19|20|21)\d\d"
 # ------------------------------------------------------------------ patterns for text
 
 DATES = [   # (group name, pattern): every form moves by the run's offset and keeps its own spelling
-    ("D1", rf"(?<![\d.])(?P<y1>{YEAR})(?P<s1>[-/.])(?P<m1>0?[1-9]|1[0-2])(?P=s1)(?P<d1>0?[1-9]|[12]\d|3[01])(?!\d)"),
-    ("D2", rf"(?<![\d.])(?P<y2>{YEAR})(?P<m2>0[1-9]|1[0-2])(?P<d2>0[1-9]|[12]\d|3[01])(?P<t2>(?:\d\d){{0,3}}(?:\.\d+)?)(?![\d.])"),
+    ("D1", rf"(?<![\d.])(?P<y1>{YEAR})(?P<s1>[-/._])(?P<m1>0?[1-9]|1[0-2])(?P=s1)(?P<d1>0?[1-9]|[12]\d|3[01])(?!\d)"),
+    ("D2", rf"(?<![\d.])(?P<y2>{YEAR})(?P<m2>0[1-9]|1[0-2])(?P<d2>0[1-9]|[12]\d|3[01])(?P<t2>(?:\d\d){{0,3}}(?:\.\d+)?)(?!\d|\.\d)"),
     ("D3", rf"(?<![\d/.:-])(?P<a3>\d{{1,2}})(?P<s3>[/.-])(?P<b3>\d{{1,2}})(?P=s3)(?P<y3>{YEAR}|(?<=/)\d\d)(?![\d/]|\.\d)"),
-    ("D4", rf"(?<![A-Za-z])(?P<n4>(?i:{MON}))(?P<p4>\.?\s+)(?P<y4>{YEAR})(?!\d)"),
+    ("D7", rf"(?<![A-Za-z])(?P<n7>(?i:{MON}))(?P<s7>[-_])(?P<d7>[0-3]?\d)(?P=s7)(?P<y7>{YEAR})(?!\d)"),
+    ("D4", rf"(?<![A-Za-z])(?P<n4>(?i:{MON}))(?P<p4>\.?\s+|_)(?P<y4>{YEAR})(?!\d)"),
     ("D5", rf"(?<![A-Za-z])(?P<n5>(?i:{MON}))(?P<p5>\.?\s+)(?P<d5>[0-3]?\d)(?P<o5>(?i:st|nd|rd|th))?(?!\d)"
            rf"(?:(?P<c5>,?\s+)(?P<y5>{YEAR})(?!\d))?"),
-    ("D6", rf"(?<![\d.])(?P<d6>[0-3]?\d)(?P<o6>(?i:st|nd|rd|th))?(?P<s6>[\s-])(?P<n6>(?i:{MON}))(?P<p6>\.?[\s,-]+)"
+    ("D6", rf"(?<![\d.])(?P<d6>[0-3]?\d)(?P<o6>(?i:st|nd|rd|th))?(?P<s6>[\s_-])(?P<n6>(?i:{MON}))(?P<p6>\.?[\s,_-]+)"
            rf"(?P<y6>{YEAR}|\d\d)(?!\d)"),
 ]
 NAMEWORD = r"[A-Z][a-zA-Z'’]*[a-zA-Z](?:-[A-Z][a-zA-Z'’]*)?"
@@ -173,7 +174,7 @@ TEXT_RULES = [
     ("LAB", rf"(?<![A-Za-z])(?P<lab_t>{LABELS}\s*:\s*)(?P<lab_n>{NAMEWORD}(?:,?\s+(?:[A-Z]\.|{NAMEWORD})){{0,3}})"),
     ("ORG", rf"(?<![A-Za-z])(?P<org_n>(?:{NAMEWORD}\s+){{1,3}})(?P<org_k>{ORG_KINDS})"),
     ("IDT", r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?![A-Za-z0-9_-])"),
-    ("DIG", r"(?<![\d.,])\d{7,}(?![\d.,])"),
+    ("DIG", r"(?<!\d)(?<!\d[.,])\d{7,}(?!\d|[.,]\d)"),   # a full stop or comma after it ends a sentence
     ("KNM", r"(?<![A-Za-z])[A-Za-z][A-Za-z'’]*(?![A-Za-z])"),   # a word: replaced if it's a known name (pass 2)
 ]
 DATE_RE = re.compile("|".join(f"(?P<{n}>{p})" for n, p in DATES))
@@ -206,9 +207,13 @@ ID_KEYS = {"mrn", "ssn", "npi", "mbi", "hicn", "medicareid", "medicaidid", "memb
 ID_SUFFIX = re.compile(r"(?:Id|ID|_id|-id|_ID|Number|_number|Num|_num|No|_no)$")
 PHONE_KEY = re.compile(r"(?i)phone|telephone|^tel$|mobile|^cell|fax|pager")
 EMAIL_KEY = re.compile(r"(?i)e-?mail")
-BIRTH_KEY = re.compile(r"(?i)birth|^dob$|dateofbirth|birthdate|^born")
+BIRTH_KEY = re.compile(r"(?i)birth|dob$|^dob|^born")
 DATE_KEY = re.compile(r"(?i)date|time|instant|^dt$|when|period|start|end|issued|created|updated|recorded|"
-                      r"written|authored|onset|abatement|collected|received|exported|built|^d$|^t$|admit|discharge")
+                      r"written|authored|onset|abatement|collected|received|exported|built|^d$|^t$|^at$|^ts$|^changed$|"
+                      r"admit|discharge")
+NOT_TIME_KEY = re.compile(r"(?i)size|bytes|length|count|amount|total|balance|price|cost|charge|paid|steps|distance|"
+                          r"energy|duration|calories|value|reading|quantity|zip|postal")
+EPOCH = (946684800, 4102444800)   # seconds from 2000 to 2100: a number in this range (or its ms) is taken for a time
 STREET_KEY = re.compile(r"(?i)^(?:address|addr|street|streetaddress|address[_ ]?line\d?|line\d?|address\d)$")
 CITY_KEY = re.compile(r"(?i)^(?:city|town|district|county|municipality|locality|suburb)$")
 POSTAL_KEY = re.compile(r"(?i)^(?:zip|zipcode|zip_code|postal|postalcode|postal_code|postcode)$")
@@ -250,7 +255,7 @@ NOT_VALUE_CTX = re.compile(r"(?i)range|amount|balance|billed|paid|pays|charge|co
 
 # ------------------------------------------------------------------ CSV headers
 
-CSV_BIRTH = re.compile(r"(?i)\b(?:dob|birth|birthdate|geburt)")
+CSV_BIRTH = re.compile(r"(?i)(?<![a-z])dob|dob(?![a-z])|birth|geburt")
 CSV_DATE = re.compile(r"(?i)date|datum|fecha|time|when|collected|drawn|reported|resulted|period|service|\bdos\b|"
                       r"admit|discharge|visit|day|issued|received|from|through|thru")
 CSV_PHONE = re.compile(r"(?i)phone|\btel\b|mobile|\bcell\b|fax")
@@ -486,7 +491,9 @@ class Report:
                     lines.append(f"  {k}: {self.changed[k]}")
             if self.changed.get("dates") or self.changed.get("birth dates"):
                 lines.append("  (every date moved back by the same number of whole weeks: the order, the gaps between "
-                             "dates and the weekdays are as they were; birth dates are 1 January of their year)")
+                             "dates and the weekdays are as they were; birth dates are 1 January of their year. A date "
+                             "it missed, left beside a moved one, shows how far they all moved: search the copy for "
+                             "the dates you know)")
         if self.left_out:
             lines.append(f"Left out of the copy ({len(self.left_out)}):")
             lines += [f"  {rel}: {why}" for rel, why in self.left_out[:30]]
@@ -971,6 +978,12 @@ class Anonymiser:
             ny = f"{new[0]:04d}" if len(y) == 4 else f"{new[0] % 100:02d}"
             nd, nm = self._pad(d, new[2]), self._pad(mo, new[1])
             return f"{nd}{g('s3')}{nm}{g('s3')}{ny}" if df else f"{nm}{g('s3')}{nd}{g('s3')}{ny}"
+        if g("D7") is not None:
+            new = self._move(int(g("y7")), self._month_no(g("n7")), int(g("d7")))
+            if new is None:
+                return self._unread(m)
+            s = g("s7")
+            return f"{self._month(g('n7'), new[1])}{s}{self._pad(g('d7'), new[2])}{s}{new[0]:04d}"
         if g("D4") is not None:
             mid = self._move(int(g("y4")), self._month_no(g("n4")), 15)
             if mid is None:
@@ -1058,6 +1071,8 @@ class Anonymiser:
                     yy = int(y) if len(y) == 4 else (2000 + int(y) if int(y) < 50 else 1900 + int(y))
                     df = g("s3") == "." or a > 12 or (b <= 12 and (self.dayfirst if dayfirst is None else dayfirst))
                     found.append((yy, b, a) if df else (yy, a, b))
+                elif g("D7"):
+                    found.append((int(g("y7")), self._month_no(g("n7")), int(g("d7"))))
                 elif g("D5") and g("y5"):
                     found.append((int(g("y5")), self._month_no(g("n5")), int(g("d5"))))
                 elif g("D6"):
@@ -1097,6 +1112,38 @@ class Anonymiser:
         self.count("dates")
         out = f"{new.year:04d}" + (f"{new.month:02d}" if mo else "") + (f"{new.day:02d}" if d else "") + m.group("rest")
         return s.replace(m.group(0), out, 1)
+
+    def epoch(self, x, keyed=False):
+        """A Unix time (seconds or milliseconds, an int, a float or digits) moved by the offset; None when x isn't
+        one. Under a key that says it is a time (keyed) any 10- to 14-digit number counts; anywhere else only one
+        from 2000 to 2100, as a time left beside a moved date would give the offset away."""
+        if isinstance(x, bool):
+            return None
+        if isinstance(x, str):
+            if not re.fullmatch(r"\d{10}(?:\d{3})?(?:\.\d+)?", x.strip()):
+                return None
+            new = self.epoch(float(x) if "." in x else int(x), keyed)
+            return None if new is None else x.replace(x.strip(), str(new))
+        if not isinstance(x, (int, float)):
+            return None
+        ms = abs(x) >= 10 ** 11
+        if not (10 ** 9 <= abs(x) < 10 ** 14 if keyed else
+                EPOCH[0] * (1000 if ms else 1) <= x < EPOCH[1] * (1000 if ms else 1)):
+            return None
+        if self.collecting:
+            return x
+        self.count("dates")
+        return x + self.offset.days * 86400 * (1000 if ms else 1)
+
+    def oid(self, v):
+        """A made-up OID under 2.25 (UUID-derived OIDs) for one that names a system, a study or a series of its own
+        (a DICOM UID often holds the day it was made)."""
+        if self.collecting:
+            return v
+        if not self.ids.get(v):
+            self.ids[v] = "2.25." + str(self.rng("oid", v).getrandbits(100))
+        self.count("identifiers")
+        return self.ids[v]
 
     # -------------------------------------------------------------- values
     def jitter_value(self, v):
@@ -1435,11 +1482,11 @@ class Anonymiser:
         if isinstance(x, (int, float)):
             if self._id_key(k) and not (rt and kl == "id"):
                 return self.ident(x)
-            if DATE_KEY.search(kl) and isinstance(x, int) and 10 ** 9 <= abs(x) < 10 ** 14:   # epoch seconds or ms
-                if self.collecting:
-                    return x
-                self.count("dates")
-                return x + self.offset.days * 86400 * (1000 if abs(x) >= 10 ** 11 else 1)
+            if PHONE_KEY.search(kn) and not kn.endswith(("type", "use")):
+                return self.phone(x)
+            keyed = bool(DATE_KEY.search(kl))
+            if (keyed or not (NOT_TIME_KEY.search(kn) or kl == "id")) and (new := self.epoch(x, keyed)) is not None:
+                return new
             if self.jitter and kn in VALUE_KEYS and not any(isinstance(p, str) and NOT_VALUE_CTX.search(p) for p in path):
                 return self.jitter_value(x)
             return x
@@ -1452,6 +1499,9 @@ class Anonymiser:
             return self.ident(x)
         if kl in ("reference", "fullurl"):
             return self._reference(x)
+        if kn.endswith("uid") and re.fullmatch(r"(?:urn:oid:)?\d+(?:\.\d+)+", x):   # a DICOM study's or series' UID
+            pre = "urn:oid:" if x.startswith("urn:oid:") else ""
+            return pre + self.oid(x[len(pre):])
         if kn == "npi" or self._id_key(k):
             if self.keep_orgs and (rt in ORG_RT or self._context(path, rt, parent) == "org"):
                 return x
@@ -1493,6 +1543,8 @@ class Anonymiser:
             if ctx == "either":
                 return self.either(x)
         dv = self.date_value(x, compact=bool(DATE_KEY.search(kl)))
+        if dv is None and DATE_KEY.search(kl):
+            dv = self.epoch(x, keyed=True)
         if dv is not None:
             return dv
         if not self.collecting and len(x) >= 4 and x in self.ids:
@@ -1620,6 +1672,7 @@ class XmlFile:
     def pi(self, target, data):
         self.flush()
         self._close_pending()
+        data = self.an.text(data, flag=False)   # <?generator date="..."?>: its dates and names too
         self.write(f"<?{target} {data}?>" + ("" if self.stack else "\n"))
 
     def _close_pending(self):
@@ -1699,14 +1752,14 @@ class XmlFile:
                 if v.startswith("2.16.840.1.113883.") or (an.keep_orgs and self._has(*ORG_PARENTS)):
                     return v
                 if re.fullmatch(r"[\d.]+", v):
-                    return self._oid(v)
+                    return an.oid(v)
                 return an.ident(v)
         if kl == "value" and "unit" not in a and (l in TIME_ELEMENTS or str(a.get("type", "")).endswith("TS")):
             if HL7_TS.match(v.strip()):
                 return an.birth(v) if l == "birthTime" else an.hl7(v)
         if kl == "value" and l == "value" and a.get("type") == "PQ" and not self._has("referenceRange"):
             return an.jitter_value(v)
-        if l == "Me" and "DateOfBirth" in kl:
+        if (l == "Me" and "DateOfBirth" in kl) or BIRTH_KEY.search(kl.replace("_", "").replace("-", "")):
             return an.birth(v)
         if kl in APPLE_DATES or (l == "ExportDate" and kl == "value"):
             return an.quick_date(v)
@@ -1729,17 +1782,6 @@ class XmlFile:
         if dv is not None:
             return dv
         return an.text(v, flag=False)
-
-    def _oid(self, v):
-        """A made-up OID under 2.25 (UUID-derived OIDs) for one that names an organisation's own system."""
-        an = self.an
-        if an.collecting:
-            return v
-        if v not in an.ids or not an.ids[v]:
-            r = an.rng("oid", v)
-            an.ids[v] = "2.25." + str(r.getrandbits(100))
-        an.count("identifiers")
-        return an.ids[v]
 
     def text_run(self, run):
         an, e = self.an, self.stack[-1] if self.stack else None
@@ -1767,6 +1809,8 @@ class XmlFile:
                 new = an.text(core, self.where() if _words(core) >= 6 else None)
         elif self.root == "HealthData":
             new = an.text(core, flag=False)
+        elif BIRTH_KEY.search(l.replace("_", "").replace("-", "")):   # <dob>, <DateOfBirth> in an XML of its own
+            new = an.birth(core)
         else:
             new = an.date_value(core) or an.text(core, self.where())
         return lead + new + trail

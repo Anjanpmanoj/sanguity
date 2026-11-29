@@ -4369,6 +4369,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   export fail until the import is undone: a supply of more than 4 digits isn't read (#1186). Nor does a number
   written 1e999, which was kept as infinity: an import holding one is refused (#1186).
 - `tools/anonymise.py` keeps nothing inside the tags of a note or attached document that holds HTML or XML (#1203): attributes, comments and inline pictures went into the copy as they were (a record number, a birth date, an email in a link), and an XML document attached as base64 (a C-CDA in a FHIR bundle) is now replaced as a document; with `--keep-notes` such notes lose their comments and pictures and the report names them.
+- `tools/anonymise.py` moves every date the same way, so its shift can't be read off the copy (#1203): dates in file and folder names and before a full stop (`Activity_20261128.csv`, "seen 20260914."), dates joined by underscores (`Nov_28_2026`, `2026_11_28`), Unix times under any key (an activity's `at` beside its moved day), a processing instruction's date and a DICOM UID; birth dates under keys of their own (`patientDob`, an XML `dob=`) are kept to the year, and numbers of seven digits or more before a full stop or comma are replaced. The guide says the shift hides exact dates from a casual reader only.
 
 ### Upgrade notes
 

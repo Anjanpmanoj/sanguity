@@ -54,7 +54,7 @@ Look these over before you share the copy:
 | **Names of clinics, hospitals, labs, insurers** | Their own words are made up and the kind of place kept: "Valley Reference Laboratory" becomes something like "Larchcliff Reference Laboratory". |
 | **Identifiers**: record, member, claim, order and account numbers, SSNs, NPIs, resource ids | Made-up ones of the same shape (digits for digits, letters for letters, a short prefix such as `MRN` or `PX-` kept), the same wherever the original appears, so links between records still work. NPIs keep a valid check digit. Codes of fewer than four letters and digits (`e1`, `a2`) are kept: they number things within the export. |
 | **Addresses, phone numbers, email addresses** | Made-up ones. State and country stay. |
-| **Dates** | All moved back by the same random number of whole weeks (between six months and three years, the same for the whole run), so their order, the days between them, the weekday and the time of day stay right. Dates in every spelling it knows move: `2026-03-02`, `20260302083000-0500`, `03/02/2026`, `02.03.2026`, `Mar 2, 2026`, `2 March 2026`, `March 2026`, `March 2`. |
+| **Dates** | All moved back by the same random number of whole weeks (between six months and three years, the same for the whole run), so their order, the days between them, the weekday and the time of day stay right. Dates in every spelling it knows move, in the records, in free text and in file and folder names: `2026-03-02`, `20260302083000-0500`, `03/02/2026`, `02.03.2026`, `Mar 2, 2026`, `2 March 2026`, `March 2026`, `March 2`, `2026_03_02`, `Mar_02_2026`, `Report_20260302.pdf`. Unix times (`1772409600`, in seconds or milliseconds) move too: under any key in JSON but a size, an amount or a value. A DICOM study's or series' UID, which often holds the day it was made, is replaced. |
 | **Birth dates** | 1 January of the (moved) year. The same birth date written elsewhere becomes the same. |
 | **Notes and messages**: message bodies and subjects, letters, comments, clinical notes, narrative paragraphs in C-CDA, impressions and conclusions | "Text removed." A note that holds markup (HTML or XML) keeps none of it: the attributes, comments and pictures inside its tags hold as much as its text, so only a note that is one element keeps that element (a FHIR narrative is still `<div xmlns="http://www.w3.org/1999/xhtml">Text removed.</div>`). Text files and web pages in the export (`.txt`, `.html`) are replaced the same way, except a `.txt` that holds a table, which is read as one. |
 | **Documents**: PDFs, pictures, scans; documents embedded as base64, XML ones too (a C-CDA attached to a FHIR DocumentReference); pictures inside a page or a field (`data:` addresses) | A placeholder of the same type: a one-page PDF saying "Document removed by anonymise.py", a one-pixel image, an XML file that says the same. An embedded XML document isn't cleaned like a C-CDA file in the export: it is replaced whole. A `data:` address becomes an empty one (`data:,`). Other document types (Word, TIFF, HEIC...) become empty files. The file names stay (cleaned), so the records that link to them still do. |
@@ -96,7 +96,13 @@ Be clear about the limits: they are why the checklist below matters.
   the like. A bare four- to six-digit number in a sentence is kept, unless the same number appears as an
   identifier somewhere else in the export.
 - **Dates it can't read**: "the 3rd", "last Tuesday", "two weeks ago", a year on its own ("since 2010" in a
-  sentence). Dates that look like dates but aren't real ones (31 April) are kept and counted in the report.
+  sentence), month names in other languages ("23. Juni 1978", "14 septembre"), a date run into other digits.
+  Dates that look like dates but aren't real ones (31 April) are kept and counted in the report.
+- **The shift hides exact dates from a casual reader only.** There are 131 possible shifts, all whole weeks, and
+  weekdays and the gaps between dates are kept, so the dates are still near the real ones (the copy's newest date
+  is some months before the day it was made). One real date left anywhere beside its moved twin (a date it couldn't
+  read, a date you know from the issue itself) gives the shift away, and with it every date in the copy, a birth
+  date only to its year. Search the copy for the dates you know.
 - **Ages** stay about right, since birth dates are kept to the year. An age over 89, or any age stated in a note,
   can still narrow down who you are.
 - **The records themselves.** A rare diagnosis, an unusual treatment, exact times of day, or the values in a long

@@ -435,6 +435,90 @@ class Markup(unittest.TestCase):
         self.assertIn("letter.html", said.split("hold markup")[1])
 
 
+class DateShift(unittest.TestCase):
+    """No real date is left beside its moved twin, where the shift could be read off the copy (#1203, 2): file names,
+    Unix times under any key, dates before a full stop or joined by underscores, birth dates under keys of their own."""
+
+    def setUp(self):
+        self.work = tempfile.mkdtemp(prefix="anonymise-test-")
+        self.addCleanup(shutil.rmtree, self.work, True)
+
+    def write(self, rel, text):
+        p = os.path.join(self.work, "in", *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_file_names_and_times_move_with_the_records(self):
+        self.write("Bank4471_Activity_20261128.CSV", "Posting Date,Description,Amount\n11/03/2026,PHARMACY,-12.50\n")
+        self.write("CCD_20261128.xml", '<?xml version="1.0"?><?generator made="2026-11-28T09:30:12"?>'
+                   '<Export><made>2026-11-28</made></Export>')
+        self.write("Summary_Nov_28_2026/notes_2026_11_28.json", json.dumps({
+            "t": "2026-11-10T08:15", "at": 1794298512, "changed": 1794300000.5, "ts": "1794298512",
+            "lastSeen": 1794298512000, "createdOn": 1794298512, "size": 1794298512, "value": 1794298512,
+            "note": "Seen 20260914. Next on Sep_14_2026. Filed under 00736152, call 5035550188."}))
+        dst = os.path.join(self.work, "out")
+        rep = run(os.path.join(self.work, "in"), dst, notes="scrub")
+        off = rep["offset_days"]
+        moved = lambda y, m, d: date(y, m, d) + timedelta(days=off)
+        names = sorted(os.path.relpath(os.path.join(d, n), dst) for d, _, ns in os.walk(dst) for n in ns)
+        self.assertIn(f"Bank4471_Activity_{moved(2026, 11, 28):%Y%m%d}.CSV", names)
+        self.assertIn(f"CCD_{moved(2026, 11, 28):%Y%m%d}.xml", names)
+        nov28 = moved(2026, 11, 28)
+        folder = f"Summary_{nov28:%b}_{nov28:%d}_{nov28:%Y}"
+        self.assertIn(os.path.join(folder, f"notes_{nov28:%Y_%m_%d}.json"), names)
+        text = "\n".join(t for _, t in texts(dst))
+        for real in ("20261128", "2026-11-28", "Nov_28_2026", "2026_11_28", "20260914", "Sep_14_2026", "00736152",
+                     "5035550188"):
+            self.assertNotIn(real, text)
+        with open(os.path.join(dst, folder, f"notes_{nov28:%Y_%m_%d}.json"), encoding="utf-8") as f:
+            j = json.load(f)
+        s = off * 86400
+        self.assertEqual(j["t"], f"{moved(2026, 11, 10)}T08:15")
+        self.assertEqual((j["at"], j["changed"], j["ts"]), (1794298512 + s, 1794300000.5 + s, str(1794298512 + s)))
+        self.assertEqual((j["lastSeen"], j["createdOn"]), (1794298512000 + s * 1000, 1794298512 + s),
+                         "a time under any key moves, so t - at can't give the shift")
+        self.assertEqual((j["size"], j["value"]), (1794298512, 1794298512), "a size or a value isn't a time")
+        self.assertIn(f"Seen {moved(2026, 9, 14):%Y%m%d}.", j["note"])
+
+    def test_birth_dates_under_keys_of_their_own(self):
+        self.write("member.json", json.dumps({"patientDob": "1981-03-17", "member_dob": "03/17/1981",
+                                              "visit": "2026-09-14"}))
+        self.write("card.xml", '<?xml version="1.0"?><Card><Holder dob="1981-03-17"/><PatientDOB>1981-03-17'
+                   '</PatientDOB><Seen>2026-09-14</Seen></Card>')
+        self.write("people.csv", "Name,Patient_DOB,Visit Date\nX,1981-03-17,2026-09-14\n")
+        dst = os.path.join(self.work, "out")
+        rep = run(os.path.join(self.work, "in"), dst)
+        text = "\n".join(t for _, t in texts(dst))
+        self.assertNotIn("1981", text)
+        self.assertNotIn("03-17", text)
+        self.assertNotIn("03/17", text)
+        y = (date(1981, 3, 17) + timedelta(days=rep["offset_days"])).year
+        self.assertEqual(text.count(f"{y}-01-01"), 4)
+        self.assertEqual(text.count(f"01/01/{y}"), 1)
+
+    def test_a_dicom_uid_is_replaced(self):
+        an = A.Anonymiser(seed=SEED)
+        uid = "1.2.840.113619.2.55.3.781.20261002.468"
+        doc = {"resourceType": "ImagingStudy", "id": "i1", "uid": "urn:oid:" + uid, "series": [{"uid": uid}]}
+        an.json_doc(doc)
+        an.finish_collecting()
+        out = an.json_doc(doc)
+        self.assertNotIn("20261002", json.dumps(out))
+        self.assertTrue(out["uid"].startswith("urn:oid:2.25."))
+        self.assertEqual(out["uid"], "urn:oid:" + out["series"][0]["uid"], "the same UID, the same made-up one")
+
+    def test_report_and_guide_say_what_the_shift_hides(self):
+        an = A.Anonymiser(seed=SEED)
+        an.finish_collecting()
+        an.dates("2026-01-05")
+        said = an.report.text("out")
+        self.assertIn("date it missed, left beside a moved one", said)
+        with open(os.path.join(ROOT, "docs", "anonymising-exports.md"), encoding="utf-8") as f:
+            guide = f.read()
+        self.assertIn("hides exact dates from a casual reader only", guide)
+
+
 class Refusals(unittest.TestCase):
     """Formats it can't clean and unsafe input are refused, and nothing is written."""
 
