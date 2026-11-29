@@ -4358,6 +4358,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   minutes is refused, saying "This file needs more time or memory to read than this server allows" (#1186). A
   connected source's pull is read the same way. An Apple Health export written again as it's uploaded, in the
   server's own process, is left as it came when a tag or a record left out runs past 8 MB: a 1.4 MB zip took 770 MB.
+  What that process sends back is bounded too: an import holding any text over a million characters is refused,
+  as is one whose records come to more than 64 MB, and a JSON file's escaped characters are counted as wide as
+  they are (a 552 KB zip took the server up by 1.1 GB).
 
 ### Upgrade notes
 

@@ -28,6 +28,9 @@ OPTIONAL_KEYS = {"upcoming": list, "problems": list, "milestones": list, "clinic
 # (#1186) an event's title, a lab series' name and its unit, at most: no record has a longer one, and what's put
 # together from the records each time they change (encounters.tidy, the lab pages) needn't read megabytes of one
 MAX_NAME = 4096
+# ... and any other text a record holds (a visit's sub, a letter's body, a detail's fields), at most: the longest a
+# portal writes is a note of some kilobytes, and what the child sends back is unpickled whole in the server
+MAX_TEXT = 1024 ** 2
 
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]*$")
@@ -188,6 +191,19 @@ def check(out, files=None):
             p.append(f"lab series {i}: its name or unit is longer than {MAX_NAME:,} characters")
             continue
         key_ok(f"lab series {s['name']!r}", s, lab_keys)
+    for k in data:   # any text, at any depth (walked, not recursed: a crafted file may nest deeply)
+        stack = [data[k]]
+        while stack:
+            x = stack.pop()
+            if isinstance(x, str):
+                if len(x) > MAX_TEXT:
+                    p.append(f"data[{k!r}] holds a text longer than {MAX_TEXT:,} characters")
+                    break
+            elif isinstance(x, dict):
+                stack += x.keys()
+                stack += x.values()
+            elif isinstance(x, (list, tuple)):
+                stack += x
     for k in ("problems", "upcoming"):   # entries may carry keys too, unique within their own list
         seen = set()
         for i, x in enumerate(data.get(k) or []):

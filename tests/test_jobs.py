@@ -585,6 +585,24 @@ class Jobs(unittest.TestCase):
             poller.join(10)
         self.assertEqual(slow, [], "/api/healthz was slow or failed while these were read")
 
+    def test_long_text_and_what_the_child_sends_back_are_bounded(self):
+        """(#1186) the child bounds the parse, and what it sends back is read whole here, in the server: a Sanguity
+        export whose visit's sub was 100 million letters after an escaped emoji (a 552 KB zip) took the server up by
+        1.1 GB as it came back. Now a text over MAX_TEXT is refused in the child, and so is anything it would send
+        back of more than MAX_RESULT, 64 MB pickled."""
+        sub = "\U0001f600" + "a" * (2 * 1024 ** 2)
+        data = {"events": [{"id": 1, "t": "2025-03-01", "k": "visit", "title": "Fictional visit", "sub": sub}],
+                "details": {}, "labs": [], "costs": []}
+        body = json.dumps(data)
+        self.assertIn("\\ud83d", body)
+        j = self.wait(self.start(self.upload({"data.json": body})), timeout=60)
+        self.assertEqual(j["state"], "failed")
+        self.assertIn(f"holds a text longer than {reg.MAX_TEXT:,} characters", j["message"])
+        self.assertLessEqual(sandbox.MAX_RESULT, 64 * 1024 ** 2)
+        self.assertEqual(len(sandbox.run("job_fakes:big", 1000)), 1000)
+        with self.assertRaises(sandbox.Refused):
+            sandbox.run("job_fakes:big", 80 * 1024 ** 2)
+
     def test_z_interrupted_jobs_fail_at_start_up(self):   # last: it restarts the app
         db = dbm.connect()
         try:

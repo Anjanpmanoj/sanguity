@@ -72,6 +72,11 @@ FAKES = [types.SimpleNamespace(NAME="slow", LABEL="Slow test format", detect=_ma
                                parse=lambda files: {"data": _data(_note_title(files), "notes/visit.txt"), "warnings": ["one warning"]})]
 
 
+def big(send, n):
+    """sandbox.run's stand-in for a child that sends back more than MAX_RESULT."""
+    return "a" * n
+
+
 def importers():
     return reg.accept(list(_real_importers()) + FAKES)
 

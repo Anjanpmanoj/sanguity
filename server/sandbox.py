@@ -20,7 +20,7 @@ from . import config
 
 MEMORY = 1536 * 1024 ** 2    # the child's address space
 SECONDS = 600                # ... and how long it may take, in all
-MAX_RESULT = 512 * 1024 ** 2 # what it may send back at once, pickled: far more than any health record's records
+MAX_RESULT = 64 * 1024 ** 2  # what it may send back at once, pickled: many times a long health record's records
 REFUSED = "This file needs more time or memory to read than this server allows."
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRELOAD = []                 # (folder, module) the child imports first, calling its install() (the tests' importers)

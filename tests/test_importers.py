@@ -110,6 +110,37 @@ class Registry(unittest.TestCase):
         for o in (out(name="L" * (at + 1)), out(unit="u" * (at + 1))):
             self.assertEqual(reg.check(o), [f"lab series 0: its name or unit is longer than {at:,} characters"])
 
+    def test_long_texts(self):
+        """(#1186) any other text a record holds, at any depth, over MAX_TEXT is refused: a visit's sub of 100 million
+        letters after an escaped emoji took the server's memory up by 1.1 GB as the child sent it back. And json_cost
+        reads such an escape as wide as the character it stands for."""
+        from server.importers import common
+        at = reg.MAX_TEXT
+
+        def out(sub="", body=""):
+            return {"data": {"events": [{"id": 1, "t": "2026-01-01", "k": "visit", "title": "V", "sub": sub}],
+                             "details": {"1": {"type": "letter", "parts": [{"body": body}]}}, "labs": [], "costs": []}}
+        self.assertEqual(reg.check(out("s" * at, "b" * at)), [])
+        self.assertEqual(reg.check(out(sub="s" * (at + 1))), [f"data['events'] holds a text longer than {at:,} characters"])
+        self.assertEqual(reg.check(out(body="b" * (at + 1))), [f"data['details'] holds a text longer than {at:,} characters"])
+        deep = []
+        for _ in range(100_000):
+            deep = [deep]
+        o = out()
+        o["data"]["problems"] = [{"name": "P", "x": deep}]
+        self.assertEqual(reg.check(o), [])
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        p = os.path.join(tmp, "data.json")
+        for text, width in (("a", 1), ("\\u00e9", 1), ("\\u0101", 2), ("\\u2603", 2), ("\\ud83d\\ude00", 4), ("\\uD83D\\uDE00", 4),
+                            ("\\u00e9\\u2603", 2), ("\U0001f600", 4)):
+            for pad in (0, (1 << 20) - 3):   # the escape cut in two by the end of json_cost's first piece
+                with self.subTest(text=text, pad=pad):
+                    body = ('"' + "a" * pad + text + "a" * 1000 + '"').encode()
+                    with open(p, "wb") as f:
+                        f.write(body)
+                    self.assertEqual(common.json_cost(p), 2 * width * len(body))
+
     def test_discovery(self):
         names = [m.NAME for m in reg.importers()]
         self.assertIn("sanguity", names)

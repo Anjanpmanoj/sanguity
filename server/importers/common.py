@@ -301,10 +301,11 @@ def read_member(zf, info, zip_size, limit):
 # what makes an object (a value after a "," or ":", a list or an object) at the most one takes, a Decimal's: it's
 # within a few percent for a file of numbers, and twice what FHIR as portals write it takes (30 MB of Observations
 # were 205 MB), so this is about 70 MB of FHIR. And the text: json.load holds the file as one string, then its
-# strings, each at 1, 2 or 4 bytes a character by the widest in it (one emoji in 64 MB of letters took 532 MB).
+# strings, each at 1, 2 or 4 bytes a character by the widest in it (one emoji in 64 MB of letters took 532 MB),
+# written as it is or escaped (\u0100 on, and a surrogate's \ud800 for one past U+FFFF).
 JSON_MEMORY = 512 * 1024 ** 2
-_WIDE = re.compile(rb"[\xc4-\xef]")   # a character past U+00FF starts with one of these: 2 bytes a character
-_WIDEST = re.compile(rb"[\xf0-\xf4]")   # ... past U+FFFF: 4
+_WIDE = re.compile(rb"[\xc4-\xef]|\\u(?:0[1-9a-fA-F]|[1-9a-fA-F])")   # a character past U+00FF: 2 bytes a character
+_WIDEST = re.compile(rb"[\xf0-\xf4]|\\u[dD][89abAB]")   # ... past U+FFFF: 4
 
 
 def json_cost(path):
@@ -312,12 +313,14 @@ def json_cost(path):
     file, its lines together. The file is read a piece at a time."""
     n, size, width = 0, 0, 1
     with open(path, "rb") as f:
+        tail = b""   # an escape cut in two by a piece's end
         while piece := f.read(1 << 20):
+            seen, tail = tail + piece, piece[-5:]
             n += 128 * (piece.count(b",") + piece.count(b":")) + 64 * (piece.count(b"[") + piece.count(b"{"))
             size += len(piece)
-            if width < 4 and _WIDEST.search(piece):
+            if width < 4 and _WIDEST.search(seen):
                 width = 4
-            elif width < 2 and _WIDE.search(piece):
+            elif width < 2 and _WIDE.search(seen):
                 width = 2
     return n + 2 * width * size   # the file as one string, and the strings it holds
 
