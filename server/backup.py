@@ -789,10 +789,13 @@ def _hold_earlier_stage():
 
 
 def _earlier_aside(held):
-    """The slots an earlier restore's staging (held) asks the receiver to set aside: [] for none, or one that can't be read."""
+    """The slots an earlier restore's staging (held) asks the receiver to set aside: [] for none, or one that can't be read.
+    A full staging (a backup with receiver data) replaces them all as the receiver starts, and records them as "other"
+    for a later restore that doesn't replace it all to carry over."""
     try:
         with open(os.path.join(held, "restore.json"), encoding="utf-8") as f:
-            slots = json.load(f).get("aside") or []
+            doc = json.load(f)
+        slots = [s for k in ("aside", "other") if isinstance(doc.get(k), list) for s in doc[k]]
         return [s for s in slots if isinstance(s, str) and (s == "" or s.isdigit())]
     except (TypeError, OSError, ValueError, AttributeError):
         return []
@@ -843,7 +846,8 @@ def _stage_watch(archive, manifest, stamp, aside=()):
                     _extract(tar, m, os.path.join(where, *m.name.split("/")[1:]))
         with open(os.path.join(where, "restore.json"), "w", encoding="utf-8") as f:   # names and times only
             json.dump({"backup": os.path.basename(archive), "created": manifest.get("created"),
-                       "profiles": sorted(manifest.get("watch") or {})}, f)
+                       "profiles": sorted(manifest.get("watch") or {}),
+                       "other": list(aside)}, f)   # (#1189) carried over by a later restore (_earlier_aside)
     except BaseException:   # (#958) none of it left half-written
         shutil.rmtree(where, ignore_errors=True)
         raise
@@ -1227,8 +1231,7 @@ def restore(archive):
         # the receiver's data, once the restore will go ahead (#958): a restore that fails before leaves none of it
         others = _other_slots(live if os.path.isfile(live) else None, manifest["access"].get("other"))
         earlier = _hold_earlier_stage()
-        if earlier and not any(n.startswith(WATCH + "/") for n in manifest.get("files") or {}):
-            # (#1189) the slots an earlier restore asked the receiver to set aside, not taken yet: still asked
+        if earlier:   # (#1189) the slots an earlier restore asked the receiver to set aside, not taken yet: still asked
             others = _slot_order(set(others) | set(_earlier_aside(earlier)))
         watch, staged = _stage_watch(archive, manifest, stamp, aside=others)
     except BaseException:

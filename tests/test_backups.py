@@ -1146,6 +1146,13 @@ class Backups(unittest.TestCase):
         with mock.patch.object(config, "WATCH_STORE", empty):
             path = backup.create(os.path.join(TMP, "backups-1189-slot"))
         self.assertFalse([n for n in backup.verify(path)["files"] if n.startswith("watch/")])
+        full = os.path.join(TMP, "store-1189-full")   # and one with phone data, made then too
+        os.makedirs(full)
+        with open(os.path.join(full, "watch.db"), "wb") as f:
+            f.write(crypto.seal(b"the first profile's (fictional)"))
+        with mock.patch.object(config, "WATCH_STORE", full):
+            wpath = backup.create(os.path.join(TMP, "backups-1189-slot-full"))
+        self.assertIn("watch/watch.db", backup.verify(wpath)["files"])
 
         def kid(con):   # today's profile number mom is Kid, with a phone of its own
             con.execute("PRAGMA foreign_keys=ON")
@@ -1199,6 +1206,17 @@ class Backups(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(rx.slot_dir(""), "watch.db")), "the rest stays as it is")
         self.assertTrue(os.path.isfile(rx.summary_file("")))
         self.assertFalse(os.path.exists(rx.restore_dir()))
+        # the backup with phone data restored first (it replaces all the receiver keeps, Kid's slot among it), then the
+        # one without before the receiver starts: Kid's slot is still asked to be set aside; and so through
+        # without, with, without
+        stage = os.path.join(where, "keys", "restore", "restore.json")
+        for n, (backup_path, change) in enumerate([(wpath, kid), (path, None), (wpath, None), (path, None)]):
+            with mock.patch.object(config, "WATCH_KEYS", keys):
+                self.restore_into(os.path.join(TMP, f"restored-1189-slot-order-{n}"), backup_path, today=True, change=change)
+            with open(stage) as f:
+                doc = json.load(f)
+            self.assertEqual(doc.get("other" if backup_path == wpath else "aside"), [str(mom)], f"restore {n + 1} of 4")
+        shutil.rmtree(os.path.dirname(stage))
 
         with mock.patch.object(config, "WATCH_KEYS", os.path.join(TMP, "no-keys-1189", "receiver-secrets.json")):
             said, _ = self.restore_into(os.path.join(TMP, "restored-1189-slot-b"), path, today=True, change=kid)
