@@ -892,6 +892,35 @@ print(next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.sta
             finish(b'<?xml version="1.0"?>\n<HealthData>' + b"<a>" * (16 * 1024 ** 2 // 3))
         self.assertLess(rss() - before, 300, "MB the server grew by")
 
+    def test_9d4_a_copy_the_child_cant_write_is_said_not_passed_over(self):   # #1186 with #1205
+        """The rewrite runs in the child (#1186), and a copy it can't write there (no room, a folder it can't write
+        to) came back as a ValueError, which strip_uploads passes over as a file it can't read: the export kept the
+        records it mustn't, unsaid. It's RewriteFailed (an OSError) now, NotRewritten names the child's type, and the
+        file is as it came."""
+        if os.geteuid() == 0:
+            self.skipTest("root writes any folder")
+        from server import uploads
+        body = b'<?xml version="1.0"?>\n<HealthData>\n <Record type="HKCategoryTypeIdentifierSexualActivity"/>\n</HealthData>\n'
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Ari (fictional)", owner_id=self.uid["robin"])
+            up = uploads.create(db, pid, self.uid["robin"])
+            uploads.add_file(db, pid, up, "apple_health_export/export.xml", io.BytesIO(body))
+            uploads.finish(db, pid, up, unzip=False)
+            where = uploads.folder(pid, up)
+            os.chmod(where, 0o500)
+            try:
+                with self.assertRaises(cycle_tracking.NotRewritten) as caught:
+                    cycle_tracking.strip_uploads(db, pid, up)
+            finally:
+                os.chmod(where, 0o700)
+            self.assertEqual(caught.exception.failed, ["PermissionError"])
+            (got,) = [crypto.read_file(p) for u, rel, p in uploads.stored_files(db, pid) if u == up]
+            self.assertEqual(got, body, "as it came")
+            self.assertEqual(cycle_tracking.strip_uploads(db, pid, up), 1, "written again once it can be")
+        finally:
+            db.close()
+
     def test_9e_an_older_versions_uploads_are_written_so_once_at_start(self):   # #555
         """An upload an older version kept as it came (before #555, or brought back by a backup made by one) held its
         sexual activity, and its cycle records whatever tracking was, until tracking was turned off: nothing wrote it

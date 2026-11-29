@@ -409,7 +409,7 @@ def rewrite(db, pid, upload_id, rel, target, *args):
     in a child process (sandbox, #1186: rewritten), with its memory and time limit, since what it reads is a person's
     file. The new copy takes the old one's name (os.replace: a reader already reading it reads it as it was), and the
     manifest its size. Returns fn's count; fn's ValueError, or the child refused (sandbox.Refused), leaves it as it
-    was."""
+    was; a file the child couldn't read or write the copy of (no room) is RewriteFailed, an OSError, left as it was."""
     from . import sandbox
     with _rewriting:
         r, entries = _entries(db, pid, upload_id)
@@ -420,6 +420,8 @@ def rewrite(db, pid, upload_id, rel, target, *args):
         new = path + ".rewrite.tmp"   # (".tmp": the at-rest walk and backups leave it out)
         try:
             n, size = sandbox.run("server.uploads:rewritten", crypto.keyring.path, path, new, target, args)
+            if n is None:   # the file couldn't be read or its copy written (no room): said, not passed over (#1205)
+                raise RewriteFailed(size)
             if n:
                 os.replace(new, path)
         finally:
@@ -440,10 +442,20 @@ def rewrite(db, pid, upload_id, rel, target, *args):
         return n
 
 
+class RewriteFailed(OSError):
+    """(rewrite) In the child, the file couldn't be read or its copy written (the key, or the disk: most often no room
+    for the copy). child_type: the exception's type there, as cycle_tracking.NotRewritten names it (#1205)."""
+
+    def __init__(self, child_type):
+        super().__init__(f"The file couldn't be read or written again ({child_type}).")
+        self.child_type = str(child_type)
+
+
 def rewritten(send, key_file, path, new, target, args):
     """In rewrite's child: path's plaintext through target's fn(pieces, write, *args), sealed to new (with nothing
-    left out, nothing is written). Returns (fn's count, the new copy's size). A file that can't be read (the key, or
-    the disk) is a ValueError, as fn's own are."""
+    left out, nothing is written). Returns (fn's count, the new copy's size), or (None, the exception's type) when the
+    file can't be read or its copy written (the key, or the disk), which rewrite raises as RewriteFailed: not a
+    ValueError, which is fn's own refusal (the file left as it came), so a failure isn't passed over (#1205)."""
     import importlib
     if crypto.keyring.path != key_file:
         crypto.keyring = crypto.Keyring(key_file)
@@ -460,8 +472,8 @@ def rewritten(send, key_file, path, new, target, args):
             w.abort()
             return 0, 0
         w.close()
-    except (crypto.KeyError_, OSError):
-        raise ValueError("The file couldn't be read or written again.") from None
+    except (crypto.KeyError_, OSError) as e:
+        return None, type(e).__name__
     return n, w.size
 
 
