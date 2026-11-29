@@ -172,7 +172,9 @@ def _read(fd, n, end):
     out, got = [], 0
     while got < n:
         left = end - time.monotonic()
-        if left <= 0 or not select.select([fd], [], [], left)[0]:
+        waiting = select.poll()   # not select(): it refuses a descriptor past 1,023, which a busy server has
+        waiting.register(fd, select.POLLIN)
+        if left <= 0 or not waiting.poll(left * 1000):
             raise Refused()
         piece = os.read(fd, min(n - got, 1 << 20))
         if not piece:

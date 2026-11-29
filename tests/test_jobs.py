@@ -646,6 +646,23 @@ class Jobs(unittest.TestCase):
         self.assertIn("builtins.RuntimeError", text)
         self.assertNotIn("boom.txt", text)   # the message, which quotes the file's name
 
+    def test_a_busy_server_still_reads(self):
+        """(#1186) with more than 1,024 files and sockets open in the server (anyone who can reach it can hold that
+        many connections), an upload is still read: select() refused the pipe's descriptor past 1,023."""
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        if hard != resource.RLIM_INFINITY and hard < 1200:
+            self.skipTest("this system allows too few open files")
+        if soft != resource.RLIM_INFINITY and soft < 1200:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (min(4096, hard) if hard != resource.RLIM_INFINITY else 4096, hard))
+            self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, (soft, hard))
+        held = [open(os.devnull) for _ in range(1100)]
+        try:
+            self.assertEqual(len(sandbox.run("job_fakes:big", 10)), 10)
+        finally:
+            for f in held:
+                f.close()
+
     def test_z_interrupted_jobs_fail_at_start_up(self):   # last: it restarts the app
         db = dbm.connect()
         try:
