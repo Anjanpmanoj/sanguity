@@ -808,7 +808,7 @@ class InTheRecords(unittest.TestCase):
         def clean(*iids):
             db = dbm.connect()
             with dbm.transaction(db):
-                for t in ("edits", "med_reminders", "journal"):
+                for t in ("edits", "med_reminders", "journal", "med_entries"):
                     db.execute(f"DELETE FROM {t}")
                 records.drop(db, self.pid, list(iids))
             db.close()
@@ -856,6 +856,34 @@ class InTheRecords(unittest.TestCase):
                                            ["pyridoxine"], 1), "split, the reminder with the one it was set on, by its name")
             undo(edit)
             self.assertEqual(state(), before)
+        finally:
+            clean(iid)
+
+        # (#1191) Zestril marked stopped, and Zestril hidden, renamed Lisinopril: the stop and the hiding go with it
+        iid = store(med("a", "2025-01-10T08:00:00", "Zestril 10 mg tablet", instructions="One tablet daily", status="Active"))
+        try:
+            remind("zestril")
+            r = self.c.post(f"/api/profiles/{self.pid}/medications/stopped", headers=H, json={"key": "zestril", "day": "2025-06-01", "reason": "cough"})
+            self.assertEqual(r.status_code, 200, r.text)
+
+            def taken():
+                d = self.data()
+                return ([(m["key"], m["stop"], m["spans"][-1].get("reason")) for m in d.get("medications") or []], [h["key"] for h in d.get("hiddenMeds") or []],
+                        sorted((x["key"], x.get("stop")) for x in self.c.get(f"/api/profiles/{self.pid}/medications/entries").json()["entries"]))
+            before = taken()
+            self.assertEqual(before, ([("zestril", "2025-06-01", "cough")], [], [("zestril", "2025-06-01")]))
+            edit = rename("Zestril 10 mg tablet", "Lisinopril 10 mg tablet")
+            self.assertEqual(taken(), ([("lisinopril", "2025-06-01", "cough")], [], [("lisinopril", "2025-06-01")]), "still stopped, under its new key")
+            self.assertEqual(sorted(r["med"] for r in self.data()["reminders"]), ["lisinopril"])
+            undo(edit)
+            self.assertEqual(taken(), before, "undone: the stop back on Zestril")
+            r = self.c.put(f"/api/profiles/{self.pid}/medications/hidden", headers=H, json={"key": "zestril", "hidden": True})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(taken()[:2], ([], ["zestril"]))
+            edit = rename("Zestril 10 mg tablet", "Lisinopril 10 mg tablet")
+            self.assertEqual(taken()[:2], ([], ["lisinopril"]), "still hidden")
+            undo(edit)
+            self.assertEqual(taken()[:2], ([], ["zestril"]))
         finally:
             clean(iid)
 

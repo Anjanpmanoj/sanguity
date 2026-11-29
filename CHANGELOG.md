@@ -4199,6 +4199,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   Export everything is loaded into a profile: an export says which import each payment came from (#1190).
 - Undo of removing your own medication brings back the times it was started again, so one taken now returns current, not stopped at its first stop (#1191).
 - Stopped taking stays on the day it was made when the records list the medication again later: the new prescription is current and its doses scheduled, not stopped on its own day with the old reason, and stopping it too keeps the first stop (#1191).
+- A medication of the records renamed (by you, or by its source updating it in place) keeps your changes to it, Stopped taking, Started again, Edit's and Hide among them, as it keeps its reminders and doses; undoing the rename puts them back (#1191).
 
 ### Security
 - A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than

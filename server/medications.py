@@ -29,7 +29,8 @@ How listings become spans, as plainly as the records allow:
 
 A rename (edits.py) groups a record as it's shown: under its new name's key it joins a medication of that name, or
 leaves one it shared a key with. What hangs on a medication's key goes with it (#954, follow(), in the rename's own
-transaction): its reminders (med_reminders.py), its doses (med_log.py) and the side effects linked to it by name
+transaction): its reminders (med_reminders.py), its doses (med_log.py), the person's changes to it (med_entries:
+Stopped taking, Edit's, Hide; #1191, hidden or not) and the side effects linked to it by name
 (journal.py) go to the medication its newest record is in now (its newest listing, which names it, else its newest
 fill), and undoing the rename puts back what it moved (back()). A source's rename is the same (#960): a listing or a
 fill its source sends again under another name, updated in place (an upload's, preview.change; a pull's,
@@ -173,16 +174,21 @@ def _lay_out(key, g):
 
 # ---------------------------------------------------------------- what follows a medication through a rename (#954)
 
-def of_records(db, pid):
-    """The profile's medications as its records have them now (records.served: corrections applied). Inside a
-    transaction they're put together afresh (records.assemble), never kept: served() keeps what it puts together by
+def of_records(db, pid, hidden=True):
+    """The profile's medications as its records have them now (records.served: corrections applied), those hidden by
+    hand among them (#1191: what hangs on one follows it through a rename too), unless hidden is False (DATA's). Inside
+    a transaction they're put together afresh (records.assemble), never kept: served() keeps what it puts together by
     the records' revision, and a transaction rolled back gives that revision to the next change, which would be
     served what was rolled back."""
     from . import records
     if db.in_transaction:
-        return (records.assemble(db, pid) or {}).get("medications") or []
-    body = records.served(db, pid)
-    return (json.loads(body).get("medications") or []) if body else []
+        data = records.assemble(db, pid) or {}
+    else:
+        body = records.served(db, pid)
+        data = json.loads(body) if body else {}
+    if not hidden or not data.get("hiddenMeds"):
+        return data.get("medications") or []
+    return with_entries(history(data), [{**r, "hidden": False} for r in listing(db, pid)])[0]
 
 
 def renames(pairs):
@@ -202,9 +208,9 @@ def _newest(m):
 def follow(db, pid, before, gone_only=False):
     """(#954) After a rename (or its undoing, gone_only: only medications no longer there), what hung on each
     medication of before (of_records() then) whose newest record is now in another goes with it to that one: its
-    reminders and doses (by key) and the side effects linked to it (by name, given the other's name). Call inside the
-    transaction that changed the records. -> what it moved, for back(): {"reminders" | "doses": [[id, from key, to
-    key]], "journal": [[id, from name, to name]]}"""
+    reminders, doses and the person's changes to it (#1191, med_entries) by key, and the side effects linked to it (by
+    name, given the other's name). Call inside the transaction that changed the records. -> what it moved, for back():
+    {"reminders" | "doses" | "entries": [[id, from key, to key]], "journal": [[id, from name, to name]]}"""
     after = of_records(db, pid)
     where, now = {}, {m["key"] for m in after}
     for m in after:
@@ -235,6 +241,17 @@ def _move(db, pid, to):
         if k in to and b["med"] != to[k]["name"]:
             out["journal"].append([r["id"], b["med"], to[k]["name"]])
             db.execute("UPDATE journal SET body=? WHERE id=?", (journal._enc({**b, "med": to[k]["name"]}), r["id"]))
+    # (#1191) the person's changes to it (Stopped taking, Started again, Edit's, Hide): with it, unless the one it goes
+    # to has changes of its own, which are kept
+    rows = [(r, b) for r, b in _rows(db, pid) if not b.get("own")]
+    taken = {b.get("key") for _, b in rows if b.get("key") not in to}
+    out["entries"] = []
+    for r, b in rows:
+        k = b.get("key")
+        if k in to and to[k]["key"] not in taken:
+            taken.add(to[k]["key"])
+            out["entries"].append([r["id"], k, to[k]["key"]])
+            db.execute("UPDATE med_entries SET body=? WHERE id=?", (_enc({**b, "key": to[k]["key"]}), r["id"]))
     out = {k: v for k, v in out.items() if v}
     if out:
         records._bump(db, pid)
@@ -268,6 +285,13 @@ def back(db, pid, moved):
             if b and b.get("med") == t:
                 db.execute(f"UPDATE {table} SET body=? WHERE id=?", (enc({**b, "med": frm}), i))
                 n += 1
+    keys = {b.get("key") for _, b in _rows(db, pid)}
+    for i, frm, t in (moved or {}).get("entries") or []:   # (#1191) unless another change has its key now
+        b = get(db, pid, i)
+        if b and not b.get("own") and b.get("key") == t and frm not in keys:
+            db.execute("UPDATE med_entries SET body=? WHERE id=?", (_enc({**b, "key": frm}), i))
+            keys.add(frm)
+            n += 1
     if n:
         records._bump(db, pid)
     return n
@@ -660,7 +684,7 @@ def _taking(body):
 
 
 def _med_now(db, pid, key):
-    m = next((x for x in of_records(db, pid) if x.get("key") == key), None)
+    m = next((x for x in of_records(db, pid, hidden=False) if x.get("key") == key), None)
     if m is None:
         raise LookupError(key)
     return m
