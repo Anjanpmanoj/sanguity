@@ -4222,6 +4222,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   how it read each file, and reads it the other way with one button (#1199).
 - Costs' tax-year report says the year's figures after a change to the payments or bills (a payment marked as two,
   a bill saved), not the ones fetched before it, so its line always says what the zip holds (#1199).
+- A profile whose only records are a problem typed in, an upcoming appointment or a relative's family history opens
+  every records tab (it showed nothing, "Invalid time value"): its periods run from a problem's since date, or today,
+  to today, and the Timeline says what would be there instead of an empty chart (#1207).
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
 ### Security

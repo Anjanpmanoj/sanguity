@@ -10889,6 +10889,63 @@ def main():
             page.wait_for_function("typeof booted !== 'undefined' && booted && PROFILE.id === 1", timeout=20000)
             settle(300)
 
+            # ---- a profile whose only records have no day a period shows (#1207): a problem typed in, an upcoming
+            # appointment, a relative's family history. storeSpan left the span at ±Infinity and every tab was blank
+            # ("Invalid time value"). Each opens every records tab with no error, its span ending today (a problem's from
+            # its since), its record on the Overview, and the Timeline saying what would be there, not "No categories
+            # selected" over "No events in this period match these filters". Deleted after
+            from server import family as fam1207
+            import datetime as dt1207
+            soon1207 = (dt1207.date.today() + dt1207.timedelta(days=30)).isoformat()
+            db = dbm.connect()
+            uid1207 = db.execute("SELECT id FROM users WHERE username=?", (USER,)).fetchone()["id"]
+            cases1207, pids1207 = [("A problem alone (fictional)", {"problems": [{"name": "Hypertension", "type": "Diagnosis", "date": "2020-01-01", "status": "Active", "src": "Typed in", "key": "f1207p"}]}, "Hypertension", "2020-01-01"),
+                                   ("An appointment alone (fictional)", {"upcoming": [{"t": soon1207 + "T09:00", "title": "Dentist", "who": "", "where": "", "dx": "", "procs": [], "key": "f1207u"}]}, "Dentist", None),
+                                   ("Family history alone (fictional)", None, "Type 2 diabetes", None)], []
+            for name1207, data1207, _, _ in cases1207:
+                pid1207 = prof841.create_profile(db, name1207, owner_id=uid1207)
+                with dbm.transaction(db):
+                    if data1207:
+                        rec841.store(db, pid1207, {"source": "fictional", "events": [], "details": {}, "labs": [], "costs": [], "upcoming": [], **data1207}, "upload", fmt="sanguity")
+                    else:
+                        fam1207.add_own(db, pid1207, {"id": uid1207, "username": USER}, fam1207.check({"relation": "Mother", "conditions": [{"name": "Type 2 diabetes", "onset": "52"}]}))
+                pids1207.append(pid1207)
+            db.close()
+            seen1207, errs1207 = [], []
+            on1207 = lambda e: errs1207.append(str(e))
+            page.on("pageerror", on1207)
+            for pid1207, (name1207, _, what1207, since1207) in zip(pids1207, cases1207):
+                page.goto(base + f"/?profile={pid1207}")
+                try:
+                    page.wait_for_function(f"typeof booted !== 'undefined' && booted && PROFILE.id === {pid1207}", timeout=20000)
+                    tabs1207 = []
+                    for tab1207 in ("overview", "timeline", "labs", "health", "medications", "costs"):
+                        js("t => { setPeriod('all'); switchTab(t); }", tab1207)
+                        settle(300)
+                        tabs1207.append(js("t => [t, ($('#view-' + t).innerText || '').trim().length > 40]", tab1207))
+                    js("switchTab('timeline', 'timeline')")
+                    settle(300)
+                    seen1207.append([tabs1207, js("""w => [isoDay(state.min), isoDay(state.max) === zToday(), isoDay(state.from) <= isoDay(state.min),
+                        $('#view-overview').innerText.includes(w), !!$('#tlNothing') && !!$('#tlNothing').offsetParent && /appear here/.test($('#tlNothing').innerText),
+                        $('#tl').closest('.card').hidden && $('#tlEvents').hidden]""", what1207)])
+                except Exception as e:
+                    seen1207.append(f"{name1207} didn't open: {str(e)[:80]}")
+            page.remove_listener("pageerror", on1207)
+            today1207 = js("zToday()")
+            want1207 = [[[[t, True] for t in ("overview", "timeline", "labs", "health", "medications", "costs")],
+                         [since or today1207, True, True, True, True, True]] for _, _, _, since in cases1207]
+            check("a profile of a problem, an upcoming appointment or family history alone opens (#1207): every records tab with no error and "
+                  "saying something, its span to today, its record on the Overview, the Timeline saying what would be there",
+                  not errs1207 and seen1207 == want1207, [seen1207, errs1207[:3]])
+            js("v => v === null ? localStorage.removeItem('ht-profile') : localStorage.setItem('ht-profile', v)", was841)
+            db = dbm.connect()
+            for pid1207 in pids1207:
+                prof841.delete_profile(db, pid1207)
+            db.close()
+            page.goto(base + "/?profile=1")
+            page.wait_for_function("typeof booted !== 'undefined' && booted && PROFILE.id === 1", timeout=20000)
+            settle(300)
+
             # ---- each result against its own range (#58): the demo's creatinine (0.7–1.3 mg/dL) with two results from
             # an outside lab (0.6–1.2, add_range_records): the chart's band steps with each result's range and its
             # header says the ranges differ; its table gives each row its own; 1.25 is high by its own lab's range though

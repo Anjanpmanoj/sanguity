@@ -191,8 +191,15 @@ function storeSpan() {
   for (const s of SERIES) if (s.watch) for (const p of [s.pts[0], s.pts.at(-1), ...(s.out || [])]) if (p) {
     state.max = Math.max(state.max, p.ts); if (min === Infinity) state.min = Math.min(state.min, p.ts);
   }
-  // records with no day among them (#1199): today, so the periods have a day to start and end on
-  if (!isFinite(state.min) || !isFinite(state.max)) { state.min = dayTs(zToday()); state.max = today; }
+  // records with no day among them that a period shows (#1199, #1207: a profile of problems typed in, an upcoming
+  // appointment or family history alone, which didn't open, "Invalid time value"): from the earliest day those have
+  // (a problem's since, an appointment's up to today) to today, so the periods have a day to start and end on. Only
+  // then: with anything else on file a problem's since or an appointment ahead doesn't move every period's ends
+  if (!isFinite(state.min) || !isFinite(state.max)) {
+    const had = [...(DATA.problems || []).map(p => p?.date), ...(DATA.upcoming || []).map(u => u?.t)]
+      .map(d => /^\d{4}-\d\d-\d\d/.test(d || "") ? dayTs(d.slice(0, 10)) : NaN).filter(isFinite);
+    state.min = Math.min(dayTs(zToday()), ...had); state.max = dayTs(zToday());
+  }
   if (!isFinite(state.last)) state.last = state.max;
 }
 /* the scale's weights left out (#754): one more than 12% from the median of the other weights, the scale's and the
