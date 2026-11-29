@@ -60,6 +60,9 @@ DOC_NAME = re.compile(r"(\d{4}-\d{2}-\d{2})(?:T[\d:Z]+)?_(.+?)(?:_\d+)?\.(\w+)$"
 HEAD_BYTES = 4096
 MAX_ZIP_MEMBERS = 5000          # C-CDA files read from the zips in visit-records/, at most
 MAX_ZIP_BYTES = 512 * 1024 ** 2  # and at most this much of them, unpacked; each by the zip-bomb rule (#1186)
+# one visit record (a C-CDA of one visit) larger than this isn't one, loose or in a zip (#1186: a zip inside whose
+# member's deflate was padded with empty blocks passed the rule at 1/190 of its XML, from a 1 KB upload)
+MAX_VISIT_BYTES = 16 * 1024 ** 2
 
 KIND = {"LAB": "lab", "IMAGING": "imaging", "PROCEDURE": "procedure", "OTHER": "study",
         1: "lab", 2: "imaging", 3: "study", 4: "procedure", "1": "lab", "2": "imaging", "3": "study", "4": "procedure"}
@@ -356,6 +359,10 @@ def _documents(out, files, root, org):
 
 # ------------------------------------------------------------------ C-CDA visit records
 
+def _too_large(name):
+    return f"{name} is larger than {MAX_VISIT_BYTES // 1024 ** 2} MB, far larger than a visit record, and was left out."
+
+
 def _cda_files(out, files, root):
     """(name, bytes) of each C-CDA document under visit-records/, loose or inside a zip, one at a time. A zip's are
     held to the zip-bomb rule a zip that was sent is held to (common.read_member, #1186: they weren't, so a 40 KB
@@ -365,7 +372,11 @@ def _cda_files(out, files, root):
         low = rel.lower()
         if low.endswith(".xml"):
             with open(files[rel], "rb") as f:
-                yield rel, f.read(ccda.MAX_BYTES + 1)
+                raw = f.read(MAX_VISIT_BYTES + 1)
+            if len(raw) > MAX_VISIT_BYTES:
+                out.warnings.append(_too_large(rel))
+                continue
+            yield rel, raw
         elif low.endswith(".zip"):
             try:
                 with zipfile.ZipFile(files[rel]) as z:
@@ -382,9 +393,12 @@ def _cda_files(out, files, root):
                             out.warnings.append(f"The zips in {pre} hold more than can be read; the rest was left out.")
                             return
                         try:
-                            raw = read_member(z, info, zsize, min(ccda.MAX_BYTES, MAX_ZIP_BYTES - total))
+                            raw = read_member(z, info, zsize, min(MAX_VISIT_BYTES, MAX_ZIP_BYTES - total))
                         except ValueError as e:
                             out.warnings.append(f"{rel}: {e}")
+                            continue
+                        if len(raw) > MAX_VISIT_BYTES:
+                            out.warnings.append(_too_large(name))
                             continue
                         total += len(raw)
                         if total > MAX_ZIP_BYTES:

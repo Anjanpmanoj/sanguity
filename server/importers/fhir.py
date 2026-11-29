@@ -55,7 +55,8 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
 from . import common
-from .common import canonical_lab, comparator, range_edge, range_text, report_flag, unit_key
+from .common import (JSON_MEMORY, canonical_lab, comparator, json_cost, json_too_large, range_edge, range_text, report_flag,
+                     unit_key)
 
 NAME = "fhir"
 LABEL = "FHIR records (Apple Health, Blue Button, patient portals)"
@@ -206,11 +207,14 @@ def detect(files):
 
 def _load(files, warnings):
     """Every FHIR resource in the upload as (resource, relative path of the file it came from)."""
-    out, bad = [], []
+    out, bad, cost = [], [], 0
     for rel in sorted(files):
         if not _is_json_name(rel):
             continue
         path = files[rel]
+        cost += json_cost(path)   # each file is read whole, into objects (#1186)
+        if cost > JSON_MEMORY:
+            raise json_too_large(rel)
         if rel.lower().endswith((".ndjson", ".jsonl")):
             with open(path, encoding="utf-8-sig") as f:
                 skipped = 0

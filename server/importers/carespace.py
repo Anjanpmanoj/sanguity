@@ -24,11 +24,11 @@ export. A document says whose it is where the export names its clinic ("ver": {"
 another clinic's export can have a document of the same name. Series: "loinc:<code>" or "carespace:name|<name lower-cased>", with "|<unit>" when a test is split by unit.
 """
 import collections, hashlib, json, posixpath, re
-import xml.etree.ElementTree as ET
 
+from . import ccda
 from .common import text_results
-from .common import (NUMBER, canonical_lab, comparator, iso, lab_day_sub, lab_day_title, loinc_of, number_text, range_edge, range_text,
-                     report_flag, unit_key, value_number, ymd)
+from .common import (JSON_MEMORY, NUMBER, canonical_lab, comparator, iso, lab_day_sub, lab_day_title, loinc_of, number_text, range_edge, range_text,
+                     json_cost, json_too_large, report_flag, unit_key, value_number, ymd)
 
 NAME = "carespace"
 LABEL = "CareSpace / OncoEMR portal export"
@@ -39,7 +39,6 @@ CCDS = ("carespace_ccd_full.xml", "carespace_ccd.xml")   # first found wins
 MAX_BYTES = 200 * 1024 * 1024
 H = "{urn:hl7-org:v3}"
 NS = {"h": "urn:hl7-org:v3"}
-DECL = re.compile(rb"<!\s*(DOCTYPE|ENTITY)", re.I)
 
 VITALS = [("Body weight", "Weight", "lb"), ("Body height", "Height", "in"), ("Body temperature", "Temperature", "°F"),
           ("Heart rate", "Heart rate (clinic)", "bpm"), ("Systolic", "Blood pressure, systolic", "mmHg"),
@@ -92,6 +91,8 @@ def detect(files):
 # ------------------------------------------------------------------ reading
 
 def _json(files, rel):
+    if json_cost(files[rel]) > JSON_MEMORY:   # read whole, into objects (#1186)
+        raise json_too_large(rel)
     with open(files[rel], "rb") as f:
         raw = f.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
@@ -107,20 +108,11 @@ def _json(files, rel):
 
 
 def _ccd(files, rel):
+    """The CCD's root, read by ccda's loader with its refusals: a declaration, a document over 200 MB, more tags or a
+    larger tree than a health summary has (#1186: read with ET.fromstring, 16 MB of "<a/>" was a tree of 400 MB)."""
     with open(files[rel], "rb") as f:
-        raw = f.read(MAX_BYTES + 1)
-    if len(raw) > MAX_BYTES:
-        raise ValueError(f"{rel} is larger than {MAX_BYTES // 1024 ** 2} MB, too large for a health summary.")
-    if DECL.search(raw):
-        raise ValueError(f"{rel} contains a DOCTYPE or ENTITY declaration. Health summaries never need one, "
-                         "and it can be used to attack the server, so the file was not read.")
-    try:
-        root = ET.fromstring(raw)
-    except ET.ParseError:
-        raise ValueError(f"{rel} is not well-formed XML. The export may be cut short; try downloading it again.") from None
-    if root.tag != H + "ClinicalDocument":
-        raise ValueError(f"{rel} is XML but not a C-CDA ClinicalDocument.")
-    return root
+        raw = f.read(ccda.MAX_BYTES + 1)
+    return ccda.load_bytes(rel, raw)
 
 
 def _text(el):

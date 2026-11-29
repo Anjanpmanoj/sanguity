@@ -282,13 +282,28 @@ class Edges(unittest.TestCase):
                                 ("api/lab_panels.json", '{"rows": []}', 'no "data" list'),
                                 ("carespace_ccd_full.xml", "<ClinicalDocument", "not well-formed XML"),
                                 ("carespace_ccd_full.xml", '<!DOCTYPE x [<!ENTITY a "b">]><x/>', "DOCTYPE"),
-                                ("carespace_ccd_full.xml", "<x/>", "not a C-CDA")]:
+                                ("carespace_ccd_full.xml", "<x/>", "not an HL7 C-CDA")]:
             with self.subTest(file=name, body=body), tempfile.TemporaryDirectory() as d:
                 dst = copy("full", d)
                 with open(os.path.join(dst, *name.split("/")), "w", encoding="utf-8") as f:
                     f.write(body)
                 with self.assertRaisesRegex(ValueError, msg):
                     carespace.parse(reg.files_in(dst))
+        # (#1186) a CCD, or a JSON file, that would take far more memory than an export's: 9 MB of tags with an
+        # attribute each was a tree of 350 MB, 8 MB of "[]," 200 MB of lists (each from a zip within the zip-bomb rule)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import bounded
+        for name, body, msg in [("carespace_ccd_full.xml", '<ClinicalDocument xmlns="urn:hl7-org:v3">' + '<a b="x"/>' * 900_000
+                                 + "</ClinicalDocument>", "health summary does (over 320 MB)"),
+                                ("api/lab_results.json", '{"data": [' + "[]," * 2_800_000 + "[]]}", "health record does")]:
+            with self.subTest(file=name), tempfile.TemporaryDirectory() as d:
+                dst = copy("full", d)
+                with open(os.path.join(dst, *name.split("/")), "w", encoding="utf-8") as f:
+                    f.write(body)
+                r = bounded.run(carespace.parse, reg.files_in(dst), seconds=60, memory_mb=400)
+                self.assertFalse(r.ok, r)
+                self.assertRegex(r.why, f"^ValueError: {re.escape(name)} would take more of the server's memory to read "
+                                        f"than a {re.escape(msg)}")
         with self.assertRaisesRegex(ValueError, "isn't a CareSpace export"):
             carespace.parse({})
 

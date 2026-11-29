@@ -632,6 +632,28 @@ class Malformed(unittest.TestCase):
         out = fhir.parse(files)
         self.assertTrue(any("Observation-broken.json" in w for w in out["warnings"]))
 
+    def test_more_json_than_a_health_record(self):
+        """(#1186) a file is read whole, into objects: 16 MB of "[]," (an 82 KB zip within the zip-bomb rule) took
+        437 MB, so JSON that would take more than common.JSON_MEMORY, counted across the upload's files, is refused."""
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import bounded
+        from server.importers import common
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        files = {**upload(os.path.join(FIX, "apple-health"))}
+        for i, (name, body) in enumerate([("a.json", '{"resourceType": "Bundle", "entry": [' + "[]," * 1_500_000 + "[]]}"),
+                                          ("b.ndjson", '{"resourceType": "Patient", "x": [' + "[]," * 1_500_000 + "[]]}\n")]):
+            files[name] = p = os.path.join(tmp, name)
+            with open(p, "w") as f:
+                f.write(body)
+        r = bounded.run(fhir.parse, files, seconds=60, memory_mb=400)
+        self.assertFalse(r.ok, r)
+        self.assertIn("ValueError: b.ndjson would take more of the server's memory to read than a health record does (with "
+                      "the JSON before it, over 512 MB), so the upload was not read.", r.why)
+        self.assertLess(common.json_cost(files["a.json"]), common.JSON_MEMORY)   # each within it, the two together not
+        del files["b.ndjson"]
+        self.assertTrue(bounded.run(fhir.parse, files, seconds=60, memory_mb=400).ok)
+
     def test_no_fhir_raises(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)

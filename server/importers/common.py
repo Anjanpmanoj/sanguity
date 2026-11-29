@@ -295,6 +295,30 @@ def read_member(zf, info, zip_size, limit):
     return b"".join(out)
 
 
+# ------------------------------------------------------------------ JSON read whole (#1186)
+# What an importer's JSON may take of the server's memory once loaded, by json_cost's estimate: a file is read into
+# Python objects whole, and 16 MB of "[]," (an 82 KB zip within the zip-bomb rule) took 437 MB. json_cost counts
+# what makes an object (a value after a "," or ":", a list or an object) at the most one takes, a Decimal's: it's
+# within a few percent for a file of numbers, and twice what FHIR as portals write it takes (30 MB of Observations
+# were 205 MB), so this is about 70 MB of FHIR.
+JSON_MEMORY = 512 * 1024 ** 2
+
+
+def json_cost(path):
+    """An estimate of the memory json.load takes for the file at path, in bytes, at least what it takes; for an NDJSON
+    file, its lines together. The file is read a piece at a time."""
+    n = 0
+    with open(path, "rb") as f:
+        while piece := f.read(1 << 20):
+            n += 128 * (piece.count(b",") + piece.count(b":")) + 64 * (piece.count(b"[") + piece.count(b"{"))
+    return n
+
+
+def json_too_large(rel):
+    return ValueError(f"{rel} would take more of the server's memory to read than a health record does (with the "
+                      f"JSON before it, over {JSON_MEMORY // 1024 ** 2} MB), so the upload was not read.")
+
+
 # ------------------------------------------------------------------ lab names
 
 LAB_ALIASES_FILE = os.environ.get("SANGUITY_LAB_ALIASES") or os.path.join(

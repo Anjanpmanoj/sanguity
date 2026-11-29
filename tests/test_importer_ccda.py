@@ -399,6 +399,18 @@ class Refuse(unittest.TestCase):
             ccda.load_bytes("x.xml", head + b"<a/>" * ccda.MAX_TAGS + b"</ClinicalDocument>")
         self.assertEqual(len(ccda.load_bytes("x.xml", head + b"<a/>" * 1000 + b"</ClinicalDocument>")), 1000)
 
+    def test_a_larger_tree_than_a_health_summary(self):
+        """(#1186) nor are tags with attributes, by what their tree would take as it's built: 3,000,000 with one each
+        were 1.2 GB, within MAX_TAGS. A tree within MAX_TREE is read as before (the next test's four of 100 MB)."""
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import bounded
+        raw = b'<ClinicalDocument xmlns="urn:hl7-org:v3">' + b'<a b="x"/>' * 900_000 + b"</ClinicalDocument>"
+        r = bounded.run(ccda.load_bytes, "x.xml", raw, seconds=60, memory_mb=400)
+        self.assertFalse(r.ok, r)
+        self.assertIn("ValueError: x.xml would take more of the server's memory to read than a health summary does (over "
+                      "320 MB), so it was not read.", r.why)
+        self.assertEqual(ccda.header_org(raw), "")
+
     def test_documents_are_read_one_at_a_time(self):
         """(#1186) each document's tree is let go once it's been read, not kept until all have been."""
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

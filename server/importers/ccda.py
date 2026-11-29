@@ -34,6 +34,11 @@ MAX_BYTES = 200 * 1024 ** 2  # one C-CDA larger than this is not a health summar
 # (#1186) nor one with more tags than this: about 100 MB of C-CDA as portals write it (35 to 50 bytes a tag), and a
 # tree of a few hundred MB at most, where 40 MB of "<a/>" (from a 40 KB zip) was a tree of 1 GB
 MAX_TAGS = 3_000_000
+# (#1186) and none whose tree would take more of the server's memory than this, counted as it's built: an element
+# about 100 bytes, its attributes about 300 and 64 more each (a 35 MB C-CDA as portals write it is a tree of about
+# 280 MB). The tags alone didn't bound it: 3,000,000 with an attribute each were 1.2 GB, from a 1 KB upload whose
+# zip inside was padded to pass the zip-bomb rule
+MAX_TREE = 320 * 1024 ** 2
 
 # section templateIds (C-CDA R1.1 / R2.1 roots; the ".1" "entries required" and the plain variant) and LOINC codes
 SECTIONS = {
@@ -129,12 +134,34 @@ def _load(rel, path):
     return load_bytes(rel, raw)
 
 
+def _cost(attrs):
+    """MAX_TREE's estimate of what an element with these attributes takes."""
+    return 100 + (300 + 64 * len(attrs) if attrs else 0)
+
+
+class _Budget(ET.TreeBuilder):
+    """ElementTree's tree builder, refusing a tree that would take more than MAX_TREE bytes, by MAX_TREE's estimate."""
+
+    def __init__(self, rel):
+        super().__init__()
+        self.rel, self.left = rel, MAX_TREE
+
+    def start(self, tag, attrs):
+        self.left -= _cost(attrs)
+        if self.left < 0:
+            raise ValueError(f"{self.rel} would take more of the server's memory to read than a health summary does "
+                             f"(over {MAX_TREE // 1024 ** 2} MB), so it was not read.")
+        return super().start(tag, attrs)
+
+
 def load_bytes(rel, raw):
     """_load for a document already read into memory (a member of a zip, say): the same refusals, in the same words.
     `rel` names it in messages; pass at most MAX_BYTES + 1 bytes."""
     _refuse(rel, raw)
     try:
-        root = ET.fromstring(raw)
+        parser = ET.XMLParser(target=_Budget(rel))
+        parser.feed(raw)
+        root = parser.close()
     except ET.ParseError as e:
         raise ValueError(f"{rel} is not well-formed XML ({e}). The file may be cut short or damaged; "
                          "try downloading it from the portal again.") from None
@@ -145,15 +172,19 @@ def load_bytes(rel, raw):
 
 def header_org(raw):
     """The organisation a document says it's from (Doc.org), read from its header alone: parsed only up to its body's
-    first component, so a large document costs no memory for it (#1186). "" when it names none or can't be read."""
+    first component, so a large document costs no memory for it (#1186), and held to MAX_TREE where it has none. ""
+    when it names none or can't be read."""
     try:
         _refuse("", raw)
-        root, depth = None, 0
+        root, depth, left = None, 0, MAX_TREE
         for ev, el in ET.iterparse(io.BytesIO(raw), events=("start", "end")):
             if ev == "end":
                 depth -= 1
                 continue
             depth += 1
+            left -= _cost(el.attrib)
+            if left < 0:
+                return ""
             if root is None:
                 root = el
             elif depth == 2 and el.tag == H + "component":

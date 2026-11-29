@@ -7,7 +7,7 @@ build.py's output. The differences allowed are listed in BuildComparison; everyt
 
   python -m unittest tests.test_importer_epic_mychart -v
 """
-import collections, copy, json, os, shutil, sys, tempfile, unittest, zipfile
+import collections, copy, io, json, os, shutil, sys, tempfile, unittest, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, "tests", "fixtures", "build")
@@ -380,6 +380,49 @@ class Parse(Tmp):
         w = [x for x in r.value["warnings"] if "zip bomb" in x]
         self.assertEqual(w, [f"visit-records/records.zip: visit{i}.xml unpacks to far more than its size: it looks like a zip "
                              "bomb, so it was left out." for i in range(3)])
+        self.assertEqual(len([e for e in r.value["data"]["events"] if e["k"] == "visit"]), 2)   # the export's own still read
+
+    def test_a_padded_zip_inside_is_bounded_by_what_it_holds(self):
+        """(#1186) a member's deflate padded with empty blocks to 1/190 of its XML passes the zip-bomb rule, and the
+        padding packs away again in the zip that is sent: a 1 KB upload's visit record of 3,000,000 tags with an
+        attribute each ran the server out of 1.1 GB. A visit record over MAX_VISIT_BYTES is left out, and one whose
+        tree would be larger than ccda.MAX_TREE is refused as it's built."""
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import bounded, struct, zlib
+
+        def padded(data, ratio=190):   # raw deflate of data, its first bytes each followed by an empty stored block
+            c, out, size, i = zlib.compressobj(9, zlib.DEFLATED, -15), [], 0, 0
+            while size < len(data) // ratio:
+                out.append(c.compress(data[i:i + 1]) + c.flush(zlib.Z_SYNC_FLUSH))
+                size, i = size + len(out[-1]), i + 1
+            return b"".join(out) + c.compress(data[i:]) + c.flush()
+
+        local, central = b"", b""
+        for name, data in [("big.xml", b"<ClinicalDocument xmlns=\"urn:hl7-org:v3\">" + b'<a b="xy"/>' * 1_600_000 + b"</ClinicalDocument>"),
+                           ("many.xml", b"<ClinicalDocument xmlns=\"urn:hl7-org:v3\">" + b'<a b="x"/>' * 1_500_000 + b"</ClinicalDocument>")]:
+            stream, fn, crc = padded(data), name.encode(), zlib.crc32(data)
+            central += struct.pack("<4sHHHHHHIIIHHHHHII", b"PK\x01\x02", 20, 20, 0, 8, 0, 0x21, crc, len(stream), len(data),
+                                   len(fn), 0, 0, 0, 0, 0, len(local)) + fn
+            local += struct.pack("<4sHHHHHIIIHH", b"PK\x03\x04", 20, 0, 8, 0, 0x21, crc, len(stream), len(data), len(fn), 0) + fn + stream
+        inner = local + central + struct.pack("<4sHHHHIIH", b"PK\x05\x06", 0, 0, 2, 2, len(central), len(local), 0)
+        d = copy_tree(FIXTURE, os.path.join(self.tmp(), "export"))
+        with open(os.path.join(d, "visit-records", "records.zip"), "wb") as f:
+            f.write(inner)
+        with zipfile.ZipFile(os.path.join(d, "visit-records", "records.zip")) as z:
+            self.assertIsNone(z.testzip())
+            for info in z.infolist():   # within the zip-bomb rule, each
+                self.assertLess(info.file_size, common.ZIP_RATIO * info.compress_size)
+        sent = io.BytesIO()
+        with zipfile.ZipFile(sent, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            z.writestr("visit-records/records.zip", inner)
+        self.assertLess(len(sent.getvalue()), 4096)   # what was sent
+        r = bounded.run(epic.parse, reg.files_in(d), seconds=60, memory_mb=450)
+        self.assertTrue(r.ok, r)
+        w = [x for x in r.value["warnings"] if "records.zip" in x]
+        self.assertEqual(w, ["visit-records/records.zip!big.xml is larger than 16 MB, far larger than a visit record, and was "
+                             "left out.",
+                             "visit-records/records.zip!many.xml would take more of the server's memory to read than a health "
+                             "summary does (over 320 MB), so it was not read."])
         self.assertEqual(len([e for e in r.value["data"]["events"] if e["k"] == "visit"]), 2)   # the export's own still read
 
     def test_visit_records_are_read_one_at_a_time(self):
