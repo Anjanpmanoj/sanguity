@@ -896,6 +896,42 @@ class LabMapping(unittest.TestCase):
     def lab_names(self, pid):
         return sorted({s["name"] for s in self.data(pid)["labs"]})
 
+    def test_a_refile_on_a_build_profile_survives_a_rebuild(self):   # #1190
+        """A profile kept in step with the setup build: a lab of the build's re-filed under another test (Same test
+        as…) is still charted there after the build is loaded again (new series ids), and its change's Undo still
+        splits it out."""
+        pid = self.profile("Rebuilt 1190")
+        build = os.path.join(TMP, "build-1190")
+        os.makedirs(build, exist_ok=True)
+        data = {"events": [{"id": 1, "t": "2026-01-05T08:00:00", "k": "lab", "title": "Lab draw", "sub": "2 results"}],
+                "details": {}, "costs": [],
+                "labs": [{"name": "Hemoglobin", "unit": "g/dL", "panel": "CBC", "pts": [["2026-01-05T08:00:00", 13.1, 13.5, 17.5, "L", "13.1"]]},
+                         {"name": "Hgb (Lab A)", "unit": "g/dL", "panel": "CBC", "pts": [["2026-02-05T08:00:00", 13.4, 13.5, 17.5, "L", "13.4"]]}]}
+
+        def rebuild():
+            with open(os.path.join(build, "data.json"), "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            db = dbm.connect()
+            try:
+                prof.import_dataset(db, pid, build, origin="build")
+            finally:
+                db.close()
+        rebuild()
+        self.assertEqual(self.lab_names(pid), ["Hemoglobin", "Hgb (Lab A)"])
+        r = self.ash.post(f"/api/profiles/{pid}/labmaps", json={"name": "Hgb (Lab A)", "target": "Hemoglobin", "move": True}, headers=H)
+        self.assertEqual((r.status_code, r.json()["results"]), (200, 1), r.text)
+        change = r.json()["change"]
+        self.assertEqual(self.lab_names(pid), ["Hemoglobin"])
+        rebuild()
+        rebuild()
+        self.assertEqual(self.lab_names(pid), ["Hemoglobin"], "still charted where it was put")
+        self.assertEqual(self.points(pid, "Hemoglobin"), [("2026-01-05", 13.1), ("2026-02-05", 13.4)])
+        m = next(x for x in self.own(pid) if x["name"] == "Hgb (Lab A)")
+        self.assertEqual((m["target"], m["results"]), ("Hemoglobin", 1))
+        self.assertEqual(self.robin.post(f"/api/profiles/{pid}/labmaps/undo/{change}", headers=H).status_code, 200)
+        self.assertEqual(self.lab_names(pid), ["Hemoglobin", "Hgb (Lab A)"])
+        shutil.rmtree(build, True)
+
     def test_a_change_refiles_saved_results_and_undo_puts_them_back(self):
         """Change a match and re-file: the results saved under it are charted under the new test (Labs, the summary
         and the calendar read the records as put together), the records themselves untouched; Undo puts the match
