@@ -32717,6 +32717,26 @@ def main():
             settle(200)
             tf499["Confirm"] = js(seen499)
             check("2FA confirmed, 10 recovery codes shown", len(js("document.querySelector('#twofa .tf-codes').textContent").split()) == 10)
+            # #1204: with 200% text (the --fs-* tokens doubled) at 320-412 px and 1400 px no code over another nor past their
+            # box (two columns of codes wider than a column overlapped by 36 px at 320 px), and at the usual size still two columns
+            CODES1204 = r"""() => { const pre = document.querySelector('#twofa .tf-codes'), t = pre.firstChild, r = document.createRange(), P = pre.getBoundingClientRect();
+                const cs = getComputedStyle(pre), inL = P.left + parseFloat(cs.paddingLeft) - 1, inR = P.right - parseFloat(cs.paddingRight) + 1, boxes = [];
+                let i = 0; for (const line of t.data.split('\n')) { if (line) { r.setStart(t, i); r.setEnd(t, i + line.length); boxes.push([line, r.getBoundingClientRect()]); } i += line.length + 1; }
+                const bad = boxes.filter(([, b]) => b.left < inL || b.right > inR).map(([c]) => c + ' past the box');
+                for (const [a, A] of boxes) for (const [b, B] of boxes) if (a < b && A.left < B.right && B.left < A.right && A.top < B.bottom && B.top < A.bottom) bad.push(a + ' over ' + b);
+                return {bad, columns: new Set(boxes.map(([, b]) => Math.round(b.left))).size, wide: document.documentElement.scrollWidth > innerWidth}; }"""
+            codes1204 = {"375 usual": js(CODES1204)}
+            js(ADOPT_CSS_JS, BIG_TEXT_CSS)
+            for w in (320, 360, 412, 1400):
+                page.set_viewport_size({"width": w, "height": 800})
+                settle(200)
+                codes1204[f"{w} 200%"] = js(CODES1204)
+            js(ADOPT_CSS_JS, "")
+            page.set_viewport_size({"width": 375, "height": 667})
+            settle(200)
+            check("…the recovery codes, at 320-412 and 1400 px with 200% text, each clear of the others and inside their box, the page not "
+                  "scrolling sideways; at the usual size still in two columns (#1204: two columns overlapped and ran past the box)",
+                  all(not v["bad"] and not v["wide"] for v in codes1204.values()) and codes1204["375 usual"]["columns"] == 2, codes1204)
             check("…after a wrong code first, with no error left under them (#502)", js("document.getElementById('tfMsg').textContent") == "",
                   js("document.getElementById('tfMsg').textContent"))
             page.locator("#twofa").get_by_role("button", name="I've saved them").click()

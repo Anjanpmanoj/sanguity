@@ -4269,6 +4269,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   removing a passkey always says "Removed." (#1198).
 - Where you're signed in: each Sign out is named for its device, its address and when it was last active, and
   signing one out says which (#1198).
+- Two-factor sign-in's recovery codes, with larger text, go to one column where two don't fit side by side; they overlapped and ran past their box (#1204).
 
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
@@ -4324,6 +4325,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   saved, nothing is thrown away: the records and the form go out of sight, the text kept, and the page asks to sign in
   again in another tab, then shows the form again to save it (or leaves without saving, if asked to). Someone else
   signing in in the same browser doesn't bring the page back for them (#1202).
+
 
 ### Upgrade notes
 
