@@ -30,8 +30,9 @@ async function tvStore(views, said, {quiet = false, was = CFG.trends.views, focu
   if (!refused) tvFormOpen = false;   // (refused: the form stays, to fix the name)
   // drawn again, focus kept on what had it (store.js keepFocus); drawn away with no twin (Save's form, Delete, Make
   // default), never <body> (#1198: Save's fell there): on focus, else the picker, else Save view… (#361)
-  const a = document.activeElement;
+  const a = document.activeElement, typed = $("#viewName")?.value;
   keepFocus(renderSeriesList);
+  if (refused && typed != null && $("#viewName")) $("#viewName").value = typed;   // the form kept with the name typed, not the view's (#1198)
   if (a && a !== document.body && !a.isConnected && document.activeElement === document.body)
     ((focus && $(focus)) || $("#viewPick:not(:disabled)") || $("#viewSaveOpen:not(:disabled)") || $("#tab-labs"))?.focus();
   return ok;
