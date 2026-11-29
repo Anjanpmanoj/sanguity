@@ -4214,6 +4214,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A made-up username at sign-in ("2fa|1", "pw|name", "setup") can no longer hold up an account's code step, its
   password checks or setup: every throttle key is built in one place, each step under its own name, with what was
   typed escaped (#1187).
+- A sign-in with the provider passes the fresh check only while its ID token's auth_time is within the fresh-check
+  minutes: Log out, then Sign in with… on a browser the provider still knows no longer counts as having just
+  confirmed it's you (#1187).
 
 ### Upgrade notes
 

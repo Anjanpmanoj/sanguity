@@ -424,6 +424,31 @@ class OIDC(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(c.get("/api/me").status_code, 401, "the account is signed out everywhere")
 
+    def test_a_sign_in_is_fresh_only_when_the_provider_signed_its_person_in_just_now(self):   # #1187
+        """The session a provider's sign-in starts passes the fresh check only as long as its ID token's auth_time says
+        (the person signed in at the provider within REAUTH_MINUTES): a provider that sent the browser straight back
+        on a session from a day before, or said nothing of when, starts one that asks again."""
+        self.set_up()
+        self.link("ada", "ada-subject-1")
+        self.idp.person = {"sub": "ada-subject-1"}
+        verified = lambda: dbm.connect().execute("SELECT verified_at FROM sessions ORDER BY id DESC LIMIT 1").fetchone()[0]  # noqa: E731
+        link_kim = lambda c: c.post(f"/api/users/{self.uid['kim']}/oidc", json={"subject": "kim-subject-9"}, headers=H)  # noqa: E731
+        for token in ({"amr": ["pwd", "mfa"], "auth_time": int(time.time()) - 86400}, {"amr": ["pwd", "mfa"], "auth_time": None}):
+            self.idp.token = token
+            c, r = self.oidc_sign_in()
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(c.get("/api/me").json()["user"]["username"], "ada")
+            self.assertEqual(link_kim(c).json()["detail"], "reauth_required", token)
+        self.assertLessEqual(verified() or 0, int(time.time()) - 86400)
+        then = int(time.time()) - 120   # two minutes before: fresh, until two minutes before REAUTH_MINUTES are up
+        self.idp.token = {"amr": ["pwd", "mfa"], "auth_time": then}
+        c, r = self.oidc_sign_in()
+        self.assertEqual(verified(), then, "when the provider says, not when it came back")
+        self.assertEqual(link_kim(c).status_code, 200)
+        self.idp.token = {"amr": ["pwd", "mfa"], "auth_time": int(time.time()) + 3600}   # (a clock ahead: never later than now)
+        c, r = self.oidc_sign_in()
+        self.assertLessEqual(verified(), int(time.time()))
+
     # ------------------------------------------------------------ the provider's settings
     def test_the_client_secret_is_encrypted_and_never_given_to_a_page(self):
         ada = self.set_up()

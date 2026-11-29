@@ -517,16 +517,19 @@ def _secure(request):
     return request.url.scheme == "https"
 
 
-def _start_session(request, response, db, uid, how=None, idp_mfa=False):
+def _start_session(request, response, db, uid, how=None, idp_mfa=False, checked_at=True):
     """A new session for uid. how: the way they signed in, for the security log (None: a fresh session after a
-    change, not a sign-in). idp_mfa (#1109): an OIDC sign-in the provider said used more than one factor."""
+    change, not a sign-in). idp_mfa (#1109): an OIDC sign-in the provider said used more than one factor.
+    checked_at: when its person was last checked, which the fresh check reads (verified_at): True, just now by the
+    caller (a password, a code or a passkey typed here); a time (a sign-in provider's auth_time, #1187), never later
+    than now; or None, not known, so the fresh check asks again."""
     token, now = sec.new_token(), dbm.now()
+    verified = now if checked_at is True else min(int(checked_at), now) if checked_at else None
     life = _lifetime(db, {**dict(db.execute("SELECT id, totp_secret FROM users WHERE id=?", (uid,)).fetchone()), "idp_mfa": int(idp_mfa)})
     db.execute("DELETE FROM sessions WHERE expires<=?", (now,))
-    # every caller has just checked the person (password, code, passkey or the sign-in provider), so the session starts verified
     db.execute("INSERT INTO sessions(token_hash, user_id, created, last_seen, expires, ip, agent, verified_at, idp_mfa) VALUES(?,?,?,?,?,?,?,?,?)",
                (sec.token_hash(token), uid, now, now, now + life,
-                _client_ip(request), (request.headers.get("user-agent") or "")[:300], now, int(idp_mfa)))
+                _client_ip(request), (request.headers.get("user-agent") or "")[:300], verified, int(idp_mfa)))
     secure = _secure(request)
     name, path = config.session_cookie(secure)   # (#1159) at the URL base, under one
     response.set_cookie(name, token, max_age=life, path=path, httponly=True, samesite="strict", secure=secure)

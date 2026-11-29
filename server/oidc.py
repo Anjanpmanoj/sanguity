@@ -388,6 +388,11 @@ def _number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+def signed_in_at(claims):
+    """When the provider says it signed its person in (the ID token's auth_time, whole seconds), or None: it didn't say."""
+    return int(claims["auth_time"]) if _number(claims.get("auth_time")) else None
+
+
 def verify(token, keys_for, issuer, client_id, nonce, now=None):
     """The claims of ID token `token`, once its signature is a key's of the provider (keys_for(force) -> the JWKS's
     keys; asked again, forced, for a key id it doesn't have) and its claims are right. Raises OidcError (401)."""
@@ -605,7 +610,7 @@ def finish(db, state, code, browser, error=None, who=None, ip=None):
     claims = verify(token, lambda force: _jwks(c, conf["jwks_uri"], force), conf["issuer"], cfg["client_id"], entry["nonce"])
     # signed in at the provider after this check was started (whole seconds): no skew back, so a provider that ignored
     # max_age=0 and prompt=login doesn't pass on a sign-in from minutes before (#1109's recheck)
-    if entry["purpose"] == "reauth" and not (_number(claims.get("auth_time")) and claims["auth_time"] >= int(entry["started"])):
+    if entry["purpose"] == "reauth" and not (signed_in_at(claims) or 0) >= int(entry["started"]):
         raise OidcError("The sign-in provider didn't ask you to sign in again, so it can't confirm it's you now. Try again, "
                         "or use a code or a passkey.", 401)
     return entry, claims, multi_factor(claims, cfg["acr"])

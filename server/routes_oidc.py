@@ -116,7 +116,10 @@ def login_return(body: Return, request: Request, response: Response, db=Depends(
     if not mfa and (step := second_step(db, u, "oidc")):   # the provider didn't say two factors: the account's own, now
         return {**step, "username": u["username"]}
     _remember_device(request, response, db, u["id"])
-    _start_session(request, response, db, u["id"], "oidc" + (" (the provider's two factors)" if mfa else ""), idp_mfa=mfa)
+    # (#1187) fresh only as long as the provider says it signed its person in: a browser it sent straight back on an
+    # old session there (Log out, then Sign in with…) passes no fresh check with nothing typed
+    _start_session(request, response, db, u["id"], "oidc" + (" (the provider's two factors)" if mfa else ""), idp_mfa=mfa,
+                   checked_at=oidc.signed_in_at(claims))
     return {"must_change_pw": must_change(db, u), "username": u["username"]}
 
 
