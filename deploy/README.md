@@ -33,6 +33,9 @@ sanguity → Package settings → Change visibility, or no catalog can pull it.
 - every template uses the released image;
 - (#1195) the TrueNAS app's `app_version` and image tag, and the CasaOS app's version and every image tag, are the
   version being released (`--version`; by default CHANGELOG.md's newest release);
+- (#1195) compose.yaml's app has, mounted read-only at the same place, each file the released image copies into
+  `/app` that the server reads (`lab-aliases.json`, `condition-presets.json`, `lab-test-pages.json`,
+  `demo/generate.py`);
 - TrueNAS and CasaOS run the same four services as `compose.release.yaml`, with the same mounts (read-only
   where it is), container ports, commands and read-only root filesystems. One difference is allowed: TrueNAS's
   app library mounts whole datasets, so its app container has the one watch folder writable, where compose mounts

@@ -147,6 +147,10 @@ def main():
             check("the upload is discarded", req(f"/api/profiles/{pid}/uploads/{up}", method="DELETE")[0] == 200)
         check("other API requests keep the 64 KB cap", req("/api/me/password", {"current": "x" * 100_000, "new": "y"})[0] == 413)
 
+        # ---- (#1195) "What is this test?" links: the server has lab-test-pages.json (compose.yaml mounts it for a checkout)
+        st, _, body = req("/api/lab-test-pages")
+        check("the lab test pages load (#163, #1195)", st == 200 and len(json.loads(body).get("pages", [])) > 10, (st, body[:200]))
+
         # ---- (#1195) a child's growth percentile in the visit summary: the server finds the page's growth tables in
         # this install's layout (the image keeps them in nginx's folder, a checkout's app has them mounted at /srv/www)
         st, _, body = req("/api/profiles", {"name": "Growth smoke (fictional)"})

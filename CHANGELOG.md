@@ -4297,6 +4297,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A child's growth percentiles are in the visit summary and share links on every Docker install again: the server
   finds the page's growth tables where the released image (nginx's folder) and a checkout install (`/srv/www`) keep
   them, not only beside `server/` (#1195).
+- On an install from a git checkout, "What is this test?" links show again: compose.yaml mounts `lab-test-pages.json`
+  for the app, where `/api/lab-test-pages` answered 500; `deploy/check.py` checks it mounts every file the server
+  reads that the released image copies (#1195).
 
 ### Upgrade notes
 

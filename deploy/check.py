@@ -217,6 +217,31 @@ def compose_settings(name):
         check(f"{name}: the app gets {k} only as .env sets it", env.get(k) == "${" + k + ":-}", env.get(k))
 
 
+def checkout_app_files():
+    """(#1195) What the server reads from beside server/ is in a checkout install's app too: each file the released
+    image copies into /app (docker/app.Dockerfile's stage "release") whose name the server's code gives, compose.yaml's
+    app service mounts at the same place. lab-test-pages.json wasn't, so /api/lab-test-pages answered 500 there."""
+    docker = open(os.path.join(ROOT, "docker", "app.Dockerfile"), encoding="utf-8").read()
+    release = docker.split("AS release", 1)[1].split("\nFROM ", 1)[0]
+    copied = {}   # source in the checkout -> its place in the image
+    for line in re.findall(r"^COPY\s+(?!--)(.+)$", release, re.M):
+        *srcs, dest = line.split()
+        if not dest.startswith("/app/"):
+            continue
+        for src in srcs:
+            copied[src] = dest + os.path.basename(src) if dest.endswith("/") else dest
+    code = ""
+    for root, _, names in os.walk(os.path.join(ROOT, "server")):
+        code += "".join(open(os.path.join(root, n), encoding="utf-8").read() for n in names if n.endswith(".py"))
+    read = {src: at for src, at in copied.items() if not src.endswith("/") and f'"{os.path.basename(src)}"' in code}
+    check("compose.yaml: the server's own files the image copies are found (#1195)", len(read) >= 4, sorted(read))
+    app = load_yaml(os.path.join(ROOT, "compose.yaml"))["services"]["app"]
+    mounted = {target(v): (os.path.normpath(source(v)), read_only(v)) for v in app.get("volumes", [])}
+    for src, at in sorted(read.items()):
+        check(f"compose.yaml: the app has {src} at {at}, read-only, as the released image does (#1195)",
+              mounted.get(at) == (os.path.normpath(src), True), mounted.get(at))
+
+
 def env_example():
     """(#1158) .env.example sets none of the server's settings nor of the ones an install may manage, and shows the latter
     only commented out ("# NAME=..."); it names no page setting at all (they're changed on the page)."""
@@ -597,6 +622,7 @@ def main():
               not set(CONFIG.CONTAINER) & (RESTART | MANAGED | PAGE_OWNED), sorted(set(CONFIG.CONTAINER) & (RESTART | MANAGED | PAGE_OWNED)))
         for name in ("compose.yaml", "compose.release.yaml"):
             compose_settings(name)
+        checkout_app_files()
         env_example()
         image_and_allinone()
         web_and_https()
