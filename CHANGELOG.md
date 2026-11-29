@@ -4362,6 +4362,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   as is one whose records come to more than 64 MB, and a JSON file's escaped characters are counted as wide as
   they are (a 552 KB zip took the server up by 1.1 GB).
   A PDF's reader is stopped with the process that started it, rather than reading on without its 30-second limit.
+- A pharmacy fill whose supply was written as thousands of digits no longer makes its profile's records and FHIR
+  export fail until the import is undone: a supply of more than 4 digits isn't read (#1186).
 
 ### Upgrade notes
 

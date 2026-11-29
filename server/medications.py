@@ -129,7 +129,8 @@ def _stopped(status):
     return status.lower() in STOPPED
 
 
-SUPPLY = re.compile(r"(?<!\d)(\d+)-day supply")   # tried where a run of digits starts, not at each of its digits (#1186)
+# tried where a run of digits starts, not at each of its digits, and of at most 4 (#1186): int() refuses past 4,300
+SUPPLY = re.compile(r"(?<!\d)(\d{1,4})-day supply")
 
 
 def _supply(d, e):
@@ -137,7 +138,7 @@ def _supply(d, e):
         v = d.get(k)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
             return v
-        if isinstance(v, str) and v.strip().isdigit():
+        if isinstance(v, str) and (v := v.strip()).isascii() and v.isdigit() and len(v) <= 4:   # not "²", nor 5,000 digits
             return int(v)
     m = SUPPLY.search(str(e.get("sub") or ""))
     return int(m.group(1)) if m else None
