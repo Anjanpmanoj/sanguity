@@ -4277,6 +4277,11 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 ### Fixed
 - The visit summary's medication log counts each medication's doses against its own schedule, your own and renamed ones too, named as the Medications tab names it, and counts a renamed one's doses once (#1200).
 
+### Fixed
+- A file holding only family history can be saved: its review counts and lists the relatives ("Mother · Type 2
+  diabetes mellitus") and its button adds them, where it showed nothing and a disabled "Nothing to add"; in a file
+  with other records, the review, the result, Import history and the Undo now say the family history it brings (#1201).
+
 ### Upgrade notes
 
 From an install made before accounts:

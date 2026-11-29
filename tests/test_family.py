@@ -7,7 +7,7 @@ everything. Fictional data only.
 
   python3 tests/test_family.py
 """
-import io, json, os, shutil, sys, tempfile, unittest, zipfile
+import io, json, os, re, shutil, sys, tempfile, unittest, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIX = os.path.join(ROOT, "tests", "fixtures", "family")
@@ -112,6 +112,38 @@ class InTheRecords(unittest.TestCase):
         r = self.c.get(f"/api/profiles/{pid}/data")
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()
+
+    def test_the_review_says_what_family_history_adds(self):
+        """#1201: jobs.summarise never counted familyHistory, so a file holding only family history was reviewed as
+        "Ready to import" with no tiles and a disabled "Nothing to add" (its counts all 0), and in a file with other
+        records the relatives were saved with no word of them on the review, the result, Import history or the Undo.
+        Now it's counted ("family") and sampled (each relative, with what they had), and counted only while new."""
+        from server import jobs
+        pid = self.profile("Fam review")
+        db = dbm.connect()
+        try:
+            for (data, _), fmt, said in ((fhir_data(), "fhir", ["Mother · Type 2 diabetes mellitus, Myocardial infarction", "Brother · Asthma"]),
+                                         (ccda_data(), "ccda", ["Father · Hypertension, Stroke", "Maternal grandmother · Breast cancer"])):
+                with self.subTest(fmt=fmt):
+                    self.assertEqual(jobs.summarise(data)["counts"].get("family"), 2)
+                    out = preview.report(data, preview.find(db, pid, fmt, data), jobs.summarise)
+                    self.assertEqual(out["counts"].get("family"), 2, out["counts"])
+                    self.assertTrue(out["new"])
+                    self.assertEqual(sorted(x["title"] for x in out["samples"]["family"]), sorted(said))
+                    self.store(pid, data, fmt)
+                    again = preview.report(data, preview.find(db, pid, fmt, data), jobs.summarise)
+                    self.assertNotIn("family", again["counts"], "already here: not counted as new")
+                    self.assertEqual(again["samples"]["family"], [])
+                    self.assertEqual(again["total"].get("family"), 2, "what the file holds")
+        finally:
+            db.close()
+        # the page counts and says it wherever an import's counts are said: the review's tiles and button (EXTRA and
+        # RECORDS), the result, Import history and the Undo (importCounts)
+        with open(os.path.join(ROOT, "www", "js", "import-jobs.js"), encoding="utf-8") as f:
+            js = f.read()
+        for want in (r'\["family", \["family history entry", "family history entries"\]', r'const RECORDS = new Set\(\[[^\]]*"family"',
+                     r'if \(c\.family\) out\.push\('):
+            self.assertTrue(re.search(want, js), want)
 
     def test_records_own_entries_and_hiding(self):
         pid = self.profile("Family (fictional)")

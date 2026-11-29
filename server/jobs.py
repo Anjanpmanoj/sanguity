@@ -748,7 +748,8 @@ def _read(db, jid, name, files, pid=None, options=None):
 
 def summarise(data):
     """What an import brought: events by kind (visible ones; lab results are counted as results), lab series and
-    results, and the first and last day it covers."""
+    results, the profile-wide lists' entries (allergies, problems, upcoming visits, payments, family history), and the
+    first and last day it covers."""
     kinds = collections.Counter(str(e.get("k")) for e in data["events"] if isinstance(e, dict) and not e.get("hidden"))
     labs = [s for s in data["labs"] if isinstance(s, dict)]
     days = [str(e.get("t"))[:10] for e in data["events"] if isinstance(e, dict) and e.get("t")]
@@ -765,7 +766,10 @@ def summarise(data):
     lists = {"allergies": sum(1 for p in probs if p.get("type") == "Allergy"),
              "problems": sum(1 for p in probs if p.get("type") != "Allergy"),
              "upcoming": sum(1 for u in data.get("upcoming") or [] if isinstance(u, dict)),
-             "payments": len(pays)}   # (#1163) a payments spreadsheet's, for Costs
+             "payments": len(pays),   # (#1163) a payments spreadsheet's, for Costs
+             # (#1201) a relative's family history: a file of only that was "Nothing to add", and with other records
+             # it was saved unsaid
+             "family": sum(1 for x in data.get("familyHistory") or [] if isinstance(x, dict))}
     counts.update({k: n for k, n in lists.items() if n})
     return {"counts": counts, "range": {"from": min(days), "to": max(days)} if days else None}
 
