@@ -25704,14 +25704,22 @@ def main():
             # "labs" opens Labs where it opens (#1026: as from another page; it was the charts here), whichever view it was
             # left in; "compare" Labs › Compare (#297)
             views452, home452 = {}, js("labsHome()")
-            for q in ("heatmap", "what you paid", "out of pocket", "journal", "compare", "chart", "labs"):
+            # #1198: each opened from an Overview tile, which the tab hides: focus then on the tab's heading (it fell to <body>)
+            focus1198 = {}
+            for q in ("heatmap", "what you paid", "out of pocket", "journal", "compare", "chart", "labs", "latest", "timeline", "medication", "body and activity"):
                 js("switchTab('overview')")
+                js("document.querySelector('#view-overview .tile')?.focus()")
                 pal(q)
                 first = js(marked)
                 ctx452 = js("document.querySelector('#palList [aria-selected=true] .pal-c')?.textContent")
                 page.keyboard.press("Enter")
                 settle(300)
-                views452[q] = [first, ctx452, js("[location.hash, state.tab]")]
+                if q in ("heatmap", "what you paid", "out of pocket", "journal", "compare", "chart", "labs"):
+                    views452[q] = [first, ctx452, js("[location.hash, state.tab]")]
+                focus1198[q] = [first and first[1], js("(a => [a.tagName, a.id, a.checkVisibility()])(document.activeElement)")]
+            check("…a records tab or view picked from an Overview tile (Labs' Heatmap, Compare, Latest, Timeline, Medications, Body and activity…): "
+                  "focus then on the tab's heading, not dropped to the page (#1198)",
+                  all(v[1] == ["H1", "tabTitle", True] for v in focus1198.values()), focus1198)
             js("costState.view = 'claims'; state.tlView = 'timeline'; switchTab('overview')")   # (the views as the checks after expect them)
             check("…views with an address are found by name, Enter opening them: “heatmap”, “what you paid”, “out of pocket”, “journal” (before Add's "
                   "Journal entry), “compare” (#297), “chart” Labs › Chart (#1160: Latest is Labs' first view), and “labs” Labs where it opens, whichever view it was left in (#452, #1026)",

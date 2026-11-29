@@ -250,7 +250,7 @@ const SgPalette = (() => {
     };
     return SgNav.TABS.map(t => document.getElementById("tab-" + t)).filter(a => a && !a.hidden).flatMap(a => {
       const t = a.id.slice(4), title = a.textContent.trim();
-      return [{icon: sgIcon(t), title, ctx: "Records tab", words: TAB_WORDS[t], go: FIRST_VIEW[t] ? open(a, t, FIRST_VIEW[t], "") : () => a.click()},
+      return [{icon: sgIcon(t), title, ctx: "Records tab", words: TAB_WORDS[t], go: open(a, t, FIRST_VIEW[t] || null, "")},   // (not a.click(): a View Transition draws the tab later, focus left behind, #1198)
         ...(all ? TAB_VIEWS.filter(v => v[0] === t).map(([, view, hash, vt, words, card]) => ({icon: sgIcon(t), title: vt, ctx: `Records tab › ${title}`, words,
           go: card && onRecords ? () => { pickTab(t, view); requestAnimationFrame(() => costJump(card)); } : open(a, t, view, hash)})) : [])];
     });
@@ -461,6 +461,10 @@ const SgPalette = (() => {
     if (!x) return;
     dlg.close();   // first: focus goes back to what had it, and the page is no longer inert
     x.go();
+    // what had focus hidden with the tab it was in (an Overview tile, a records tab or view picked, #1198: it fell to
+    // <body>), and nothing picked given it: on the tab's heading, the page's h1, which Tab goes on from into the tab
+    const a = document.activeElement, h = document.getElementById("tabTitle");
+    if (h && h.checkVisibility() && (!a || a === document.body || !a.checkVisibility())) { h.tabIndex = -1; h.focus({preventScroll: true}); }
   }
   input.addEventListener("input", () => { later = moved = false; draw(); });
   input.addEventListener("keydown", ev => {
