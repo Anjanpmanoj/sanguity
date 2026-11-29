@@ -1150,12 +1150,18 @@ class Anonymiser:
                     y = g("y6")
                     yy = int(y) if len(y) == 4 else (2000 + int(y) if int(y) < 50 else 1900 + int(y))
                     found.append((yy, self._month_no(g("n6")), int(g("d6"))))
+        # words or numbers beside the dates (and a time of day): "DOB 6/23/1978 MRN 00918273 per Dr. X"
+        more = not m and re.search(r"[A-Za-z\d]", re.sub(r"[T ]\d\d:\d\d(?::\d\d)?(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?", "",
+                                                         self.date_rx.sub("", s)))
         if self.collecting:
             self.births.update(found)
+            if more:
+                self.text(s, flag=False)
             return s
         if m:   # an HL7 timestamp, of any precision
             return self.hl7(s, birth=True)
-        return self.dates(s, dayfirst)
+        # cleaned as text, so the words go too; the date is still kept to the year, as pass 1 remembered it
+        return self.text(s, flag=False) if more else self.dates(s, dayfirst)
 
     def hl7(self, s, birth=False):
         """An HL7 timestamp (YYYY[MM[DD[HHMM[SS]]]][+-ZZZZ]) moved, keeping its precision."""

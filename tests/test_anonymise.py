@@ -548,13 +548,14 @@ class DateShift(unittest.TestCase):
         # fields named for a birth that hold no date are cleaned as text; a FHIR XML birthDate kept to the year
         self.write("person.xml", '<?xml version="1.0"?><Record><Person birthPlace="Pomfrey farm, call 503-555-0142" '
                    'dobSource="MRN 00918273, call 503-555-0142"><PlaceOfBirth>phone 503-555-0142</PlaceOfBirth>'
-                   '<BirthCertificateNumber>00918273</BirthCertificateNumber></Person></Record>')
+                   '<BirthCertificateNumber>00918273</BirthCertificateNumber></Person>'
+                   '<Person dobNote="DOB 3/17/1981 MRN 00918273 per Dr. Featherstonehaugh"/></Record>')
         self.write("patient.xml", '<?xml version="1.0"?><Patient xmlns="http://hl7.org/fhir"><id value="p1"/>'
                    '<birthDate value="1981-03-17"/></Patient>')
         dst = os.path.join(self.work, "out")
         rep = run(os.path.join(self.work, "in"), dst)
         text = "\n".join(t for _, t in texts(dst))
-        for v in ("00918273", "503-555-0142"):
+        for v in ("00918273", "503-555-0142", "Featherstonehaugh"):
             self.assertNotIn(v, text)
         self.assertNotIn("1981", text)
         self.assertNotIn("03-17", text)
@@ -562,6 +563,7 @@ class DateShift(unittest.TestCase):
         y = (date(1981, 3, 17) + timedelta(days=rep["offset_days"])).year
         self.assertEqual(text.count(f"{y}-01-01"), 5)
         self.assertEqual(text.count(f"01/01/{y}"), 1)
+        self.assertEqual(text.count(f"DOB 1/01/{y} MRN "), 1, "a birth date beside other words is kept to the year too")
 
     def test_a_dicom_uid_is_replaced(self):
         an = A.Anonymiser(seed=SEED)
