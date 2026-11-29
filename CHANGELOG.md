@@ -4172,6 +4172,10 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   server has restarted. New values are still tried, then kept once healthy. `#gen-restart` and the palette's words
   find each setting in its new place. The README, docs and deploy templates name each place as it is now (and no
   longer say to set in `.env` what's set in the app); a test fails when one names a place that doesn't exist.
+
+### Removed
+- The old single shared login (`auth/htpasswd`): sign-in is by account.
+
 ### Fixed
 - Costs: two payments of the same amount to the same payee a few days apart are counted as one only with evidence
   they're the same payment (typed in and from a file or records, the same day, or the same reference), paired one to
@@ -4182,6 +4186,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - An emergency contact added, moved or removed on About this person is no longer lost to a change made from a page that read the contacts before (#1206): the change is refused (409), saying so, and the contacts are shown again as saved, a contact being typed kept.
 - A double tap or double click on Save, Taken, Add or Enter pressed again no longer adds the entry twice (#1206: a schedule line, a dose, a bill, an insurance plan, your own medication, a follow-up, a journal entry, a family entry, a records request): the button is held while the change is on its way, on every page, and the server answers a create sent again with the same key, from the same sign-in, with the first one's reply, while the first is unanswered (the same typed again after it is answered is a new one).
 - Today's medication doses no longer log a dose a day early when the list was drawn before the person's midnight and tapped after it (#1206): the time is the tap's, day and time alike; a tap on a list whose day is over logs nothing and says so; and the list is drawn again when the day changes (the page left open, or brought back the next morning).
+- A blood type result is read only when its words say it plainly (#1192): "O Rh-positive" is O positive (it was read as O negative), and a result that says both Rh readings ("O POS, antibody screen NEG") or more than one ABO group is shown as reported, never guessed, under About this person and in the emergency card's suggestions.
+- The PDFs (the emergency card, the visit summary, the tax report) print a character their fonts lack as what it says (#1192): ⅓ is "1/3" (it printed "13"), μg "µg" (it printed "?g"), ㎍ "µg" (it printed "g"), ≠ "!=" (it printed "="), and "?" when nothing says it; the emergency card's editor says, before Download PDF, each character the printed card shows otherwise.
+- The emergency card is no longer saved over by a page that read it before it was changed elsewhere (#1192): Save is refused (409), saying so, with Load the saved card; and Download PDF reads the card again first, so a printed card's QR code is always of the card as it's saved.
 - A restore that keeps today's access no longer deletes every person's visit-summary questions draft: each is the
   backup's, kept for everyone who may still see the profile (#1189).
 - `server.manage reencrypt` writes the watch receiver's secrets file again with the newest key, as the app's start
@@ -4209,9 +4216,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Medications whose names differ only after a digit (Vitamin B12 and Vitamin B6), and a drug and its combination product (Amlodipine, Amlodipine-benazepril), are two medications, each current, no longer one with the other as an earlier dose; strengths of a name that starts with a form word (Potassium chloride ER 20 and 10 mEq) are one. Reminders, doses and your changes saved before are keyed as their medication is now, once at start-up and as an export from before is loaded (#1191).
 - Built-in HTTPS serves `/connect/return` (and the old `connect.html`) as nginx does: a connected source's sign-in
   on an install reached at that listener came back to a "Not Found" (#1188).
-- A blood type result is read only when its words say it plainly (#1192): "O Rh-positive" is O positive (it was read as O negative), and a result that says both Rh readings ("O POS, antibody screen NEG") or more than one ABO group is shown as reported, never guessed, under About this person and in the emergency card's suggestions.
-- The PDFs (the emergency card, the visit summary, the tax report) print a character their fonts lack as what it says (#1192): ⅓ is "1/3" (it printed "13"), μg "µg" (it printed "?g"), ㎍ "µg" (it printed "g"), ≠ "!=" (it printed "="), and "?" when nothing says it; the emergency card's editor says, before Download PDF, each character the printed card shows otherwise.
-- The emergency card is no longer saved over by a page that read it before it was changed elsewhere (#1192): Save is refused (409), saying so, with Load the saved card; and Download PDF reads the card again first, so a printed card's QR code is always of the card as it's saved.
 - A profile whose only records are payments (a payments spreadsheet uploaded, or payments typed in) opens again: the
   records' span counts each payment's day, as it counts a bill's, and a span with no day at all ends today (#1199).
 - A payments spreadsheet with both signs is read by the file as a whole: the sign most amounts have is money paid
@@ -4269,12 +4273,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   removing a passkey always says "Removed." (#1198).
 - Where you're signed in: each Sign out is named for its device, its address and when it was last active, and
   signing one out says which (#1198).
-- Two-factor sign-in's recovery codes, with larger text, go to one column where two don't fit side by side; they overlapped and ran past their box (#1204).
-- First-run setup's "Long enough" goes under the password's hint where it can't fit beside it; with larger text it ran off the card and the page scrolled sideways (#1204).
-- Calendar feed: Done leaves focus on Get a new address, and Turn off my feed and an owner's Turn off in the feeds' list on the next feed's Turn off or Create my calendar feed, not on the page (#1204).
-- Import history's category rules: Remove leaves focus on the next rule's Remove, else the heading once none is left, not on the page (#1204).
-- Removing a passkey with no other device signed in and no calendar feed says "Removed." too, now checked (#1204, fixed with #1198).
-- Costs: removing a plan year or a bill says "Removed the plan year from …" or "Removed the bill from …", and leaves focus on the next bill's Remove or the card's Add button, not only "Saving…" with focus on the heading (#1204).
 - Two-factor sign-in's recovery codes, with larger text, go to one column where two don't fit side by side; they
   overlapped and ran past their box (#1204).
 - First-run setup's "Long enough" goes under the password's hint where it can't fit beside it; with larger text it ran
@@ -4288,11 +4286,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Costs: removing a plan year or a bill says "Removed the plan year from …" or "Removed the bill from …", and leaves
   focus on the next bill's Remove or the card's Add button, not only "Saving…" with focus on the heading (#1204).
 
-### Removed
-- The old single shared login (`auth/htpasswd`): sign-in is by account.
 ### Security
-- An uploaded Apple Health export whose file isn't named export.xml (an iPhone in another language's, or a renamed one) is written again without sexual activity, and its cycle records while tracking is off, as an export.xml is (#1205).
-- Export everything with "Include the cycle records too" left unticked hands out each uploaded Apple Health export without its cycle records and basal body temperature, and its README says so: an upload kept while tracking is on held them (#1205).
 - A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than
   the backup's (made on another copy of the install, or a number given again by an older version), its members,
   share links, calendar feeds, notifications and phone secret no longer go to the backup's profile N, which comes
@@ -4331,8 +4325,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   people who ticked it, each for their own feed, never in another member's (a viewer's Minimal feed included); a
   save changes only the saver's own choice, one whose chooser can no longer view the profile ends, an owner can end
   anyone's, and one ticked before is its author's while nobody else has changed it since (#1194).
-- An uploaded Apple Health export whose file isn't named export.xml (an iPhone in another language's, or a renamed one) is written again without sexual activity, and its cycle records while tracking is off, as an export.xml is (#1205).
-- Turning cycle tracking off, or deleting what's kept, is carried on at the next start when a stop cut short its rewrite of the uploaded Apple Health exports, and a rewrite that fails (no room for the copy) is no longer passed over: the deletion isn't done until it is, the card says so and each start tries again; an upload whose rewrite fails isn't kept (#1205).
 - An uploaded Apple Health export whose file isn't named export.xml (an iPhone in another language's, or a renamed one) is written again without sexual activity, and its cycle records while tracking is off, as an export.xml is, and one an older version kept is written so once at the first start after updating; only an .xml that is an Apple Health export is read through, so an upload of thousands of a portal's .xml files finishes quickly (#1205).
 - Export everything with "Include the cycle records too" left unticked hands out each uploaded Apple Health export without its cycle records and basal body temperature, and an uploaded Sanguity export without its cycle/cycle.json, and its README says so: an upload kept while tracking is on held them (#1205).
 - Turning cycle tracking off, or deleting what's kept, is carried on at the next start when a stop cut short its rewrite of the uploaded Apple Health exports, and a rewrite that fails (no room for the copy) is no longer passed over: the deletion isn't done until it is, the card says so and each start tries again; an upload whose rewrite fails isn't kept; done again at a start, it leaves alone what was uploaded or imported after it was asked (#1205).
@@ -4342,13 +4334,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   saved, nothing is thrown away: the records and the form go out of sight, the text kept, and the page asks to sign in
   again in another tab, then shows the form again to save it (or leaves without saving, if asked to). Someone else
   signing in in the same browser doesn't bring the page back for them (#1202).
-
-
-
-
-
-
-
 
 ### Upgrade notes
 
