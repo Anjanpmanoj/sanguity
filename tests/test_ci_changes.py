@@ -131,6 +131,16 @@ class ReleaseNotes(unittest.TestCase):
         self.write("## [Unreleased]\n\n- y\n\n### Upgrade notes\n\nNothing.\n", {"next": "# x\n"})
         self.assertIn("isn't named for a version", self.check()[1])
 
+    def test_a_blank_line_inside_a_list_fails(self):
+        """(#1204) A blank line between two items makes the whole list loose, every item spaced out when rendered."""
+        tail = "\n### Upgrade notes\n\nNothing to do.\n"
+        self.write("## [Unreleased]\n\n## [1.2.0] - 2026-01-02\n\n### Fixed\n- one\n  more of one\n\n- two\n" + tail)
+        status, err = self.check()
+        self.assertEqual(status, 1)
+        self.assertIn("line 8: a blank line between two items of a list", err)
+        self.write("## [Unreleased]\n\n## [1.2.0] - 2026-01-02\n\n### Added\n- one\n\n### Fixed\n- two\n- three\n" + tail)
+        self.assertEqual(self.check(), (0, ""), "a blank line before a heading is not inside a list")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

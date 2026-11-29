@@ -102,6 +102,16 @@ def release_notes(version, repo=REPO, tag=None, unreleased=False):
     return text, []
 
 
+def loose_lists():
+    """A blank line between two items of one list makes the whole list loose: every item rendered as a spaced-out
+    paragraph, in the changelog and on a release page (#1204)."""
+    with open(PATH, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    return [f"line {i + 1}: a blank line between two items of a list spaces out the whole list; remove it"
+            for i in range(1, len(lines) - 1)
+            if not lines[i].strip() and re.match(r"(- |  +\S)", lines[i - 1]) and lines[i + 1].startswith("- ")]
+
+
 def check():
     errors, s = [], sections()
     if not s or s[0][0] != "Unreleased":
@@ -129,6 +139,7 @@ def check():
             errors.append(f"docs/release-notes/{name} isn't named for a version (X.Y.Z.md)")
         elif v not in versions:
             errors += release_notes(v, unreleased=True)[1]
+    errors += loose_lists()
     for e in errors:
         print(f"CHANGELOG.md: {e}", file=sys.stderr)
     return 1 if errors else 0

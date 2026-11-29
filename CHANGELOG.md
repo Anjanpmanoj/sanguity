@@ -1179,7 +1179,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   the bottom sheet (#262). While a record's details load it shows their shape, and a row of the Timeline's list grows
   into the drawer (a View Transition, where the browser has them and motion isn't reduced). Another record still
   opens in it without closing it.
-
 - **One sidebar for Sources, Sharing, Settings, Account and Admin** (#266): the four copies of it are one component
   (`sidebar.js`). Every page's sidebar has its search, which shows the parts of any group that mention what's typed
   or says that none does, with a button to clear it; its groups under labels; the group's title as the page's
@@ -2592,7 +2591,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   out-of-pocket editor its Paid with, Paid the claim and Save, each failing with "You're offline. This needs the
   server." Offline they're off now, a button saying "Needs the server: you're offline" as its tip and a field as its
   title, and a press or a form's submit does nothing.
-
 - **An ⓘ stays open, with focus, when its tab is drawn again, and each is named and worded for its place** (#447): an
   ⓘ drawn by a tab got a new id each time, so on Medications, the Overview, What you paid and the Journal a window
   resized, a phone turned or a dose logged dropped focus to the page and closed the words it had open. Its id now
@@ -4000,7 +3998,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   the restore can't write gets a plain message, nothing changed, not a Python traceback. Check a backup's rows table
   says the live data has changed since only when a count differs. The README names every Settings page with its part
   (Settings → Install → Backups, → You → Sign-in and security, → This person → About this person, and so on).
-
 - **A newcomer's first steps: setup and the guide** (#1103): setup says the code is also in `setup-code.txt` in the
   data folder (TrueNAS, or run from source); the guide's first records step says where an export comes from (MyChart,
   Apple Health's Export All Health Data, Blue Button), and shows an upload left at its review again after a reload, as
@@ -4275,6 +4272,18 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Import history's category rules: Remove leaves focus on the next rule's Remove, else the heading once none is left, not on the page (#1204).
 - Removing a passkey with no other device signed in and no calendar feed says "Removed." too, now checked (#1204, fixed with #1198).
 - Costs: removing a plan year or a bill says "Removed the plan year from …" or "Removed the bill from …", and leaves focus on the next bill's Remove or the card's Add button, not only "Saving…" with focus on the heading (#1204).
+- Two-factor sign-in's recovery codes, with larger text, go to one column where two don't fit side by side; they
+  overlapped and ran past their box (#1204).
+- First-run setup's "Long enough" goes under the password's hint where it can't fit beside it; with larger text it ran
+  off the card and the page scrolled sideways (#1204).
+- Calendar feed: Done leaves focus on Get a new address, and Turn off my feed and an owner's Turn off in the feeds'
+  list on the next feed's Turn off or Create my calendar feed, not on the page (#1204).
+- Import history's category rules: Remove leaves focus on the next rule's Remove, else the heading once none is left,
+  not on the page (#1204).
+- Removing a passkey with no other device signed in and no calendar feed says "Removed." too, now checked (#1204, fixed
+  with #1198).
+- Costs: removing a plan year or a bill says "Removed the plan year from …" or "Removed the bill from …", and leaves
+  focus on the next bill's Remove or the card's Add button, not only "Saving…" with focus on the heading (#1204).
 
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
@@ -4330,6 +4339,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   saved, nothing is thrown away: the records and the form go out of sight, the text kept, and the page asks to sign in
   again in another tab, then shows the form again to save it (or leaves without saving, if asked to). Someone else
   signing in in the same browser doesn't bring the page back for them (#1202).
+
 
 
 
