@@ -699,22 +699,29 @@ function billCard() {
    (server/taxreport.py). The year is the calendar year, or from the month the profile's setting costs.taxStart says
    (owners and editors change it here); its preview (total, how many, how many without a receipt) is the server's,
    so it's exactly what the zip holds. Facts only, with a word to check what counts with a tax adviser */
-const taxState = {year: null, seen: {}};   // the year picked; previews by "year/month"
+const taxState = {year: null, seen: {}, of: []};   // the year picked; previews by "year/month", of the records in of
+/* the previews fetched, for the records as they are now (#1199): any change to the payments or bills puts in new
+   records (store.js storeRecords) or a new out-of-pocket part (storePut "oop"), and the previews of the old are
+   dropped, so the line never says other figures than the zip */
+const taxSeen = () => {
+  if (taxState.of[0] !== DATA || taxState.of[1] !== DATA.oop) { taxState.of = [DATA, DATA.oop]; taxState.seen = {}; }
+  return taxState.seen;
+};
 const taxStart = () => Math.min(12, Math.max(1, Math.round(+(CFG.costs || {}).taxStart || 1)));
 const taxYearOf = (d, m) => +d.slice(0, 4) - (+d.slice(5, 7) < m ? 1 : 0);
 const taxLabel = (y, m) => m === 1 ? String(y) : `${y}–${String(y + 1).slice(2)}`;
 const MONTH_NAMES = Array.from({length: 12}, (_, i) => new Date(2026, i, 15).toLocaleDateString("en-US", {month: "long"}));
 async function taxPreview(y, m) {
-  const k = `${y}/${m}`, out = $("#taxSays");
-  if (!taxState.seen[k]) {
+  const k = `${y}/${m}`, out = $("#taxSays"), seen = taxSeen();
+  if (!seen[k]) {
     try {
       const r = await api(`profiles/${PROFILE.id}/costs/tax-report?year=${y}&preview=1`), j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : `${r.status}`);
-      taxState.seen[k] = j;
-    } catch (e) { if (out) sayIn(out, "Couldn't get the year's figures: " + e.message, true); return; }
+      seen[k] = j;
+    } catch (e) { if (out && seen === taxSeen()) sayIn(out, "Couldn't get the year's figures: " + e.message, true); return; }
   }
-  const j = taxState.seen[k];
-  if (!out || taxState.year !== y || taxStart() !== m) return;   // another picked since
+  const j = seen[k];
+  if (!out || taxState.year !== y || taxStart() !== m || seen !== taxSeen()) return;   // another picked since, or the records changed (its own preview follows)
   const n = k => `${k} payment${k === 1 ? "" : "s"}`;   // for care and for premiums apart, then both (#1163)
   out.textContent = `${fmtD(dayTs(j.from))} to ${fmtD(dayTs(j.to))}: ${usd2(j.care)} for care in ${n(j.careCount)} · ${usd2(j.premiums)} for premiums in ${n(j.premiumCount)}`
     + ` · ${usd2(j.total)} in ${n(j.count)} in all · ${j.receipts} with a receipt · ${j.missing} without one.`;

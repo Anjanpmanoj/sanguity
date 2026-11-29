@@ -20709,6 +20709,18 @@ def main():
             page.set_viewport_size({"width": 1400, "height": 900})
             page.select_option("#taxMonth", "1")
             page.wait_for_function("CFG.costs.taxStart === 1 && /Jan 1/.test(document.getElementById('taxSays')?.textContent || '')", timeout=10000)
+            # ...its line follows a change (#1199): the year's preview, kept for the page, is the records' as they are. One
+            # kept with other figures (99 payments) is what the line says; a change to the payments (a mark's reply,
+            # its out-of-pocket part new, as "These are two payments" puts in) and it says the server's again
+            js("y => { taxState.seen[y + '/1'] = {...taxState.seen[y + '/1'], careCount: 99}; renderCosts(); }", y1136)
+            page.wait_for_function("/in 99 payments/.test(document.getElementById('taxSays')?.textContent || '')", timeout=10000)
+            js("storePut('oop', {oop: structuredClone(DATA.oop)})")
+            try:
+                page.wait_for_function(f"/for care in {p1136['careCount']} payment/.test(document.getElementById('taxSays')?.textContent || '')", timeout=10000)
+            except Exception:
+                pass
+            check("…its line says the year's figures again after a change to the payments, not those fetched before it (#1199)",
+                  "99 payments" not in page.inner_text("#taxSays"), page.inner_text("#taxSays"))
             js("costState.view = 'claims'; renderCosts()")
             # ---- each card in the view it belongs to (#1127, #1128, #1136; #1163: the views replace "Further down"):
             # the plan years in the Summary, Payments and bills with its bills first, the tax-year report, then every
