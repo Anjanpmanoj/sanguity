@@ -649,6 +649,12 @@ jobs:
     if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # previous: the release before this commit. first: v0.1.0, from before the settings file (#1158), which every
+        # run upgraded from until 0.2.0-rc.1 was tagged: its .env is taken in once, and its older schema is migrated
+        from: [previous, first]
     env:
       COMPOSE_PROJECT_NAME: sanguity-upgrade
       BEFORE_RELEASES: 268e364eb313fd768d044f9d2a20dbee6e51e471   # the parent of #103: records in data.json, schema 9
@@ -660,6 +666,7 @@ jobs:
       - name: The previous release's code beside this one, and one set of folders for both
         run: |
           prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^ 2>/dev/null || echo "$BEFORE_RELEASES")
+          if [ "${{ matrix.from }}" = first ]; then prev=v0.1.0; fi
           echo "Upgrading from $prev: $(git log -1 --format='%h %s' "$prev")"
           git worktree add --detach "$RUNNER_TEMP/previous" "$prev"
           d="$RUNNER_TEMP/install"
@@ -685,7 +692,8 @@ jobs:
 
       - name: This commit, started on the same folders (the database is migrated as the app starts), with settings in .env
         run: |
-          # (#1158) settings an older install kept in .env: taken into the app once on this first start
+          # (#1158) settings an older install kept in .env: taken into the app once on this first start. After a release
+          # that keeps its settings in the app already (0.2.0-rc.1 on), the same lines are a change: ignored, and said
           printf 'SESSION_DAYS=20\nSHL_TIMEOUT=30\n' > .env
           docker compose up -d --build
           for i in $(seq 1 90); do curl -fsS -o /dev/null http://127.0.0.1:8730/api/healthz && break; sleep 2; done
@@ -713,6 +721,17 @@ jobs:
       - name: .env's settings taken in once, then a change to them ignored with a warning (#1158)
         run: |
           shown() { docker compose exec -T app python3 -m server.manage config show | tr -d '\r'; }
+          if [ -f "$RUNNER_TEMP/previous/server/server_settings.py" ]; then
+            # the previous release keeps its settings in the app: it took the environment in at its own first start, so
+            # .env's two lines, written for this start, are a change to them: each ignored with a warning, none taken in
+            shown | grep -E '^SESSION_DAYS .* 30 +the default$' || { echo ".env's SESSION_DAYS was taken in a second time"; shown; exit 1; }
+            for v in SESSION_DAYS SHL_TIMEOUT; do
+              docker compose logs app | grep -q "$v is set in the environment, but the settings file is where it" \
+                || { echo "no warning for $v set in .env"; exit 1; }
+            done
+            if docker compose logs app | grep -q 'Took these settings from the environment'; then echo "the environment was taken in a second time"; exit 1; fi
+            exit 0
+          fi
           shown | grep -E '^SESSION_DAYS .* 20 +saved in the app$' || { echo "SESSION_DAYS wasn't taken in"; shown; exit 1; }
           shown | grep -E '^SHL_TIMEOUT +30 +changed on the page' || { echo "SHL_TIMEOUT wasn't taken in"; shown; exit 1; }
           docker compose logs app | grep -q 'Took these settings from the environment' || { echo "the copy wasn't said"; exit 1; }
