@@ -4231,6 +4231,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   host or go around the proxy, and a trailing dot is dropped, so the block holds (#1188).
 - The old addresses (`account.html`, `admin.html`) no longer send the browser wherever their `#` says: only to
   the app's own pages and groups, so a link naming the install can't open someone else's page (#1188).
+- nginx's error log no longer writes a calendar feed's token (nor an upload's file name or a sign-in
+  code) to docker's logs when it refuses a request or can't reach the app: those locations keep no error log (#1188).
 
 ### Upgrade notes
 

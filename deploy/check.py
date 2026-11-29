@@ -241,6 +241,14 @@ def web_and_https():
           and "if ($sg_to_base) { return 302 /health.lab/; }" in got and "http://app:8000" not in got
           and got.index("map $request_uri") < got.index("\nserver {") < got.index("rewrite ^/health"), got[:400])
     check("docker/web.py: balanced braces in what it writes", got.count("{") == got.count("}"))
+    quiet = {loc: re.search(re.escape(loc) + r" \{[^}]*?error_log /dev/null crit;", got) is not None
+             for loc in ("location = /connect/return", r"location ~ ^/api/profiles/\d+/calendar\.ics$",
+                         "location = /api/share/view", r"location ~ ^/api/profiles/\d+/uploads/\d+/files$")}
+    check("nginx.conf, as docker/web.py writes it: the locations whose address carries a token, a sign-in code or a "
+          "file's name write no error log, whose lines hold the request's (#1188)", all(quiet.values()), quiet)
+    main_conf = open(os.path.join(ROOT, "docker", "nginx-main.conf"), encoding="utf-8").read()
+    check("docker/nginx-main.conf: no access log, and the error log only on the inherited stderr (#203, #1188)",
+          "access_log off;" in main_conf and re.findall(r"^\s*error_log\s+([^;]+);", main_conf, re.M) == ["stderr warn"])
     bad = [b for b in ("/a b", "/x;}", "/../etc", "api") if web.url_base({"good": {"URL_BASE": b}})]
     check("docker/web.py: a base that isn't one is never written into nginx's config", not bad, bad)
     check("docker/web.py: the base the app tries, else the good one's",

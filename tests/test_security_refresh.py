@@ -735,6 +735,32 @@ class Nginx(unittest.TestCase):
         with open(os.path.join(ROOT, "docker", "nginx-main.conf"), encoding="utf-8") as f:
             self.assertIn("access_log off;", f.read())   # the released image's main configuration
 
+    # (#1188) the locations whose request line carries a token, a sign-in code or a file's name
+    QUIET = (r"location = /connect/return", r"location ~ ^/api/profiles/\d+/calendar\.ics$", r"location = /api/share/view",
+             r"location ~ ^/api/profiles/\d+/uploads/\d+/files$")
+
+    def test_no_error_log_of_a_request_line_with_a_token(self):
+        """nginx's error log writes the request line (`request: "PROPFIND /api/profiles/1/calendar.ics?token=…"`) when
+        limit_except refuses one, or the app can't be reached: those locations log nowhere, at any level."""
+        with open(os.path.join(ROOT, "nginx.conf"), encoding="utf-8") as f:
+            conf = f.read()
+        blocks, cur, depth = {}, None, 0
+        for l in (l.split("#", 1)[0].strip() for l in conf.splitlines()):
+            if cur is None and l.startswith("location"):
+                cur, depth = l.split("{", 1)[0].strip(), 0
+                blocks[cur] = ""
+            if cur is not None:
+                blocks[cur] += l + "\n"
+                depth += l.count("{") - l.count("}")
+                if depth <= 0:
+                    cur = None
+        for loc in self.QUIET:
+            self.assertIn(loc, blocks)
+            self.assertRegex(blocks[loc], r"(^|\s)error_log /dev/null crit;", loc)
+        for loc, body in blocks.items():   # a location that refuses by method carries one, or names nothing secret
+            if "limit_except" in body and "ocr/languages" not in loc:
+                self.assertIn("error_log /dev/null crit;", body, loc)
+
 
 if __name__ == "__main__":
     try:
