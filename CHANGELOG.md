@@ -4272,6 +4272,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Two-factor sign-in's recovery codes, with larger text, go to one column where two don't fit side by side; they overlapped and ran past their box (#1204).
 - First-run setup's "Long enough" goes under the password's hint where it can't fit beside it; with larger text it ran off the card and the page scrolled sideways (#1204).
 - Calendar feed: Done leaves focus on Get a new address, and Turn off my feed and an owner's Turn off in the feeds' list on the next feed's Turn off or Create my calendar feed, not on the page (#1204).
+- Import history's category rules: Remove leaves focus on the next rule's Remove, else the heading once none is left, not on the page (#1204).
 
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
@@ -4327,6 +4328,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   saved, nothing is thrown away: the records and the form go out of sight, the text kept, and the page asks to sign in
   again in another tab, then shows the form again to save it (or leaves without saving, if asked to). Someone else
   signing in in the same browser doesn't bring the page back for them (#1202).
+
 
 
 

@@ -12625,6 +12625,29 @@ def main():
             page.click("#dbody .edited button[data-edit]")
             page.wait_for_function("typeof EV !== 'undefined' && EV.length > 0 && (DATA.edits || []).length === 0 && booted", timeout=20000)
             check("…and Undo puts it back in Chart activity", js("EV.find(e => e.title === 'Chart review').k === 'contact'"))
+            # #1204: two category rules (Chart review's and Telephone's), each removed by keyboard from Sources → Import
+            # history: focus on the rule left's Remove, then, the box gone, on the history's heading, or the page's where
+            # the history is alone in its group, its own hidden (focusNear; it fell to the page both times, the list drawn
+            # again without the button)
+            pid1204 = js("PROFILE.id")
+            made1204 = js("""pid => Promise.all(['Chart review', 'Telephone'].map(t => api(`profiles/${pid}/edits`, {method: 'POST',
+                body: JSON.stringify({action: 'kind', event: EV.find(e => e.title === t).id, k: 'visit', rule: true})}).then(r => r.status)))""", pid1204)
+            hp1204, rules1204 = page.context.new_page(), []   # (in a tab of its own: this one's left as it is)
+            try:
+                hp1204.goto(f"{base}/sources.html?profile={pid1204}#history")
+                hp1204.wait_for_function("document.querySelectorAll('#kindRuleList li').length === 2", timeout=10000)
+                for left in (1, 0):
+                    hp1204.focus("#kindRuleList li:first-child button")
+                    hp1204.keyboard.press("Enter")
+                    hp1204.wait_for_function(f"document.querySelectorAll('#kindRuleList li').length === {left}", timeout=10000)
+                    hp1204.wait_for_timeout(300)
+                    rules1204.append(hp1204.evaluate("(a => [a.tagName, a.id || a.textContent, a === document.querySelector('#kindRuleList button')])(document.activeElement)"))
+            finally:
+                hp1204.close()
+            check("Import history's category rules: Remove leaves focus on the rule left's Remove, then on the history's heading once none is "
+                  "left (#1204: it fell to the page)", made1204 == [201, 201] and rules1204[:1] == [["BUTTON", "Remove", True]]
+                  and rules1204[1:] in ([["H2", "historyTitle", False]], [["H1", "groupTitle", False]]),
+                  [made1204, rules1204])
             # ---- similar entries (#237): one rename for every physical therapy visit from the same source (not the claims of that name), undone at once
             before_pt = js("EV.filter(e => e.k === 'visit' && e.title === 'Physical therapy session').length")
             js("openEvent(EV.find(e => e.k === 'visit' && e.title === 'Physical therapy session'))")
