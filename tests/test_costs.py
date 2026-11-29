@@ -276,8 +276,14 @@ class Costs(unittest.TestCase):
         add(9, pay("2026-10-03", "Pine Dental", 90.0, "REF 4471"))
         add(10, pay("2026-11-02", "Oak Imaging", 50.0))                  # two files listing the same day
         add(11, pay("2026-11-02", "OAK IMAGING", 50.0))
-        data = {"imports": {**{str(i): {"format": "manual"} for i in (1, 2, 3, 4)},
-                            **{str(i): {"format": "payments-csv"} for i in (5, 6, 7, 8, 9, 10, 11)}},
+        add(12, pay("2026-06-28", "Elm Counseling", 20.0, "DEBIT CARD 4471"),   # two months' files, the card in every row
+            pay("2026-06-30", "Elm Counseling", 20.0, "DEBIT CARD 4471"))
+        add(13, pay("2026-07-02", "Elm Counseling", 20.0, "DEBIT CARD 4471"), pay("2026-07-04", "Elm Counseling", 20.0, "DEBIT CARD 4471"))
+        add(14, pay("2026-04-06", "Birch Physical Therapy", 30.0, "HSA card 1234"))   # typed, each with the same note
+        add(15, pay("2026-04-08", "Birch Physical Therapy", 30.0, "HSA card 1234"))
+        add(16, pay("2026-04-10", "Birch Physical Therapy", 30.0, "HSA card 1234"))
+        data = {"imports": {**{str(i): {"format": "manual"} for i in (1, 2, 3, 4, 14, 15, 16)},
+                            **{str(i): {"format": "payments-csv"} for i in (5, 6, 7, 8, 9, 10, 11, 12, 13)}},
                 "events": [], "costs": [], "outOfPocket": {"payments": pays}}
         db = dbm.connect()
         out = oop.annotate(db, 999999, data, imps)["oop"]
@@ -287,9 +293,11 @@ class Costs(unittest.TestCase):
         self.assertEqual(dup[3:7], [None, 3, None, None], "the typed one is the file's row of its day, and only that one")
         self.assertEqual(dup[7:11], [None, None, None, None], "two months' files: four payments")
         self.assertEqual(dup[11:15], [None, 11, None, 13], "the same reference; the same day in two files")
+        self.assertEqual(dup[15:19], [None, None, None, None], "a memo on every row of two files is no reference")
+        self.assertEqual(dup[19:22], [None, None, None], "a note typed on each payment is no reference")
         self.assertEqual((out["payments"][1]["twin"], out["payments"][3]["twin"]), (0, None),
                          "a payment that may be another is said so, to be marked the same")
-        self.assertEqual({y["start"]: y["paid"] for y in out["years"]}["2026-01-01"], 90 + 75 + 80 + 90 + 50)
+        self.assertEqual({y["start"]: y["paid"] for y in out["years"]}["2026-01-01"], 90 + 75 + 80 + 90 + 50 + 80 + 90)
 
     def test_8b_typed_in_separately_and_said_the_same(self):   # #1193
         """The same amount typed in to the same payee on three days, in three saves: three payments, the tax-year

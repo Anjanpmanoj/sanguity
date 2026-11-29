@@ -18,8 +18,8 @@ The same money can arrive two of those ways, so annotate() works out, for every 
 
   dup       a payment that is another one, arrived from another import: the same amount, within DUP_DAYS days, to
             a payee with a word in common (or no payee), and evidence it's the same one (#1193): they came different
-            ways (typed, a file, records), or are of the same day, or have the same reference (a memo with a digit);
-            paired one to one, the nearest first. The one from the earlier import is counted; this one is listed
+            ways (typed, a file, records), or are of the same day, or have the same reference (a memo with a digit,
+            from files or records, that only they carry: _refs); paired one to one, the nearest first. The one from the earlier import is counted; this one is listed
             beside it but not counted. A mark {"same": false} says they are two payments; {"same": true} says a
             payment is the one it may be (its "twin") without that evidence: the same copay typed in after each of
             three visits is three payments until a person says otherwise. In an export loaded (one import), payments
@@ -189,9 +189,28 @@ def _money(x):
 
 
 def _ref(p):
-    """A payment's reference, when its memo is one (has a digit: "Ref 4471", a check number), else None."""
+    """A payment's memo as a reference may be one (it has a digit: "Ref 4471", a check number), else None."""
     memo = " ".join(str(p.get("memo") or "").split()).lower()
     return memo if re.search(r"\d", memo) else None
+
+
+def _refs(out_p):
+    """The memos that tell one payment apart: each carried only by the same payment arriving again (#1193). A memo
+    is no reference when it is typed in (a note, "HSA card 1234", typed on each copay), when one import has it twice,
+    or when payments of other amounts or more than DUP_DAYS days apart carry it (a card's number on every row of a
+    bank's file, "DEBIT CARD 4471")."""
+    by = {}
+    for p in out_p:
+        ref = _ref(p["_p"])
+        if ref is not None:
+            by.setdefault(ref, []).append(p)
+    refs = set()
+    for ref, ps in by.items():
+        days = [p["_day"] for p in ps]
+        if (len(ps) >= 2 and all(p["src"] != "typed" for p in ps) and len({p["imp"] for p in ps}) == len(ps)
+                and len({round(p["_amt"], 2) for p in ps}) == 1 and None not in days and max(days) - min(days) <= DUP_DAYS):
+            refs.add(ref)
+    return refs
 
 
 def _same_payments(out_p):
@@ -201,7 +220,7 @@ def _same_payments(out_p):
     different ways (typed, a file, records), or are of the same day, or have the same reference, or a person marked
     one {"same": true}. Paired one to one, the nearest in time first: a payment counted takes at most one from each
     other import, and one that stands in for another is never folded in turn. The earlier import's is counted."""
-    cands = []
+    cands, refs = [], _refs(out_p)
     for a_n, a in enumerate(out_p):
         if a["_m"].get("same") is False or a["_day"] is None:
             continue
@@ -211,7 +230,7 @@ def _same_payments(out_p):
             gap = abs(a["_day"] - b["_day"])
             if abs(a["_amt"] - b["_amt"]) < 0.005 and gap <= DUP_DAYS and _alike(a["_p"].get("payee"), b["_p"].get("payee")):
                 ref = _ref(a["_p"])
-                sure = (a["src"] != b["src"] or gap == 0 or (ref is not None and ref == _ref(b["_p"]))
+                sure = (a["src"] != b["src"] or gap == 0 or (ref in refs and ref == _ref(b["_p"]))
                         or a["_m"].get("same") is True or b["_m"].get("same") is True)
                 cands.append((0 if sure else 1, gap, a["i"], b["i"], a, b))
     cands.sort(key=lambda t: t[:4])
