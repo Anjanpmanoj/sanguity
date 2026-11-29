@@ -101,8 +101,10 @@ def _text(v, n=200):
 
 
 def _compact(v):
+    """v to 3 decimals, a whole one as an int; one of 1e15 or more stays a float (#1186: 69294e296 as an int is 301
+    digits, so a small zip of them packed to hundreds of MB)."""
     v = round(v, 3)
-    return int(v) if v == int(v) else v
+    return int(v) if abs(v) < 1e15 and v == int(v) else v
 
 
 def _event(kind, start, end=None, **fields):
@@ -116,7 +118,8 @@ def _event(kind, start, end=None, **fields):
 
 def _recording(start, samples, rate, unit_factor, end=None, **fields):
     """(event, waveform or None) of one recording: samples in the source's unit, turned into µV."""
-    samples = [_compact(v * unit_factor) for v in samples[:MAX_SAMPLES]]
+    samples = [_compact(v) for v in (v * unit_factor for v in samples[:MAX_SAMPLES]) if abs(v) != float("inf")]
+    # (one finite in its unit, infinite in µV, is left out: never sent or kept as Infinity)
     if samples and rate and rate > 0:
         end = start + timedelta(seconds=len(samples) / rate)
     rate = _compact(rate) if rate else None

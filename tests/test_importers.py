@@ -266,6 +266,41 @@ print(grew // 1024)
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         self.assertLess(int(r.stdout.split()[-1]), 100, "MB this process grew by")
 
+    def test_ecg_huge_samples_stay_small(self):
+        """(#1186) a sample written "69294e296" stays a float, not a 301-digit whole number: four recordings of
+        200,000 such samples (a zip of under 2 MB) pack to a few MB and raise this process by well under 100 MB; one
+        that turns infinite in µV ("1e306" mV) is left out, not sent as Infinity."""
+        script = r"""
+import json, os, resource, shutil, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+from server import ecg, importers as reg
+d = tempfile.mkdtemp()
+shutil.copytree(sys.argv[2], d, dirs_exist_ok=True)
+ecgs = os.path.join(d, "apple_health_export", "electrocardiograms")
+for name in os.listdir(ecgs):
+    os.remove(os.path.join(ecgs, name))
+head = "Name,X\nRecorded Date,2023-01-0{} 08:15:04 -0400\nSample Rate,512 hertz\nLead,Lead I\nUnit,µV\n\n"
+for i in range(1, 5):
+    with open(os.path.join(ecgs, f"ecg_2023-01-0{i}.csv"), "w", encoding="utf-8") as f:
+        f.write(head.format(i) + "".join(f"{10000 * i + j}e296\n" for j in range(200_000)))
+files = reg.files_in(d)
+before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+waves = reg.in_child("server.importers:read", None, files, False)["data"]["watch"]["ecg_waves"]
+grew = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
+shutil.rmtree(d)
+assert len(waves) == 4, len(waves)
+packed = sum(len(json.dumps(w)) for w in waves.values())
+assert packed < 20_000_000, packed
+assert all(type(v) is float for v in ecg.waveform(next(iter(waves.values())))["samples"][:10])
+_, w = ecg.from_csv(head.replace("µV", "mV").format(5) + "1e306\n2\n")
+assert w["samples"] == [2000], w["samples"]
+print(grew // 1024)
+"""
+        src = os.path.join(FIXTURES, "importers", "apple-health", "ecg")
+        r = subprocess.run([sys.executable, "-I", "-c", script, ROOT, src], capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertLess(int(r.stdout.split()[-1]), 100, "MB this process grew by")
+
 
 class SanguityImporter(unittest.TestCase):
     def test_demo_data(self):
