@@ -158,13 +158,6 @@ def seal_everything(db):
         if v is not None and crypto.field_needs_resealing(v):
             dbm.meta_set(db, k, crypto.enc(crypto.dec(v)))
             fields += 1
-    # (#1189) the watch receiver's secrets file, which the app writes (watch_keys.publish) and the receiver reads
-    if os.path.isfile(config.WATCH_KEYS):
-        with open(config.WATCH_KEYS, "rb") as f:
-            stale = crypto.needs_resealing(f.read(8))
-        if stale:
-            crypto.write_file(config.WATCH_KEYS, crypto.read_file(config.WATCH_KEYS))
-            files += 1
     return {"files": files, "fields": fields}
 
 

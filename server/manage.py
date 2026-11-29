@@ -528,6 +528,10 @@ def _command(db, argv):
             sys.exit("The app is running: restart it instead (docker compose restart app), which re-encrypts as it starts.")
         atrest.check_key(db)
         done = atrest.seal_everything(db)
+        # (#1189) the receiver's secrets file, written again from the database with the newest key, as the app's start
+        # does: never read (it may be sealed with a key the key file no longer has)
+        from . import watch_keys
+        watch_keys.publish(db)
         print(f"Re-encrypted {done['files']} files and {done['fields']} database fields with the newest key "
               f"({crypto.current_key_id().hex()}).")
         print(_say_reencrypted(atrest.receiver_on_older_keys()))

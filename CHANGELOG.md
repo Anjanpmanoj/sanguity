@@ -4178,7 +4178,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 ### Fixed
 - A restore that keeps today's access no longer deletes every person's visit-summary questions draft: each is the
   backup's, kept for everyone who may still see the profile (#1189).
-- `server.manage reencrypt` re-encrypts the watch receiver's secrets file too, and no longer says older keys can be
+- `server.manage reencrypt` writes the watch receiver's secrets file again with the newest key, as the app's start does, and no longer says older keys can be
   removed while the receiver's files still need one: it says how many do and to restart the receiver first (or that
   it can't tell, without the receiver's folder); `setup new-key` says to restart the receiver as well (#1189).
 

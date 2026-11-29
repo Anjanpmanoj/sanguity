@@ -2060,7 +2060,7 @@ class Backups(unittest.TestCase):
 
 
     def test_zz_reencrypt_and_the_receivers_files(self):   # #1189; last: it rotates the key
-        """server.manage reencrypt re-encrypts the receiver's secrets file (the app writes it) with the rest, and says
+        """server.manage reencrypt writes the receiver's secrets file again (the app's; never read), and says
         an older key can go only once nothing the receiver keeps needs it: while its files are on an older key (only the
         receiver re-encrypts them, as it starts) it says to keep it and restart the receiver; with the receiver's
         folder out of sight it says it can't tell."""
@@ -2076,7 +2076,16 @@ class Backups(unittest.TestCase):
         store = rx.Store("")   # the receiver's files, sealed with today's key
         store.save()
         store.write_summary()
-        crypto.write_file(keys, b'{"version":1,"profiles":[]}')
+        # a secrets file sealed with a key the key file hasn't (one kept from another install's first start, put back
+        # by a restore): the app never reads it, it writes it again from the database, so it stops neither its start
+        # nor reencrypt
+        with open(keys, "wb") as f:
+            f.write(crypto.MAGIC + b"\xde\xad\xbe\xef" + os.urandom(40))
+        db = dbm.connect()
+        try:
+            atrest.seal_everything(db)   # as the app's start does, before watch_keys.publish
+        finally:
+            db.close()
         crypto.add_key(config.KEY_FILE)
         crypto.keyring.reset()
 
@@ -2087,7 +2096,8 @@ class Backups(unittest.TestCase):
             return out.getvalue()
         said = reencrypt()
         with open(keys, "rb") as f:
-            self.assertFalse(crypto.needs_resealing(f.read(8)), "the receiver's secrets file is the app's to re-encrypt")
+            self.assertFalse(crypto.needs_resealing(f.read(8)), "the receiver's secrets file is the app's to write again")
+        self.assertIn("profiles", json.loads(crypto.read_file(keys)))
         self.assertNotIn("can now be removed", said)
         self.assertRegex(said, r"Keep the older keys for now: [1-9]\d* of the watch receiver's files")
         self.assertIn("docker compose restart receiver", said)
