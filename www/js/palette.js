@@ -462,9 +462,10 @@ const SgPalette = (() => {
     dlg.close();   // first: focus goes back to what had it, and the page is no longer inert
     x.go();
     // what had focus hidden with the tab it was in (an Overview tile, a records tab or view picked, #1198: it fell to
-    // <body>), and nothing picked given it: on the tab's heading, the page's h1, which Tab goes on from into the tab
-    const a = document.activeElement, h = document.getElementById("tabTitle");
-    if (h && h.checkVisibility() && (!a || a === document.body || !a.checkVisibility())) { h.tabIndex = -1; h.focus({preventScroll: true}); }
+    // <body>), and nothing picked given it: on the tab's own link, in sight in the bar (switchTab, SgNav.fit), as one
+    // picked under More is; not the h1, which is visually hidden, its focus unseen (WCAG 2.4.7)
+    const a = document.activeElement, t = document.getElementById("tab-" + state.tab);
+    if (t && t.checkVisibility() && (!a || a === document.body || !a.checkVisibility())) t.focus({preventScroll: true});
   }
   input.addEventListener("input", () => { later = moved = false; draw(); });
   input.addEventListener("keydown", ev => {

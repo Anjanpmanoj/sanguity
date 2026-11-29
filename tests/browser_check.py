@@ -15564,6 +15564,19 @@ def main():
             saved1198.append(js("document.activeElement.id"))
             check("…saved by Enter in its name, or by its Save, focus then on the picker (#1198: the form drawn away, it fell to the page)",
                   saved1198 == ["viewPick", "viewPick"], saved1198)
+            # #1198: a refused save keeps its form, with the name typed in it (it showed the current view's), and its focus
+            refuse1198 = "**/settings/trends.views"
+            page.route(refuse1198, lambda route: route.fulfill(status=400, content_type="application/json", body='{"detail": "Nope."}'))
+            page.click("#viewSaveOpen")
+            page.fill("#viewName", "Typed name")
+            page.click("#viewSave")
+            page.wait_for_function("document.querySelector('#tvBox .tv-msg')?.textContent.includes('Nope.')", timeout=10000)
+            page.unroute(refuse1198)
+            kept1198 = js("[document.getElementById('viewName')?.value, document.activeElement.id, CFG.trends.views.length]")
+            check("…a refused save keeps its form with the name typed in it, and its focus (#1198: it showed the charted view's name)",
+                  kept1198 == ["Typed name", "viewSave", 2], kept1198)
+            page.press("#viewName", "Escape")
+            settle(200)
             page.select_option("#viewPick", "CBC (browser check)")
             settle(300)
             charted = js("[...document.querySelectorAll('#charts .chart .name')].map(n => n.textContent)")
@@ -25704,7 +25717,7 @@ def main():
             # "labs" opens Labs where it opens (#1026: as from another page; it was the charts here), whichever view it was
             # left in; "compare" Labs › Compare (#297)
             views452, home452 = {}, js("labsHome()")
-            # #1198: each opened from an Overview tile, which the tab hides: focus then on the tab's heading (it fell to <body>)
+            # #1198: each opened from an Overview tile, which the tab hides: focus then on the tab's link, in sight (it fell to <body>)
             focus1198 = {}
             for q in ("heatmap", "what you paid", "out of pocket", "journal", "compare", "chart", "labs", "latest", "timeline", "medication", "body and activity"):
                 js("switchTab('overview')")
@@ -25716,10 +25729,10 @@ def main():
                 settle(300)
                 if q in ("heatmap", "what you paid", "out of pocket", "journal", "compare", "chart", "labs"):
                     views452[q] = [first, ctx452, js("[location.hash, state.tab]")]
-                focus1198[q] = [first and first[1], js("(a => [a.tagName, a.id, a.checkVisibility()])(document.activeElement)")]
+                focus1198[q] = [first and first[1], js("(a => [a.id, 'tab-' + state.tab, (r => r.width > 1 && r.height > 1)(a.getBoundingClientRect()) && a.checkVisibility()])(document.activeElement)")]
             check("…a records tab or view picked from an Overview tile (Labs' Heatmap, Compare, Latest, Timeline, Medications, Body and activity…): "
-                  "focus then on the tab's heading, not dropped to the page (#1198)",
-                  all(v[1] == ["H1", "tabTitle", True] for v in focus1198.values()), focus1198)
+                  "focus then on the tab's own link, in sight (not the visually hidden h1, #1198 review), not dropped to the page (#1198)",
+                  all(v[1][0] == v[1][1] and v[1][2] for v in focus1198.values()), focus1198)
             js("costState.view = 'claims'; state.tlView = 'timeline'; switchTab('overview')")   # (the views as the checks after expect them)
             check("…views with an address are found by name, Enter opening them: “heatmap”, “what you paid”, “out of pocket”, “journal” (before Add's "
                   "Journal entry), “compare” (#297), “chart” Labs › Chart (#1160: Latest is Labs' first view), and “labs” Labs where it opens, whichever view it was left in (#452, #1026)",

@@ -4262,9 +4262,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Forced colours: a selected option, the records tab shown and a pressed button keep the system's highlight while the
   pointer is over them (their label was 1.1:1) (#1197).
 - A payment's "These are two payments" leaves focus on the editor's Save, not on the page (#1198).
-- Saving a Labs view leaves focus on the views picker, not on the page; a refused save keeps it in the form (#1198).
+- Saving a Labs view leaves focus on the views picker, not on the page; a refused save keeps it in the form, with the name typed (#1198).
 - A records tab or view picked in the command palette from inside another tab (an Overview tile) puts focus on the
-  tab's heading, not on the page (#1198).
+  tab's link in the bar, where it can be seen, not on the page (#1198).
 - Turning off two-factor sign-in says so, with how many other devices it signed out (its reply now counts them), and
   removing a passkey always says "Removed." (#1198).
 - Where you're signed in: each Sign out is named for its device, its address and when it was last active, and
