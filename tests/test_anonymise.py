@@ -905,6 +905,23 @@ class Pieces(unittest.TestCase):
         self.assertIn(f"report-{n}a", out[0])
         self.assertIn(f"lab-{n}T09:30:00Z", out[0])
 
+    def test_a_year_is_never_an_identifier(self):
+        """A year in a code (Nov-2026, INV-2026-0042) or a resource's id "2026" leaves ISO dates of that year whole."""
+        an = A.Anonymiser(seed=SEED)
+        docs = [{"resourceType": "Observation", "id": "2026", "effectiveDateTime": "2026-11-28",
+                 "code": {"text": "Statement Nov-2026: visit of 2026-11-28, next 2026-12-05"}},
+                {"resourceType": "DocumentReference", "id": "d1", "date": "2026-11-28T09:30:12Z",
+                 "description": "INV-2026-0042: visit of 2026-11-28, ref-2026-A"}]
+        for d in docs:
+            an.json_doc(d)
+        an.finish_collecting()
+        out = json.dumps([an.json_doc(d) for d in docs])
+        n, n2 = date(2026, 11, 28) + an.offset, date(2026, 12, 5) + an.offset
+        self.assertNotIn("11-28", out)
+        self.assertNotIn("12-05", out)
+        self.assertEqual(out.count(str(n)), 4, out)
+        self.assertIn(f"next {n2}", out)
+
     def test_names(self):
         an = self.an
         for s in ("Ellis, Rowan J", "DR. AVERY LIN", "Jordan Pike, RN"):

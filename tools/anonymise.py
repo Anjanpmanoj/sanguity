@@ -163,13 +163,14 @@ ORG_KINDS = "(?:" + "|".join(k.replace(" ", r"\s+") for k in sorted(_KINDS + [k.
 TEXT_RULES = [
     ("URI", r"(?i:data):[A-Za-z0-9.+/-]*(?:;[A-Za-z0-9=.+-]+)*,[A-Za-z0-9+/=%._~-]*"),   # an inline picture or file
     ("EM", r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"),
-    ("KID", None),   # known identifiers too short for the shapes below (pass 2 only)
     ("KPH", None),   # known addresses and other phrases (pass 2 only)
     ("IP", r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)"),   # IPv4
     ("SSN", r"(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])"),
     ("PH", r"(?<![\w+])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?![\d-])"
            r"|(?<![\w+])\+\d{1,3}(?:[\s.-]?\(?\d{1,4}\)?){2,5}(?![\d-])"),
 ] + DATES + [
+    ("KID", None),   # known identifiers too short for the shapes below (pass 2 only); after the dates, so a
+                     # year that is also an identifier ("2026") never takes the head of 2026-11-28
     ("LID", rf"(?<![A-Za-z])(?P<lid_t>{ID_LABELS})(?P<lid_s>\s*[:#]?\s*)(?P<lid_v>(?=[A-Za-z0-9-]*\d)[A-Za-z0-9][A-Za-z0-9-]{{3,}})"),
     ("HON", rf"(?<![A-Za-z])(?P<hon_t>(?:Dr|Mr|Mrs|Ms|Mx|Miss|Prof|Dear|DR|MR|MRS|MS|MISS|PROF|DEAR)\.?\s+)(?P<hon_n>{NAMES})"),
     ("CRD", rf"(?<![A-Za-z])(?P<crd_n>{NAMEWORD}(?:\s+(?:[A-Z]\.|{NAMEWORD})){{1,2}})(?P<crd_t>{CRED})"),
@@ -1313,6 +1314,8 @@ class Anonymiser:
                 out.append(p)
             elif DATE_RE.fullmatch(p):
                 out.append(self.dates(p))
+            elif re.fullmatch(YEAR, p):   # a year alone (Nov-2026, INV-2026-0042) is no identifier
+                out.append(p)
             elif (not self.collecting and p in self.ids) or (sum(c.isdigit() for c in p) >= 4 and not UNIT_NUMBER.match(p)):
                 out.append(self.ident(p))
             else:
