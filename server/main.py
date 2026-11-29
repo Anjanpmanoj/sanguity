@@ -828,7 +828,7 @@ def login_passkey(body: PasskeyFinish, request: Request, response: Response, db=
     """Sign in with a passkey: the step after the password or the sign-in provider (with the ticket), or on its own."""
     if not body.ticket:
         _oidc_only(db, request, "passkey")
-    keys = (sec.key("ip", "passkey", _client_ip(request)),)
+    keys = sec.passkey_keys(_client_ip(request), _known_device(request, db, None, any_account=True))
     if (w := sec.throttle.wait(*keys)):
         _audit("login.throttled", request, step="passkey")
         raise HTTPException(429, f"Too many failed sign-ins. Try again in {w} seconds.", headers={"Retry-After": str(w)})
@@ -840,6 +840,9 @@ def login_passkey(body: PasskeyFinish, request: Request, response: Response, db=
     try:
         uid, name = passkeys.authenticate(db, body.state[:200], body.credential, ticket=(body.ticket or "")[:200] or None)
     except passkeys.PasskeyError as e:
+        if not e.counted:   # (#1187's review) a state that matches nothing: not counted, nor kept as a failed sign-in
+            _audit("login.refused", request, warn=False, step="passkey", reason=str(e)[:200])
+            raise
         sec.throttle.fail(*keys)
         if body.ticket:
             _tickets.failed(body.ticket[:200])
@@ -862,7 +865,7 @@ def login_passkey(body: PasskeyFinish, request: Request, response: Response, db=
 
 def _known_device(request, db, u, any_account=False):
     """The device-cookie hash, when this browser has signed in to account u before (any_account: to any account,
-    for a return from the sign-in provider, which says whose only after it's counted); else None."""
+    for a return from the sign-in provider or a passkey, which say whose only after it's counted); else None."""
     token = request.cookies.get(config.DEVICE_COOKIE)
     if not (u or any_account) or not token or len(token) > 200:
         return None
@@ -1049,13 +1052,14 @@ def reauth_passkey_options(request: Request, s=Depends(user), db=Depends(get_db)
 def reauth_passkey(body: PasskeyFinish, request: Request, s=Depends(user), db=Depends(get_db)):
     """The fresh check with one of the account's own passkeys, which must verify the person (#930: a PIN or a
     fingerprint, as the password it stands in for would; a tap alone on a key left plugged in isn't enough)."""
-    keys = (sec.key("ip", "passkey", _client_ip(request)),)
+    keys = sec.passkey_keys(_client_ip(request), uid=s["id"])
     if (w := sec.throttle.wait(*keys)):
         raise HTTPException(429, f"Too many failed tries. Try again in {w} seconds.", headers={"Retry-After": str(w)})
     try:
         uid, _ = passkeys.authenticate(db, body.state[:200], body.credential, fresh=True)
     except passkeys.PasskeyError as e:
-        sec.throttle.fail(*keys)
+        if e.counted:
+            sec.throttle.fail(*keys)
         _audit("reauth.fail", request, s, action="fresh check", step="passkey", reason=str(e)[:200])
         raise
     if uid != s["id"]:   # the state was issued for this account's passkeys, so this can't happen

@@ -282,6 +282,15 @@ def oidc_keys(address, device=None):
     return (key("pair", "oidc", device),) if device else (key("ip", "oidc", address),)
 
 
+def passkey_keys(address, device=None, uid=None):
+    """Throttle keys for a passkey's answer (#1187's review), as oidc_keys: a browser that has signed in here before
+    (device) counts on its own, any other with its address; the fresh check (uid, the signed-in account) on that
+    account at this address, so no one else's failures behind the same address hold up a signed-in session's."""
+    if uid is not None:
+        return (key("pair", "passkey", uid, address),)
+    return (key("pair", "passkey", device),) if device else (key("ip", "passkey", address),)
+
+
 class SignInThrottle(Throttle):
     """Sign-in's, and a signed-in session's password checks (#1001): an admin may lower each kind's free failures in
     Settings → Install → Accounts and sign-in → Sign-in rules (settings.py's security.tries*), read at each failure, never above FREE."""

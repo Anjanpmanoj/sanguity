@@ -1299,6 +1299,53 @@ class Api(unittest.TestCase):
         self.assertEqual(client().post("/api/setup", json={"code": "WRONG-CODE", "username": "x", "password": "y" * 16},
                                        headers=H).status_code, 409)   # nor setup by "setup"'s (set up already: 409, not 429)
 
+    def test_made_up_passkey_answers_dont_count_and_a_known_browser_counts_on_its_own(self):   # #1187's review
+        """As a return from the sign-in provider: everyone behind one reverse proxy has its address, so a passkey's
+        answer whose state matches nothing isn't counted (nor kept as a failed sign-in), a browser that has signed in
+        here before counts its own failures, and the fresh check counts on the signed-in account."""
+        from server import accounts
+        pw = "kim keeps a long passphrase too"
+        db = dbm.connect()
+        if not db.execute("SELECT 1 FROM users WHERE username='kim1187'").fetchone():
+            accounts.create(db, "kim1187", password=pw)
+        db.close()
+        kim, key = client(), SoftKey()
+        self.assertEqual(kim.post("/api/login", json={"username": "kim1187", "password": pw}, headers=H).status_code, 200)
+        self.add_passkey(kim, pw, key)   # her browser is known now (sg_device), and her second step is the passkey
+        sec.throttle.clear(*list(sec.throttle._fails))
+        failures = lambda: dbm.connect().execute("SELECT COUNT(*) FROM signin_failures").fetchone()[0]  # noqa: E731
+        kept, stranger = failures(), client()
+        for i in range(25):
+            r = stranger.post("/api/login/passkey", json={"state": f"made-up-{i}", "credential": {}}, headers=O)
+            self.assertEqual(r.status_code, 401, r.text)
+        self.assertEqual(failures(), kept, "not kept as failed sign-ins: anyone could add them without limit")
+        self.assertEqual(sec.throttle._fails, {}, "nor counted")
+        for _ in range(20):   # real states, answered by a passkey not registered here: counted with the address
+            o = stranger.post("/api/login/passkey/options", json={}, headers=O).json()
+            r = stranger.post("/api/login/passkey", json={"state": o["state"], "credential": SoftKey().get(o["options"])}, headers=O)
+            self.assertEqual(r.status_code, 401, r.text)
+        o = client().post("/api/login/passkey/options", json={}, headers=O).json()
+        self.assertEqual(client().post("/api/login/passkey", json={"state": o["state"], "credential": key.get(o["options"])},
+                                       headers=O).status_code, 429, "a browser not known here: held up with its address")
+        t = kim.post("/api/login", json={"username": "kim1187", "password": pw}, headers=H).json()["ticket"]
+        o = kim.post("/api/login/passkey/options", json={"ticket": t}, headers=O).json()
+        r = kim.post("/api/login/passkey", json={"state": o["state"], "credential": key.get(o["options"]), "ticket": t}, headers=O)
+        self.assertEqual(r.status_code, 200, "her own browser's second step: counted on its own")
+        o = kim.post("/api/login/passkey/options", json={}, headers=O).json()
+        r = kim.post("/api/login/passkey", json={"state": o["state"], "credential": key.get(o["options"])}, headers=O)
+        self.assertEqual(r.status_code, 200, "and a passkey on its own")
+        o = kim.post("/api/me/reauth/passkey/options", headers=O).json()
+        r = kim.post("/api/me/reauth/passkey", json={"state": o["state"], "credential": key.get(o["options"])}, headers=O)
+        self.assertEqual(r.status_code, 200, "and the fresh check, on her account")
+        for _ in range(5):   # her own browser's failures still wait
+            o = kim.post("/api/login/passkey/options", json={}, headers=O).json()
+            self.assertEqual(kim.post("/api/login/passkey", json={"state": o["state"], "credential": SoftKey().get(o["options"])},
+                                      headers=O).status_code, 401)
+        o = kim.post("/api/login/passkey/options", json={}, headers=O).json()
+        self.assertEqual(kim.post("/api/login/passkey", json={"state": o["state"], "credential": key.get(o["options"])},
+                                  headers=O).status_code, 429)
+        sec.throttle.clear(*list(sec.throttle._fails))
+
     def test_short_idle_timeout_keeps_active_sessions(self):
         db = dbm.connect()
         if not db.execute("SELECT 1 FROM users WHERE username='idle'").fetchone():

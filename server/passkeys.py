@@ -36,9 +36,10 @@ STALE = ("That passkey isn't registered here: it was probably removed under Sett
 
 
 class PasskeyError(Exception):
-    def __init__(self, message, status=400):
+    def __init__(self, message, status=400, counted=True):
         super().__init__(message)
         self.status = status
+        self.counted = counted   # (#1187's review) False: a state that matches nothing, which the throttle doesn't count
 
 
 def _own(host):
@@ -100,8 +101,8 @@ class _Challenges:
     def take(self, token):
         with self._lock:
             c = self._c.pop(sec.token_hash(token or ""), None)
-        if not c or c["expires"] <= dbm.now():
-            raise PasskeyError("That took too long. Try again.", 401)
+        if not c or c["expires"] <= dbm.now():   # (not counted: a state can't be guessed, and is used up)
+            raise PasskeyError("That took too long. Try again.", 401, counted=False)
         return c
 
 
