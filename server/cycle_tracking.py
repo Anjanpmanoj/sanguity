@@ -311,8 +311,8 @@ def strip_old(db):
     """At start-up (main.py), once for each upload: strip_uploads over the uploads an older version kept as they came
     (#555: before it, an Apple Health export.xml was kept with its sexual activity, and its cycle records whatever
     tracking was), or that a backup made by one brings back: sexual activity always, cycle records and basal body
-    temperature where tracking is off. The uploads there at the first start that has this (up to the highest id given
-    then) are each read once, in order, the meta row saying how far it got, so a stop part-way goes on from there and a
+    temperature where tracking is off, or was when it was made (before it was last turned on, or before the latest
+    deletion asked: _kept_on). The uploads there at the first start that has this (up to the highest id given then) are each read once, in order, the meta row saying how far it got, so a stop part-way goes on from there and a
     later start reads none; an upload finished since was written so as it was finished. The row is in the database the
     uploads are, so a backup restored from before it has none, and its uploads are read at the next start. Returns how
     many records were left out; one that fails is said, and the next start goes on from it (#1205). The mark is
@@ -326,10 +326,10 @@ def strip_old(db):
         upto, done = db.execute("SELECT COALESCE(MAX(id), 0) FROM uploads").fetchone()[0], 0
         dbm.meta_set(db, STRIPPED, f"{upto}:0")
     n = 0
-    for r in db.execute("SELECT id, profile_id FROM uploads WHERE state='ready' AND id>? AND id<=? ORDER BY id",
+    for r in db.execute("SELECT id, profile_id, created FROM uploads WHERE state='ready' AND id>? AND id<=? ORDER BY id",
                         (done, upto)).fetchall():
         try:
-            n += strip_uploads(db, r["profile_id"], r["id"], on=is_on(db, r["profile_id"]))
+            n += strip_uploads(db, r["profile_id"], r["id"], on=_kept_on(db, r["profile_id"], r["created"]))
         except NotRewritten as e:   # (#1205) not passed over: said, and the next start goes on from this one
             print(f"{e.said} It's tried again at the next start.", flush=True)
             return n
@@ -337,6 +337,17 @@ def strip_old(db):
     if done < upto:
         dbm.meta_set(db, STRIPPED, f"{upto}:{upto}")
     return n
+
+
+def _kept_on(db, pid, created):
+    """(strip_old) Whether an upload an older version kept may hold cycle records: only one made while tracking is on as
+    it is now, after it was last turned on ("since") and after the latest deletion asked ("purge_at"), each strictly
+    (the same second can't be told apart). One made before (while it was off, or before a deletion the older version
+    said was done but didn't write it again: another file name, a rewrite it passed over) holds none (#1205)."""
+    v = setting(db, pid)
+    since, purged = v.get("since"), v.get("purge_at")
+    return bool(v.get("on")) and isinstance(since, int) and created > since and \
+        (not isinstance(purged, int) or created > purged)
 
 
 def _left_out(on):
