@@ -597,6 +597,52 @@ class InTheRecords(unittest.TestCase):
         finally:
             db.close()
 
+    def test_undo_of_removing_your_own_keeps_its_times_started_again(self):   # #1191
+        """Removing your own medication that was stopped and started again (taken now), then Undo: it comes back with
+        the times it was started again, current as it was, not stopped at its first stop."""
+        from server import profiles
+        db = dbm.connect()
+        uid = db.execute("SELECT id FROM users WHERE username='robin'").fetchone()[0]
+        pid = profiles.create_profile(db, "Undo keeps again (fictional)", owner_id=uid)
+        db.close()
+        p = f"/api/profiles/{pid}"
+        r = self.c.post(p + "/medications/own", headers=H, json={"name": "Calmora", "dose": "1 tablet", "start": "2025-01-10", "status": "Active"})
+        self.assertEqual(r.status_code, 201, r.text)
+        key = r.json()["key"]
+        for path, body in (("stopped", {"day": "2025-03-01", "reason": "stomach"}), ("again", {"day": "2025-04-01"}),
+                           ("stopped", {"day": "2025-05-01"}), ("again", {"day": "2025-06-01"})):
+            self.assertEqual(self.c.post(f"{p}/medications/{path}", headers=H, json={"key": key, **body}).status_code, 200, path)
+
+        def spans():
+            (m,) = self.c.get(p + "/data").json()["medications"]
+            return [(s["from"], s["to"], s["open"]) for s in m["spans"]]
+        before = spans()
+        self.assertEqual(before, [("2025-01-10", "2025-03-01", False), ("2025-04-01", "2025-05-01", False), ("2025-06-01", None, True)])
+        (eid,) = [x["id"] for x in self.c.get(p + "/medications/entries").json()["entries"]]
+        r = self.c.delete(f"{p}/medications/own/{eid}", headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        gone = r.json()["removed"]
+        self.assertEqual(len(gone["again"]), 2)
+        r = self.c.post(p + "/medications/own", headers=H, json=gone)   # Undo, as medmine.js posts it
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertEqual(spans(), before, "back with the times it was started again, taken now")
+        (row,) = self.c.get(p + "/medications/entries").json()["entries"]
+        self.assertEqual(row["again"], gone["again"])
+        # what isn't a time it was started again is refused; a new entry (no key) takes none
+        db = dbm.connect()
+        with dbm.transaction(db):
+            db.execute("DELETE FROM med_entries WHERE profile_id=?", (pid,))
+        db.close()
+        self.assertEqual(self.c.post(p + "/medications/own", headers=H, json={**gone, "again": [{"from": "2025-04-01", "to": "2025-03-01"}]}).status_code, 400)
+        r = self.c.post(p + "/medications/own", headers=H, json={k: v for k, v in gone.items() if k != "key"})
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertNotIn("again", self.c.get(p + "/medications/entries").json()["entries"][0], "only an Undo brings them")
+        db = dbm.connect()
+        try:
+            profiles.delete_profile(db, pid)
+        finally:
+            db.close()
+
     def test_the_days_between_the_times_it_was_taken(self):   # #1161
         """Started again after it stopped: the days between give no dose. Its schedule's counts don't take them as
         missed, the doses a day gives are none on them, the calendar feed starts its event on the day it was started

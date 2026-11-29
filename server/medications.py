@@ -509,16 +509,18 @@ def _drop(db, pid, eid):
     records._bump(db, pid)
 
 
-def add_own(db, pid, who, fields, key=None):
-    """A new own entry (check()'d fields). key: the one it had, its removal undone (when no entry has it now). Call
-    inside a transaction. -> its id"""
+def add_own(db, pid, who, fields, key=None, again=()):
+    """A new own entry (check()'d fields). key: the one it had, its removal undone (when no entry has it now), with
+    again: the times it was started again (check_again()'d, #1191), so it's back as it was. Call inside a transaction.
+    -> its id"""
     import secrets
     if key is not None:
         if not (isinstance(key, str) and _OWN_KEY.match(key)):
             raise EntryError("That isn't an entry of your own to put back.")
         if any(b.get("key") == key for _, b in _rows(db, pid)):
             raise EntryError("That entry is here already.")
-    return _save(db, pid, who, {"key": key or OWN + secrets.token_hex(8), "own": True, **fields})
+    return _save(db, pid, who, {"key": key or OWN + secrets.token_hex(8), "own": True, **fields,
+                                **({"again": list(again)} if key is not None and again else {})})
 
 
 def change_own(db, pid, who, eid, fields):

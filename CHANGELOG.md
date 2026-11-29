@@ -4197,6 +4197,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   renamed or its date fixed, on records without source keys (#1190).
 - A payment counted once because it arrived two ways (typed in and in a payments file) is still counted once after
   Export everything is loaded into a profile: an export says which import each payment came from (#1190).
+- Undo of removing your own medication brings back the times it was started again, so one taken now returns current, not stopped at its first stop (#1191).
 
 ### Security
 - A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than
