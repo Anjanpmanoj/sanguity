@@ -23093,8 +23093,27 @@ def main():
             page.set_viewport_size({"width": 375, "height": 800})
             settle(200)
             check("the calendar feed's setup panel fits 375 px", js("document.documentElement.scrollWidth") <= 375, js("document.documentElement.scrollWidth"))
-            page.click("#calDone")
+            page.focus("#calDone")
+            page.keyboard.press("Enter")
             check("…and the address isn't kept on the page once done", js("document.getElementById('calUrl').value") == "")
+            # #1204: Done, Turn off my feed and a feed's Turn off in the owner's list each leave focus on what's there to press
+            # next, not on the page (Done hid itself; the other two were drawn away): Get a new address after Done, Create
+            # my calendar feed once the feed is off; each feed made again for what follows
+            cal1204 = [js("document.activeElement.id")]
+            for own in (False, True):   # the owner's own feed in the list, the row that's theirs
+                js("own => (own ? [...document.querySelectorAll('#calList tr')].find(r => r.cells[0].textContent.endsWith('(you)')).querySelector('button') "
+                   ": document.getElementById('calRevoke')).focus()", own)
+                page.keyboard.press("Enter")
+                answer_ask(page)
+                page.wait_for_selector("#calNew:not([hidden])", timeout=10000)
+                page.wait_for_function("/feed is off\\.$/.test(document.getElementById('calMsg').textContent)", timeout=10000)
+                cal1204.append([js("document.activeElement.id"), js("document.getElementById('calMsg').textContent")])
+                page.click("#calCreate")
+                page.wait_for_selector("#calSetup:not([hidden])", timeout=10000)
+                page.click("#calDone")
+            check("…Done leaves focus on Get a new address; Turn off my feed and the owner's list's Turn off on Create my calendar feed, "
+                  "each said (#1204: focus fell to the page)",
+                  cal1204 == ["calRotate", ["calCreate", "Your calendar feed is off."], ["calCreate", js("u => possessive(u)", USER) + " feed is off."]], cal1204)
             # #1009: with a public address set (PUBLIC_ORIGINS, here this server at 127.0.0.1), a share link, a calendar
             # feed's address and their QR codes are made from it, not from the address the page was opened at: Sharing
             # opened at localhost (the same server, as a home-network name or a dev name would be) gives them at 127.0.0.1
