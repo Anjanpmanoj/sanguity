@@ -340,6 +340,13 @@ def manifest(db, pid, upload_id):
     return [e["p"] for e in _entries(db, pid, upload_id)[1]]
 
 
+def ready_entries(db, pid, upload_id):
+    """A ready upload's manifest, read once: [{"p": relpath, "f": its sealed file's name in folder(), "n": bytes}];
+    [] unless it's ready."""
+    r, entries = _entries(db, pid, upload_id)
+    return entries if r["state"] == "ready" else []
+
+
 @contextlib.contextmanager
 def open_plain(db, pid, upload_id):
     """Decrypted copies of a ready upload's files in a private temporary folder (mode 700, under

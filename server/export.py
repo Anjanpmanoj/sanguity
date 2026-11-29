@@ -183,6 +183,27 @@ def _parts(path):
     return out
 
 
+def _uploads_cycle_json(stored):
+    """(#1205) The (upload id, relpath) of each uploaded export of Sanguity's cycle/cycle.json among stored
+    ((upload id, relpath, sealed file), uploads.stored_files): Export everything leaves them out unless its cycle box
+    is ticked, as it leaves out its own."""
+    by = {}
+    for up, rel, path in stored:
+        by.setdefault(up, {})[rel] = path
+
+    def head(files, rel):
+        try:
+            return next(crypto.iter_file(files[rel]), b"")[:15]
+        except (OSError, ValueError, crypto.KeyError_):
+            return b""
+    out = set()
+    for up, files in by.items():
+        for base in exports_in(files, lambda rel: head(files, rel)):
+            if (cj := posixpath.join(base, "cycle", "cycle.json")) in files:
+                out.add((up, cj))
+    return out
+
+
 def stream(p, exported_by, now=None):
     now = now or datetime.datetime.now()   # the exporting person's wall-clock time (settings.local_now)
     stamp = now.timetuple()[:6]
@@ -248,7 +269,10 @@ def stream(p, exported_by, now=None):
         yield add_bytes(f"watch/ecg/{name}.json", raw)
     if p.get("cycle"):   # ticked in for this export (#183)
         yield add_bytes("cycle/cycle.json", json.dumps(p["cycle"], indent=1, ensure_ascii=False).encode())
+    unticked = set() if p.get("cycle") else _uploads_cycle_json(p["uploads"])
     for upload_id, rel, path in p["uploads"]:   # an Apple Health export's cycle records only when ticked in (#1205)
+        if (upload_id, rel) in unticked:   # nor an uploaded export of Sanguity's cycle/cycle.json (kept while it's on)
+            continue
         if os.path.isfile(path):
             yield from add_file(f"uploads/{upload_id}/{rel}", path, not rel.lower().endswith(STORED),
                                 cycle_tracking.handed_out(rel, crypto.iter_file(path), bool(p.get("cycle"))))
@@ -282,7 +306,7 @@ no longer need.
   settings.json     the profile's settings{'' if len(p['settings']) > 1 else ' (none set: all at their defaults)'}
   documents/         the documents, one folder each
   watch/daily.json   watch and scale summary{'' if p['watch'] else ' (none)'}
-{f"  watch/ecg/         each ECG recording's samples, by the key in daily.json: {len(p['waves'])}" + chr(10) if p.get('waves') else ''}{"  cycle/cycle.json   menstrual cycle records from the phone apps, ticked in for this export" + chr(10) if p.get('cycle') else ''}{f"  journal/photos/    the photos attached to journal entries: {len(p['photos'])}" + chr(10) if p.get('photos') else ''}{f"  insurance/         the photos of the insurance cards: {len(p['cards'])}" + chr(10) if p.get('cards') else ''}  uploads/           the files uploaded to import, as they were sent (zips unpacked): {len({u for u, _, _ in p['uploads']})} upload(s){'' if p.get('cycle') else chr(10) + "                     (an Apple Health export among them without its cycle records: they weren't ticked in)"}
+{f"  watch/ecg/         each ECG recording's samples, by the key in daily.json: {len(p['waves'])}" + chr(10) if p.get('waves') else ''}{"  cycle/cycle.json   menstrual cycle records from the phone apps, ticked in for this export" + chr(10) if p.get('cycle') else ''}{f"  journal/photos/    the photos attached to journal entries: {len(p['photos'])}" + chr(10) if p.get('photos') else ''}{f"  insurance/         the photos of the insurance cards: {len(p['cards'])}" + chr(10) if p.get('cards') else ''}  uploads/           the files uploaded to import, as they were sent (zips unpacked): {len({u for u, _, _ in p['uploads']})} upload(s){'' if p.get('cycle') else chr(10) + "                     (an Apple Health export among them without its cycle records: they weren't ticked in" + (", nor an uploaded Sanguity export's cycle/cycle.json" if unticked else "") + ")"}
 {"  activity.json      who opened, shared or changed this profile, and when" + chr(10) if p['activity'] is not None else ''}{f'''
 {len(missing)} document link(s) pointed at files that are no longer on the server and are left out.
 ''' if missing else ''}
@@ -315,7 +339,19 @@ UPLOAD = re.compile(r"^uploads/(\d+)/(.+)$")
 MAX_ENTRIES, MAX_BYTES = 100_000, 16 * 2**30
 
 
-def strip_uploads(db, pid, upload_id=None, cycle=None):
+def exports_in(paths, head):
+    """(#918) The folders of an upload's files (paths) that are an export of Sanguity's: a README.txt beginning
+    "Sanguity export" (head(rel): its first bytes) beside a data.json, at any depth."""
+    paths = set(paths)
+    out = []
+    for rel in sorted(paths):
+        base, name = posixpath.split(rel)
+        if name == "README.txt" and posixpath.join(base, "data.json") in paths and head(rel).startswith(b"Sanguity export"):
+            out.append(base)
+    return out
+
+
+def strip_uploads(db, pid, upload_id=None, cycle=None, upto=None):
     """An export of Sanguity's uploaded to a profile keeps only what that profile imports from it (#918): every file of
     its zip was kept as the upload's, which is in every editor's Export everything and in backups, so its activity log
     (owners only where it came from, #589: who opened it, from where) reached the new profile's editors, and its cycle
@@ -325,18 +361,15 @@ def strip_uploads(db, pid, upload_id=None, cycle=None):
     #555; an export's are never loaded, LEFT_OUT). Called as an upload is finished (routes_uploads.py), on the uploads a
     loaded export brings back (import_archive), and once tracking is turned off or its data deleted
     (cycle_tracking.drop_imported, with cycle False: the cycle records go whether it's on or not). Returns how many
-    files went."""
+    files went. upto: only uploads up to that id (a deletion's retry, cycle_tracking.drop_imported, #1205)."""
     keep_cycle = cycle_tracking.is_on(db, pid) if cycle is None else cycle
-    q = "SELECT id FROM uploads WHERE profile_id=? AND state='ready'" + (" AND id=?" if upload_id is not None else "") + " ORDER BY id"
+    q = "SELECT id FROM uploads WHERE profile_id=? AND state='ready'" + (" AND id=?" if upload_id is not None else "") + \
+        (" AND id<=?" if upto is not None else "") + " ORDER BY id"
+    args = (pid,) + ((upload_id,) if upload_id is not None else ()) + ((upto,) if upto is not None else ())
     n = 0
-    for (up,) in db.execute(q, (pid,) + ((upload_id,) if upload_id is not None else ())).fetchall():
+    for (up,) in db.execute(q, args).fetchall():
         paths, drop = set(uploads.manifest(db, pid, up)), []
-        for rel in sorted(paths):
-            base, name = posixpath.split(rel)
-            if name != "README.txt" or posixpath.join(base, "data.json") not in paths:
-                continue
-            if not uploads.head(db, pid, up, rel, 15).startswith(b"Sanguity export"):
-                continue
+        for base in exports_in(paths, lambda rel: uploads.head(db, pid, up, rel, 15)):
             gone = [posixpath.join(base, "activity.json")] + ([] if keep_cycle else [posixpath.join(base, "cycle", "cycle.json")])
             drop += [x for x in gone if x in paths]
         n += uploads.drop_files(db, pid, up, drop)
