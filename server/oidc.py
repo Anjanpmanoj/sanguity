@@ -44,6 +44,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from . import config, crypto, db as dbm, net, outside, smart
 
 OIDC_META, SECRET_META = "oidc", "oidc.secret"
+AUTH_TIME_META = "oidc.auth_time"   # (#1187's review) the provider as set up when its last ID token said when (says_when)
 SECRET_ENV = "OIDC_CLIENT_SECRET"
 PURPOSE = "Sign-in provider"
 BROWSER_COOKIE = "sanguity_oidc"
@@ -614,6 +615,7 @@ def finish(db, state, code, browser, error=None, who=None, ip=None):
     conf = discover(db, c)
     token = _exchange(db, c, conf, cfg, code, entry)
     claims = verify(token, lambda force: _jwks(c, conf["jwks_uri"], force), conf["issuer"], cfg["client_id"], entry["nonce"])
+    dbm.meta_set(db, AUTH_TIME_META, _set_up_as(cfg) if signed_in_at(claims) is not None else None)
     # signed in at the provider after this check was started (whole seconds): no skew back, so a provider that ignored
     # max_age=0 and prompt=login doesn't pass on a sign-in from minutes before (#1109's recheck)
     if entry["purpose"] == "reauth" and not (signed_in_at(claims) or 0) >= int(entry["started"]):
@@ -664,6 +666,17 @@ def listing(db, uid, cfg=None):
              "linked_by_admin": r["by"] is not None and r["by_id"] != uid, "linked_by": r["by"]}
             for r in db.execute("""SELECT i.*, b.username AS by, b.id AS by_id FROM oidc_identities i
                                    LEFT JOIN users b ON b.id = i.linked_by WHERE i.user_id=? ORDER BY i.id""", (uid,))]
+
+
+def _set_up_as(cfg):
+    return f"{issuer_key(cfg['issuer'])}|{cfg['changed']}"
+
+
+def says_when(db):
+    """Whether the provider as set up now said when it signed its person in (auth_time) in its last ID token: without
+    it, no sign-in or fresh check with it ever counts as just now (#1187), which OIDC only would leave as the only one."""
+    cfg = load(db)
+    return configured(cfg) and dbm.meta_get(db, AUTH_TIME_META) == _set_up_as(cfg)
 
 
 def works_for(db, uid):

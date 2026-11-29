@@ -865,11 +865,14 @@ The provider's sign-in counts as two-factor sign-in when its ID token says so: `
 methods of two factors (a password and a code or key, say: `pwd` and `otp`; a code sent by email alone, or a password with
 a risk check, is one factor), or an `acr` you set under
 Sign-in provider. Otherwise Sanguity asks for the account's
-own code or passkey after it, where the account has one, as after a password.
+own code or passkey after it, where the account has one, as after a password. A sign-in with the provider counts as
+having just confirmed it's you (for changes that ask again) only while its ID token's `auth_time` says the provider
+signed you in within the last few minutes; a provider that sends no `auth_time` never counts, so there a code or a
+passkey confirms it's you.
 
 **Sign in with OIDC only** turns off passwords and passkeys on their own for every account: everyone signs in with the
-provider. It's offered only once your own identity there has signed in, and while it's on the provider's settings
-can't be changed. Where Sanguity would ask for the password (to confirm it's you, to turn on two-factor sign-in, to
+provider. It's offered only once your own identity there has signed in, and, unless you have a code or a passkey,
+once its ID tokens carry `auth_time`; while it's on the provider's settings can't be changed. Where Sanguity would ask for the password (to confirm it's you, to turn on two-factor sign-in, to
 add a passkey), it asks for a code, a passkey or signing in again at the provider instead, and nobody is held at a
 password change. If the provider stops working, turn it back on the server:
 `docker compose exec app python -m server.manage oidc-only off`.
@@ -905,7 +908,8 @@ Examples (`health.example.com` is your Sanguity's address):
   `https://accounts.google.com`; its token endpoint and signing keys are on other hosts (`oauth2.googleapis.com`,
   `www.googleapis.com`), which Sanguity contacts because Google's own discovery document names them, as listed under
   Outside connections. Google's ID tokens don't say whether two factors were used, so the account's own code or
-  passkey follows, where it has one.
+  passkey follows, where it has one; nor, unless asked, when it signed you in (`auth_time`), so its sign-in never
+  counts as having just confirmed it's you.
 
 ### Install as a phone app
 

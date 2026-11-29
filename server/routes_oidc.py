@@ -25,7 +25,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from . import accounts, activity, config, crypto, db as dbm, general, oidc, security as sec
+from . import accounts, activity, config, crypto, db as dbm, general, oidc, passkeys, security as sec
 from .main import (_audit, _client_ip, _known_device, _password, _remember_device, _request_host, _same_site, _secure,
                    _session, _start_session, _verified, admin, fresh, get_db, must_change, second_step, settled)
 
@@ -296,6 +296,11 @@ def install_put(body: Provider, request: Request, s=Depends(admin), db=Depends(g
         if not oidc.works_for(db, s["id"]):
             raise HTTPException(409, f"Sign in with {after['label']} yourself first: link your own identity under Settings, "
                                      "Sign-in and security (or sign in with it), so an OIDC-only server still lets you in.")
+        if not (s["totp_secret"] or passkeys.count(db, s["id"]) or oidc.says_when(db)):   # (#1187's review)
+            raise HTTPException(409, f"{after['label']} doesn't say when it signed you in (its ID token has no auth_time), so "
+                                     "with OIDC only on nothing here could confirm it's you before a change that needs it. "
+                                     "Turn on an authenticator app or add a passkey first, or set the provider to send auth_time "
+                                     "and sign in with it again.")
     fresh(request, s, "change the sign-in provider")
     after["only"] = bool(body.only) if body.only is not None else bool(before["only"])
     with dbm.transaction(db):

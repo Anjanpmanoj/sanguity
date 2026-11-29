@@ -881,7 +881,8 @@ PULLED = ("cursor", "pending_cursor", "first_job", "last_sync", "report", "attac
 CYCLE = "_cycle"   # a profile's cycle tracking (cycle_tracking.KEY, #964)
 ACCESS_SETTINGS = ("_watch.receiver", CYCLE)   # a profile's phone upload secret (watch_keys.KEY), its cycle tracking
 ACCESS_META = ("require_2fa", "setup_code",   # the install's two-factor rule; first-time setup's code, while there's no account
-               "oidc", "oidc.secret")   # (#1109) the sign-in provider and its client secret: how people get in
+               "oidc", "oidc.secret",   # (#1109) the sign-in provider and its client secret: how people get in
+               "oidc.auth_time")   # (#1187) whether that provider says when it signed its person in, with it
 # (#1005, as #917 keeps today's access) the install's own settings are today's too: every value saved for the whole
 # install (settings.INSTALL_ROWS: General's, the sync defaults, any install setting the registry gets later, whatever
 # its key) and the backup schedule and how many it keeps (backup_jobs.schedule, kept in meta). Disaster recovery (no

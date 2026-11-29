@@ -599,6 +599,33 @@ class OIDC(unittest.TestCase):
         self.assertEqual(client().post("/api/login", json={"username": "kim", "password": PW["kim"]}, headers=H).status_code, 200)
         self.assertFalse(client().get("/api/login/oidc").json()["only"])
 
+    def test_oidc_only_needs_a_way_to_confirm_its_you(self):   # #1187's review
+        """A provider whose ID tokens say nothing of when it signed its person in never passes a fresh check (#1187):
+        OIDC only goes on only for an admin with a code or a passkey, or once the provider says when."""
+        db = dbm.connect()
+        secret = db.execute("SELECT totp_secret FROM users WHERE id=?", (self.uid["ada"],)).fetchone()[0]
+        ada = self.set_up()
+        db.execute("UPDATE users SET totp_secret=NULL WHERE id=?", (self.uid["ada"],))   # (one sign-in for ada: her password)
+        solo = mock.patch.object(accounts, "solo_install", return_value=True)   # (a one-person install)
+        solo.start()
+        try:
+            self.idp.person, self.idp.token = {"sub": "ada-subject-1"}, {"auth_time": None}
+            r = ada.post("/api/me/oidc/start", json={"password": PW["ada"]}, headers=H)
+            back = q(self.idp.authorize(r.json()["url"]))
+            self.assertEqual(ada.post("/api/login/oidc/return", json={"code": back["code"], "state": back["state"]}, headers=H).status_code, 200)
+            r = ada.put("/api/settings/install/oidc", json={"only": True}, headers=H)
+            self.assertEqual(r.status_code, 409, r.text)
+            self.assertIn("auth_time", r.json()["detail"])
+            self.idp.token = {}   # (it says now)
+            self.assertEqual(self.oidc_sign_in()[1].status_code, 200)
+            self.assertEqual(ada.put("/api/settings/install/oidc", json={"only": True}, headers=H).status_code, 200)
+            with redirect_stdout(io.StringIO()):
+                manage.run(["oidc-only", "off"])
+        finally:
+            solo.stop()
+            db.execute("UPDATE users SET totp_secret=? WHERE id=?", (secret, self.uid["ada"]))
+            db.close()
+
     def test_with_oidc_only_nobody_is_held_at_a_password_change_and_no_password_is_reset(self):
         """A password that signs in nowhere needn't be replaced: an account marked to change its password signs in with
         the provider and isn't held; an admin's Reset password says passwords are off. OIDC only off, the mark holds again."""
