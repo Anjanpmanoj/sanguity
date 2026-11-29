@@ -603,6 +603,26 @@ class Jobs(unittest.TestCase):
         with self.assertRaises(sandbox.Refused):
             sandbox.run("job_fakes:big", 80 * 1024 ** 2)
 
+    def test_what_the_child_started_goes_with_it(self):
+        """(#1186) a child past its time is killed with whatever it started: pdf_labs' reader, whose own time limit
+        died with the child, ran on as an orphan for as long as pypdf took."""
+        pidfile = os.path.join(TMP, "started.pid")
+        with self.assertRaises(sandbox.Refused):
+            sandbox.run("job_fakes:starts", pidfile, seconds=2)
+        with open(pidfile) as f:
+            pid = int(f.read())
+        end = time.time() + 5
+        while True:
+            try:
+                with open(f"/proc/{pid}/stat") as f:
+                    gone = f.read().rsplit(")", 1)[1].split()[0] in ("Z", "X")
+            except FileNotFoundError:
+                gone = True
+            if gone or time.time() > end:
+                break
+            time.sleep(0.05)
+        self.assertTrue(gone, "the process the child started is still running")
+
     def test_z_interrupted_jobs_fail_at_start_up(self):   # last: it restarts the app
         db = dbm.connect()
         try:

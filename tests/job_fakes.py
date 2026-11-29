@@ -77,6 +77,15 @@ def big(send, n):
     return "a" * n
 
 
+def starts(send, pidfile):
+    """sandbox.run's stand-in for a child that starts a process of its own (pdf_labs' reader) and outlives its time."""
+    import subprocess, sys
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with open(pidfile, "w") as f:
+        f.write(str(p.pid))
+    time.sleep(120)
+
+
 def importers():
     return reg.accept(list(_real_importers()) + FAKES)
 

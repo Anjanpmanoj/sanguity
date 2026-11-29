@@ -4361,6 +4361,7 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   What that process sends back is bounded too: an import holding any text over a million characters is refused,
   as is one whose records come to more than 64 MB, and a JSON file's escaped characters are counted as wide as
   they are (a 552 KB zip took the server up by 1.1 GB).
+  A PDF's reader is stopped with the process that started it, rather than reading on without its 30-second limit.
 
 ### Upgrade notes
 

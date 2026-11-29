@@ -8,8 +8,8 @@ The child is a new interpreter (python -I -B: no user site, environment or curre
 written) that imports this app's code from where the server's is, runs one function named by module and name, and
 sends back what it returned, and any messages on the way (on_message), as pickles a restricted unpickler reads here:
 plain values only (dicts, lists, tuples, sets, strings, numbers, bytes, None, and VALUES), never another class. It holds an address-space
-limit of MEMORY (RLIMIT_AS, where the system has one), is killed after SECONDS, and dies with the thread that started
-it (Linux's parent-death signal). The settings saved in the app are sent to it as the server holds them, so it reads
+limit of MEMORY (RLIMIT_AS, where the system has one), is killed after SECONDS, with any process it started (its own
+process group), and dies with the thread that started it (Linux's parent-death signal). The settings saved in the app are sent to it as the server holds them, so it reads
 the upload's zip-bomb rule as the server does and never opens the database. A new process rather than a fork of the
 server: a fork of a threaded server can stop in a lock another thread held (SQLite's did).
 
@@ -116,7 +116,7 @@ def run(target, *args, on_message=None, seconds=None, memory=None):
     job = pickle.dumps({"target": target, "args": args, "saved": config.saved() if config.saved is not None else None,
                         "preload": list(PRELOAD)}, protocol=pickle.HIGHEST_PROTOCOL)
     p = subprocess.Popen([sys.executable, "-I", "-B", "-c", _CHILD, ROOT, str(memory), str(MAX_RESULT)],
-                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, close_fds=True)
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, close_fds=True, start_new_session=True)
     end = time.monotonic() + seconds
     try:
         try:
@@ -148,8 +148,10 @@ def run(target, *args, on_message=None, seconds=None, memory=None):
                 raise Crashed(value)
             raise Refused()
     finally:
-        if p.poll() is None:
-            p.send_signal(signal.SIGKILL)   # past its time, or done with
+        try:   # past its time, or done with: it, and whatever it started (pdf_labs' reader), its own group
+            os.killpg(p.pid, signal.SIGKILL)   # before wait(): until it's reaped, its pid is the group's
+        except (ProcessLookupError, PermissionError):
+            pass
         p.wait()
         p.stdout.close()
 
