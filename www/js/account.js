@@ -73,6 +73,7 @@ $("#pwForm").onsubmit = async ev => {
 /* ---------------------------------------------------------------- sessions */
 /* how long a sign-in lasts, as the admins set it (#1001: Accounts and sign-in → Sign-in rules, which tells it again on a change), read-only */
 const sessLasts = () => { $("#sessLasts").textContent = signInLasts(ME.session, "You stay signed in on a device until you log out") + " This server's admins set it."; };
+const sessName = s => device(s.agent) + (s.ip ? " at " + s.ip : "");   // a signed-in device, as its row shows it
 async function loadSessions() {
   const list = await call("sessions");
   sessLasts();
@@ -82,10 +83,12 @@ async function loadSessions() {
       el("td", {}, device(s.agent), s.current ? el("span", {class: "tag", text: "this device"}) : null),
       // each time kept with its AM or PM (keepDates, util.js; #515: "8:37 / AM" at 320 px)
       el("td", {text: s.ip || "–"}), el("td", {}, keepDates(when(s.created))), el("td", {}, keepDates(when(s.last_seen))),
+      // each named for its device (#1198: every row's was "Sign out" alone), and its going said
       el("td", {}, s.current ? null : el("button", {class: "btn small", type: "button", text: "Sign out",
+        "aria-label": `Sign out ${sessName(s)}, last active ${when(s.last_seen)}`,
         onclick: async () => {
           const at = list.indexOf(s);
-          try { await call("sessions/" + s.id, "DELETE"); await loadSessions(); }
+          try { await call("sessions/" + s.id, "DELETE"); await loadSessions(); say("#sessMsg", `Signed out ${sessName(s)}.`); }
           catch (e) {   // signed out elsewhere (#524: its row stayed, "No such session." above the page's top): where it was
             if (e.status !== 404) { say("#sessMsg", e.message, true); return; }
             await loadSessions(); say("#sessMsg", "");

@@ -32147,16 +32147,27 @@ def main():
             check("Sign out all other devices asks first, saying your calendar feeds are turned off too, how many, only when you have one "
                   "(#590, #1078), and Cancel signs no one out", sess590[0][0] == sess590[1][0] == "Sign out all other devices?"
                   and sess590[0][1].startswith("Your 2 calendar feeds are turned off too") and "calendar" not in sess590[1][1] and sess590[2] >= 2, sess590)
-            out493 = []
+            out493, said1198 = [], []
+            # #1198: each Sign out named for its device (every one was "Sign out"), and each one's going said (nothing was)
+            names1198 = js("[...document.querySelectorAll('#sessList tbody button')].map(b => b.getAttribute('aria-label'))")
+            js("window._said1198s = []; for (const id of ['sgStatus', 'sgAlert']) new MutationObserver(() => { const t = document.getElementById(id).textContent; "
+               "if (t) window._said1198s.push(t); }).observe(document.getElementById(id), {childList: true, characterData: true, subtree: true})")
             for n in range(js("document.querySelectorAll('#sessList tbody button').length"), 0, -1):
                 page.focus("#sessList tbody button")
                 page.keyboard.press("Enter")
                 page.wait_for_function(f"document.querySelectorAll('#sessList tbody button').length === {n - 1}", timeout=10000)
                 settle(200)
                 out493.append((js(IN_SIGHT) or [None] * 4)[::3])
+                said1198.append(js("window._said1198s.splice(0).join(' ')"))
             check("Sign-in and security → Sign out: focus then on the next device's Sign out, and with only this device left on the card's heading, "
                   "in sight (#493: it fell to the page)", len(out493) >= 2 and out493[:-1] == [["BUTTON", "Sign out"]] * (len(out493) - 1)
                   and out493[-1] == ["H2", "Where you're signed in"], out493)
+            check("…each Sign out named for its device, its address and when it was last active, and each device's going said (#1198: "
+                  "every one was “Sign out”, and nothing was said)", len(names1198) == len(said1198) >= 2
+                  and all(re.fullmatch(r"Sign out \S.* at \S+, last active \S.*", x or "") for x in names1198)
+                  and "Sign out Firefox at 192.0.2.1, last active " in " | ".join(names1198)
+                  and all(re.search(r"Signed out \S.*\.", x) for x in said1198) and "Signed out Firefox at 192.0.2.1." in " ".join(said1198),
+                  [names1198, said1198])
             # #492: every password field has Show (pwField, util.js), named for what it holds: Account's password change and
             # turning off two-factor sign-in (its form drawn as if it were on; adding a passkey's, which can't be made at
             # 127.0.0.1 (#527), is at localhost, below), Admin's check of who you are and a source's client secret, a

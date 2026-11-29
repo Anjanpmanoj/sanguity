@@ -4263,6 +4263,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   pointer is over them (their label was 1.1:1) (#1197).
 - Turning off two-factor sign-in says so, with how many other devices it signed out (its reply now counts them), and
   removing a passkey always says "Removed." (#1198).
+- Where you're signed in: each Sign out is named for its device, its address and when it was last active, and
+  signing one out says which (#1198).
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
 ### Security
