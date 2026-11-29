@@ -1325,8 +1325,12 @@ class Anonymiser:
         "Summary-Nov-28-2026", "x-2026-11-28") kept as one piece."""
         parts, out, i = t.split("-"), [], 0
         while i < len(parts):
-            if i + 2 < len(parts) and DATE_RE.fullmatch("-".join(parts[i:i + 3])):
-                out.append("-".join(parts[i:i + 3]))
+            j = "-".join(parts[i:i + 3]) if i + 2 < len(parts) else ""
+            m = DATE_RE.match(j) if j else None
+            if m and m.end() > len(j) - len(parts[i + 2]):   # the date ends in the third piece ("2026-11-28T0930")
+                out.append(m.group())
+                if j[m.end():]:
+                    out.append(j[m.end():])
                 i += 3
             else:
                 out.append(parts[i])

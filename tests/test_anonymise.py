@@ -486,7 +486,8 @@ class DateShift(unittest.TestCase):
         self.write("CCD_20261128.xml", '<?xml version="1.0"?><?generator made="2026-11-28T09:30:12"?>'
                    '<Export><made>2026-11-28</made></Export>')
         for n in ("labs_11_28_2026.csv", "Summary_28Nov2026.csv", "report.2026-11-28.csv", "labs.11.28.2026.csv",
-                  "lab-results-11-28-2026.csv", "Visit-Summary-Nov-28-2026.csv", "labs-28-Nov-2026.csv"):
+                  "lab-results-11-28-2026.csv", "Visit-Summary-Nov-28-2026.csv", "labs-28-Nov-2026.csv",
+                  "scan-2026-11-28T093012.csv", "report-2026-11-28a.csv"):
             self.write("more/" + n, "Date,Test,Value\n11/28/2026,Glucose,98\n")
         self.write("Summary_Nov_28_2026/notes_2026_11_28.json", json.dumps({
             "t": "2026-11-10T08:15", "at": 1794298512, "changed": 1794300000.5, "ts": "1794298512",
@@ -506,6 +507,10 @@ class DateShift(unittest.TestCase):
         for n in (f"labs_{m}_{d}_{y}.csv", f"Summary_{d}{b}{y}.csv", f"report.{y}-{m}-{d}.csv", f"labs.{m}.{d}.{y}.csv",
                   f"lab-results-{m}-{d}-{y}.csv", f"Visit-Summary-{b}-{d}-{y}.csv", f"labs-{d}-{b}-{y}.csv"):
             self.assertIn(os.path.join("more", n), names)
+        self.assertIn(os.path.join("more", f"report-{y}-{m}-{d}a.csv"), names)
+        self.assertTrue(any(n.startswith(os.path.join("more", f"scan-{y}-{m}-{d}T")) for n in names), names)
+        for n in names:   # a date that runs on into a letter moves too, and its year spoils no other date
+            self.assertNotIn("11-28", n)
         text = "\n".join(t for _, t in texts(dst))
         for real in ("20261128", "2026-11-28", "Nov_28_2026", "2026_11_28", "20260914", "Sep_14_2026", "00736152",
                      "5035550188", "11_28", "11-28", "11.28", "28Nov", "Nov-28", "28-Nov"):
@@ -888,6 +893,17 @@ class Pieces(unittest.TestCase):
         digits = [int(c) for c in "80840" + npi]
         total = sum(d if i % 2 == 0 else (d * 2 - 9 if d * 2 > 9 else d * 2) for i, d in enumerate(reversed(digits)))
         self.assertEqual(total % 10, 0, "a made-up NPI still has a valid check digit")
+
+    def test_a_date_inside_a_code_moves_with_its_twins(self):
+        texts_ = ("Attached lab-2026-11-28T09:30:00Z, report-2026-11-28a and export-2026-11-28T09-30-12",
+                  "Visit summary 2026-11-28", "labs-2026-11-28v2")
+        out = self.done(*texts_)
+        n = self.moved(2026, 11, 28)
+        for o in out:
+            self.assertNotIn("11-28", o)
+        self.assertEqual(out[1], f"Visit summary {n}")
+        self.assertIn(f"report-{n}a", out[0])
+        self.assertIn(f"lab-{n}T09:30:00Z", out[0])
 
     def test_names(self):
         an = self.an
