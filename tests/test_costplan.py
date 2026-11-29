@@ -261,6 +261,29 @@ class PlanYears(unittest.TestCase):
         finally:
             db.close()
 
+    def test_7_a_bill_with_no_claim_paid(self):   # #1193
+        """A self-pay bill (no claim will come) is Not yet paid until its payment is typed in: then it's paid, matched
+        as a claim's payment is (the provider, the amount, from a few days before its date of service), and once."""
+        def year(d):
+            return next(y for y in self.years()[0]["years"] if y["start"] <= d <= y["end"])
+        before = year("2026-08-15")
+        b = self.newest(self.send("POST", "bills", {"service": "2026-08-15", "provider": "Selfpay Dental Studio (fictional)", "amount": 75}, 201))
+        self.assertEqual((b["claim"], year("2026-08-15")["notPaid"]), (None, round(before["notPaid"] + 75, 2)))
+        n = self.robin.post(f"/api/profiles/{self.pid}/manual", json={"save": True, "items": [   # another provider's 75 first
+            {"kind": "payment", "date": "2026-08-20", "payee": "Corner Pharmacy (fictional)", "amount": "75"}]}, headers=H).json()
+        self.assertEqual(year("2026-08-15")["notPaid"], round(before["notPaid"] + 75, 2), "another payee's payment pays no bill")
+        r = self.robin.post(f"/api/profiles/{self.pid}/manual", json={"save": True, "items": [
+            {"kind": "payment", "date": "2026-08-20", "payee": "Selfpay Dental Studio", "amount": "75"}]}, headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        o, _, _ = self.years()
+        y, x = year("2026-08-15"), {b["id"]: b for b in o["bills"]}[b["id"]]
+        pay = next(p for p in o["payments"] if p["bill"] == b["id"])
+        self.assertEqual((y["notPaid"], y["paid"]), (before["notPaid"], round(before["paid"] + 150, 2)), "paid, so no longer not yet paid")
+        self.assertEqual((x["paid"], x["payments"], x["paidBy"], pay["claim"]), (75.0, [pay["i"]], "auto", None))
+        self.send("DELETE", f"bills/{b['id']}")
+        for imp in (n["import_id"], r.json()["import_id"]):
+            self.assertEqual(self.robin.post(f"/api/profiles/{self.pid}/imports/{imp}/undo", headers=H).status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

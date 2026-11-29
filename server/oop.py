@@ -54,7 +54,8 @@ before):
              (event id), marked}]
   claims    [{id (event id), key, owe, by ([i] matched), paid, counted, hsa, marked}]   claim shares over zero
   plans     the plan years typed in (costplan.plans, #1127)
-  bills     the bills typed in, each lined up against a claim (costplan.lined_up, #1128)
+  bills     the bills typed in, each lined up against a claim (costplan.lined_up, #1128); one with no claim is paid
+            by a payment matched to it as one is to a claim (_pay_bills, #1193): the payment's "bill" is its id
   years     the deductible and out-of-pocket sums per plan year, or calendar year outside them, with the year's
             payments, premiums and what's not yet paid (costplan.years, flows())
 Never stored from an import (records.SERVED): an export's data.json has it, worked out again when loaded.
@@ -267,7 +268,7 @@ def annotate(db, pid, data, imps=()):
         receipt = by_key.get(p.get("receipt")) if p.get("receipt") else None
         out_p.append({"i": i, "key": key, "src": source(fmt, key), "imp": imp,
                       "hsa": hsa, "hsaFrom": src_tag, "premium": bool(PREMIUM.search(str(p.get("group") or ""))),
-                      "claim": None, "match": None, "dup": None, "twin": None,
+                      "claim": None, "match": None, "dup": None, "twin": None, "bill": None,
                       "receipt": receipt["id"] if receipt else None, "marked": bool(m),
                       "_p": p, "_m": m, "_day": _day(p.get("d")), "_amt": _money(p.get("amount"))})
 
@@ -317,16 +318,40 @@ def annotate(db, pid, data, imps=()):
         cl["counted"] = 0.0 if cl["by"] else cl["owe"]
 
     bills = costplan.lined_up(data, kept, {c["id"]: (c["paid"], c["by"]) for c in claims}, edits.marked_keys)
+    _pay_bills(counted, bills)
     data["oop"] = {"payments": [{k: v for k, v in p.items() if not k.startswith("_")} for p in out_p],
                    "claims": [{k: v for k, v in c.items() if not k.startswith("_")} for c in claims],
                    "plans": typed, "years": costplan.years(data, typed, flows(data, counted, claims, bills)), "bills": bills}
     return data
 
 
+def _pay_bills(counted, bills):
+    """A bill with no claim (self-pay, "no claim yet", or its claim's import undone) is paid by a payment matched to
+    it the way one is to a claim (#1193): one counted for care and paying no claim, the bill's amount, dated from
+    MATCH_BEFORE days before to MATCH_AFTER days after its date of service, a payee sharing a word with its provider;
+    the nearest in time, one payment a bill. Sets the bill's paid, payments and paidBy ("auto"), the payment's bill."""
+    pairs = []
+    for p in counted:
+        if p["claim"] is not None or p["premium"] or p["_day"] is None or p["_amt"] <= 0:
+            continue
+        for b in bills:
+            d = _day(b.get("service"))
+            if b.get("claim") is not None or d is None or abs(_money(b.get("amount")) - p["_amt"]) >= 0.005:
+                continue
+            gap = p["_day"] - d
+            if -MATCH_BEFORE <= gap <= MATCH_AFTER and _alike(p["_p"].get("payee"), b.get("provider")):
+                pairs.append((abs(gap), p["i"], b["id"], p, b))
+    pairs.sort(key=lambda t: t[:3])
+    for _, _, _, p, b in pairs:
+        if p["bill"] is None and not b["payments"]:
+            p["bill"] = b["id"]
+            b.update(paid=p["_amt"], payments=[p["i"]], paidBy="auto")
+
+
 def flows(data, counted, claims, bills):
     """The money of each day, for costplan.years: [(ISO day, what, amount)], what one of costplan.FLOWS. A payment
     counted is paid (for care) or premiums; a claim's share counted is unpaidShares and notPaid; a bill lined up with
-    no claim is notPaid (no payment is recorded against a bill); an HSA or FSA tag adds it to hsa or fsa too."""
+    no claim and no payment matched to it is notPaid; an HSA or FSA tag adds it to hsa or fsa too."""
     days = {c.get("id"): str(c.get("d") or "")[:10] for c in data.get("costs") or [] if isinstance(c, dict)}
     out = []
     for p in counted:
@@ -340,5 +365,6 @@ def flows(data, counted, claims, bills):
             out += [(d, "unpaidShares", cl["counted"]), (d, "notPaid", cl["counted"])]
             if cl["hsa"]:
                 out.append((d, cl["hsa"].lower(), cl["counted"]))
-    out += [(b["service"], "notPaid", _money(b.get("amount"))) for b in bills if b.get("claim") is None and b.get("service")]
+    out += [(b["service"], "notPaid", _money(b.get("amount"))) for b in bills
+            if b.get("claim") is None and not b.get("payments") and b.get("service")]
     return out

@@ -237,7 +237,7 @@ function oopRows() {
   pays.forEach((p, i) => {
     const x = info.get(i) || {i, key: p.key, src: /^manual:/.test(p.key || "") ? "typed" : /^payments-csv:/.test(p.key || "") ? "file" : "records", hsa: p.hsa || null, premium: /premium/i.test(p.group || "")};
     rows.push({type: "pay", d: p.d, who: p.payee || "", group: p.group || "Other", amount: p.amount || 0, counted: x.dup != null ? 0 : (p.amount || 0),
-      src: x.src, hsa: x.hsa || null, hsaFrom: x.hsaFrom, premium: !!x.premium, key: x.key, i, dup: x.dup, twin: x.twin, claim: x.claim != null ? claimOf.get(x.claim) || null : null,
+      src: x.src, hsa: x.hsa || null, hsaFrom: x.hsaFrom, premium: !!x.premium, key: x.key, i, dup: x.dup, twin: x.twin, bill: x.bill, claim: x.claim != null ? claimOf.get(x.claim) || null : null,
       match: x.match, receipt: x.receipt, marked: x.marked, account: p.account || "", memo: p.memo || "", est: p.est});
   });
   const shares = o.claims || (DATA.costs || []).filter(c => c.id != null && c.owe >= 0.01).map(c => ({id: c.id, owe: c.owe, counted: c.owe, hsa: null}));
@@ -286,7 +286,10 @@ function oopEditor(r) {
       if (o) lines.push(`Counted as its own payment. The payment of ${fmtD(dayTs(o.d))} is the same amount to the same payee; if it's this one, say so.`);
     }
     if (r.claim) lines.push(`Paid the claim “${r.claim.title}” of ${fmtD(dayTs(r.claim.d))} (your share ${usd2(r.claim.owe)}), ${r.match === "auto" ? "matched by amount, date and provider" : "matched by hand"}; that share isn't counted again.`);
-    else if (r.counted) lines.push("Not matched to a claim.");
+    else if (r.bill != null) {   // a bill with no claim, paid by this one (#1193)
+      const b = ((DATA.oop || {}).bills || []).find(x => x.id === r.bill);
+      lines.push(b ? `Paid the bill from ${b.provider} of ${fmtD(dayTs(b.service))}, matched by provider, amount and date; it's no longer counted as not yet paid.` : "Paid a bill.");
+    } else if (r.counted) lines.push("Not matched to a claim.");
     if (r.hsa) lines.push(`Tagged ${r.hsa}${r.hsaFrom === "account" ? " from what it was paid with" : r.hsaFrom === "typed" ? " when it was typed in" : ""}.`);
   } else lines.push(`Where the number came from: the claim's patient responsibility${r.ins ? ", as " + r.ins + " reported it" : ""}. It's counted until a payment is matched to the claim.`);
   for (const l of lines) box.append(el("p", {class: "hint", style: {margin: "2px 0"}, text: l}));
@@ -669,6 +672,10 @@ function billCard() {
     const lines = [billFacts(b)];
     if (b.claim != null) lines.push(`Billed ${usd2(b.amount)} · owed per plan ${usd2(b.owe)} · paid so far ${usd2(b.paid)}${b.payments.length ? ` (${b.payments.length} payment${b.payments.length === 1 ? "" : "s"})` : ""}`,
       `Claim of ${c ? fmtD(dayTs(c.t)) : "—"}${c ? `: ${c.title}` : ""}, ${b.match === "auto" ? "matched by provider, date and amount" : "chosen by hand"}.`);
+    else if (b.payments.length) {   // no claim: paid by a payment matched to the bill itself (#1193)
+      const p = ((DATA.outOfPocket || {}).payments || [])[b.payments[0]];
+      lines.push(`Paid ${usd2(b.paid)}${p ? ` on ${fmtD(dayTs(p.d))}` : ""}, the payment matched by provider, amount and date.`);
+    }
     if (b.due) lines.push(`Due ${fmtD(dayTs(b.due))}.`);
     const part = el("div", {id: "bill-" + b.id, class: "mt-3 bill-lines"}, el("h3", {class: "sub", text: `${b.provider}, ${fmtD(dayTs(b.service))} · ${usd2(b.amount)}`}),
       ...lines.map((l, i) => el("p", {class: i ? "hint" : null, text: l})));

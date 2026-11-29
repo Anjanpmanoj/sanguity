@@ -4176,6 +4176,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - Costs: two payments of the same amount to the same payee a few days apart are counted as one only with evidence
   they're the same payment (typed in and from a file or records, the same day, or the same reference), paired one to
   one; otherwise both count, and the payment's editor offers "Same payment" (#1193).
+- Costs: a bill with no claim (self-pay, "no claim yet", or its claim's import undone) leaves the Summary's Not yet
+  paid once its payment is typed in or uploaded, matched to the bill by provider, amount and date (#1193).
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
 ### Fixed
