@@ -4178,9 +4178,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   one; otherwise both count, and the payment's editor offers "Same payment" (#1193).
 - Costs: a bill with no claim (self-pay, "no claim yet", or its claim's import undone) leaves the Summary's Not yet
   paid once its payment is typed in or uploaded, matched to the bill by provider, amount and date (#1193).
-### Removed
-- The old single shared login (`auth/htpasswd`): sign-in is by account.
-### Fixed
 - Saving a journal entry from a page that read it before it was changed elsewhere no longer deletes the photos added since, or takes them off their spots (#1206): the save is refused (409), saying so, with Load it again, which keeps all that was typed (a photo sent from the refused form too) and any photo added since.
 - An emergency contact added, moved or removed on About this person is no longer lost to a change made from a page that read the contacts before (#1206): the change is refused (409), saying so, and the contacts are shown again as saved, a contact being typed kept.
 - A double tap or double click on Save, Taken, Add or Enter pressed again no longer adds the entry twice (#1206: a schedule line, a dose, a bill, an insurance plan, your own medication, a follow-up, a journal entry, a family entry, a records request): the button is held while the change is on its way, on every page, and the server answers a create sent again with the same key, from the same sign-in, with the first one's reply, while the first is unanswered (the same typed again after it is answered is a new one).
@@ -4215,7 +4212,10 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A blood type result is read only when its words say it plainly (#1192): "O Rh-positive" is O positive (it was read as O negative), and a result that says both Rh readings ("O POS, antibody screen NEG") or more than one ABO group is shown as reported, never guessed, under About this person and in the emergency card's suggestions.
 - The PDFs (the emergency card, the visit summary, the tax report) print a character their fonts lack as what it says (#1192): ⅓ is "1/3" (it printed "13"), μg "µg" (it printed "?g"), ㎍ "µg" (it printed "g"), ≠ "!=" (it printed "="), and "?" when nothing says it; the emergency card's editor says, before Download PDF, each character the printed card shows otherwise.
 - The emergency card is no longer saved over by a page that read it before it was changed elsewhere (#1192): Save is refused (409), saying so, with Load the saved card; and Download PDF reads the card again first, so a printed card's QR code is always of the card as it's saved.
-
+- A profile whose only records are payments (a payments spreadsheet uploaded, or payments typed in) opens again: the
+  records' span counts each payment's day, as it counts a bill's, and a span with no day at all ends today (#1199).
+### Removed
+- The old single shared login (`auth/htpasswd`): sign-in is by account.
 ### Security
 - An uploaded Apple Health export whose file isn't named export.xml (an iPhone in another language's, or a renamed one) is written again without sexual activity, and its cycle records while tracking is off, as an export.xml is (#1205).
 - Export everything with "Include the cycle records too" left unticked hands out each uploaded Apple Health export without its cycle records and basal body temperature, and its README says so: an upload kept while tracking is on held them (#1205).

@@ -10853,6 +10853,42 @@ def main():
             page.wait_for_function("typeof booted !== 'undefined' && booted && PROFILE.id === 1", timeout=20000)
             settle(300)
 
+            # ---- a profile of payments alone (#1199): storeSpan counted bills but not outOfPocket.payments, so a profile
+            # whose only records were a payments spreadsheet's (or payments typed in) didn't open ("Invalid time value"):
+            # Costs and every tab blank. It opens, its span is its payments' days, and Costs lists them. Deleted after
+            db = dbm.connect()
+            pid1199 = prof841.create_profile(db, "Payments alone (fictional)", owner_id=db.execute("SELECT id FROM users WHERE username=?", (USER,)).fetchone()["id"])
+            with dbm.transaction(db):
+                rec841.store(db, pid1199, {"source": "fictional", "events": [], "details": {}, "labs": [], "costs": [], "upcoming": [],
+                                           "outOfPocket": {"payments": [{"d": d, "payee": who, "group": "Medical bills", "amount": a, "account": "Checking",
+                                                                         "memo": "", "est": False, "key": f"fictional:{d}"} for d, who, a in
+                                                                        [("2025-03-02", "Lakeside Clinic", 40.0), ("2025-05-20", "Corner Pharmacy", 12.5)]]}},
+                             "upload", fmt="sanguity")
+            db.close()
+            errs1199 = []
+            on1199 = lambda e: errs1199.append(str(e))
+            page.on("pageerror", on1199)
+            page.goto(base + f"/?profile={pid1199}")
+            try:
+                page.wait_for_function(f"typeof booted !== 'undefined' && booted && PROFILE.id === {pid1199}", timeout=20000)
+                for tab1199 in ("overview", "timeline", "health", "costs"):
+                    js("t => { setPeriod('all'); switchTab(t); }", tab1199)
+                    settle(300)
+                seen1199 = js("[isoDay(state.min), isoDay(state.max), isoDay(state.from) <= '2025-03-02', isoDay(state.to) >= '2025-05-20', "
+                              "(costState.view = 'paid', renderCosts(), /Lakeside Clinic/.test(document.querySelector('#view-costs').innerText))]")
+            except Exception as e:
+                seen1199 = f"didn't open: {str(e)[:80]}"
+            page.remove_listener("pageerror", on1199)
+            check("a profile of payments alone opens (#1199): every tab with no error, its span its payments' days, Costs listing them",
+                  not errs1199 and seen1199 == ["2025-03-02", "2025-05-20", True, True, True], [seen1199, errs1199[:3]])
+            js("v => v === null ? localStorage.removeItem('ht-profile') : localStorage.setItem('ht-profile', v)", was841)
+            db = dbm.connect()
+            prof841.delete_profile(db, pid1199)
+            db.close()
+            page.goto(base + "/?profile=1")
+            page.wait_for_function("typeof booted !== 'undefined' && booted && PROFILE.id === 1", timeout=20000)
+            settle(300)
+
             # ---- each result against its own range (#58): the demo's creatinine (0.7–1.3 mg/dL) with two results from
             # an outside lab (0.6–1.2, add_range_records): the chart's band steps with each result's range and its
             # header says the ranges differ; its table gives each row its own; 1.25 is high by its own lab's range though

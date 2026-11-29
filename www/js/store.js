@@ -173,7 +173,10 @@ function storeSpan() {
   // a follow-up (#1138) or a records request (#1133) alone is a profile's records too: the day it was noted, so its
   // periods have a day to end on
   for (const f of [...DATA.followups || [], ...DATA.requests || []]) { const x = Math.min(f.at * 1000, today); if (isFinite(x)) { if (x < min) min = x; if (x > max) max = x; if (x > last) last = x; } }
-  for (const b of (DATA.oop || {}).bills || []) { const x = Math.min(dayTs(b.service), today); if (isFinite(x)) { if (x < min) min = x; if (x > max) max = x; if (x > last) last = x; } }   // a bill typed in (#1155)
+  // a bill typed in (#1155) and a payment, typed in or from a payments spreadsheet (#1199: a profile of payments alone
+  // didn't open, "Invalid time value"), on its day up to today
+  for (const x of [...((DATA.oop || {}).bills || []).map(b => b.service), ...((DATA.outOfPocket || {}).payments || []).map(r => r.d)]
+    .map(d => /^\d{4}-\d\d-\d\d/.test(d || "") ? Math.min(dayTs(d.slice(0, 10)), today) : NaN)) if (isFinite(x)) { if (x < min) min = x; if (x > max) max = x; if (x > last) last = x; }
   state.min = min; state.max = max; state.last = last;
   // the phone's and typed-in readings one by one (blood pressure, temperature, oxygen, a glucose meter's) and the CGM's
   // days, which are in no series (#1155: a reading typed in today was after every period's end, its mark not drawn,
@@ -188,6 +191,9 @@ function storeSpan() {
   for (const s of SERIES) if (s.watch) for (const p of [s.pts[0], s.pts.at(-1), ...(s.out || [])]) if (p) {
     state.max = Math.max(state.max, p.ts); if (min === Infinity) state.min = Math.min(state.min, p.ts);
   }
+  // records with no day among them (#1199): today, so the periods have a day to start and end on
+  if (!isFinite(state.min) || !isFinite(state.max)) { state.min = dayTs(zToday()); state.max = today; }
+  if (!isFinite(state.last)) state.last = state.max;
 }
 /* the scale's weights left out (#754): one more than 12% from the median of the other weights, the scale's and the
    visits', less than 90 days either side, where there are 3 or more (a profile's weight typed into another app,
