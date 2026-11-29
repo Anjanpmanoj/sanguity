@@ -4175,6 +4175,10 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
 
+### Fixed
+- A restore that keeps today's access no longer deletes every person's visit-summary questions draft: each is the
+  backup's, kept for everyone who may still see the profile (#1189).
+
 ### Security
 - A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than
   the backup's (made on another copy of the install, or a number given again by an older version), its members,

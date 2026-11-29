@@ -849,7 +849,10 @@ Today's access is kept by profile, not by number (#1189, schema version 59): a p
 since, `p<id>.<created>` for one made before, so every copy of an install agrees on it) must be the backup's as well
 as its id, so today's profile N that is another profile (made on another copy of the install, or a number given again
 before version 39) gives none of its memberships, links, feeds, notifications, phone secret, cycle tracking or
-connections to the backup's profile N, which comes back with nobody's access; the restore names both. With no
+connections to the backup's profile N, which comes back with nobody's access; the restore names both. Each person's
+visit-summary questions draft (`summary_drafts`) is a record, the backup's: it's set aside while today's `memberships`
+replace the backup's (which fires `summary_drafts_unshared`) and put back where the membership still is
+(`backup.WITH_ACCESS_TRIGGERS`, #1189). With no
 database to replace, one that can't be read (`quick_check` fails or it isn't a database: damaged, #958) or one whose
 pepper isn't the backup's (another install's), all of it is the backup's, everyone signed out all the same, and the
 restore says so (`backup._ready`). The receiver's data is staged only after that, once the restore will go ahead.

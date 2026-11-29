@@ -1132,6 +1132,43 @@ class Backups(unittest.TestCase):
         accounts.remove(db, sitter)
         db.close()
 
+    def test_13c_a_restore_keeps_the_visit_summary_drafts(self):   # #1189
+        """Each person's questions draft for the next visit (#219) is a record: the backup's, for everyone who may still
+        see the profile, as their journal is. Today's access replacing the backup's (memberships deleted and copied
+        back, which fires summary_drafts_unshared) no longer deletes them all; one whose access ended since goes with it,
+        as removing a member takes theirs. Every trigger on an access table is one the restore knows."""
+        pws = {"vic": "vic's fictional passphrase, long enough", "lou": "lou's fictional passphrase, long enough"}
+        db = dbm.connect()
+        uid = {n: accounts.create(db, n, password=pw)[0] for n, pw in pws.items()}
+        db.close()
+        pid = self.pid
+        for n in pws:
+            self.assertEqual(self.robin.put(f"/api/profiles/{pid}/members", json={"username": n, "role": "viewer"}, headers=H).status_code, 200)
+        people = {"robin": self.robin}
+        for n, pw in pws.items():
+            people[n] = client()
+            self.assertEqual(people[n].post("/api/login", json={"username": n, "password": pw}, headers=H).status_code, 200)
+        ask = lambda n, t: self.assertEqual(people[n].put(f"/api/profiles/{pid}/summary/questions", json={"text": t},   # noqa: E731
+                                                          headers=H).status_code, 200)
+        for n in people:
+            ask(n, f"{n}'s questions, backed up (fictional)")
+        path = backup.create(os.path.join(TMP, "backups-1189-drafts"))
+        ask("robin", "robin's questions, written since (fictional)")
+        self.assertEqual(self.robin.delete(f"/api/profiles/{pid}/members/{uid['lou']}", headers=H).status_code, 200)
+
+        said, con = self.restore_into(os.path.join(TMP, "restored-1189-drafts"), path, today=True)
+        drafts = {u: json.loads(crypto.dec(s)) for u, s in con.execute("SELECT user_id, sealed FROM summary_drafts WHERE profile_id=?", (pid,))}
+        self.assertEqual(drafts, {self.uids["robin"]: "robin's questions, backed up (fictional)",
+                                  uid["vic"]: "vic's questions, backed up (fictional)"})
+        known = {r[0]: r[1] for r in con.execute("SELECT name, tbl_name FROM sqlite_master WHERE type='trigger'")}
+        on_access = {n for n, t in known.items() if t in backup.ACCESS_TABLES}
+        self.assertEqual(on_access, set(backup.WITH_ACCESS_TRIGGERS), "a trigger on an access table deletes rows the restore must set aside")
+        db = dbm.connect()
+        for n in pws:
+            accounts.remove(db, uid[n])
+        db.execute("DELETE FROM summary_drafts WHERE profile_id=?", (pid,))
+        db.close()
+
     def test_14_a_restore_keeps_todays_connected_sources(self):
         """A connected source's sign-in is access too (#917): a restore takes the connections and the vendors' apps as
         they are now. One disconnected since stays so, its refresh token not brought back and what it read (its store)

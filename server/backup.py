@@ -790,6 +790,12 @@ ACCESS_TABLES = ("devices", "recovery_codes", "passkeys", "signin_failures", "me
                  "oidc_identities",   # (#1109) the identities linked at the sign-in provider, as passkeys are
                  # (#1130) who is told what, where, as calendar feeds are; and what was already sent, so none is again
                  "notify_topics", "notify_optins", "notify_sent")
+# (#1189) records a trigger deletes with an access row: {trigger: (its table, the access table, the columns that
+# match them)}. Today's access replaces the backup's by deleting its rows and copying today's, which would fire it for
+# every one; so they're set aside first and put back where the access still is (_keep_access), gone only with access
+# ended since, as the trigger means. summary_drafts_unshared (db.py, version 31): a person's visit-summary questions
+# draft goes with their membership. A new trigger on an ACCESS_TABLES table belongs here (tests/test_backups.py checks).
+WITH_ACCESS_TRIGGERS = {"summary_drafts_unshared": ("summary_drafts", "memberships", ("profile_id", "user_id"))}
 PULLED = ("cursor", "pending_cursor", "first_job", "last_sync", "report", "attach_bytes")   # a connection's place in what
 # it pulled, which goes with the records: the backup's, so it pulls again what came since
 CYCLE = "_cycle"   # a profile's cycle tracking (cycle_tracking.KEY, #964)
@@ -930,10 +936,18 @@ def _keep_access(con, now_tables):
     if cycle:
         con.execute("INSERT INTO main.meta(k, v) VALUES(?, ?)", (RESTORED, crypto.enc(json.dumps(cycle))))
     profiles = IN_KEPT   # a profile made since isn't in the backup, nor is another person's with the same number (#1189)
+    for rows, _, _ in WITH_ACCESS_TRIGGERS.values():   # (#1189) set aside from the triggers the swap fires
+        con.execute(f'DROP TABLE IF EXISTS temp."aside_{rows}"')
+        con.execute(f'CREATE TEMP TABLE "aside_{rows}" AS SELECT * FROM main."{rows}"')
     for t in ACCESS_TABLES:
         con.execute(f'DELETE FROM main."{t}"')
         if t in now_tables:
             _copy(con, t, profiles if "profile_id" in _columns(con, "main", t) else "")
+    for rows, access, cols in WITH_ACCESS_TRIGGERS.values():   # put back where the access still is
+        match = " AND ".join(f'a."{c}" = s."{c}"' for c in cols)
+        con.execute(f'INSERT OR IGNORE INTO main."{rows}" SELECT * FROM temp."aside_{rows}" s '
+                    f'WHERE EXISTS(SELECT 1 FROM main."{access}" a WHERE {match})')
+        con.execute(f'DROP TABLE temp."aside_{rows}"')
     keys = ", ".join("'" + k.replace("'", "''") + "'" for k in ACCESS_SETTINGS)   # (constants, above)
     con.execute(f"DELETE FROM main.settings WHERE key IN ({keys}) AND user_id IS NULL")
     if "settings" in now_tables:   # (its id left out: the restored database's own rows have theirs)
