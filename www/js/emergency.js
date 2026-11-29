@@ -188,7 +188,8 @@ function ecFiles() {
     el("h3", {class: "sub", text: "Printed card (PDF)"}),
     el("div", {class: "ec-pick"}, el("label", {}, "Format ", form), el("label", {}, "Paper ", paper)),
     el("div", {id: "ecPrint", class: "ec-paper", role: "img"}),
-    el("div", {class: "row"}, el("button", {class: "btn primary", type: "button", id: "ecPdf", text: "Download PDF", onclick: ev => ecPdf(ev.currentTarget)})),
+    el("p", {class: "hint", id: "ecPdfChars"}),
+    el("div", {class: "row"}, el("button", {class: "btn primary", type: "button", id: "ecPdf", text: "Download PDF", "aria-describedby": "ecPdfChars", onclick: ev => ecPdf(ev.currentTarget)})),
     el("h3", {class: "sub", text: "Lock-screen image (PNG)"}),
     el("p", {class: "hint", text: "To set as your phone's lock screen."}),
     aboutWords("Sized for this screen, with the sections ticked for Lock screen."),
@@ -219,6 +220,15 @@ function ecShow() {
   img.alt = "Preview of the lock-screen image: " + cv.lines.join(". ");   // (what it shows, cut short or not)
   $("#ecCut").textContent = cv.cut.length ? "Cut to fit the screen: " + cv.cut.map(x => `${x.left} of ${x.of} ${x.heading.toLowerCase()}`).join(", ") + " (“and N more” says so on it)." : "";
   ecQrLeft();
+  ecPdfChars();
+}
+/* (#1192) the characters the PDF's fonts show otherwise, said before it's made: "≠" prints as "!=" */
+function ecPdfChars() {
+  const m = $("#ecPdfChars"), ch = EC.view.pdfChanged || [];
+  if (!m) return;
+  m.hidden = !ch.length;
+  m.textContent = !ch.length ? "" : "The PDF's fonts can't show every character: " +
+    ch.map(x => `“${x.char}” prints as ${x.prints ? `“${x.prints}”` : "nothing"}`).join(", ") + ". Reword those lines if that changes what they say.";
 }
 
 /* a file saved from memory, as the visit summary's (summary.js) */

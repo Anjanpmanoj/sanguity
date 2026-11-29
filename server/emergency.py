@@ -17,7 +17,8 @@ says how many, never changing the card itself (offered).
 
 view(card, profile, date_format) is the card as its files say it: its name (the legal name, else the profile's),
 "Card last updated <date>", its parts in order ({id, heading, lines, print, lock, nouns}; a part with no lines, or on
-neither file, left out), and its QR code's text (qr_text) when it has one.
+neither file, left out), its QR code's text (qr_text) when it has one, and pdfChanged: the characters of the printed
+card the PDF's fonts show otherwise ([{char, prints}], pdfdoc.changed: ≠ as "!=", #1192), which the editor says.
 
 render_pdf(view, paper, form, qr) lays it out on Letter or A4, black and grey only, so it reads the same in greyscale:
 form "page" (everything on the printed card, in type that reads at arm's length, onto more pages only if it must) or
@@ -273,6 +274,9 @@ def view(card, profile, date_format=""):
            "qr": {"on": card["qr"]["on"], "lock": card["qr"]["lock"], "text": "", "left": [], "most": QR_MOST}}
     if card["qr"]["on"]:
         out["qr"]["text"], out["qr"]["left"] = qr_text(name, parts, updated)
+    # (#1192) characters the PDF's fonts show otherwise (≠ as "!="), for the editor to say before it's printed
+    printed = "\n".join([name] + [t for p in parts if p["print"] for t in p["lines"]])
+    out["pdfChanged"] = [{"char": c, "prints": p} for c, p in pdfdoc.changed(printed)]
     return out
 
 

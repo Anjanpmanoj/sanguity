@@ -172,6 +172,31 @@ class Rules(unittest.TestCase):
                 out.append((n, float(x), float(y), float(size), f == b"F2", t.decode("cp1252")))
         return out
 
+    def test_characters_the_pdf_has_no_glyph_for(self):   # #1192
+        """A character outside the fonts' Windows-1252 is printed as what it says (⅓ "1/3", never "13"; μg "µg", never
+        "?g"; ≠ "!=", never "="), or "?" when nothing says it; and the editor is told each one printed otherwise."""
+        from server import pdfdoc
+        for text, printed in (("Prednisone 5 mg: ⅓ tablet each morning", "Prednisone 5 mg: 1/3 tablet each morning"),
+                              ("Warfarin: ⅔ of a 5 mg tablet", "Warfarin: 2/3 of a 5 mg tablet"), ("2⅛ tablets", "2 1/8 tablets"),
+                              ("⅐ ⅑ ⅒ ⅕ ⅖ ⅗ ⅘ ⅙ ⅚ ⅜ ⅝ ⅞", "1/7 1/9 1/10 1/5 2/5 3/5 4/5 1/6 5/6 3/8 5/8 7/8"),
+                              ("Levothyroxine 50 μg daily", "Levothyroxine 50 µg daily"), ("10 ㎍, 5 ㎕", "10 µg, 5 µl"),
+                              ("INR ≠ 3", "INR != 3"), ("a ≮ b ≯ c", "a ? b ? c"), ("½ ¼ ¾ µ ≤ ≥ °", "½ ¼ ¾ µ <= >= °"),
+                              ("10⁹/L", "10^9/L"), ("Łukasz", "?ukasz")):
+            self.assertEqual(pdfdoc.plain(text), printed, text)
+        card = ecard.check({"name": "Łukasz Example", "sections": {
+            "alerts": {"lines": ["INR ≠ 3: call the clinic"]}, "medications": {"lines": ["Prednisone 5 mg: ⅓ tablet each morning",
+                                                                                         "Levothyroxine 50 μg daily"]},
+            "conditions": {"print": False, "lock": True, "lines": ["Lock screen only: ≮"]}}})
+        v = emergency.view(card, "Robin")
+        self.assertEqual(v["pdfChanged"], [{"char": "Ł", "prints": "?"}, {"char": "≠", "prints": "!="}],
+                         "said in the editor: what the printed card shows otherwise (not what says the same, nor a line not printed)")
+        for form in ("page", "wallet"):
+            drawn = re.sub(r"\\([0-7]{3})", lambda m: bytes([int(m[1], 8)]).decode("cp1252"),
+                           " ".join(r[5] for r in self._drawn(emergency.render_pdf(v, "letter", form))))
+            for words in ("1/3 tablet each morning", "50 µg daily", "INR != 3"):
+                self.assertIn(words, drawn, form)
+            self.assertNotIn(" 13 tablet", drawn)
+
     def test_headings_and_lines_kept_together_at_a_fold(self):   # #1174
         """Cards whose sections land at each place by a wallet card's folds and a full page's end (every count of lines
         before them, so some exactly at one), Letter and A4: no heading ends a panel or a page apart from its first
