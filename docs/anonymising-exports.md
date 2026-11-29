@@ -113,7 +113,10 @@ it can't read, holds nothing of yours: the report lists those, and what it left 
   with no separators (`Statement_030226.csv`), a year and month in digits alone (`2026-03`, `202603`) or after a slash (`Mar/2026`), a date
   held as a number under a key that doesn't say it is a date (`"x": 20260302`), a two-digit year after a dot or a
   hyphen (`02.03.26`, `03-02-26`: as often a dose or a page range), a month and day in lower case (`mar 2`, like
-  "may 5") or with no year after a slash or a dot (`2/Mar`), a Unix time in a JSON list that doesn't start with
+  "may 5"), and a day and month with no year in text other than a day, a space and a month written as a month
+  (`2 Mar` and `2nd March` move; `2/Mar`, `2-Mar`, `2 mar`, `2 MAR` and `2 May` are kept, as they are as often a
+  dose, a result or "may" in instructions; a field that holds only `2-Mar`, as Excel shows a date typed without a
+  year, moves, and `2_Mar` there is counted in the report), a Unix time in a JSON list that doesn't start with
   one (`["deep", start, end]`) or used as a key, and a later number in a JSON list that is a time more than about
   400 days from the list's first.
   Dates that look like dates but aren't real ones (31 April) are kept and counted in the report.

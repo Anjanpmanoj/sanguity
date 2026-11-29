@@ -605,6 +605,16 @@ class DateShift(unittest.TestCase):
         an.finish_collecting()
         self.assertEqual(an.json_doc(doc), {**doc, "seen": str(date(2026, 11, 28) + an.offset)})
 
+    def test_a_day_and_month_alone_in_a_date_column_moves_or_is_named(self):
+        cells = ["28-Nov", "27-Nov", "2-Dec", "28 nov", "28/Nov", "3 MAY", "28_Nov"]
+        self.write("excel.csv", "Date,Seen\n" + "".join(f"{c},11/28/2026\n" for c in cells))
+        rep = run(os.path.join(self.work, "in"), os.path.join(self.work, "out"))
+        with open(os.path.join(self.work, "out", "excel.csv"), encoding="utf-8") as f:
+            got = [line.split(",")[0] for line in f.read().splitlines()[1:]]
+        kept = [c for c, g in zip(cells, got) if c == g]
+        self.assertEqual(rep["unreadable_dates"].get("excel.csv", 0), len(kept), (got, rep["unreadable_dates"]))
+        self.assertEqual(kept, ["28_Nov"], got)
+
     def test_a_value_it_cannot_clean_is_left_out_and_the_run_finishes(self):
         self.write("a.json", json.dumps({"seen": "2026-11-28", "phone": 5035550142, "note2": "x"}))
         self.write("b.json", json.dumps({"seen": "2026-11-28"}))
@@ -1028,8 +1038,13 @@ class Pieces(unittest.TestCase):
         self.assertEqual(out[8], f"{n.day:02d}/{n:%b}/{n.year}")
         self.assertNotIn("28 Nov", out[10])
         self.assertNotIn("November", out[11])
-        for t in ("v1.2.3", "pg 12-13-14", "BP 120/80", "2 may", "28/Nov", "1-2-3-2026", "tablet 2-3-26"):
+        for t in ("v1.2.3", "pg 12-13-14", "BP 120/80", "2 may", "28/Nov", "1-2-3-2026", "tablet 2-3-26",
+                  "DISSOLVE 1 TAB X 3 MAY CAUSE HEADACHE", "TAKE 1-2 MAY REPEAT IN 2 HOURS", "Qty: 30\nMay refill",
+                  "Refills: 2\nMay substitute", "VA 20/20 OCT normal", "WBC 5 DEC from prior", "seen 5 May"):
             self.assertEqual(self.an.text(t), t, "not a date")
+        n5 = self.moved(2026, 5, 5)
+        self.assertEqual(self.an.text("seen 5th May"), f"seen {n5.day}{'th' if 10 <= n5.day <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n5.day % 10, 'th')} {n5:%B}")
+        self.assertNotEqual(self.an.date_value("28 NOV"), "28 NOV", "a whole field that is a day and month moves")
 
     def test_a_date_after_a_hyphen_or_with_a_month_name_between_moves(self):
         texts_ = ("My_Chart-11-28-2026.csv", "lab_results-11.28.2026.csv", "Scan (1)-11.28.2026.csv",

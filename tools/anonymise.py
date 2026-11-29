@@ -492,7 +492,8 @@ KIND_ORDER = ["people's names", "organisation names", "identifiers", "phone numb
 CANT_FIND = (
     "names, places, employers and events it didn't recognise as such, in any text the copy keeps",
     "dates it can't read: \"last Tuesday\", a year on its own, month names in other languages, six digits with no "
-    "separators, a two-digit year after a dot or hyphen (02.03.26, 03-02-26), \"mar 2\" in lower case, a date held "
+    "separators, a two-digit year after a dot or hyphen (02.03.26, 03-02-26), \"mar 2\" in lower case, a day and month in text "
+    "written other than \"2 Mar\" or \"2nd May\" (2/Mar, 2-Mar, 2 MAR, 2 May), a date held "
     "as a number under a key that doesn't say it is one, a birth date in seconds within 115 days of 1970, a Unix time in a JSON list that doesn't start with one or "
     "used as a key, a month and year after a slash (Mar/2026); one left beside a moved date shows the shift",
     "web addresses and IPv6 addresses in text, which are kept",
@@ -612,6 +613,7 @@ class Anonymiser:
         self.report = Report()
         self.report.offset_days = self.offset.days
         self.collecting = True
+        self.whole_field = False   # date_value is reading a field that holds only a date
         self.person_tokens = {}    # normalised word -> "given" | "family"
         self.org_tokens = set()
         self.place_tokens = set()  # words of addresses and cities
@@ -1117,9 +1119,17 @@ class Anonymiser:
                     f"{g('c5')}{new[0]:04d}")
         if g("D6") is not None:
             y = g("y6")
-            if y is None:   # "28 Nov", "28th November": as D5's month and day; "2 may", "28/Nov" are kept
+            if y is None:   # "28 Nov", "28th November": as D5's month and day
                 mo, d = self._month_no(g("n6")), int(g("d6"))
-                if g("n6").islower() or not g("s6").isspace() or self.collecting:
+                n6 = g("n6").rstrip(".")
+                whole = self.whole_field and not m.string[:m.start()].strip() and not m.string[m.end():].strip()
+                # in text, only with a space between and a month that reads as one: not "2 may", "28/Nov", "3-June",
+                # "X 3 MAY CAUSE", "30\nMay refill" (May needs an ordinal), "20/20 OCT" (a capitals abbreviation);
+                # a field that holds nothing else (a date column's "28-Nov") is a date
+                if self.collecting or not whole and (
+                        n6.islower() or g("s6") not in (" ", "\t")
+                        or (n6.casefold() == "may" and not g("o6"))
+                        or (n6.isupper() and n6.casefold() not in MONTHS)):
                     return m.group()
                 try:
                     new = date(2000 if (mo, d) == (2, 29) else 2001, mo, d) + self.offset
@@ -1157,7 +1167,11 @@ class Anonymiser:
             return None
         if not self.date_rx.search(s):
             return None
-        return self.dates(s, dayfirst)
+        self.whole_field = True
+        try:
+            return self.dates(s, dayfirst)
+        finally:
+            self.whole_field = False
 
     def quick_date(self, s):
         """date_value for the millions of "2024-03-09 10:00:00 -0500" in an Apple Health export, the day cached."""
@@ -2223,8 +2237,9 @@ def csv_file(an, dst, text, enc, bom, newline, delim):
             elif k == "birth":
                 new.append(an.birth(cell, dfirst.get(c), where))
             elif k == "date":
-                dv = an.date_value(cell, dfirst.get(c))
-                if dv is None and not an.collecting and re.search(r"\d", cell) and not re.fullmatch(
+                seen = an.report.unread_dates[an.rel] if not an.collecting else 0
+                dv = an.date_value(cell, dfirst.get(c))   # unchanged (the shift is never 0) is unread, counted once
+                if (dv is None or dv == cell and an.report.unread_dates[an.rel] == seen) and not an.collecting and re.search(r"\d", cell) and not re.fullmatch(
                         r"\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AaPp]\.?[Mm]\.?)?\s*", cell):
                     an.report.unread_dates[an.rel] += 1
                 new.append(dv if dv is not None else an.text(cell, flag=False, dayfirst=dfirst.get(c)))
