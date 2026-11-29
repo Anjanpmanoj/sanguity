@@ -4363,7 +4363,8 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   What that process sends back is bounded too: an import holding any text over a million characters is refused,
   as is one whose records come to more than 64 MB (an ECG recording's samples aside: each comes back on its own,
   packed, and is kept packed in the server, so an export with thousands of recordings is read), and a JSON file's escaped characters are counted as
-  wide as they are (a 552 KB zip took the server up by 1.1 GB).
+  wide as they are (a 552 KB zip took the server up by 1.1 GB). An export written again holds only other uploads
+  to its own profile while it's written, not every account's.
   A PDF's reader is stopped with the process that started it, rather than reading on without its 30-second limit.
 - A pharmacy fill whose supply was written as thousands of digits no longer makes its profile's records and FHIR
   export fail until the import is undone: a supply of more than 4 digits isn't read (#1186). Nor does a number

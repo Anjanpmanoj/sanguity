@@ -892,7 +892,41 @@ print(next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.sta
             finish(b'<?xml version="1.0"?>\n<HealthData>' + b"<a>" * (16 * 1024 ** 2 // 3))
         self.assertLess(rss() - before, 300, "MB the server grew by")
 
-    def test_9d4_a_copy_the_child_cant_write_is_said_not_passed_over(self):   # #1186 with #1205
+    def test_9d4_a_rewrite_holds_only_its_own_profiles_uploads(self):   # #1186
+        """An upload's export.xml crafted to take the rewrite's whole time (a DOCTYPE giving <Record> 100,000 default
+        attributes) held every other account's upload's finish behind it, as there was one lock for all: another
+        profile's ordinary export finishes at once meanwhile."""
+        import threading, time
+        from unittest import mock
+        from server import sandbox
+        db = dbm.connect()
+        try:
+            mine = prof.create_profile(db, "Lee (fictional)", owner_id=self.uid["robin"])
+            theirs = prof.create_profile(db, "Kim (fictional)", owner_id=self.uid["kim"])
+        finally:
+            db.close()
+
+        def finish(c, pid, body, took):
+            up = c.post(f"/api/profiles/{pid}/uploads", headers=H).json()["id"]
+            self.assertEqual(c.put(f"/api/profiles/{pid}/uploads/{up}/files", params={"path": "apple_health_export/export.xml"},
+                                   content=body, headers={**H, "Content-Type": "application/octet-stream"}).status_code, 200)
+            t = time.monotonic()
+            took.append(c.post(f"/api/profiles/{pid}/uploads/{up}/finish", headers=H).status_code)
+            took.append(time.monotonic() - t)
+        rec = b'<Record type="HKCategoryTypeIdentifierSexualActivity"/>\n'
+        dtd = b"<!DOCTYPE HealthData [\n<!ATTLIST Record\n" + b"".join(b' a%d CDATA "x"\n' % i for i in range(100_000)) + b">\n]>\n"
+        crafted, plain = [], []
+        with mock.patch.object(sandbox, "SECONDS", 12):
+            t = threading.Thread(target=finish, args=(self.c["robin"], mine, b'<?xml version="1.0"?>\n<!-- <HealthData -->\n' + dtd + b"<HealthData>\n" + rec * 1000 + b"</HealthData>\n", crafted))
+            t.start()
+            time.sleep(3)   # (its child started)
+            finish(self.c["kim"], theirs, b'<?xml version="1.0"?>\n<HealthData>\n' + rec * 50 + b"</HealthData>\n", plain)
+            t.join()
+        self.assertEqual((crafted[0], plain[0]), (200, 200))
+        self.assertGreater(crafted[1], 8, "s: the crafted one ran to its time limit")
+        self.assertLess(plain[1], 4, "s: the other profile's didn't wait for it")
+
+    def test_9d5_a_copy_the_child_cant_write_is_said_not_passed_over(self):   # #1186 with #1205
         """The rewrite runs in the child (#1186), and a copy it can't write there (no room, a folder it can't write
         to) came back as a ValueError, which strip_uploads passes over as a file it can't read: the export kept the
         records it mustn't, unsaid. It's RewriteFailed (an OSError) now, NotRewritten names the child's type, and the

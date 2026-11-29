@@ -399,7 +399,14 @@ def no_room(need, free):
             "(the README's Uploading records in the app says how).")
 
 
-_rewriting = threading.Lock()   # one file written again at a time (rewrite)
+# one file of a profile's written again at a time (rewrite), each profile's on its own (#1186): with one lock for all,
+# a file crafted to take the child's whole time held every other account's upload behind it for 10 minutes
+_rewriting, _rewriting_lock = {}, threading.Lock()
+
+
+def _rewrite_lock(pid):
+    with _rewriting_lock:
+        return _rewriting.setdefault(int(pid), threading.Lock())
 
 
 def rewrite(db, pid, upload_id, rel, target, *args):
@@ -411,7 +418,7 @@ def rewrite(db, pid, upload_id, rel, target, *args):
     manifest its size. Returns fn's count; fn's ValueError, or the child refused (sandbox.Refused), leaves it as it
     was; a file the child couldn't read or write the copy of (no room) is RewriteFailed, an OSError, left as it was."""
     from . import sandbox
-    with _rewriting:
+    with _rewrite_lock(pid):
         r, entries = _entries(db, pid, upload_id)
         e = next((x for x in entries if x["p"] == rel), None) if r["state"] == "ready" else None
         if e is None:
