@@ -320,6 +320,9 @@ class Costs(unittest.TestCase):
         self.assertEqual(tax()["count"] - before["count"], 2)
         self.mark(payment=pays[second]["key"], same=False)
         self.assertIsNone(self.oop()[1][second]["dup"], "said two payments again")
+        self.assertNotIn("same", self.mark(payment=pays[second]["key"], same="auto")["mark"])
+        self.assertEqual((self.oop()[1][second]["dup"], self.oop()[1][second]["twin"]), (None, first), "worked out again")
+        self.mark(422, payment=pays[second]["key"], same="maybe")
         for imp in {pays[i]["imp"] for _, i in mine}:   # undone, for the tests after
             self.assertEqual(self.robin.post(f"/api/profiles/{self.pid}/imports/{imp}/undo", headers=H).status_code, 200)
 
@@ -468,6 +471,24 @@ class Costs(unittest.TestCase):
             if n == 0:
                 self.saved(jid)
             self.assertEqual(counted(), ([60.0, 60.0], 3))
+
+@unittest.skipUnless(shutil.which("node") or os.environ.get("CI"), "needs node")   # in CI, a missing node fails
+class ActivityWords(unittest.TestCase):
+    def test_a_same_mark_in_the_log(self):   # #1193
+        """The activity log says what a person decided about a payment: the same payment as another (same: true),
+        one of its own (false), or worked out again (null, "auto")."""
+        import subprocess
+        js = ("const vm = require('vm'), fs = require('fs'), ctx = vm.createContext({});"
+              "vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), ctx);"
+              "console.log(JSON.stringify(vm.runInContext("
+              "'[true, false, null].map(same => WHAT.edit({action: \"cost\", of: \"payment\", same}))', ctx)))")
+        r = subprocess.run(["node", "-e", js, os.path.join(ROOT, "www", "js", "activity.js")], capture_output=True, text=True,
+                           timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), ["marked an out-of-pocket payment as the same payment as another",
+                                                "marked an out-of-pocket payment as a payment of its own",
+                                                "marked an out-of-pocket payment to be checked for duplicates again"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

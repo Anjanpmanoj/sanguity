@@ -39,7 +39,7 @@ const WHAT = {
     d.action === "cost" ? `marked ${d.of === "claim" ? "a claim's share" : "an out-of-pocket payment"}` + [   // #55
       "hsa" in d && (d.hsa ? ` as paid with an ${d.hsa}` : d.hsa === "" ? " as paid with neither an HSA nor an FSA" : " to be tagged from what it says"),
       "claim" in d && ({claim: " as paying a claim", none: " as paying no claim"}[d.claim] || " to be matched again"),
-      "same" in d && (d.same === false ? " as a payment of its own" : " to be checked for duplicates again")].filter(Boolean).join(",") :
+      "same" in d && (d.same === false ? " as a payment of its own" : d.same === true ? " as the same payment as another" : " to be checked for duplicates again")].filter(Boolean).join(",") :
     d.action === "same" || d.action === "not_same" ? (d.undone ? `undid a decision on two results of “${d.title || "a test"}”`
     : d.action === "same" ? `linked two results of “${d.title || "a test"}” from different sources as the same result`
     : `marked two results of “${d.title || "a test"}” from different sources as not the same`) :

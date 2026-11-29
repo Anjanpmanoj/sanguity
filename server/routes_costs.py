@@ -5,7 +5,8 @@ in the profile's activity log (as an "edit" with action "cost": what was said, n
   PUT /api/profiles/{pid}/costs/mark   {"payment": key} or {"event": claim event id}, then any of
                                        "hsa": "HSA" | "FSA" | "none" | "auto"
                                        "claim": a claim's event id, 0 for no claim, -1 to match it again (payments)
-                                       "same": false (two payments, not one) | true (the same payment) (payments)
+                                       "same": false (two payments, not one) | true (the same payment) | "auto" (worked
+                                       out again) (payments)
                                        -> {"mark": what's said now, "oop": data["oop"] as the records page reads it
                                        after the change}: the page puts it in place (store.js, #405), and its
                                        X-Records-Rev header is the records' revision after it
@@ -32,7 +33,7 @@ in the profile's activity log (as an "edit" with action "cost": what was said, n
 """
 import json
 
-from typing import Literal, Optional
+from typing import Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
@@ -49,7 +50,7 @@ class Mark(BaseModel):
     event: Optional[int] = None                            # or a claim's event id: its share
     hsa: Optional[Literal["HSA", "FSA", "none", "auto"]] = None
     claim: Optional[int] = None
-    same: Optional[bool] = None
+    same: Optional[Union[Literal["auto"], bool]] = None    # "auto": worked out again
 
 
 @router.put("/api/profiles/{pid}/costs/mark")
@@ -75,7 +76,7 @@ def mark(pid: int, body: Mark, request: Request, response: Response, s=Depends(u
             else:
                 said["claim"] = "" if body.claim == 0 else None
         if body.same is not None:
-            said["same"] = body.same
+            said["same"] = None if body.same == "auto" else body.same
     else:
         if body.event not in claims or body.event not in events:
             raise HTTPException(404, "There's no such claim in this profile's records.")
