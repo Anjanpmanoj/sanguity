@@ -128,9 +128,10 @@ YEAR = r"(?:19|20|21)\d\d"
 # ------------------------------------------------------------------ patterns for text
 
 DATES = [   # (group name, pattern): every form moves by the run's offset and keeps its own spelling
-    ("D1", rf"(?<![\d.])(?P<y1>{YEAR})(?P<s1>[-/._])(?P<m1>0?[1-9]|1[0-2])(?P=s1)(?P<d1>0?[1-9]|[12]\d|3[01])(?!\d)"),
-    ("D2", rf"(?<![\d.])(?P<y2>{YEAR})(?P<m2>0[1-9]|1[0-2])(?P<d2>0[1-9]|[12]\d|3[01])(?P<t2>(?:\d\d){{0,3}}(?:\.\d+)?)(?!\d|\.\d)"),
-    ("D3", rf"(?<![\d/.:-])(?P<a3>\d{{1,2}})(?P<s3>[/.-])(?P<b3>\d{{1,2}})(?P=s3)(?P<y3>{YEAR}|(?<=/)\d\d)(?![\d/]|\.\d)"),
+    ("D1", rf"(?<!\d)(?<!\d\.)(?P<y1>{YEAR})(?P<s1>[-/._])(?P<m1>0?[1-9]|1[0-2])(?P=s1)(?P<d1>0?[1-9]|[12]\d|3[01])(?!\d)"),
+    ("D2", rf"(?<!\d)(?<!\d\.)(?P<y2>{YEAR})(?P<m2>0[1-9]|1[0-2])(?P<d2>0[1-9]|[12]\d|3[01])(?P<t2>(?:\d\d){{0,3}}(?:\.\d+)?)(?!\d|\.\d)"),
+    ("D3", rf"(?<![\d/:-])(?<!\d\.)(?P<a3>\d{{1,2}})(?P<s3>[/._-])(?P<b3>\d{{1,2}})(?P=s3)(?P<y3>{YEAR}|(?<=/)\d\d)(?![\d/]|\.\d)"),
+    ("D8", rf"(?<![A-Za-z\d])(?P<d8>[0-3]?\d)(?P<n8>(?i:{MON}))(?P<y8>{YEAR})(?!\d)"),   # 28Nov2026
     ("D7", rf"(?<![A-Za-z])(?P<n7>(?i:{MON}))(?P<s7>[-_])(?P<d7>[0-3]?\d)(?P=s7)(?P<y7>{YEAR})(?!\d)"),
     ("D4", rf"(?<![A-Za-z])(?P<n4>(?i:{MON}))(?P<p4>\.?\s+|_)(?P<y4>{YEAR})(?!\d)"),
     ("D5", rf"(?<![A-Za-z])(?P<n5>(?i:{MON}))(?P<p5>\.?\s+)(?P<d5>[0-3]?\d)(?P<o5>(?i:st|nd|rd|th))?(?!\d)"
@@ -224,13 +225,16 @@ STREET_KEY = re.compile(r"(?i)^(?:address|addr|street|streetaddress|address[_ ]?
 CITY_KEY = re.compile(r"(?i)^(?:city|town|district|county|municipality|locality|suburb)$")
 POSTAL_KEY = re.compile(r"(?i)^(?:zip|zipcode|zip_code|postal|postalcode|postal_code|postcode)$")
 PERSON_NAME_KEYS = {"firstname", "lastname", "middlename", "givenname", "familyname", "surname", "maidenname",
-                    "mothersmaidenname", "nickname", "preferredname", "legalname"}
+                    "mothersmaidenname", "nickname", "preferredname", "legalname", "holder", "policyholder",
+                    "cardholder", "insured"}
+PERSON_LISTS = {"familyentries", "familyhistory", "requests"}   # Sanguity's own: a relative's, a records request's
+NAME_GLUE = {"maiden", "name", "nee", "née", "born", "formerly", "aka", "known", "as", "also", "previously", "birth",
+             "alias", "legal", "preferred", "former"}   # words around a name in a name field, kept
 EITHER_KEYS = {"fullname", "patientname", "membername", "subscribername", "providername", "orderprovidername",
                "authorname", "sendername", "recipientname", "doctorname", "physicianname", "prescribername",
                "clinicianname", "nursename", "guarantorname", "who", "doctor", "physician", "provider", "prescriber",
                "orderingprovider", "referringprovider", "attendingprovider", "renderingprovider", "author", "sender",
                "recipient", "pcp", "signedby", "orderedby", "performedby", "enteredby", "prov", "attending",
-               "holder", "policyholder", "cardholder", "insured",
                "authorizedby", "resultedby", "reviewedby", "contactname", "emergencycontact", "nextofkin", "patient"}
 ORG_KEYS = {"where", "location", "facility", "department", "clinic", "hospital", "practice", "pharmacy",
             "laboratory", "insurer", "ins", "payer", "payor", "organization", "organisation", "org", "custodian",
@@ -651,8 +655,9 @@ class Anonymiser:
         return f.upper() if c.isupper() else f.lower()
 
     # -------------------------------------------------------------- people and organisations
-    def _name_words(self, s, role=None):
-        """[(start, end, word, role)] for the words of a person's name that are to be replaced."""
+    def _name_words(self, s, role=None, field=False):
+        """[(start, end, word, role)] for the words of a person's name that are to be replaced. In a field known to
+        hold a name (field) lowercase words are names too."""
         words = list(re.finditer(r"[A-Za-z][A-Za-z'’]*", s))
         comma = s.find(",")
         if comma > 0:
@@ -660,7 +665,8 @@ class Anonymiser:
             if after and after[0].casefold() in CREDENTIALS:
                 comma = -1
         named = [m for m in words if m.group().casefold() not in PREFIXES and m.group().casefold() not in CREDENTIALS
-                 and _norm(m.group()) not in STOP and not m.group().islower()]
+                 and _norm(m.group()) not in STOP and (not m.group().islower() if not field else
+                                                       _norm(m.group()) not in NAME_GLUE)]
         out = []
         for i, m in enumerate(named):
             if role:
@@ -672,10 +678,15 @@ class Anonymiser:
             out.append((m.start(), m.end(), m.group(), r))
         return out
 
-    def person(self, s, count=True, role=None):
+    def person(self, s, count=True, role=None, field=False):
+        """A person's name with its words replaced. field: s is a whole field known to hold a name (every word in it
+        is one, lowercase ones too); otherwise only its capitalised words."""
         if not isinstance(s, str) or not s.strip():
             return s
-        parts = self._name_words(s, role)
+        core = s.strip()
+        if field and not self.collecting and len(core) >= 4 and core in self.ids:   # an account's name ("tpomfrey")
+            return s.replace(core, self.ident(core))
+        parts = self._name_words(s, role, field)
         if self.collecting:
             for _, _, w, r in parts:
                 if len(w) > 1:
@@ -1019,7 +1030,7 @@ class Anonymiser:
                 elif int(b) > 12:
                     self.dayfirst_votes[1] += 1
                 return m.group()
-            df = g("s3") == "." or int(a) > 12 or (int(b) <= 12 and (self.dayfirst if dayfirst is None else dayfirst))
+            df = int(a) > 12 or (int(b) <= 12 and (g("s3") == "." or (self.dayfirst if dayfirst is None else dayfirst)))
             yy = int(y) if len(y) == 4 else (2000 + int(y) if int(y) < 50 else 1900 + int(y))
             d, mo = (a, b) if df else (b, a)
             new = self._move(yy, int(mo), int(d))
@@ -1028,6 +1039,11 @@ class Anonymiser:
             ny = f"{new[0]:04d}" if len(y) == 4 else f"{new[0] % 100:02d}"
             nd, nm = self._pad(d, new[2]), self._pad(mo, new[1])
             return f"{nd}{g('s3')}{nm}{g('s3')}{ny}" if df else f"{nm}{g('s3')}{nd}{g('s3')}{ny}"
+        if g("D8") is not None:
+            new = self._move(int(g("y8")), self._month_no(g("n8")), int(g("d8")))
+            if new is None:
+                return self._unread(m)
+            return f"{self._pad(g('d8'), new[2])}{self._month(g('n8'), new[1])}{new[0]:04d}"
         if g("D7") is not None:
             new = self._move(int(g("y7")), self._month_no(g("n7")), int(g("d7")))
             if new is None:
@@ -1106,6 +1122,8 @@ class Anonymiser:
         if not isinstance(s, str) or not s.strip():
             return s
         m = HL7_TS.match(s.strip())
+        if not m and not self.date_rx.search(s):   # birthName, birthPlace: no date, so cleaned as text
+            return self.text(s, flag=False)
         found = []
         if m and m.group("d"):
             found.append((int(m.group("y")), int(m.group("m")), int(m.group("d"))))
@@ -1119,10 +1137,12 @@ class Anonymiser:
                 elif g("D3"):
                     a, b, y = int(g("a3")), int(g("b3")), g("y3")
                     yy = int(y) if len(y) == 4 else (2000 + int(y) if int(y) < 50 else 1900 + int(y))
-                    df = g("s3") == "." or a > 12 or (b <= 12 and (self.dayfirst if dayfirst is None else dayfirst))
+                    df = a > 12 or (b <= 12 and (g("s3") == "." or (self.dayfirst if dayfirst is None else dayfirst)))
                     found.append((yy, b, a) if df else (yy, a, b))
                 elif g("D7"):
                     found.append((int(g("y7")), self._month_no(g("n7")), int(g("d7"))))
+                elif g("D8"):
+                    found.append((int(g("y8")), self._month_no(g("n8")), int(g("d8"))))
                 elif g("D5") and g("y5"):
                     found.append((int(g("y5")), self._month_no(g("n5")), int(g("d5"))))
                 elif g("D6"):
@@ -1281,7 +1301,7 @@ class Anonymiser:
         whole if pass 1 found it or it looks like one; a code made of words and dates piece by piece."""
         if not self.collecting and t in self.ids:
             return self.ident(t)
-        pieces = re.findall(r"\d{4}-\d{2}-\d{2}|[^-]+|-", t)
+        pieces = self._code_pieces(t)
         words = [p for p in pieces if p.isalpha() and len(p) >= 3]
         if len(pieces) == 1 or not (words or any(DATE_RE.fullmatch(p) for p in pieces)):
             if sum(c.isdigit() for c in t) >= 4 and not UNIT_NUMBER.match(t):
@@ -1298,6 +1318,22 @@ class Anonymiser:
             else:
                 out.append(self._known(p))
         return "".join(out)
+
+    @staticmethod
+    def _code_pieces(t):
+        """A hyphen-joined token's pieces and hyphens, a date spread over three pieces ("results-11-28-2026",
+        "Summary-Nov-28-2026", "x-2026-11-28") kept as one piece."""
+        parts, out, i = t.split("-"), [], 0
+        while i < len(parts):
+            if i + 2 < len(parts) and DATE_RE.fullmatch("-".join(parts[i:i + 3])):
+                out.append("-".join(parts[i:i + 3]))
+                i += 3
+            else:
+                out.append(parts[i])
+                i += 1
+            if i < len(parts):
+                out.append("-")
+        return [p for p in out if p]
 
     def _known(self, t):
         """A word or code replaced if pass 1 found it as a name or an identifier."""
@@ -1317,8 +1353,10 @@ class Anonymiser:
         none of its tags: their attributes, comments and inline pictures hold as much as the text between them. Only
         a note that is one element keeps that element's name (and the XHTML namespace a FHIR narrative needs), so a
         <div> is still a <div>."""
-        if not isinstance(s, str) or not s.strip() or not re.search(r"[A-Za-z]", s):
+        if not isinstance(s, str) or not s.strip():
             return s
+        if not any(c.isalpha() for c in s):   # numbers alone (a phone, an MRN, a date): cleaned, never kept whole
+            return self.text(s, flag=False)
         markup = bool(MARKUP.search(s))
         if self.notes != "replace":
             if markup and not self.collecting:
@@ -1503,9 +1541,17 @@ class Anonymiser:
             return False
         return bool(ID_SUFFIX.search(k)) and not k.lower().endswith(("paid", "valid", "void", "grid"))
 
+    @staticmethod
+    def _near(path):
+        """The lowercased key nearest above a field's own (past list indexes), or None."""
+        return next((p.lower() for p in reversed(path[:-1]) if isinstance(p, str)), None)
+
     def _context(self, path, rt, parent):
         """"person", "org", "either" or None: whose name a "name" or "display" field holds, from the keys above it."""
-        if "resourceType" in parent and rt in PERSON_RT:
+        if "resourceType" in parent and (rt in PERSON_RT or rt == "FamilyMemberHistory"):
+            return "person"
+        near = self._near(path)
+        if near in PERSON_LISTS or (near == "card" and "emergency" in path):   # a relative's, the card's own
             return "person"
         if "resourceType" in parent and rt in ORG_RT:
             return "org"
@@ -1537,7 +1583,15 @@ class Anonymiser:
             if PHONE_KEY.search(kn) and not kn.endswith(("type", "use")):
                 return self.phone(x)
             keyed = bool(DATE_KEY.search(kl))
-            if (keyed or not (NOT_TIME_KEY.search(kn) or kl == "id")) and (new := self.epoch(x, keyed)) is not None:
+            if keyed and isinstance(x, int) and 19000101 <= x <= 21991231:   # "date": 20261128
+                dv = self.date_value(str(x))
+                if dv is not None and dv.isdigit():
+                    return int(dv)
+            # a time under a key that may hold one: not a code, a count or a value, and in a list ([t, value])
+            # only its first item
+            maybe = not (NOT_TIME_KEY.search(kn) or kl == "id" or kn in KEEP_KEYS or kn.endswith(KEEP_SUFFIXES)
+                         or (path and isinstance(path[-1], int) and path[-1] != 0))
+            if (keyed or maybe) and (new := self.epoch(x, keyed)) is not None:
                 return new
             if self.jitter and kn in VALUE_KEYS and not any(isinstance(p, str) and NOT_VALUE_CTX.search(p) for p in path):
                 return self.jitter_value(x)
@@ -1575,11 +1629,15 @@ class Anonymiser:
         if POSTAL_KEY.match(kn):
             return self.postal(x)
         if kn in KEEP_KEYS or kn.endswith(KEEP_SUFFIXES):
+            if re.match(r"(?i)\s*data:", x):   # an inline picture or file (Patient.photo, Attachment.url)
+                return self.text(x.strip(), flag=False)
             if kn in ("url",) and not re.match(r"(?i)^[a-z][a-z0-9+.-]*:", x) and "/" in x:
                 return self._url_path(x)
             return x
         if kn in PERSON_NAME_KEYS:
-            return self.person(x)
+            return self.person(x, field=True)
+        if kn == "to" and self._near(path) in PERSON_LISTS:   # whom a records request went to
+            return self.either(x)
         if kn in EITHER_KEYS:
             return self.either(x)
         if kn in ORG_KEYS:
@@ -1595,7 +1653,7 @@ class Anonymiser:
                 elif ORG_HINT.match(stem):
                     ctx = "org"
             if ctx == "person":
-                return self.person(x)
+                return self.person(x, field=True)
             if ctx == "org":
                 return self.org(x)
             if ctx == "either":
@@ -1812,6 +1870,8 @@ class XmlFile:
                 if re.fullmatch(r"[\d.]+", v):
                     return an.oid(v)
                 return an.ident(v)
+        if kl == "value" and BIRTH_KEY.search(l.replace("_", "").replace("-", "")):   # FHIR XML <birthDate value>
+            return an.birth(v)
         if kl == "value" and "unit" not in a and (l in TIME_ELEMENTS or str(a.get("type", "")).endswith("TS")):
             if HL7_TS.match(v.strip()):
                 return an.birth(v) if l == "birthTime" else an.hl7(v)
@@ -1831,6 +1891,8 @@ class XmlFile:
             return an.jitter_value(v)
         if kl == "path" and l == "FileReference":
             return an.path(v)
+        if kl == "href" and not v.startswith("#"):   # a link out: mailto:, ?mrn=..., a data: address
+            return an.text(v, flag=False)
         if kl in XML_KEEP_ATTRS or kl in ("root", "extension", "type"):
             return v
         if kl == "value" and l in APPLE_RECORD:
