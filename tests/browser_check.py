@@ -3846,12 +3846,15 @@ def general_security_check(check, browser, base, cookies):
 
 
 def idle_page_check(check, browser, base, cookies):
-    """(#1202) Idle sign-out on an open page (pwa.js SgIdle): idle set to 5 minutes through the settings API, Labs open
-    in a sign-in of its own, the page's clock and the sign-in's last use on the server moved on together a minute at a
-    time. Used (a key each minute) for 12 minutes, it stays, the server told of the use as the end nears, an /api/me
-    every few minutes at most; left alone, once the end has passed it clears what it shows and goes to the sign-in page,
-    having asked the server in the background (not use, #1063). A second page, its tab hidden past the end, leaves as
-    it's shown again. Puts idle sign-out back as it was."""
+    """(#1202) The page leaves once its sign-in has ended (pwa.js SgIdle): idle set to 5 minutes through the settings
+    API, Labs open in a sign-in of its own, the page's clock and the sign-in's last use on the server moved on together
+    ten seconds at a time. Used (a key each minute) for 12 minutes, it stays, each use told to the server as it happens,
+    once a minute at most. Opened and never touched, it makes no request that's use and goes to the sign-in page once
+    the 5 minutes have passed, the server having said 401 to its question in the background (not use, #1063); one key
+    early, by its 5 minutes (and a minute) after. A click into a document's frame is use. The server not answering (or
+    not reachable) once the end has passed: what it shows is hidden at once and it goes in 10 s. A tell that fails puts
+    up no offline notice nor reloads the page. A second page, its tab hidden past the end, leaves as it's shown again.
+    And with idle sign-out off, a page leaves at the sign-in's own end. Puts idle sign-out back as it was."""
     from server import db as dbm1202, security as sec1202
     admin = browser.new_context(viewport={"width": 1400, "height": 900}, bypass_csp=True)
     admin.add_cookies([c for c in cookies if c["name"] == "sg_session"])
@@ -3870,19 +3873,31 @@ def idle_page_check(check, browser, base, cookies):
         token = next(c["value"] for c in ctx.cookies() if c["name"] == "sg_session")
         ctx.clock.install()
         pg = ctx.new_page()
-        asked = []
-        pg.on("request", lambda r: asked.append((r.url.split("/api/")[1], r.headers.get("x-sanguity-background"))) if "/api/" in r.url else None)
+        pg.route("**/login.html", lambda r: r.fulfill(body="<p>The sign-in page</p>", content_type="text/html"))   # (asking nothing itself)
+        asked = []   # (path, background, status)
+        pg.on("response", lambda r: asked.append((r.url.split("/api/")[1], r.request.headers.get("x-sanguity-background"), r.status))
+              if "/api/" in r.url else None)
+        pg.on("requestfailed", lambda r: asked.append((r.url.split("/api/")[1], r.headers.get("x-sanguity-background"), 0))
+              if "/api/" in r.url else None)
         pg.goto(base + "/?profile=1#labs")
         pg.wait_for_function("location.hash === '#labs-latest'", timeout=20000)
         pg.wait_for_load_state("networkidle")
+        pg.evaluate("window.sgMark1202 = 1")   # (gone if the page loads again)
         return ctx, pg, asked, st, sec1202.token_hash(token)
 
     def later(pg, token_hash, s=10):   # s seconds on, on the page's clock and the server's (the sign-in's last use further back)
         db = dbm1202.connect()
-        db.execute("UPDATE sessions SET last_seen=last_seen-? WHERE token_hash=?", (s, token_hash))
+        db.execute("UPDATE sessions SET last_seen=last_seen-?, expires=expires-? WHERE token_hash=?", (s, s, token_hash))
         db.close()
         pg.clock.run_for(s * 1000)
         pg.wait_for_timeout(60)
+
+    def until_gone(pg, th, most=600):   # the seconds on until it went to the sign-in page (None: it stayed)
+        for i in range(0, most, 10):
+            if pg.url.endswith("/login.html"):
+                return i
+            later(pg, th)
+        return None
 
     mes = lambda asked: [a for a in asked if a[0] == "me"]   # noqa: E731
     ctx, pg, asked, st, th = signed_in()
@@ -3893,18 +3908,85 @@ def idle_page_check(check, browser, base, cookies):
         later(pg, th)
     used = mes(asked)
     stayed = [pg.evaluate("location.pathname + location.hash"), ctx.request.get(base + "/api/me", headers={"X-Sanguity-Background": "1"}).status]
-    check("Idle sign-out on (5 minutes): a page in use stays signed in for 12 minutes, the server told of the use only as the end nears (#1202)",
-          put == 200 and st == 200 and stayed[0].endswith("#labs-latest") and stayed[1] == 200 and 2 <= len(used) <= 4
-          and all(b is None for _, b in used), [put, st, stayed, used])
+    check("Idle sign-out on (5 minutes): a page in use stays signed in for 12 minutes, each use told to the server as it happens, once a minute at most (#1202)",
+          put == 200 and st == 200 and stayed[0].endswith("#labs-latest") and stayed[1] == 200 and 6 <= len(used) <= 13
+          and all(b is None for _, b, _ in used), [put, st, stayed, used])
     asked.clear()
-    for _ in range(42):   # then left alone
-        if pg.url.endswith("/login.html"):
-            break
-        later(pg, th)
+    gone = until_gone(pg, th)
+    check("…and left alone, it goes to the sign-in page once the 5 minutes have passed, having asked the server in the background (#1202)",
+          gone is not None and gone <= 360 and 1 <= len(mes(asked)) <= 2 and all(b == "1" for _, b, _ in mes(asked)), [gone, asked])
+    ctx.close()
+    # opened and never touched: nothing it asks is use, and it goes by 6 minutes, the server saying it has ended
+    ctx, pg, asked, st, th = signed_in()
+    asked.clear()
+    gone = until_gone(pg, th)
+    check("…a page opened and never touched asks nothing that's use and goes by 6 minutes, the server having said it ended (#1202)",
+          gone is not None and gone <= 360 and asked and all(b == "1" for _, b, _ in asked) and 401 in [s for _, _, s in mes(asked)], [gone, asked])
+    ctx.close()
+    # one key early, then nothing: told then, so gone 5 minutes (and a minute at most) after it
+    ctx, pg, asked, st, th = signed_in()
+    later(pg, th, 30)
+    pg.keyboard.press("Shift")
+    pg.wait_for_timeout(100)
+    gone = until_gone(pg, th)
+    check("…one key 30 s in, then nothing: gone by 6 minutes after it (#1202)", gone is not None and 290 <= gone <= 360, [gone, asked])
+    ctx.close()
+    # a click into a document's frame (as drawer.js docFrame makes it: its events stay in it) is use
+    ctx, pg, asked, st, th = signed_in()
+    later(pg, th, 90)
+    pg.evaluate("""() => { const f = document.createElement('iframe'); f.sandbox = 'allow-popups'; f.id = 'f1202';
+      f.style.cssText = 'position:fixed;top:100px;left:100px;width:400px;height:300px;z-index:99';
+      f.srcdoc = '<p>' + 'A record. '.repeat(400) + '</p>'; document.body.append(f); }""")
+    pg.wait_for_timeout(300)
+    asked.clear()
+    pg.mouse.click(300, 250)
+    pg.wait_for_timeout(300)
+    check("…a click into a document's frame is use, told to the server (#1202)",
+          pg.evaluate("document.activeElement.id") == "f1202" and any(b is None for _, b, _ in mes(asked)), asked)
+    # a tell that fails: no offline notice, no new load
+    later(pg, th, 70)
+    pg.route("**/api/me", lambda r: r.abort())
+    pg.evaluate("document.activeElement.blur()")   # (out of the frame, whose keys stay in it)
+    asked.clear()
+    pg.keyboard.press("Shift")
+    pg.wait_for_timeout(500)
+    later(pg, th, 10)
+    check("…a tell the server doesn't get puts up no offline notice and doesn't load the page again (#1202)",
+          asked and asked[-1][2] == 0 and pg.evaluate("window.sgMark1202 === 1 && !document.getElementById('offlineBanner') && "
+                                                      "location.hash === '#labs-latest'"), asked)
+    # the server not reachable once the end has passed: hidden at once, then the sign-in page
+    gone = until_gone(pg, th)
+    check("…the server not reachable past the end: the page goes to the sign-in page (#1202)", gone is not None and gone <= 360, [gone, asked])
+    ctx.close()
+    ctx, pg, asked, st, th = signed_in()
+    pg.route("**/api/me", lambda r: None)   # (never answered)
+    later(pg, th, 300)
+    later(pg, th, 2)
+    hid = pg.evaluate("document.documentElement.hidden && location.hash === '#labs-latest'")
+    later(pg, th, 11)
     pg.wait_for_url("**/login.html", timeout=10000)
-    left = mes(asked)
-    check("…and left alone past the end, it goes to the sign-in page, having asked the server in the background (#1202)",
-          pg.url.endswith("/login.html") and 1 <= len(left) <= 3 and all(b == "1" for _, b in left), asked)
+    check("…a server that doesn't answer past the end: what the page shows is hidden at once, and it goes in 10 s (#1202)",
+          hid and pg.url.endswith("/login.html"), [hid, asked])
+    ctx.close()
+    # the records page showing its offline copy (offline.js: the server not reachable as it loads) leaves at the
+    # copy's end, the sign-in's as the server said it (5 minutes from its last use)
+    ctx, pg, asked, st, th = signed_in()
+    pg.evaluate("SgOffline.set(true)")
+    pg.reload()
+    pg.wait_for_function("location.hash === '#labs-latest'", timeout=20000)
+    for _ in range(50):   # (the copy written)
+        if pg.evaluate("SgOffline.load().then(c => !!c)"):
+            break
+        pg.wait_for_timeout(200)
+    pg.route("**/api/**", lambda r: r.abort())
+    pg.reload()
+    pg.wait_for_function("OFFLINE.on && location.hash === '#labs-latest'", timeout=20000)
+    pg.clock.run_for(240000)
+    pg.wait_for_timeout(100)
+    shown = pg.url.endswith("#labs-latest")
+    pg.clock.run_for(70000)
+    pg.wait_for_url("**/login.html", timeout=10000)
+    check("…the records page showing its offline copy leaves at the copy's end, the sign-in's (#1202)", shown and pg.url.endswith("/login.html"), asked)
     ctx.close()
     # a tab asleep past the end (its timers held back, as a phone's): shown again, it asks, clears what it showed and
     # goes (the sign-in page held back here, to see the page it leaves)
@@ -3926,6 +4008,17 @@ def idle_page_check(check, browser, base, cookies):
     gone = ap.evaluate("fetch('api/settings/install/reset', {method: 'POST', headers: {'X-Sanguity': '1', 'Content-Type': 'application/json'}, "
                        "body: JSON.stringify({section: 'security'})}).then(r => r.json()).then(j => j.reset)")
     check("…and idle sign-out put back as it was", gone == ["security.idleMinutes"], gone)
+    # idle sign-out off: the sign-in's own end (12 hours, 30 days) passed, the page leaves too
+    ctx, pg, asked, st, th = signed_in()
+    db = dbm1202.connect()
+    db.execute("UPDATE sessions SET expires=? WHERE token_hash=?", (dbm1202.now() - 1, th))
+    db.close()
+    pg.clock.set_system_time(pg.evaluate("Date.now()") + 13 * 3600000)
+    pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    pg.wait_for_url("**/login.html", timeout=10000)
+    check("…with idle sign-out off, a page shown again after its sign-in's own end goes to the sign-in page (#1202)",
+          pg.url.endswith("/login.html"), asked)
+    ctx.close()
     admin.close()
 
 

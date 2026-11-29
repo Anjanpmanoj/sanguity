@@ -184,57 +184,75 @@ function sgSignedOut() {
   addEventListener("pageshow", e => { if (e.persisted) go(); });
 })();
 
-/* (#1202) Idle sign-out on the page itself. With it on (Sign-in rules → "Sign out when unused for"), the server ends a
-   sign-in left unused that long, and a page left open (Labs on a shared computer) kept showing what it had loaded.
-   Each page of a sign-in hears from /api/me (whoever asks it, through util.js api()) when the server will end it,
-   session_left being by the server's clock (a device's may be off); once that time has passed unused, or the tab is
-   shown again after it, the page asks the server (in the background, which isn't use, #1063) and, signed out, clears
-   what it shows and goes to the sign-in page. Use is what the server counts as use: the page's own requests (not
-   background()), and the person's keys, clicks, touches and mouse wheel, told to the server (one /api/me, which is use)
-   only as the end comes near, at most once in each idle length: so the page of someone using it never leaves, and
-   none asks the server more than that. An answer that doesn't come (no connection) leaves the page as it is: the
-   offline copy keeps its own rules (offline.js; SgOffline deletes it at session_ends, reached or not). */
+/* (#1202) The page itself leaves once its sign-in has ended. The server ends a sign-in at its own length (12 hours, 30
+   days) and, with idle sign-out on (Sign-in rules → "Sign out when unused for"), once it's been left unused that long;
+   a page left open (Labs on a shared computer) kept showing what it had loaded. Each page of a sign-in hears from
+   /api/me (whoever asks it, through util.js api()) when the server will end it, session_left being by the server's
+   clock (a device's may be off). Once that time has passed, timer or tab shown again, the page covers what it shows and
+   asks the server in the background (not use, #1063), at most 10 s: signed out, or no answer (no connection, a server
+   down or hanging), it clears what it shows and goes to the sign-in page (whose page the service worker keeps); only a
+   200 (another tab of the sign-in used it) shows the page again. Its own requests the server has counted already, so
+   they aren't told again; the person's keys, clicks, touches, wheel and a click into a document's frame are told as
+   they happen (one /api/me, which is use), at most once in near() and at once near the end. These asks go past
+   offline.js and offline-page.js (the fetch from before they wrap it), as one that fails mid-session says nothing of
+   the page's load. Reading inside a document's frame isn't seen (its events stay in it): Sign-in rules' help says so. */
 const SgIdle = (() => {
   if (!SG_SIGNED_IN) return null;
-  let end = 0, idle = 0, used = false, timer = 0, asking = false;
-  const near = () => Math.min(60000, idle / 4);   // (as often as main.py _session notes use, at most)
-  function plan(ms) {
+  const quiet = window.fetch.bind(window);
+  let end = 0, idle = 0, timer = 0, later = 0, told = 0, owed = false, asking = false;
+  const near = () => idle ? Math.min(60000, idle / 4) : 60000;   // (as often as main.py _session notes use, at most)
+  function heard(j) {
+    if (!j || j.offline) return;   // (offline.js answering from the copy: nothing heard from the server)
+    idle = ((j.session && j.session.idle_minutes) || 0) * 60000;
+    end = typeof j.session_left === "number" ? Date.now() + j.session_left * 1000 : 0;
+    plan();
+  }
+  function plan() {
     clearTimeout(timer);
-    if (!end) return;
-    const left = end - Date.now();
     // (an hour at most: setTimeout's own limit is under a sign-in's longest)
-    timer = setTimeout(check, Math.min(3600000, ms != null ? ms : left > near() ? left - near() : Math.max(0, left + 1000)));
+    if (end) timer = setTimeout(check, Math.min(3600000, Math.max(0, end - Date.now() + 1000)));
   }
   function check() {
     if (!end || asking) return;
-    const left = end - Date.now();
-    if (left > near()) return plan();
-    if (used) return ask(false);   // in use: said to the server before the end
-    if (left >= 0) return plan();
-    ask(true);                     // the end passed unused: signed out, unless another tab of this sign-in used it
+    if (Date.now() < end) return plan();
+    document.documentElement.hidden = true;   // out of sight before the answer: what it shows may be signed out
+    ask(true);
   }
-  async function ask(quiet) {
+  async function ask(bg) {
     asking = true;
-    let r = null;
-    try { r = await api("me", quiet ? background() : {}); } catch (e) {}
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 10000);
+    let r = null, j = null;
+    try {
+      r = await quiet("api/me", {cache: "no-store", credentials: "same-origin", signal: stop.signal, headers: bg ? {"X-Sanguity-Background": "1"} : {}});
+      j = r.ok ? await r.json() : null;
+    } catch (e) {}
+    clearTimeout(t);
     asking = false;
-    if (r && r.status === 401) return sgSignedOut();
-    if (!r || !r.ok) plan(near());   // not answered: asked again later (heard() plans from an answer)
+    if (r && r.status === 401 || bg && !j) return sgSignedOut();
+    document.documentElement.hidden = false;
+    heard(j);   // (a tell not answered: the end known before stands, and its check asks again)
+    if (owed) use();
+  }
+  function tell() { clearTimeout(later); later = 0; owed = false; told = Date.now(); ask(false); }
+  function use() {
+    if (!end || !idle) return;   // (idle sign-out off: use doesn't move the end)
+    if (asking) { owed = true; return; }
+    if (Date.now() >= end) return check();
+    // near the end, at once (a few seconds apart, should the server not answer)
+    const wait = told + (end - Date.now() <= near() ? 5000 : near()) - Date.now();
+    if (wait <= 0) return tell();
+    owed = true;
+    clearTimeout(later);
+    later = setTimeout(tell, wait);   // (one trailing tell for what came in between)
   }
   apiHeard.push((path, opts, r) => {
-    const bg = !!(opts.headers && opts.headers["X-Sanguity-Background"]);
-    if (path !== "me") { if (!bg) used = true; return; }
-    if (!bg) used = false;   // this request is use itself: its answer says the end after it
-    r.then(x => x.ok ? x.clone().json() : null).then(j => {
-      if (!j || j.offline) return;   // (offline.js answering from the copy: nothing heard from the server)
-      idle = ((j.session && j.session.idle_minutes) || 0) * 60000;
-      end = idle && typeof j.session_left === "number" ? Date.now() + j.session_left * 1000 : 0;
-      if (!end) clearTimeout(timer);
-      plan();
-    }).catch(() => {});
+    if (path !== "me") return;
+    if (!(opts.headers && opts.headers["X-Sanguity-Background"])) told = Date.now();   // (the page's load: use, as a tell is)
+    r.then(x => x.ok ? x.clone().json() : null).then(heard).catch(() => {});
   });
-  const use = () => { used = true; if (end && end - Date.now() <= near()) check(); };
   for (const t of ["pointerdown", "keydown", "wheel", "touchstart"]) addEventListener(t, use, {capture: true, passive: true});
+  // focus moved into a document's frame (a click in it: what's done inside isn't heard here)
+  addEventListener("blur", () => setTimeout(() => { if (document.activeElement instanceof HTMLIFrameElement) use(); }));
   document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
   addEventListener("pageshow", e => { if (e.persisted) check(); });
   return {check};
