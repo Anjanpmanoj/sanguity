@@ -515,11 +515,13 @@ jobs:
           docker run --rm sanguity-release:ci python3 -c "
           import os
           need = ['/app/docker/setup.py', '/app/docker/allinone.py', '/app/receiver.py', '/app/build.py', '/app/lab-aliases.json', '/app/condition-presets.json', '/app/lab-test-pages.json',
-                  '/app/demo/generate.py', '/usr/share/nginx/html/index.html', '/etc/sanguity/nginx.d/default.conf']
+                  '/app/demo/generate.py', '/usr/share/nginx/html/index.html', '/usr/share/nginx/html/js/growth-lms.json', '/etc/sanguity/nginx.d/default.conf']
           never = ['/app/auth', '/app/data', '/app/sources.json', '/usr/share/nginx/html/data.json']
           assert all(os.path.isfile(f) for f in need), [f for f in need if not os.path.isfile(f)]
           assert not any(os.path.exists(f) for f in never), [f for f in never if os.path.exists(f)]
-          assert os.environ['SANGUITY_IMAGE_VERSION'] == 'ci'"
+          assert os.environ['SANGUITY_IMAGE_VERSION'] == 'ci'
+          from server import growth   # (#1195) the server finds the growth tables in the image: nginx's copy, no /app/www
+          assert growth.tables() and growth.PATH == '/usr/share/nginx/html/js/growth-lms.json', growth.PATH"
           docker run --rm sanguity-release:ci python3 -m server.ocr check   # (#1129) its Tesseract and English
           docker run --rm --user 1000:1000 --read-only --tmpfs /tmp --add-host app:127.0.0.1 sanguity-release:ci nginx -t -e stderr
 

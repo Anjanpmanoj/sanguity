@@ -73,7 +73,7 @@ def set_log_level(level=None):
 
 set_log_level()
 RANK = {"viewer": 1, "editor": 2, "owner": 3}
-WWW = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "www")
+WWW = config.www_path()   # the page's files: www/ beside server/, else the released image's or a checkout install's (#1159, #1195)
 
 
 # ---------------------------------------------------------------- startup
@@ -1930,8 +1930,6 @@ app.include_router(__import__("server.routes_followups", fromlist=["router"]).ro
 app.include_router(__import__("server.routes_requests", fromlist=["router"]).router)    # records requests (#1133)
 
 
-if not os.path.isdir(WWW) and os.path.isdir("/usr/share/nginx/html"):   # (#1159) the released image's copy, nginx's
-    WWW = "/usr/share/nginx/html"
 # in Docker, nginx serves www/ and only proxies /api/ here; a server run without nginx (development), or serving
 # built-in HTTPS itself (#1159, python -m server), serves the pages too, with nginx.conf's headers
 PAGE_HEADERS = {"Cache-Control": "no-store", "Content-Security-Policy": PAGE_CSP, "X-Content-Type-Options": "nosniff",

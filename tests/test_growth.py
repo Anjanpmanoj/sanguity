@@ -11,7 +11,8 @@ extended BMI above the 95th). browser_check checks the page's growthPct against 
 
   python3 tests/test_growth.py
 """
-import json, os, sys, unittest
+import json, os, shutil, subprocess, sys, tempfile, unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -123,6 +124,47 @@ class GrowthTables(unittest.TestCase):
         L, Mv, S = gt.lms_at(self.T["who"]["weight"]["1"], 365)
         sd3, sd2 = gt.x_of(3, L, Mv, S), gt.x_of(2, L, Mv, S)
         self.assertAlmostEqual(gt.percentile(self.T, "weight", "male", 365, sd3 + 0.5 * (sd3 - sd2)), 100 * gt.phi(3.5), places=6)
+
+
+class WhereTheTablesAre(unittest.TestCase):
+    """(#1195) The server finds growth-lms.json in every install's layout, not only beside server/ as the tests run it:
+    the released image keeps the page in nginx's folder, and a checkout install's app has server/ alone in /app (with
+    the checkout's www/ mounted at /srv/www, SANGUITY_LEGACY_WWW). Without them a child's percentiles were blank in the
+    visit summary and share links."""
+
+    def tables_in(self, legacy):
+        """growth.tables() in a fresh Python with server/ alone in its folder, as /app is in each container."""
+        app = tempfile.mkdtemp(prefix="sanguity-app-")
+        self.addCleanup(shutil.rmtree, app, True)
+        shutil.copytree(os.path.join(ROOT, "server"), os.path.join(app, "server"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        env = {**os.environ, "SANGUITY_LEGACY_WWW": legacy, "PYTHONDONTWRITEBYTECODE": "1"}
+        out = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); from server import growth; "
+                              "t = growth.tables(); print(t is not None and 'cdc' in t and 'who' in t, growth.PATH)", app],
+                             capture_output=True, text=True, env=env, cwd=app, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return out.stdout.split()
+
+    def test_a_checkout_installs_app(self):
+        found, path = self.tables_in(os.path.join(ROOT, "www"))   # compose.yaml's ./www:/srv/www
+        self.assertEqual(found, "True", path)
+        self.assertEqual(path, os.path.join(ROOT, "www", "js", "growth-lms.json"))
+
+    def test_beside_server_first_then_the_image_then_the_mount(self):
+        from server import config
+        with tempfile.TemporaryDirectory() as d:
+            dirs = [os.path.join(d, n) for n in ("beside", "image", "mount")]
+            for x in dirs[1:]:
+                os.makedirs(os.path.join(x, "js"))
+                open(os.path.join(x, "js", "growth-lms.json"), "w").close()
+            with mock.patch.object(config, "WWW_DIRS", tuple(dirs)):
+                self.assertEqual(config.www_path("js", "growth-lms.json"), os.path.join(dirs[1], "js", "growth-lms.json"))
+                self.assertEqual(config.www_path(), dirs[1])
+                os.makedirs(os.path.join(dirs[0], "js"))
+                open(os.path.join(dirs[0], "js", "growth-lms.json"), "w").close()
+                self.assertEqual(config.www_path("js", "growth-lms.json"), os.path.join(dirs[0], "js", "growth-lms.json"))
+                self.assertEqual(config.www_path("js", "nothing.json"), os.path.join(dirs[0], "js", "nothing.json"))
+        self.assertEqual(config.WWW_DIRS[1], "/usr/share/nginx/html", "the released image's copy (docker/app.Dockerfile)")
 
 
 if __name__ == "__main__":

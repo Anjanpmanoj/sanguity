@@ -8,6 +8,20 @@ BUILD_DIR = os.environ.get("SANGUITY_BUILD", os.path.join(DATA_DIR, "build"))   
 RECORDS_DIR = os.environ.get("SANGUITY_RECORDS", "/srv/records")  # record exports (read-only); documents link here
 # www/ of an install from before accounts: documents behind a sources.json "files" prefix lived in www/files*/
 LEGACY_WWW = os.environ.get("SANGUITY_LEGACY_WWW", "/srv/www")
+# (#1195) where the page's own files are, for the server's use of them (the growth charts' tables, pages it serves itself):
+# www/ beside server/ (a run from the checkout, the tests), the released image's copy, nginx's (it has no www/ beside
+# server/), or a checkout install's, mounted for the app at LEGACY_WWW (compose.yaml mounts only server/ beside it)
+WWW_DIRS = (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "www"), "/usr/share/nginx/html",
+            LEGACY_WWW)
+
+
+def www_path(*parts):
+    """The first of WWW_DIRS holding www/<parts> (the folder itself without parts); the first's, when none does."""
+    for d in WWW_DIRS:
+        p = os.path.join(d, *parts)
+        if os.path.isfile(p) if parts else os.path.isdir(p):
+            return p
+    return os.path.join(WWW_DIRS[0], *parts)
 WATCH_FILE = os.environ.get("SANGUITY_WATCH_FILE", "/srv/watch/daily.json")     # the receiver's daily summary
 DB_PATH = os.path.join(DATA_DIR, "sanguity.db")
 # the encryption key file: kept apart from DATA_DIR (and backed up separately); see crypto.py

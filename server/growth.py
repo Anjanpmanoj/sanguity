@@ -11,9 +11,11 @@ Where a measurement falls, never what that means.
                              (kg/m², from 2) or "head" (cm, under 2); None when the charts have none for it (growthPct)
   pct_text(p)                "62nd", "below the 1st", "above the 99th" (pctText)
 """
-import datetime, json, math, os
+import datetime, json, math
 
-PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "www", "js", "growth-lms.json")
+from . import config
+
+PATH = config.www_path("js", "growth-lms.json")   # (#1195) wherever the install keeps the page's files
 MONTH_DAYS, WHO_TO = 30.4375, 730
 CDC_TO = 240 * MONTH_DAYS
 SEX_CODE = {"male": "1", "female": "2"}

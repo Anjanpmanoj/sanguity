@@ -4294,6 +4294,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 ### Fixed
 - The TrueNAS and CasaOS templates name image 0.2.0, the version released, not 0.1.0, which was never published;
   `deploy/check.py`, which release.yml runs with the tag's version, fails when a template names another (#1195).
+- A child's growth percentiles are in the visit summary and share links on every Docker install again: the server
+  finds the page's growth tables where the released image (nginx's folder) and a checkout install (`/srv/www`) keep
+  them, not only beside `server/` (#1195).
 
 ### Upgrade notes
 

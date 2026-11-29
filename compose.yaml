@@ -73,7 +73,7 @@ services:
       - ${WATCH_DIR:-./watch-data}/public:/srv/watch:ro
       - ${WATCH_DIR:-./watch-data}/keys:/srv/watch-keys   # the app writes the receiver's per-profile secrets here
       - ${WATCH_DIR:-./watch-data}:/srv/watch-store:ro   # read-only: backups take its databases and uploads (#227)
-      - ./www:/srv/www:ro   # only for documents of older installs kept in www/files*/ (see sources.json "files")
+      - ./www:/srv/www:ro   # the page's growth tables (server/growth.py, #1195), and documents of older installs kept in www/files*/ (sources.json "files")
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/healthz',timeout=3)"]
       interval: 60s
