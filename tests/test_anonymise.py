@@ -981,6 +981,26 @@ class Pieces(unittest.TestCase):
         self.assertIn(f"report-{n}a", out[0])
         self.assertIn(f"lab-{n}T09:30:00Z", out[0])
 
+    def test_more_spellings_of_a_date_move(self):
+        texts_ = ("Visit-Summary-11.28.2026.csv", "scan-2026.11.28.csv", "Export-11_28_2026.csv", "Befund-28.11.2026.csv",
+                  "lab-results-11-28-2026_2.csv", "labs-20261128a.csv", "Nov-2026", "statement-Nov-2026.csv",
+                  "28/Nov/2026", "28.Nov.2026", "seen 28 Nov", "28th November", "anchor 2026-11-28")
+        out = self.done(*texts_)
+        n = self.moved(2026, 11, 28)
+        for t, o in zip(texts_, out):
+            self.assertNotEqual(t, o, "moves with the plain date beside it")
+        self.assertEqual(out[1], f"scan-{n:%Y.%m.%d}.csv")
+        self.assertEqual(out[2], f"Export-{n:%m_%d_%Y}.csv")
+        self.assertEqual(out[0], f"Visit-Summary-{n:%m.%d.%Y}.csv")
+        self.assertEqual(out[3], f"Befund-{n:%d.%m.%Y}.csv")
+        self.assertEqual(out[4], f"lab-results-{n:%m-%d-%Y}_2.csv")
+        self.assertEqual(out[5], f"labs-{n:%Y%m%d}a.csv")
+        self.assertEqual(out[8], f"{n.day:02d}/{n:%b}/{n.year}")
+        self.assertNotIn("28 Nov", out[10])
+        self.assertNotIn("November", out[11])
+        for t in ("v1.2.3", "pg 12-13-14", "BP 120/80", "2 may", "28/Nov"):
+            self.assertEqual(self.an.text(t), t, "not a date")
+
     def test_a_year_is_never_an_identifier(self):
         """A year in a code (Nov-2026, INV-2026-0042) or a resource's id "2026" leaves ISO dates of that year whole."""
         an = A.Anonymiser(seed=SEED)

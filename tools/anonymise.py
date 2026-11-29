@@ -133,11 +133,11 @@ DATES = [   # (group name, pattern): every form moves by the run's offset and ke
     ("D3", rf"(?<![\d/:-])(?<!\d\.)(?P<a3>\d{{1,2}})(?P<s3>[/._-])(?P<b3>\d{{1,2}})(?P=s3)(?P<y3>{YEAR}|(?<=/)\d\d)(?![\d/]|\.\d)"),
     ("D8", rf"(?<![A-Za-z\d])(?P<d8>[0-3]?\d)(?P<n8>(?i:{MON}))(?P<y8>{YEAR})(?!\d)"),   # 28Nov2026
     ("D7", rf"(?<![A-Za-z])(?P<n7>(?i:{MON}))(?P<s7>[-_])(?P<d7>[0-3]?\d)(?P=s7)(?P<y7>{YEAR})(?!\d)"),
-    ("D4", rf"(?<![A-Za-z])(?P<n4>(?i:{MON}))(?P<p4>\.?\s+|_)(?P<y4>{YEAR})(?!\d)"),
+    ("D4", rf"(?<![A-Za-z])(?P<n4>(?i:{MON}))(?P<p4>\.?\s+|[_-])(?P<y4>{YEAR})(?!\d)"),
     ("D5", rf"(?<![A-Za-z])(?P<n5>(?i:{MON}))(?P<p5>\.?\s+)(?P<d5>[0-3]?\d)(?P<o5>(?i:st|nd|rd|th))?(?!\d)"
            rf"(?:(?P<c5>,?\s+)(?P<y5>{YEAR})(?!\d))?"),
-    ("D6", rf"(?<![\d.])(?P<d6>[0-3]?\d)(?P<o6>(?i:st|nd|rd|th))?(?P<s6>[\s_-])(?P<n6>(?i:{MON}))(?P<p6>\.?[\s,_-]+)"
-           rf"(?P<y6>{YEAR}|\d\d)(?!\d)"),
+    ("D6", rf"(?<![\d.])(?P<d6>[0-3]?\d)(?P<o6>(?i:st|nd|rd|th))?(?P<s6>[\s_/.-])(?P<n6>(?i:{MON}))(?![A-Za-z])"
+           rf"(?:(?P<p6>\.?[\s,_-]+|[./])(?P<y6>{YEAR}|\d\d)(?!\d))?"),   # 28 Nov 2026, 28/Nov/2026, 28th November
 ]
 NAMEWORD = r"[A-Z][a-zA-Z'’]*[a-zA-Z](?:-[A-Z][a-zA-Z'’]*)?"
 NAMES = rf"{NAMEWORD}(?:\s+(?:[A-Z]\.|{NAMEWORD})){{0,2}}"
@@ -168,6 +168,11 @@ TEXT_RULES = [
     ("SSN", r"(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])"),
     ("PH", r"(?<![\w+])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?![\d-])"
            r"|(?<![\w+])\+\d{1,3}(?:[\s.-]?\(?\d{1,4}\)?){2,5}(?![\d-])"),
+    # a hyphenated name that runs into a date of other separators ("Visit-Summary-11.28.2026", "scan-2026.11.28",
+    # "lab-results-11-28-2026_2"), which the code rule below would take as a whole
+    ("HYD", rf"(?<![A-Za-z0-9_-])(?P<hyd_p>[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*-(?:[A-Za-z0-9]+-)*)(?P<hyd_d>"
+            rf"[0-3]?\d(?P<hyd_s>[._/])[0-3]?\d(?P=hyd_s){YEAR}(?!\d)|{YEAR}(?P<hyd_t>[._/])[01]?\d(?P=hyd_t)[0-3]?\d(?!\d)"
+            rf"|[0-3]?\d-[0-3]?\d-{YEAR}(?=_)|{YEAR}-[01]?\d-[0-3]?\d(?=_))"),
 ] + DATES + [
     ("KID", None),   # known identifiers too short for the shapes below (pass 2 only); after the dates, so a
                      # year that is also an identifier ("2026") never takes the head of 2026-11-28
@@ -481,8 +486,9 @@ KIND_ORDER = ["people's names", "organisation names", "identifiers", "phone numb
 CANT_FIND = (
     "names, places, employers and events it didn't recognise as such, in any text the copy keeps",
     "dates it can't read: \"last Tuesday\", a year on its own, month names in other languages, six digits with no "
-    "separators, a date held as a number under a key that doesn't say it is one; one left beside a moved date shows "
-    "the shift",
+    "separators, a two-digit year after a dot or hyphen (02.03.26, 03-02-26), \"mar 2\" in lower case, a date held "
+    "as a number under a key that doesn't say it is one, a Unix time in a JSON list that doesn't start with one or "
+    "used as a key; one left beside a moved date shows the shift",
     "web addresses and IPv6 addresses in text, which are kept",
     "rare diagnoses, treatments, exact times or long series of values that could identify you with other facts",
     "anything in a part of a file it couldn't read, and in any file named above",
@@ -1094,6 +1100,17 @@ class Anonymiser:
                     f"{g('c5')}{new[0]:04d}")
         if g("D6") is not None:
             y = g("y6")
+            if y is None:   # "28 Nov", "28th November": as D5's month and day; "2 may", "28/Nov" are kept
+                mo, d = self._month_no(g("n6")), int(g("d6"))
+                if g("n6").islower() or not g("s6").isspace() or self.collecting:
+                    return m.group()
+                try:
+                    new = date(2000 if (mo, d) == (2, 29) else 2001, mo, d) + self.offset
+                except ValueError:
+                    return self._unread(m)
+                self.count("dates")
+                return (f"{self._pad(g('d6'), new.day)}{self._ordinal(g('o6'), new.day)}{g('s6')}"
+                        f"{self._month(g('n6'), new.month)}")
             yy = int(y) if len(y) == 4 else (2000 + int(y) if int(y) < 50 else 1900 + int(y))
             new = self._move(yy, self._month_no(g("n6")), int(g("d6")))
             if new is None:
@@ -1169,7 +1186,7 @@ class Anonymiser:
                     found.append((int(g("y8")), self._month_no(g("n8")), int(g("d8"))))
                 elif g("D5") and g("y5"):
                     found.append((int(g("y5")), self._month_no(g("n5")), int(g("d5"))))
-                elif g("D6"):
+                elif g("D6") and g("y6"):
                     y = g("y6")
                     yy = int(y) if len(y) == 4 else (2000 + int(y) if int(y) < 50 else 1900 + int(y))
                     found.append((yy, self._month_no(g("n6")), int(g("d6"))))
@@ -1312,6 +1329,8 @@ class Anonymiser:
             return self.ip(t)
         if kind == "KID":
             return self.ident(t)
+        if kind == "HYD":
+            return self._code(m.group("hyd_p")[:-1]) + "-" + self.dates(m.group("hyd_d"), dayfirst)
         if kind == "KPH":
             return self.street(t)
         if kind in ("SSN", "DIG"):
@@ -1345,16 +1364,22 @@ class Anonymiser:
             return self.ident(t)
         pieces = self._code_pieces(t)
         words = [p for p in pieces if p.isalpha() and len(p) >= 3]
+        if len(pieces) == 1 and (dm := DATE_RE.match(t)) and t[dm.end():].isalpha() and UNIT_NUMBER.match(t):
+            # "20261128a" alone
+            return self.dates(dm.group()) + t[dm.end():]
         if len(pieces) == 1 or not (words or any(DATE_RE.fullmatch(p) for p in pieces)):
             if sum(c.isdigit() for c in t) >= 4 and not UNIT_NUMBER.match(t):
                 return self.ident(t)
             return "-".join(self._known(p) for p in t.split("-"))
         out = []
         for p in pieces:
+            dm = DATE_RE.match(p)
             if p == "-":
                 out.append(p)
             elif DATE_RE.fullmatch(p):
                 out.append(self.dates(p))
+            elif dm and p[dm.end():].isalpha() and UNIT_NUMBER.match(p):   # "20261128a", kept whole below
+                out.append(self.dates(dm.group()) + p[dm.end():])
             elif re.fullmatch(YEAR, p):   # a year alone (Nov-2026, INV-2026-0042) is no identifier
                 out.append(p)
             elif (not self.collecting and p in self.ids) or (sum(c.isdigit() for c in p) >= 4 and not UNIT_NUMBER.match(p)):
@@ -1376,6 +1401,9 @@ class Anonymiser:
                 if j[m.end():]:
                     out.append(j[m.end():])
                 i += 3
+            elif i + 1 < len(parts) and re.fullmatch(rf"(?i:{MON})", parts[i]) and re.fullmatch(YEAR, parts[i + 1]):
+                out.append(parts[i] + "-" + parts[i + 1])   # "statement-Nov-2026"
+                i += 2
             else:
                 out.append(parts[i])
                 i += 1
