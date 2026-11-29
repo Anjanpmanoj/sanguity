@@ -602,6 +602,7 @@ class Anonymiser:
         self.phones, self.emails, self.ips = {}, {}, {}
         self.phrases = {}          # casefolded address line or city -> made-up one
         self.births = set()        # (y, m, d) of birth dates
+        self.births_open = []      # (y, a, b): a birth date like 06/07/1981 whose order is known after pass 1
         self.dayfirst_votes = [0, 0]
         self.dayfirst = False
         self.rel = ""
@@ -622,6 +623,7 @@ class Anonymiser:
         """Pass 1 has seen every file: settle the slash-date order and build the pattern of known names."""
         self.collecting = False
         self.dayfirst = self.dayfirst_votes[0] > self.dayfirst_votes[1]
+        self.births.update((y, b, a) if self.dayfirst else (y, a, b) for y, a, b in self.births_open)
         self.originals = set(self.person_tokens) | self.org_tokens | self.place_tokens
         self.text_rx = self._compile(known=True)
         self.cache = {}
@@ -1152,6 +1154,9 @@ class Anonymiser:
                 elif g("D3"):
                     a, b, y = int(g("a3")), int(g("b3")), g("y3")
                     yy = int(y) if len(y) == 4 else (2000 + int(y) if int(y) < 50 else 1900 + int(y))
+                    if dayfirst is None and a <= 12 and b <= 12 and g("s3") != "." and self.collecting:
+                        self.births_open.append((yy, a, b))   # the run's order: settled once pass 1 is done
+                        continue
                     df = a > 12 or (b <= 12 and (g("s3") == "." or (self.dayfirst if dayfirst is None else dayfirst)))
                     found.append((yy, b, a) if df else (yy, a, b))
                 elif g("D7"):

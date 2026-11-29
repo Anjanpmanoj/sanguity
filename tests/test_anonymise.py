@@ -911,6 +911,12 @@ class Pieces(unittest.TestCase):
         self.an.finish_collecting()
         n = self.moved(2025, 2, 5)
         self.assertEqual(self.an.text("05/02/2025"), f"{n:%d/%m/%Y}")
+        an = A.Anonymiser(seed=SEED)   # a birth date read before the export's order is known
+        doc = {"dob": "06/07/1981", "seen": ["23/11/2026", "24/11/2026", "25/11/2026"]}
+        an.json_doc(doc)
+        an.finish_collecting()
+        y = (date(1981, 7, 6) + an.offset).year
+        self.assertEqual(an.json_doc(doc)["dob"], f"01/01/{y}", "kept to the year in a day-first export too")
 
     def test_free_text(self):
         note = ("Dr. Jane Smith (Lakeside Clinic) called Pat Smith, RN on 555-123-4567 about MRN 00123456 and "
