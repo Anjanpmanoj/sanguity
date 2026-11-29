@@ -4182,6 +4182,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   does, and no longer says older keys can be removed while the receiver's files still need one: it says how many do
   and to restart the receiver first, whose start re-encrypts its cycle.json too (or that it can't tell, without the
   receiver's folder); `setup new-key` says to restart the receiver as well (#1189).
+- Fix date on a hospital stay or visit whose start has a UTC offset and whose end has none (a FHIR stay still
+  admitted, a date-only end) no longer makes the profile's records fail to load: the end moves with the start, and an
+  edit that can't be applied is listed as not applied instead (#1190).
 
 ### Security
 - A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than

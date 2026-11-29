@@ -647,6 +647,54 @@ class Edits(unittest.TestCase):
             records.drop(db, self.pid, [iid])
         db.close()
 
+    def test_a_date_fix_with_mixed_offsets_keeps_the_records_loading(self):   # #1190
+        """A stay whose start has a UTC offset and whose end has none (FHIR's still admitted: the day's 23:59), or a
+        date-only end: Fix date saves and moves the end as far after the start as before, and the records still load.
+        An edit that fails on what it finds is listed as not applied, never a 500 for the whole profile."""
+        upload = {"events": [{"id": "a", "t": "2025-03-02T10:15:00-06:00", "end": "2025-03-02T23:59:00", "k": "stay",
+                              "title": "Hospital stay · Northfield (fictional)", "key": "fhir:Encounter/fict-stay-1"},
+                             {"id": "b", "t": "2025-04-02T09:00:00-05:00", "end": "2025-04-03", "k": "visit",
+                              "title": "Office visit (fictional)", "key": "fhir:Encounter/fict-amb-1"}],
+                  "details": {}, "labs": [], "costs": []}
+        db = dbm.connect()
+        with dbm.transaction(db):
+            iid = records.store(db, self.pid, upload, "upload", fmt="fhir")
+        db.close()
+        try:
+            d = self.data()
+            stay, visit = self.ev("Hospital stay · Northfield (fictional)", d), self.ev("Office visit (fictional)", d)
+            self.edit("date", stay["id"], t="2025-03-01T10:15", c=self.lee)
+            self.edit("date", visit["id"], t="2025-04-01")
+            r = self.robin.get(f"/api/profiles/{self.pid}/data")
+            self.assertEqual(r.status_code, 200, r.text[:300])
+            self.assertEqual(self.robin.get(f"/api/profiles/{self.pid}/edits").status_code, 200)
+            d = self.data()
+            stay, visit = self.ev("Hospital stay · Northfield (fictional)", d), self.ev("Office visit (fictional)", d)
+            self.assertEqual((stay["t"], stay["end"]), ("2025-03-01T10:15:00", "2025-03-01T23:59:00"))
+            self.assertEqual((visit["t"], visit["end"]), ("2025-04-01T00:00:00", "2025-04-01T15:00:00"))
+            self.assertTrue(all(x["found"] for x in d["edits"]))
+
+            from unittest import mock
+            real = edits._moved
+
+            def broken(e, t):
+                if e.get("k") == "stay":
+                    raise TypeError("as an edit stored by an older version could")
+                return real(e, t)
+            with mock.patch.object(edits, "_moved", broken):
+                db = dbm.connect()
+                records._bump(db, self.pid)
+                db.close()
+                r = self.robin.get(f"/api/profiles/{self.pid}/data")
+                self.assertEqual(r.status_code, 200, r.text[:300])
+                listed = {x["was"]["title"]: x["found"] for x in r.json()["edits"]}
+                self.assertEqual(listed, {"Hospital stay · Northfield (fictional)": False, "Office visit (fictional)": True})
+        finally:
+            db = dbm.connect()
+            with dbm.transaction(db):
+                records.drop(db, self.pid, [iid])
+            db.close()
+
     def test_missing_target_is_reported(self):
         db = dbm.connect()
         with dbm.transaction(db):
