@@ -18251,6 +18251,9 @@ def main():
                         js("([t, css]) => { document.documentElement.dataset.theme = t; const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = css ? [s] : []; renderLabs(); }",
                            [mode, BIG622 if big else ""])
                         settle(500)
+                        # and the bar fitted: its observers' frame, then fit()'s own and the one its change brings (a slow
+                        # runner's frame of Labs' charts outlasts the 500 ms, the bar measured before it was fitted)
+                        js("() => new Promise(r => { let n = 4; const f = () => --n ? requestAnimationFrame(f) : r(); requestAnimationFrame(f); })")
                         got = js(T622)
                         ok = not got["over"] and got["named"] and got["icons"] and got["profWhole"] and not got["labels"] and got["charts"] >= 10 and got["barH"] <= got["room"] + 1
                         ok = ok and (not all(got["words"]) and (got["profRow"] or w != 360) if big else all(got["words"]) and not got["profRow"])
