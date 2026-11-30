@@ -6148,6 +6148,8 @@ def main():
         for page_ in ("sources", "sharing", "settings"):   # (Settings' You and Install: Account and Admin before #991)
             strict.goto(base + f"/{page_}.html?profile=1")
             strict.wait_for_selector("main > nav.set-nav a[aria-current=page]", timeout=10000)
+            if page_ == "sources":   # (Portals and health plans listed once /api/me has said connected sources are on, #1096)
+                strict.evaluate("SgSources.ready.then(() => true)")
             for g in strict.evaluate("[...document.querySelectorAll('main > nav.set-nav a[data-group]')].map(a => a.dataset.group)"):
                 strict.click(f"main > nav.set-nav a[data-group='{g}']")
                 help_here(f"{page_} {g}")
