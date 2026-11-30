@@ -22061,10 +22061,16 @@ def main():
             js(f"{last_card}.querySelector('.imp-actions .primary').click()")
             page.wait_for_function(f"/^Imported/.test({last_card}.textContent)", timeout=30000)
             matches500 = js(f"fetch('api/profiles/{pid497}/imports', {{cache: 'no-store'}}).then(r => r.json()).then(j => j.imports[0].lab_matches)")
+            toast504 = page.locator("#sgToasts .sg-toast:last-child").element_handle()
             page.click("#sgToasts .sg-toast:last-child button:text-is('Undo…')")
             asked500 = answer_ask(page)
             page.wait_for_function(f"/^Undone/.test({last_card}.textContent)", timeout=10000)
-            settle(200)
+            try:   # (the card says "Undone." once the import's undone; focus moves to it after the page has read what it
+                # holds again, Import history's list among it, and the toast goes after that: on a slow runner, after 200 ms)
+                page.wait_for_function(f"t => !t.isConnected && document.activeElement === {last_card}.firstElementChild", arg=toast504, timeout=10000)
+            except Exception:
+                pass
+            settle(200)   # (and read no sooner than it was: anything that moved focus on after that would show)
             undone504 = js(f"[document.activeElement === {last_card}.firstElementChild, document.activeElement.textContent.slice(0, 7)]")
             check("after the toast's Undo, focus is on the card's “Undone.” line, not on the next toast (#504)", undone504[0], undone504)
             page.set_input_files("#pickFiles", files=[{"name": "undo-500-again.csv", "mimeType": "text/csv", "buffer": undo500}])
