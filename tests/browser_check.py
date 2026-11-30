@@ -3427,6 +3427,9 @@ TEXT_IN849_JS = r"""([sel, box]) => { const out = {n: 0, past: [], said: []}, V 
 TILE_SIZES753 = [(320, 800), (360, 800), (375, 800), (412, 800), (700, 800), (768, 800), (900, 800), (1100, 900), (1400, 900), (844, 390)]
 BIG_TEXT_CSS = ":root{--fs-1:23px;--fs-2:25px;--fs-3:28px;--fs-4:31px;--fs-5:36px;--fs-6:44px;--fs-7:56px} html{font-size:200%}"
 ADOPT_CSS_JS = "css => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = css ? [s] : []; }"
+# the page's own redraw for a window just resized done: its resize event (in the next frame), timeline.js's renderAll 120 ms
+# after it, and a frame (a check's own draw after a set_viewport_size, otherwise, can be drawn over while it reads it)
+RESIZED_JS = "() => new Promise(r => requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => setTimeout(r)), 150)))"
 # every pick-one (.seg) shown under root (#1074, #800, #806): {n: its options, bad: one scrolling, past the screen or
 # an option cut or past it, lines: each one's rows of options, but those that wrapped already (.wrap)}
 SEG1074_JS = r"""root => { const r = e => e.getBoundingClientRect(), out = {n: 0, bad: [], lines: []};
@@ -10759,6 +10762,7 @@ def main():
             theme_before = js("document.documentElement.dataset.theme || null")
             for width in (1400, 375):
                 page.set_viewport_size({"width": width, "height": 900 if width > 400 else 800})
+                js(RESIZED_JS)   # (CI's "not attached" scrolling to #h-resp, then #h-zones: that redraw, on a slow machine, after the check's own)
                 for theme in ("light", "dark"):
                     js("t => { document.documentElement.dataset.theme = t; }", theme)
                     for table in (False, True):
@@ -10880,6 +10884,7 @@ def main():
             theme_before = js("document.documentElement.dataset.theme || null")
             for width in (1400, 375):
                 page.set_viewport_size({"width": width, "height": 900 if width > 400 else 800})
+                js(RESIZED_JS)   # (CI's "not attached" scrolling to #h-resp, then #h-zones: that redraw, on a slow machine, after the check's own)
                 for theme in ("light", "dark"):
                     js("t => { document.documentElement.dataset.theme = t; }", theme)
                     for table in (False, True):
