@@ -24,13 +24,13 @@ in upload_files; once ready, the upload's manifest. So the folder says nothing a
 Limits (config.UPLOAD_*): bytes per file, bytes and files per upload (counted after unpacking), and how much a
 file unpacked from a zip may be bigger than it was compressed.
 """
-import contextlib, errno, json, os, re, secrets, shutil, sqlite3, stat, tempfile, threading, unicodedata, zipfile, zlib
+import contextlib, errno, json, os, queue, re, secrets, shutil, sqlite3, stat, tempfile, threading, unicodedata, zipfile, zlib
 
 from . import config, crypto, db as dbm, profiles as prof
+from .importers import common
 
 STALE = 86400   # an upload still receiving after this long was abandoned: removed at the next start
 UNPACKED = "__MACOSX/"   # resource forks macOS adds to zips it makes; not records
-RATIO_FROM = 1 << 20     # the ratio limit applies once an unpacked file is bigger than this
 
 
 class UploadError(Exception):
@@ -247,7 +247,8 @@ def _unzip(upload_id, dest, entry, prefix, files_left, bytes_left, out):
     """Unpack the zip `entry` (a pending file) into dest as new sealed files, appended to out as manifest entries.
     Symlinks, absolute or .. entries, encrypted entries, and more files or bytes than are left are refused; so is
     an entry that unpacks to more than UPLOAD_MAX_ZIP_RATIO times its compressed size, counting what is actually
-    written, not the size its header claims. Zips inside are kept as files."""
+    written, not the size its header claims (common.unpacks_too_far, the one rule for every zip). Zips inside are kept as
+    files: an importer that opens one holds it to the same rule (common.read_member, #1186)."""
     zname = entry["p"]
     work = tempfile.mkdtemp(prefix="sanguity-unzip-")   # the zip's plaintext, private (mode 700), never kept
     try:
@@ -270,13 +271,13 @@ def _unzip(upload_id, dest, entry, prefix, files_left, bytes_left, out):
                     raise UploadError(f"{zname}: {e}") from None
                 name = _new_file()
                 path = os.path.join(dest, name)
-                limit, denom = min(max_file(), bytes_left), max(min(i.compress_size, zsize), 1)
+                limit = min(max_file(), bytes_left)
                 with crypto.StreamWriter(path) as w, zf.open(i) as src:
                     while piece := src.read(crypto.CHUNK):
                         n = w.size + len(piece)
                         if n > limit:
                             raise too_big(max_file() <= bytes_left)
-                        if n > RATIO_FROM and n > config.setting("UPLOAD_MAX_ZIP_RATIO") * denom:
+                        if common.unpacks_too_far(n, i, zsize, config.setting("UPLOAD_MAX_ZIP_RATIO")):
                             raise UploadError(f"{zname} unpacks to far more than its size (at {i.filename[:200]}): "
                                               "it looks like a zip bomb, so it was refused.", 413)
                         w.write(piece)
@@ -340,6 +341,13 @@ def manifest(db, pid, upload_id):
     return [e["p"] for e in _entries(db, pid, upload_id)[1]]
 
 
+def ready_entries(db, pid, upload_id):
+    """A ready upload's manifest, read once: [{"p": relpath, "f": its sealed file's name in folder(), "n": bytes}];
+    [] unless it's ready."""
+    r, entries = _entries(db, pid, upload_id)
+    return entries if r["state"] == "ready" else []
+
+
 @contextlib.contextmanager
 def open_plain(db, pid, upload_id):
     """Decrypted copies of a ready upload's files in a private temporary folder (mode 700, under
@@ -391,40 +399,171 @@ def no_room(need, free):
             "(the README's Uploading records in the app says how).")
 
 
-_rewriting = threading.Lock()   # one file written again at a time (rewrite)
+# one file of a profile's written again at a time (rewrite), each profile's on its own (#1186): with one lock for all,
+# a file crafted to take the child's whole time held every other account's upload behind it for 10 minutes
+_rewriting, _rewriting_lock = {}, threading.Lock()
 
 
-def rewrite(db, pid, upload_id, rel, fn):
-    """One of a ready upload's files written again through fn(pieces, write) -> how many things it left out (#555: an
-    Apple Health export without its cycle records): the file's plaintext a piece at a time in, sealed out; with
-    nothing left out, the file is left as it was. The new copy takes the old one's name (os.replace: a reader already
-    reading it reads it as it was), and the manifest its size. Returns fn's count; fn's ValueError leaves it as it was."""
-    with _rewriting:
+def _rewrite_lock(pid):
+    with _rewriting_lock:
+        return _rewriting.setdefault(int(pid), threading.Lock())
+
+
+def account_rewrites(uid):
+    """Held around an account's rewrites (routes_uploads.finish_upload, #1186): one child at a time per account,
+    however many profiles it has, as each may use its whole memory and time limit; other accounts' don't wait."""
+    with _rewriting_lock:
+        return _rewriting.setdefault(("account", int(uid)), threading.Lock())
+
+
+def account_handouts(uid):
+    """Held around an account's hand-outs (export.stream -> cycle_tracking.handed_out, #1186): one hand-out child at
+    a time per account, on a lock of its own, so a download read slowly (or paused) never holds up that account's
+    upload finishes, which take account_rewrites: at most one rewrite child and one hand-out child per account."""
+    with _rewriting_lock:
+        return _rewriting.setdefault(("handouts", int(uid)), threading.Lock())
+
+
+def rewrite(db, pid, upload_id, rel, target, *args):
+    """One of a ready upload's files written again through the function named by target ("package.module:name"),
+    fn(pieces, write, *args) -> how many things it left out (#555: an Apple Health export without its cycle records):
+    the file's plaintext a piece at a time in, sealed out; with nothing left out, the file is left as it was. fn runs
+    in a child process (sandbox, #1186: rewritten), with its memory and time limit, since what it reads is a person's
+    file. The new copy takes the old one's name (os.replace: a reader already reading it reads it as it was), and the
+    manifest its size. Returns fn's count; fn's ValueError, or the child refused (sandbox.Refused), leaves it as it
+    was; a file the child couldn't read or write the copy of (no room) is RewriteFailed, an OSError, left as it was."""
+    from . import sandbox
+    with _rewrite_lock(pid):
         r, entries = _entries(db, pid, upload_id)
         e = next((x for x in entries if x["p"] == rel), None) if r["state"] == "ready" else None
         if e is None:
             return 0
         path = os.path.join(folder(pid, upload_id), e["f"])
-        w = crypto.StreamWriter(path)
+        new = path + ".rewrite.tmp"   # (".tmp": the at-rest walk and backups leave it out)
         try:
-            n = fn(crypto.iter_file(path), w.write)
-        except BaseException:
-            w.abort()
-            raise
+            n, size = sandbox.run("server.uploads:rewritten", crypto.keyring.path, path, new, target, args)
+            if n is None:   # the file couldn't be read or its copy written (no room): said, not passed over (#1205)
+                raise RewriteFailed(size)
+            if n:
+                os.replace(new, path)
+        finally:
+            for p in (new, new + ".tmp"):   # what a child stopped part-way left
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(p)
         if not n:
-            w.abort()
             return 0
-        w.close()
         with dbm.transaction(db):
             r = _row(db, pid, upload_id)
             if r["state"] == "ready" and r["manifest"]:
                 now = json.loads(crypto.dec(r["manifest"]))
                 for x in now:
                     if x["f"] == e["f"]:
-                        x["n"] = w.size
+                        x["n"] = size
                 db.execute("UPDATE uploads SET manifest=?, bytes=? WHERE id=?",
                            (crypto.enc(json.dumps(now, separators=(",", ":"))), sum(x["n"] for x in now), upload_id))
         return n
+
+
+class RewriteFailed(OSError):
+    """(rewrite) In the child, the file couldn't be read or its copy written (the key, or the disk: most often no room
+    for the copy). child_type: the exception's type there, as cycle_tracking.NotRewritten names it (#1205)."""
+
+    def __init__(self, child_type):
+        super().__init__(f"The file couldn't be read or written again ({child_type}).")
+        self.child_type = str(child_type)
+
+
+def rewritten(send, key_file, path, new, target, args):
+    """In rewrite's child: path's plaintext through target's fn(pieces, write, *args), sealed to new (with nothing
+    left out, nothing is written). Returns (fn's count, the new copy's size), or (None, the exception's type) when the
+    file can't be read or its copy written (the key, or the disk), which rewrite raises as RewriteFailed: not a
+    ValueError, which is fn's own refusal (the file left as it came), so a failure isn't passed over (#1205)."""
+    import importlib
+    if crypto.keyring.path != key_file:
+        crypto.keyring = crypto.Keyring(key_file)
+    module, name = target.split(":")
+    fn = getattr(importlib.import_module(module), name)
+    try:
+        w = crypto.StreamWriter(new)
+        try:
+            n = fn(crypto.iter_file(path), w.write, *args)
+        except BaseException:
+            w.abort()
+            raise
+        if not n:
+            w.abort()
+            return 0, 0
+        w.close()
+    except (crypto.KeyError_, OSError) as e:
+        return None, type(e).__name__
+    return n, w.size
+
+
+# bytes of the sealed file a second: the slowest reader an export still waits for. A hand-out's child runs while
+# its download is read (paced by the queue), so its time grows with the file: SECONDS, and a second for each of these
+HANDING_RATE = 100 * 1024
+
+
+def handed_on(path, target, *args, lock=None):
+    """A sealed file's plaintext through the function named by target ("package.module:name"), fn(pieces, *args) ->
+    its pieces, handed on here a piece at a time (Export everything's, #1205): fn runs in a child process (sandbox,
+    #1186: handing_on), as rewrite's does, since what it reads is a person's file, so whatever the file holds takes the
+    child's memory and time, not the server's. fn's ValueError, or the child refused (sandbox.Refused: past its memory,
+    or its time: sandbox.SECONDS and a second for each HANDING_RATE bytes of the file, as it runs while the download
+    is read), ends it with a ValueError once what came before is handed on. lock: held while the child runs
+    (account_handouts: one hand-out child at a time per account, beside its one rewrite child). A thread of its
+    own starts the child and stays with it (the child dies with the thread that started it, and each piece here may be
+    asked for by another); closed early, the child is stopped at its next piece, or its time limit."""
+    from . import sandbox
+    pieces, closed = queue.Queue(8), threading.Event()
+
+    def put(x):
+        while not closed.is_set():
+            try:
+                return pieces.put(x, timeout=0.2)
+            except queue.Full:
+                continue
+        raise sandbox.Refused()   # nobody reads any more: run() stops the child
+
+    def work():
+        end = None
+        try:
+            with lock or contextlib.nullcontext():
+                if not closed.is_set():
+                    seconds = sandbox.SECONDS + os.path.getsize(path) // HANDING_RATE
+                    sandbox.run("server.uploads:handing_on", crypto.keyring.path, path, target, args,
+                                seconds=seconds, on_message=put)
+        except BaseException as e:   # noqa: BLE001  handed to whoever reads the pieces
+            end = e
+        with contextlib.suppress(sandbox.Refused):
+            put((end,))
+
+    threading.Thread(target=work, name="sanguity-handing-on", daemon=True).start()
+    try:
+        while True:
+            x = pieces.get()
+            if isinstance(x, tuple):
+                if x[0] is not None:
+                    raise x[0]
+                return
+            yield x
+    finally:
+        closed.set()
+
+
+def handing_on(send, key_file, path, target, args):
+    """In handed_on's child: path's plaintext through target's fn(pieces, *args), each piece it gives sent on. Returns
+    how many were."""
+    import importlib
+    if crypto.keyring.path != key_file:
+        crypto.keyring = crypto.Keyring(key_file)
+    module, name = target.split(":")
+    n = 0
+    for piece in getattr(importlib.import_module(module), name)(crypto.iter_file(path), *args):
+        if piece:
+            send(bytes(piece))
+            n += 1
+    return n
 
 
 def stored_files(db, pid):

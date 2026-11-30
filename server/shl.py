@@ -173,13 +173,7 @@ def _shc_numeric(text):
 
 def host_of(url):
     """The host a URL names, as listed under outside connections: lower case, with the port unless it's 443."""
-    u = urllib.parse.urlsplit(url)
-    host = (u.hostname or "").lower()
-    try:
-        port = u.port
-    except ValueError:
-        port = None
-    return host if port in (None, 443) else f"{host}:{port}"
+    return net.host_of(url)   # (#1188) the gateway's one form of a name, so a link's host is listed as it's compared
 
 
 def describe(link, now=None):

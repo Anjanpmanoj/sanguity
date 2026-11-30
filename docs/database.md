@@ -58,6 +58,7 @@ erDiagram
         text watch_file "the watch summary it shows"
         int records_rev "bumped on every change to its records"
         int settings_seeded "its first settings are in (see Settings)"
+        text uid UK "its own identity, for a restore (#1189)"
     }
     memberships {
         int user_id PK, FK
@@ -843,7 +844,15 @@ access (#929), stays away: there's no `_watch.receiver` row of today's to bring,
 written from the database when the app starts. The lab-name matches reviews made (`labmaps`, a profile's own since
 #927) are records, not access: each is what an import of that profile chose and goes with that import's Undo, so
 they're the backup's, each still its own profile's. A
-profile the backup has that today's database hasn't comes back with no memberships, and the restore names it. With no
+profile the backup has that today's database hasn't comes back with no memberships, and the restore names it.
+Today's access is kept by profile, not by number (#1189, schema version 59): a profile's `uid` (random for one made
+since, `p<id>.<created>` for one made before, so every copy of an install agrees on it) must be the backup's as well
+as its id, so today's profile N that is another profile (made on another copy of the install, or a number given again
+before version 39) gives none of its memberships, links, feeds, notifications, phone secret, cycle tracking or
+connections to the backup's profile N, which comes back with nobody's access; the restore names both. Each person's
+visit-summary questions draft (`summary_drafts`) is a record, the backup's: it's set aside while today's `memberships`
+replace the backup's (which fires `summary_drafts_unshared`) and put back where the membership still is
+(`backup.WITH_ACCESS_TRIGGERS`, #1189). With no
 database to replace, one that can't be read (`quick_check` fails or it isn't a database: damaged, #958) or one whose
 pepper isn't the backup's (another install's), all of it is the backup's, everyone signed out all the same, and the
 restore says so (`backup._ready`). The receiver's data is staged only after that, once the restore will go ahead.

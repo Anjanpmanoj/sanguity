@@ -21,6 +21,9 @@ const el = (tag, attrs = {}, ...kids) => {
    (#245), so a part that may be left out (x ? el(…) : null) goes in through this, as el() leaves out its own children:
    box.append(...present(a, b ? el(…) : null)) */
 const present = (...kids) => kids.flat().filter(k => k != null);
+/* the release's stage beside its version (#1196, server/general.py STAGE: /api/me's and About's "stage"): "beta", read
+   as "beta version"; null without one */
+const stageTag = stage => stage ? el("span", {class: "tag stage"}, stage, el("span", {class: "vh", text: " version"})) : null;
 /* a picture's bytes as a data: address, the one kind the pages' policy lets an <img> show besides the app's own */
 const dataUrl = blob => new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(rd.result); rd.onerror = no; rd.readAsDataURL(blob); });
 /* each kind of record's name: the Timeline's and the drawer's (core.js), and the command palette's on every page, an
@@ -358,7 +361,7 @@ function pwField(input, {min = 0, hint = null, name = "password"} = {}) {
     if (ok && !enough && document.activeElement === input) announce(`Long enough: ${len} characters.`);
     enough = ok;
   };
-  hint.replaceChildren(el("span", {text: hint.textContent.replace(/\d+/, () => min)}), n);
+  hint.replaceChildren(el("span", {class: "pw-hint", text: hint.textContent.replace(/\d+/, () => min)}), n);
   input.addEventListener("input", count);
   count();
   return {box, count(m) { if (m) { min = m; hint.firstChild.textContent = hint.firstChild.textContent.replace(/\d+/, m); count(); } }};
@@ -414,9 +417,63 @@ const keepDates = s => String(s).split(/((?<!\p{L})as of(?!\p{L})|(?:(?<![\d.])\
 /* a tile's change in words (#298, #623): "↑ 5.3 lb", "↓ 0.2", or "no change" where its size is written as nothing (m,
    as the tile writes it; u its unit). Never ▲ / ▼, which mark a result's own flags (#301) */
 const chgWords = (d, m, u = "") => +String(m).replace(/[^\d.]/g, "") === 0 ? "no change" : `${d > 0 ? "↑" : "↓"} ${m}${u}`;
-/* every backend call: same-origin cookie, never cached, and the X-Sanguity header the API requires on changes */
-const api = (path, opts = {}) => fetch("api/" + path, {cache: "no-store", credentials: "same-origin", ...opts,
-  headers: {...(opts.method && opts.method !== "GET" ? {"X-Sanguity": "1", "Content-Type": "application/json"} : {}), ...opts.headers}});
+/* every backend call: same-origin cookie, never cached, and the X-Sanguity header the API requires on changes; a
+   change sent once at a time from where it was sent (#1206, sendingFrom), a create with its key (onceKey); each told
+   to apiHeard's listeners as it goes, with its answer to come (pwa.js SgIdle, #1202: idle sign-out on the page) */
+const apiHeard = [];
+const api = (path, opts = {}) => {
+  const change = !!opts.method && opts.method !== "GET" && opts.method !== "HEAD";
+  const once = change ? onceKey(path, opts) : {}, mine = once["X-Sanguity-Once"] ? ONCE : null;
+  const got = fetch("api/" + path, {cache: "no-store", credentials: "same-origin", ...opts,
+    headers: {...(change ? {"X-Sanguity": "1", "Content-Type": "application/json", ...once} : {}), ...opts.headers}});
+  if (mine) got.then(() => { if (ONCE === mine) ONCE = null; }, () => {});   // answered: the same again is a create of its own
+  if (change && !opts.headers?.["X-Sanguity-Background"]) sendingFrom(got);
+  for (const f of apiHeard) f(path, opts, got);
+  return got;
+};
+/* (#1206) one create, however often it's sent. A create (a POST) carries a key made here (X-Sanguity-Once), the same
+   one for the same request sent again within ONCE_MS while it's the last change this page sent and the first has no
+   answer yet: still on its way (a double tap on Taken, Enter pressed again on Save) or never answered (the network
+   failed, so it's tried again): the server answers the second with the first's reply (server/once.py), so nothing is
+   made twice. Once any answer is in, the key is dropped: the same typed again (two $25 copays) is a create of its own.
+   Any other change sent between starts a new key, so a dose taken, undone and taken again is two. */
+const ONCE_MS = 30000;
+let ONCE = null;   // {sig: the request, key, at}
+function onceKey(path, opts) {
+  if (opts.method !== "POST" || typeof opts.body !== "string") { ONCE = null; return {}; }
+  const sig = path + "\n" + opts.body, now = Date.now();
+  if (!ONCE || ONCE.sig !== sig || now - ONCE.at > ONCE_MS)
+    ONCE = {sig, at: now, key: Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("")};
+  return {"X-Sanguity-Once": ONCE.key};
+}
+/* (#1206) the button a change was sent from (clicked, or a form's submit button: Enter clicks it too), held while the
+   change is on its way: aria-disabled (focus stays on it), and a click on it, or its form sent, does nothing until the
+   answer is in. One at a time from each button, on every page, whichever form sends it. */
+let SENT_FROM = null;   // {el, at}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest?.("button, input[type=submit], [role=button]");
+  if (b?.dataset.sending) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+  if (b) SENT_FROM = {el: b, at: performance.now()};
+}, true);
+document.addEventListener("submit", ev => {
+  const b = ev.submitter || ev.target.querySelector?.("[type=submit]");
+  if (b?.dataset.sending) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+}, true);
+function sendingFrom(got) {
+  const b = SENT_FROM && performance.now() - SENT_FROM.at < 1000 && SENT_FROM.el.isConnected ? SENT_FROM.el : null;
+  if (!b) return;
+  const n = +(b.dataset.sending || 0);
+  if (!n) b.dataset.mine = b.getAttribute("aria-disabled") === "true" ? "" : "1";
+  b.dataset.sending = n + 1;
+  if (!n && b.dataset.mine) b.setAttribute("aria-disabled", "true");
+  const done = () => {
+    const left = +(b.dataset.sending || 1) - 1;
+    if (left) { b.dataset.sending = left; return; }
+    if (b.dataset.mine) b.removeAttribute("aria-disabled");
+    delete b.dataset.sending; delete b.dataset.mine;
+  };
+  got.then(done, done);
+}
 /* (#1063) the options of a request the page makes on its own, not its person (a poll, a background refresh): marked so
    the server doesn't count it as use (main.py _session), and idle sign-out ends a sign-in left open on a page that
    polls. Every poll and background refresh asks with these: api(path, background()), or background(opts) */

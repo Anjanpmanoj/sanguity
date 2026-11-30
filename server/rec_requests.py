@@ -14,7 +14,8 @@ the app assumes no country, and the page says "the rule you picked", never "the 
 
 due() works the response date out from the sent day, which is the person's (today in their time zone when not given).
 The calendar feed lists each request waiting or extended on its due day, all day, as "Sanguity records request" unless
-the person chose to show that one's words (as follow-ups are, #1138). Facts only, never a verdict: the page says
+the person chose to show that one's words (as follow-ups are, #1138), and then only in that person's own feed (#1194:
+show_for keeps who, one each; calendar.words_for, calendar.keep_words_choice). Facts only, never a verdict: the page says
 "Sent Mar 3 · response due by Apr 2 (US HIPAA, 30 days)", "Extended to May 2", "Past the date you set".
 
 One row each in records_requests (schema version 57, db.py): the body encrypted; import_id the import it's linked to (set to NULL when
@@ -95,9 +96,12 @@ def check(f, today):
         raise RequestError("The format is one of FHIR, C-CDA, PDF, any electronic copy, or paper.")
     sent = _day(f.get("sent"), "day it was sent") or today
     body.update(rule=rule, status=status, how=how, format=fmt, sent=sent.isoformat(),
-                extended=bool(f.get("extended")) or status == "extended", show=bool(f.get("show")),
+                extended=bool(f.get("extended")) or status == "extended",
                 name=_text(f.get("name"), NAME_MAX, "name"), kinds=_text(f.get("kinds"), KINDS_MAX, "kinds of records"),
                 note=_text(f.get("note"), NOTE_MAX, "note"))
+    for k in ("show", "show_others"):   # the saver's own choice, absent to keep it (calendar.keep_words_choice, #1194)
+        if f.get(k) is not None:
+            body[k] = bool(f[k])
     if rule == "other":
         body["days"] = _days(f.get("days"), "number of days")
         if body["days"] is None:
@@ -136,6 +140,12 @@ def rule_words(b):
     return f"{RULES[b['rule']][0]}, {30 if b['rule'] == 'hipaa' else b['days']} days"
 
 
+def _whose(r, b):
+    """b as listed and kept from now on: show_for, whose feeds show its words (calendar.words_for), in place of show"""
+    out = {k: v for k, v in b.items() if k not in ("show", "show_by", "show_name")}
+    return {**out, "show_for": calendar.words_for(b, r["created_by"], r["created_name"], r["changed_by"])}
+
+
 def _shown(r, b, imports):
     first, ext = due(b)
     out = {"id": r["id"], **b, "due_first": first.isoformat(), "due_ext": ext.isoformat() if ext else None,
@@ -147,8 +157,8 @@ def _shown(r, b, imports):
 
 
 def _rows(db, pid):
-    return [(r, json.loads(crypto.dec(r["body"]))) for r in db.execute(
-        """SELECT id, body, import_id, created_name, created, changed_name, changed FROM records_requests
+    return [(r, _whose(r, json.loads(crypto.dec(r["body"])))) for r in db.execute(
+        """SELECT id, body, import_id, created_by, created_name, created, changed_by, changed_name, changed FROM records_requests
            WHERE profile_id=? ORDER BY id""", (pid,)).fetchall()]
 
 
@@ -171,12 +181,13 @@ def listing(db, pid, raw=False):
 
 
 def get(db, pid, rid):
-    r = db.execute("SELECT body FROM records_requests WHERE id=? AND profile_id=?", (rid, pid)).fetchone()
-    return json.loads(crypto.dec(r["body"])) if r else None
+    r = db.execute("SELECT body, created_by, created_name, changed_by FROM records_requests WHERE id=? AND profile_id=?", (rid, pid)).fetchone()
+    return _whose(r, json.loads(crypto.dec(r["body"]))) if r else None
 
 
 def add(db, pid, who, body):
     from . import records
+    calendar.keep_words_choice(db, pid, who, body)
     rid = db.execute("INSERT INTO records_requests(profile_id, body, created_by, created_name, created) VALUES(?, ?, ?, ?, ?)",
                      (pid, _enc(body), who["id"], who["username"], dbm.now())).lastrowid
     records._bump(db, pid)
@@ -185,6 +196,7 @@ def add(db, pid, who, body):
 
 def change(db, pid, who, rid, body):
     from . import records
+    calendar.keep_words_choice(db, pid, who, body, get(db, pid, rid))
     db.execute("UPDATE records_requests SET body=?, changed_by=?, changed_name=?, changed=? WHERE id=? AND profile_id=?",
                (_enc(body), who["id"], who["username"], dbm.now(), rid, pid))
     records._bump(db, pid)
@@ -235,16 +247,23 @@ def from_export(x):
     return check(x, date.today())
 
 
-def feed_events(db, pid):
-    """The requests the calendar feed lists: waiting or extended, on their due day. [{ident, day, summary, words}]"""
+def _theirs(b, uid):
+    """whether person uid chose to show b's words in their own feed (a feed of no one's, uid None: never)"""
+    return uid is not None and any(p["id"] == uid for p in b["show_for"])
+
+
+def feed_events(db, pid, uid):
+    """The requests the calendar feed of person uid lists: waiting or extended, on their due day. [{ident, day,
+    summary, words}]: who it went to only when uid chose to show it (#1194: no one else's choice)."""
     out = []
     for r, b in _rows(db, pid):
         if b["status"] not in OPEN:
             continue
         first, ext = due(b)
         day = ext if b["extended"] and ext else first
-        out.append({"ident": f"request|{r['id']}", "day": day, "words": b["show"],
-                    "summary": f"Records request to {b['to']}: response due" if b["show"] else GENERIC})
+        words = _theirs(b, uid)
+        out.append({"ident": f"request|{r['id']}", "day": day, "words": words,
+                    "summary": f"Records request to {b['to']}: response due" if words else GENERIC})
     return out
 
 

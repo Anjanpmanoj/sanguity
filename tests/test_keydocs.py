@@ -131,6 +131,48 @@ class Api(unittest.TestCase):
             name = next(n for n in z.namelist() if n.endswith("settings.json"))
             self.assertEqual(json.loads(z.read(name)).get("keyDocs"), {"fhir:DocumentReference/ad-1": {"kind": "dnr", "kept": "fridge door"}})
 
+    def test_3_a_document_without_a_source_key_keeps_its_mark_through_corrections(self):   # #1190
+        """Records without source keys (the setup build's, the demo's): a mark stays on its document once it's renamed or
+        its date fixed, a document renamed first can be marked, and a message moved to Documents can be marked."""
+        built = {"events": [{"id": 1, "t": DAY + "T13:00:00", "k": "document", "title": "Scan 0042"},
+                            {"id": 2, "t": DAY + "T14:00:00", "k": "document", "title": "Scan 0043"},
+                            {"id": 3, "t": DAY + "T15:00:00", "k": "auto_msg", "title": "Form attached"}],
+                 "details": {}, "labs": [], "costs": []}
+        db = dbm.connect()
+        with dbm.transaction(db):
+            iid = records.store(db, self.pid, built, "build")
+        db.close()
+
+        def edit(e, **kw):
+            r = self.c["lee"].post(self.url("/edits"), json={"event": e["id"], **kw}, headers=H)
+            self.assertEqual(r.status_code, 201, r.text)
+
+        def mark(e, kind):
+            r = self.c["lee"].put(self.url("/keydocs"), json={"event": e["id"], "kind": kind, "kept": ""}, headers=H)
+            self.assertEqual(r.status_code, 200, r.text)
+        try:
+            first = self.doc(title="Scan 0042")
+            mark(first, "advance_directive")
+            edit(first, action="rename", title="Advance directive")
+            self.assertEqual(self.doc(title="Advance directive").get("keyDoc"), {"kind": "advance_directive", "kept": ""})
+            edit(first, action="date", t=DAY + "T08:00")
+            self.assertEqual(self.doc(title="Advance directive").get("keyDoc"), {"kind": "advance_directive", "kept": ""})
+            card = self.c["lee"].get(self.url("/emergency")).json()
+            self.assertIn("Advance directive or living will: on file", [s["text"] for s in card["suggestions"] if s["section"] == "documents"])
+            second = self.doc(title="Scan 0043")
+            edit(second, action="rename", title="Power of attorney")
+            mark(second, "poa")
+            self.assertEqual(self.doc(title="Power of attorney").get("keyDoc"), {"kind": "poa", "kept": ""})
+            msg = self.doc(title="Form attached")
+            edit(msg, action="kind", k="document")
+            mark(msg, "polst")
+            self.assertEqual(self.doc(title="Form attached").get("keyDoc"), {"kind": "polst", "kept": ""})
+        finally:
+            db = dbm.connect()
+            with dbm.transaction(db):
+                records.drop(db, self.pid, [iid])
+                db.execute("DELETE FROM edits WHERE profile_id=?", (self.pid,))
+            db.close()
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

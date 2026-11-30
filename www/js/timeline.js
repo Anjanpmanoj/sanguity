@@ -201,8 +201,18 @@ function renderTimelineTab() {
   $(".tl-head").hidden = !has;
   for (const b of $("#tlView").children) b.setAttribute("aria-pressed", b.dataset.view === state.tlView);
   $("#tlMain").hidden = j; $("#tlJournal").hidden = !j;
-  if (j) jHomeDraw?.();   // "Only the dates shown" and the body map follow the period
-  else { renderTimeline(); renderList(); }
+  if (j) return jHomeDraw?.();   // "Only the dates shown" and the body map follow the period
+  // nothing on any day it draws (#1207: a profile of problems, an upcoming appointment, family history or payments
+  // alone): what would be here, as Labs says it (#199), not an empty chart saying "No categories selected" over "No
+  // events in this period match these filters"
+  const none = !CATS.some(hasLane), main = $("#tlMain");
+  $("#tlNothing")?.remove();
+  for (const c of main.children) c.hidden = none;
+  if (!none) { renderTimeline(); renderList(); return; }
+  const e = emptyState("Visits, lab draws, medications, stays and the rest appear here, each on its day, from the records or typed in.",
+    canEdit() ? {href: `sources.html?profile=${PROFILE.id}#manual`, text: "Type records in"} : null);
+  e.id = "tlNothing";
+  main.append(e);
 }
 $("#tlView").onclick = ev => {
   const b = ev.target.closest("button[data-view]"); if (!b || b.dataset.view === state.tlView) return;

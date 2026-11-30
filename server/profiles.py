@@ -126,6 +126,9 @@ def import_dataset(db, pid, src_dir, version=None, mirror_settings=False, origin
             link_documents(db, iid, keep)
             if unpacked:
                 folder = _own_folder(db, pid, iid, src_dir)
+            if origin == "build":   # (#1190) a lab re-filed under another test stays there after a rebuild
+                from . import labmap
+                labmap.follow_rebuild(db, pid, old, iid)
             records.drop(db, pid, old)   # and, by cascade, the documents the new import no longer links to
             if before:   # a rebuild: edits on build events whose title changed follow them
                 edits.follow_rebuild(db, pid, before, data["events"])

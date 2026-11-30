@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # -I leaves the script's folder off the path
 from server.importers import files_in, epic_mychart, carespace, claims_uhc, claims_bcbs   # noqa: E402
-from server.importers.common import ext_alias, lab_defs, unit_for, unit_key   # noqa: E402
+from server.importers.common import ext_alias, lab_defs, text_results, unit_for, unit_key   # noqa: E402
 
 
 def _arg(flag):
@@ -157,7 +157,7 @@ for name, s in labs.items():
     pts.sort(key=lambda p: (p[0], p[1]))
     series.append({"name": name, "unit": s["unit"], "panel": s["panels"].most_common(1)[0][0] if s["panels"] else "",
                    "n": len(pts), **({"loinc": LAB_DEFS[name]["loinc"]} if "loinc" in LAB_DEFS.get(name, {}) else {}),
-                   "pts": pts, "txt": sorted(s["txt"])[-50:]})
+                   "pts": pts, "txt": text_results(s["txt"])})
 series.sort(key=lambda s: (-s["n"], s["name"]))
 
 # ------------------------------------------------------------------ claims against the other sources' records

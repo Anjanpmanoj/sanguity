@@ -49,7 +49,9 @@ function storeChanged(...parts) {
 /* draw() draws part of the page again; the control that had focus, if draw() replaced it, gives focus to its new self
    (the same id, or the same kind of control with the same name, shown), so a redraw doesn't drop it to the page; an ⓘ left
    open opens again (util.js aboutKeep); and what focus goes back to when the drawer closes is found again too */
-const focusKey = x => [x.tagName, x.type, x.id || x.getAttribute("aria-label") || (x.labels?.[0] || x).textContent.trim(), JSON.stringify(x.dataset)].join("\n");
+/* (its data-* but a change's on its way, util.js sendingFrom: a button sent from and drawn again mid-save is the same one, #1206) */
+const focusKey = x => { const {sending, mine, ...d} = x.dataset;
+  return [x.tagName, x.type, x.id || x.getAttribute("aria-label") || (x.labels?.[0] || x).textContent.trim(), JSON.stringify(d)].join("\n"); };
 /* the control in sight, clear of the bar at the top and what's over the bottom (html's scroll-padding): some of it, or
    all of it (whole) */
 function inSight(x, whole) {
@@ -173,7 +175,10 @@ function storeSpan() {
   // a follow-up (#1138) or a records request (#1133) alone is a profile's records too: the day it was noted, so its
   // periods have a day to end on
   for (const f of [...DATA.followups || [], ...DATA.requests || []]) { const x = Math.min(f.at * 1000, today); if (isFinite(x)) { if (x < min) min = x; if (x > max) max = x; if (x > last) last = x; } }
-  for (const b of (DATA.oop || {}).bills || []) { const x = Math.min(dayTs(b.service), today); if (isFinite(x)) { if (x < min) min = x; if (x > max) max = x; if (x > last) last = x; } }   // a bill typed in (#1155)
+  // a bill typed in (#1155) and a payment, typed in or from a payments spreadsheet (#1199: a profile of payments alone
+  // didn't open, "Invalid time value"), on its day up to today
+  for (const x of [...((DATA.oop || {}).bills || []).map(b => b.service), ...((DATA.outOfPocket || {}).payments || []).map(r => r.d)]
+    .map(d => /^\d{4}-\d\d-\d\d/.test(d || "") ? Math.min(dayTs(d.slice(0, 10)), today) : NaN)) if (isFinite(x)) { if (x < min) min = x; if (x > max) max = x; if (x > last) last = x; }
   state.min = min; state.max = max; state.last = last;
   // the phone's and typed-in readings one by one (blood pressure, temperature, oxygen, a glucose meter's) and the CGM's
   // days, which are in no series (#1155: a reading typed in today was after every period's end, its mark not drawn,
@@ -188,6 +193,16 @@ function storeSpan() {
   for (const s of SERIES) if (s.watch) for (const p of [s.pts[0], s.pts.at(-1), ...(s.out || [])]) if (p) {
     state.max = Math.max(state.max, p.ts); if (min === Infinity) state.min = Math.min(state.min, p.ts);
   }
+  // records with no day among them that a period shows (#1199, #1207: a profile of problems typed in, an upcoming
+  // appointment or family history alone, which didn't open, "Invalid time value"): from the earliest day those have
+  // (a problem's since, an appointment's up to today) to today, so the periods have a day to start and end on. Only
+  // then: with anything else on file a problem's since or an appointment ahead doesn't move every period's ends
+  if (!isFinite(state.min) || !isFinite(state.max)) {
+    const had = [...(DATA.problems || []).map(p => p?.date), ...(DATA.upcoming || []).map(u => u?.t)]
+      .map(d => /^\d{4}-\d\d-\d\d/.test(d || "") ? dayTs(d.slice(0, 10)) : NaN).filter(isFinite);
+    state.min = Math.min(dayTs(zToday()), ...had); state.max = dayTs(zToday());
+  }
+  if (!isFinite(state.last)) state.last = state.max;
 }
 /* the scale's weights left out (#754): one more than 12% from the median of the other weights, the scale's and the
    visits', less than 90 days either side, where there are 3 or more (a profile's weight typed into another app,

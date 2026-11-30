@@ -742,20 +742,99 @@ def _extract(tar, m, target):
         shutil.copyfileobj(src, out)
 
 
-def _stage_watch(archive, manifest, stamp):
+def _other_slots(live, other):
+    """(#1189) The receiver's slots today's database gives the profiles a restore found are another profile than the
+    backup's with the same number (other: _ready's [[id, ...]]): what the receiver keeps there is today's profile's, which
+    the backup's would read once it has a phone set up. Not a slot another of today's profiles reads too (as
+    watch_keys.forget). [] when today's database can't be read."""
+    from . import watch_keys
+    ids = {int(r[0]) for r in other or ()}
+    if not ids or not live:
+        return []
+    try:
+        con = sqlite3.connect(f"file:{live}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return []
+    try:
+        con.row_factory = sqlite3.Row
+        theirs = {watch_keys._slot_for(con, pid) for pid in ids}
+        shared = set()
+        for r in con.execute("SELECT id, watch_file FROM profiles").fetchall():
+            if r["id"] not in ids:
+                shared.add(watch_keys._slot_for(con, r["id"]))
+                shared |= {s for s in theirs if watch_keys._same(r["watch_file"], watch_keys.summary_path(s))}
+        return _slot_order(theirs - shared)
+    except (sqlite3.Error, ValueError):
+        return []
+    finally:
+        con.close()
+
+
+def _slot_order(slots):
+    return sorted(slots, key=lambda s: (s != "", int(s) if s.isdigit() else 0))
+
+
+def _hold_earlier_stage():
+    """(#1189) An earlier restore's staging in the receiver's keys folder that the receiver hasn't taken yet, moved to
+    restore.old/ while this restore runs: put back if it fails (_put_earlier_back), removed once it's done (this one
+    replaces it, carrying over the slots it asked to set aside: _earlier_aside). One left there by a restore stopped
+    part-way is the earlier one still. Returns its folder, or None."""
+    stage = os.path.join(os.path.dirname(config.WATCH_KEYS), WATCH_STAGE)
+    held = stage + ".old"
+    if os.path.isdir(stage) and not os.path.islink(stage):
+        if os.path.isdir(held) and not os.path.islink(held):
+            shutil.rmtree(held)
+        os.rename(stage, held)
+    return held if os.path.isdir(held) and not os.path.islink(held) else None
+
+
+def _earlier_aside(held):
+    """The slots an earlier restore's staging (held) asks the receiver to set aside: [] for none, or one that can't be read.
+    A full staging (a backup with receiver data) replaces them all as the receiver starts, and records them as "other"
+    for a later restore that doesn't replace it all to carry over."""
+    try:
+        with open(os.path.join(held, "restore.json"), encoding="utf-8") as f:
+            doc = json.load(f)
+        slots = [s for k in ("aside", "other") if isinstance(doc.get(k), list) for s in doc[k]]
+        return [s for s in slots if isinstance(s, str) and (s == "" or s.isdigit())]
+    except (TypeError, OSError, ValueError, AttributeError):
+        return []
+
+
+def _put_earlier_back(held):
+    if held:
+        stage = held[:-len(".old")]
+        with contextlib.suppress(OSError):
+            if not os.path.lexists(stage):
+                os.rename(held, stage)
+
+
+def _stage_watch(archive, manifest, stamp, aside=()):
     """The receiver's data from a backup (#227), where the receiver takes it from when it starts: its keys folder's
     restore/ (written as restore.part/ first, renamed by restore() once the rest is restored), or, when that folder
     can't be written here, DATA_DIR/watch-restored-<time>/ for the operator to move in by hand (listed with what restores
-    replaced, and deleted as they are, #603). An earlier restore's
-    that the receiver hasn't taken yet goes (this one replaces it). Returns (folder, staged) or (None, False)."""
+    replaced, and deleted as they are, #603). An earlier restore's that the receiver hasn't taken yet is held aside by
+    restore() first (_hold_earlier_stage) and goes once this one is done (this one replaces it). A backup with no receiver data leaves the receiver's
+    as it is, but for the slots in aside (#1189, _other_slots): a restore.json alone asks the receiver to set those aside
+    as it starts (watch/receiver.py apply_restore); where its keys folder can't be written, nothing is staged. Returns
+    (folder, staged) or (None, False)."""
     keys = os.path.dirname(config.WATCH_KEYS)
     stage = os.path.join(keys, WATCH_STAGE)
     for old in (stage, stage + ".part"):
         if os.path.isdir(old) and not os.path.islink(old):
             shutil.rmtree(old)
-    if not any(n.startswith(WATCH + "/") for n in manifest.get("files") or {}):
-        return None, False
     staged = os.path.isdir(keys) and os.access(keys, os.W_OK)
+    if not any(n.startswith(WATCH + "/") for n in manifest.get("files") or {}):
+        if not (aside and staged):
+            return None, False
+        os.makedirs(stage + ".part")
+        try:
+            with open(os.path.join(stage + ".part", "restore.json"), "w", encoding="utf-8") as f:   # slot names only
+                json.dump({"backup": os.path.basename(archive), "created": manifest.get("created"), "aside": list(aside)}, f)
+        except BaseException:
+            shutil.rmtree(stage + ".part", ignore_errors=True)
+            raise
+        return stage + ".part", True
     where = stage + ".part" if staged else os.path.join(config.DATA_DIR, f"{WATCH_LEFT}{stamp}")
     while not staged and os.path.lexists(where):   # a second restore in the same second (REPLACED's -1)
         where += "-1"
@@ -767,7 +846,8 @@ def _stage_watch(archive, manifest, stamp):
                     _extract(tar, m, os.path.join(where, *m.name.split("/")[1:]))
         with open(os.path.join(where, "restore.json"), "w", encoding="utf-8") as f:   # names and times only
             json.dump({"backup": os.path.basename(archive), "created": manifest.get("created"),
-                       "profiles": sorted(manifest.get("watch") or {})}, f)
+                       "profiles": sorted(manifest.get("watch") or {}),
+                       "other": list(aside)}, f)   # (#1189) carried over by a later restore (_earlier_aside)
     except BaseException:   # (#958) none of it left half-written
         shutil.rmtree(where, ignore_errors=True)
         raise
@@ -782,20 +862,27 @@ def _stage_watch(archive, manifest, stamp):
 # tokens, _keep_sources). Everyone is signed out. Each profile's cycle tracking is today's too, on or off (#964, as the
 # owner's decision extends: its settings row, none where today's database has none, a profile deleted since among
 # them), and the cycle records the backup holds aren't brought back where today's choice doesn't keep them (_cycle_gone).
-# ACCESS_TABLES: tables taken whole from today's database, for the profiles the backup has (a row's profile_id) and the
-# accounts kept (user_id). A new table of access state (who may get in, or how) belongs here; a new column of users
+# ACCESS_TABLES: tables taken whole from today's database, for the profiles the backup has that are today's too (a row's
+# profile_id; the same id and uid, #1189: _same_profiles) and the accounts kept (user_id). A new table of access state (who may get in, or how) belongs here; a new column of users
 # (as totp_fails, #928) is today's with the rest of the row (_merge). labmaps, a profile's own lab-name matches since
 # #927, are records: what an import of the profile chose, forgotten with its Undo, so the backup's.
 ACCESS_TABLES = ("devices", "recovery_codes", "passkeys", "signin_failures", "memberships", "share_links", "calendar_feeds",
                  "oidc_identities",   # (#1109) the identities linked at the sign-in provider, as passkeys are
                  # (#1130) who is told what, where, as calendar feeds are; and what was already sent, so none is again
                  "notify_topics", "notify_optins", "notify_sent")
+# (#1189) records a trigger deletes with an access row: {trigger: (its table, the access table, the columns that
+# match them)}. Today's access replaces the backup's by deleting its rows and copying today's, which would fire it for
+# every one; so they're set aside first and put back where the access still is (_keep_access), gone only with access
+# ended since, as the trigger means. summary_drafts_unshared (db.py, version 31): a person's visit-summary questions
+# draft goes with their membership. A new trigger on an ACCESS_TABLES table belongs here (tests/test_backups.py checks).
+WITH_ACCESS_TRIGGERS = {"summary_drafts_unshared": ("summary_drafts", "memberships", ("profile_id", "user_id"))}
 PULLED = ("cursor", "pending_cursor", "first_job", "last_sync", "report", "attach_bytes")   # a connection's place in what
 # it pulled, which goes with the records: the backup's, so it pulls again what came since
 CYCLE = "_cycle"   # a profile's cycle tracking (cycle_tracking.KEY, #964)
 ACCESS_SETTINGS = ("_watch.receiver", CYCLE)   # a profile's phone upload secret (watch_keys.KEY), its cycle tracking
 ACCESS_META = ("require_2fa", "setup_code",   # the install's two-factor rule; first-time setup's code, while there's no account
-               "oidc", "oidc.secret")   # (#1109) the sign-in provider and its client secret: how people get in
+               "oidc", "oidc.secret",   # (#1109) the sign-in provider and its client secret: how people get in
+               "oidc.auth_time")   # (#1187) whether that provider says when it signed its person in, with it
 # (#1005, as #917 keeps today's access) the install's own settings are today's too: every value saved for the whole
 # install (settings.INSTALL_ROWS: General's, the sync defaults, any install setting the registry gets later, whatever
 # its key) and the backup schedule and how many it keeps (backup_jobs.schedule, kept in meta). Disaster recovery (no
@@ -844,6 +931,25 @@ def _merge(con, table, key, now_tables):
     _copy(con, table, f' WHERE id NOT IN (SELECT id FROM main."{table}")')
 
 
+KEPT = "temp.kept_profiles"   # (#1189) the profiles today's access is kept for: _same_profiles
+IN_KEPT = f" WHERE profile_id IN (SELECT id FROM {KEPT})"
+
+
+def _same_profiles(con, now_tables):
+    """(#1189) The profiles the backup has that are today's too: the same id AND the same identity (profiles.uid,
+    schema version 59; 'p<id>.<created>' for one made before, worked out the same for a database of today's still
+    without the column). Only these get today's access (memberships, links, feeds, notifications, phone secret,
+    cycle tracking, connections): a profile with the same number that is another person's (made on another copy of
+    this install, or a number given again before version 39) gets nobody's, and the restore names both. Kept in
+    KEPT for the rest of the restore's transaction."""
+    con.execute(f"DROP TABLE IF EXISTS {KEPT}")
+    con.execute(f"CREATE TEMP TABLE {KEPT.split('.')[1]}(id INTEGER PRIMARY KEY)")
+    if "profiles" in now_tables:
+        theirs = "n.uid" if "uid" in _columns(con, "now", "profiles") else "'p' || n.id || '.' || n.created"
+        con.execute(f"INSERT INTO {KEPT}(id) SELECT p.id FROM main.profiles p JOIN now.profiles n ON n.id = p.id "
+                    f"AND {theirs} = p.uid")
+
+
 def _keep_sources(con, now_tables):
     """Connected sources: the vendors' apps (smart_clients, with their client secrets) as they are now, and each
     connection's sign-in. One in both takes today's tokens, state and choices, and keeps the backup's PULLED (the
@@ -855,14 +961,15 @@ def _keep_sources(con, now_tables):
     if "connections" in now_tables:
         have = set(_columns(con, "now", "connections"))
         cols = [c for c in _columns(con, "main", "connections") if c not in ("id", "profile_id") + PULLED and c in have]
-        same = "SELECT 1 FROM now.connections n WHERE n.id = connections.id AND n.profile_id = connections.profile_id"
+        same = ("SELECT 1 FROM now.connections n WHERE n.id = connections.id AND n.profile_id = connections.profile_id "
+                f"AND connections.profile_id IN (SELECT id FROM {KEPT})")
         con.execute("UPDATE main.connections SET " + ", ".join(
             f'"{c}" = (SELECT n."{c}" FROM now.connections n WHERE n.id = connections.id)' for c in cols) + f" WHERE EXISTS({same})")
         con.execute(f"""UPDATE main.connections SET state='disconnected', secret=NULL, patient=NULL, expires=NULL, next_sync=NULL,
                         pending_cursor=NULL, disconnected=COALESCE(disconnected, ?) WHERE NOT EXISTS({same})""", (dbm.now(),))
         new = ",".join(str(int(r[0])) for r in con.execute(
             "SELECT id FROM now.connections WHERE id NOT IN (SELECT id FROM main.connections) "
-            "AND profile_id IN (SELECT id FROM main.profiles)"))
+            f"AND profile_id IN (SELECT id FROM {KEPT})"))
         if new:
             _copy(con, "connections", f" WHERE id IN ({new})", [c for c in _columns(con, "main", "connections") if c not in PULLED])
             con.execute(f"UPDATE main.connections SET next_sync=? WHERE state='active' AND id IN ({new})", (dbm.now(),))
@@ -887,9 +994,10 @@ def _cycle_gone(con, now_tables):
     (today's latest isn't the backup's). restore() deletes them as turning tracking off does (cycle_tracking.
     drop_imported: an uploaded export's, every upload's); the watch receiver deletes its copy when it starts, as for
     any profile with tracking off, or a deletion it hasn't done."""
-    rows = lambda schema: {r[0]: _cycle_of(r[1]) for r in con.execute(   # noqa: E731
-        f"SELECT profile_id, sealed FROM {schema}.settings WHERE key=? AND user_id IS NULL AND profile_id IS NOT NULL", (CYCLE,))}
-    then, now = rows("main"), rows("now") if "settings" in now_tables else {}
+    rows = lambda schema, where="": {r[0]: _cycle_of(r[1]) for r in con.execute(   # noqa: E731
+        f"SELECT profile_id, sealed FROM {schema}.settings WHERE key=? AND user_id IS NULL AND profile_id IS NOT NULL{where}", (CYCLE,))}
+    # (#1189) today's choice is only for the same profile: another person's with the same number is as one deleted since
+    then, now = rows("main"), rows("now", f" AND profile_id IN (SELECT id FROM {KEPT})") if "settings" in now_tables else {}
     return sorted(p for p, v in then.items() if v.get("on") and (not now.get(p, {}).get("on") or now[p].get("purge") not in (None, v.get("purge"))))
 
 
@@ -899,6 +1007,7 @@ def _keep_access(con, now_tables):
     # accounts by id and name: gone since, they go, as a removed account does (its records kept, nameless); there both,
     # as they are now; made since, added
     _merge(con, "users", "username", now_tables)
+    _same_profiles(con, now_tables)   # (#1189) today's access is only for the same profiles, not the same numbers
     stores = _keep_sources(con, now_tables)
     # (#964) the profiles whose cycle records the backup holds and today's tracking doesn't keep: noted, sealed, for
     # cycle_tracking.restored to delete once the files are back (or at the next start, a stop between)
@@ -907,11 +1016,19 @@ def _keep_access(con, now_tables):
     con.execute("DELETE FROM main.meta WHERE k=?", (RESTORED,))
     if cycle:
         con.execute("INSERT INTO main.meta(k, v) VALUES(?, ?)", (RESTORED, crypto.enc(json.dumps(cycle))))
-    profiles = " WHERE profile_id IN (SELECT id FROM main.profiles)"   # a profile made since isn't in the backup
+    profiles = IN_KEPT   # a profile made since isn't in the backup, nor is another person's with the same number (#1189)
+    for rows, _, _ in WITH_ACCESS_TRIGGERS.values():   # (#1189) set aside from the triggers the swap fires
+        con.execute(f'DROP TABLE IF EXISTS temp."aside_{rows}"')
+        con.execute(f'CREATE TEMP TABLE "aside_{rows}" AS SELECT * FROM main."{rows}"')
     for t in ACCESS_TABLES:
         con.execute(f'DELETE FROM main."{t}"')
         if t in now_tables:
             _copy(con, t, profiles if "profile_id" in _columns(con, "main", t) else "")
+    for rows, access, cols in WITH_ACCESS_TRIGGERS.values():   # put back where the access still is
+        match = " AND ".join(f'a."{c}" = s."{c}"' for c in cols)
+        con.execute(f'INSERT OR IGNORE INTO main."{rows}" SELECT * FROM temp."aside_{rows}" s '
+                    f'WHERE EXISTS(SELECT 1 FROM main."{access}" a WHERE {match})')
+        con.execute(f'DROP TABLE temp."aside_{rows}"')
     keys = ", ".join("'" + k.replace("'", "''") + "'" for k in ACCESS_SETTINGS)   # (constants, above)
     con.execute(f"DELETE FROM main.settings WHERE key IN ({keys}) AND user_id IS NULL")
     if "settings" in now_tables:   # (its id left out: the restored database's own rows have theirs)
@@ -957,11 +1074,14 @@ def _ready(path, now_path):
     everyone signed out either way. Returns what happened, for the restore to say: {"kept", "why" (None, "none",
     "unreadable" or "other"), "sessions" (ended), "back" ([[id,
     name]]: profiles the backup has that today's database hasn't, deleted since, back with nobody's access), "gone" (
-    [[id, name]]: profiles made since, not in the backup), "stores" ([[profile, connection]]: disconnected sources whose
+    [[id, name]]: profiles made since, not in the backup), "other" ([[id, the backup's name, today's name]]: #1189, a
+    number both have for different profiles, by profiles.uid: the backup's back with nobody's access, today's
+    records aside, its access given to nobody), "stores" ([[profile, connection]]: disconnected sources whose
     store of what they read the restore removes once it has put the files back), "cycle" ([profile]: those whose cycle
     records the backup holds and today's tracking doesn't keep, #964, deleted once the files are back), "settings"
     ([names]: the install settings taken from the backup, where today's weren't kept, #1005)}."""
-    out = {"kept": False, "why": "none", "sessions": 0, "back": [], "gone": [], "stores": [], "cycle": [], "settings": []}
+    out = {"kept": False, "why": "none", "sessions": 0, "back": [], "gone": [], "other": [], "stores": [], "cycle": [],
+           "settings": []}
     con = sqlite3.connect(path, isolation_level=None)
     try:
         con.execute("PRAGMA foreign_keys=ON")
@@ -990,11 +1110,15 @@ def _ready(path, now_path):
                 stores, out["cycle"] = _keep_access(con, now_tables)
                 out["stores"] = [list(x) for x in stores]
                 out["kept"] = True
-                if "profiles" in now_tables:
+                if "profiles" in now_tables:   # (#1189) by identity: KEPT, the same profiles; a number in both is "other"
                     out["back"] = [list(r) for r in con.execute(
                         "SELECT id, name FROM main.profiles WHERE id NOT IN (SELECT id FROM now.profiles) ORDER BY id")]
                     out["gone"] = [list(r) for r in con.execute(
                         "SELECT id, name FROM now.profiles WHERE id NOT IN (SELECT id FROM main.profiles) ORDER BY id")]
+                    out["other"] = [list(r) for r in con.execute(
+                        f"SELECT p.id, p.name, n.name FROM main.profiles p JOIN now.profiles n ON n.id = p.id "
+                        f"WHERE p.id NOT IN (SELECT id FROM {KEPT}) ORDER BY p.id")]
+                con.execute(f"DROP TABLE IF EXISTS {KEPT}")
             else:   # (#1005) the install's settings are the backup's: named
                 out["settings"] = _install_settings(con)
             out["sessions"] = con.execute("DELETE FROM main.sessions").rowcount   # everyone signs in again
@@ -1095,6 +1219,7 @@ def restore(archive):
     except OSError as e:
         raise BackupError(_unwritable(e)) from None
     live, ready = os.path.join(config.DATA_DIR, "sanguity.db"), os.path.join(aside, ".restoring.db")
+    earlier = None
     try:   # the backup's database, brought up to date and given today's access, before anything is replaced
         with tarfile.open(archive, "r:gz") as tar:
             _extract(tar, tar.getmember("sanguity.db"), ready)
@@ -1105,9 +1230,14 @@ def restore(archive):
             con.close()
         manifest["access"] = _ready(ready, live if os.path.isfile(live) else None)
         # the receiver's data, once the restore will go ahead (#958): a restore that fails before leaves none of it
-        watch, staged = _stage_watch(archive, manifest, stamp)
+        others = _other_slots(live if os.path.isfile(live) else None, manifest["access"].get("other"))
+        earlier = _hold_earlier_stage()
+        if earlier:   # (#1189) the slots an earlier restore asked the receiver to set aside, not taken yet: still asked
+            others = _slot_order(set(others) | set(_earlier_aside(earlier)))
+        watch, staged = _stage_watch(archive, manifest, stamp, aside=others)
     except BaseException:
         shutil.rmtree(aside, ignore_errors=True)
+        _put_earlier_back(earlier)
         raise
     # (#1055) today's files moved aside, the backup's extracted and its database put in place: one guarded step. On any
     # failure (the disk filling while profiles/ is extracted, say) what was extracted goes and today's files are put back
@@ -1135,6 +1265,7 @@ def restore(archive):
     except BaseException as e:
         if watch:   # the receiver's data staged for this restore (#958): none of it is left for a restore that didn't happen
             shutil.rmtree(watch, ignore_errors=True)
+        _put_earlier_back(earlier)   # (#1189) an earlier restore's, still for the receiver
         said = _put_back(aside, moved, existed, moving, step, e)
         if not isinstance(e, Exception):   # stopped (Ctrl-C): put back, and stopped as asked
             raise
@@ -1153,11 +1284,16 @@ def restore(archive):
             cycle_tracking.restored(db)
         finally:
             db.close()
+    if earlier:   # replaced by this one
+        shutil.rmtree(earlier, ignore_errors=True)
     if staged:   # complete: the receiver takes it when it next starts
         os.replace(watch, watch[:-len(".part")])
         watch = watch[:-len(".part")]
     if watch:
         manifest["watch_restored"] = {"folder": watch, "staged": staged}
+    if others and not any(n.startswith(WATCH + "/") for n in manifest.get("files") or {}):   # (#1189) slots only
+        manifest["watch_aside"] = {"slots": others, "staged": staged}
+        manifest.pop("watch_restored", None)
     if not any(names for _, _, names in os.walk(aside)):   # (#1104) nothing was replaced (disaster recovery): no folder
         shutil.rmtree(aside, ignore_errors=True)
         aside = None

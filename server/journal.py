@@ -29,8 +29,12 @@ folder.
 
 A share link (#47) leaves the journal out unless the person sharing ticks it in: these are the person's own words,
 not their records; and its photos unless "Photos in the journal" is ticked too (#161).
+
+Changed since (#1206): each entry listed has its version ("rev", version()), which a page sends back with a change
+("was"); the change is refused (409) when the entry is another by then: a photo added, a spot named, its words changed
+in another tab or by someone else. A change from a page read before never deletes a photo or a spot it didn't know of.
 """
-import json, re
+import hashlib, json, re
 
 from . import crypto, journal_photos as photos_store
 
@@ -146,7 +150,13 @@ def check(db, pid, e, keep_med=None, jid=None):
             raise JournalError("Give a mood, an energy level, or both.")
         if title or med or e.get("severity") is not None or e.get("photos"):
             raise JournalError("A mood entry has a mood, an energy level and a note, nothing else.")
-        day = [x for x in listing(db, pid) if x["kind"] == "mood" and x["t"] == t]
+        # (#1201) an entry with photos isn't made a mood: its photos (and a spot of only them) were deleted unsaid
+        n = photos_store.of_entry(db, pid, jid) if jid is not None else 0
+        if n:
+            raise JournalError(f"This entry has {n} photo{'s' if n > 1 else ''}, and a mood entry has none: to keep "
+                               f"{'them' if n > 1 else 'it'}, add the mood as an entry of its own, or remove "
+                               f"{'its photos' if n > 1 else 'its photo'} and save first.")
+        day =[x for x in listing(db, pid) if x["kind"] == "mood" and x["t"] == t]
         # a mood changed on its own day is fine, even beside a second one two saves at once left before #925
         if any(x["id"] != jid for x in day) and not any(x["id"] == jid for x in day):
             raise JournalError("There's a mood entry for that day already: change that one instead.")
@@ -292,9 +302,22 @@ def listing(db, pid, ids=None):
         if e.get("photos"):
             pics = photos_store.info(db, pid) if pics is None else pics
             row["photos"] = [{**p, **pics[p["id"]]} for p in e["photos"] if p.get("id") in pics]
+        row["rev"] = version(row)
         out.append(row)
     out.sort(key=lambda e: (str(e["t"] or ""), e["id"]))
     return out
+
+
+def version(row):
+    """An entry's version (#1206): the entry as listed (its photos and their spots too) hashed, without its rev."""
+    keep = {k: v for k, v in row.items() if k != "rev"}
+    return hashlib.sha256(json.dumps(keep, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:20]
+
+
+def current(db, pid, jid):
+    """The entry's version as it's saved now, or None when there's no such entry."""
+    got = listing(db, pid, [jid])
+    return got[0]["rev"] if got else None
 
 
 def log_detail(action, entry):

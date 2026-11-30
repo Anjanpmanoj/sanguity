@@ -9,7 +9,7 @@ Options: --base URL (default http://127.0.0.1:8730), --receiver URL (also check 
 an install whose .env sets none of the server's settings (.env.example's commented-out ones), as CI's.
 Exits non-zero, listing what failed, if anything did.
 """
-import argparse, http.cookiejar, json, sys, urllib.error, urllib.request
+import argparse, datetime, http.cookiejar, json, sys, urllib.error, urllib.request
 
 USER, PW = "smoke", "a long smoke test passphrase"
 
@@ -146,6 +146,25 @@ def main():
             check("the upload finishes", st == 200 and json.loads(body)["files"] == 1, body[:200])
             check("the upload is discarded", req(f"/api/profiles/{pid}/uploads/{up}", method="DELETE")[0] == 200)
         check("other API requests keep the 64 KB cap", req("/api/me/password", {"current": "x" * 100_000, "new": "y"})[0] == 413)
+
+        # ---- (#1195) "What is this test?" links: the server has lab-test-pages.json (compose.yaml mounts it for a checkout)
+        st, _, body = req("/api/lab-test-pages")
+        check("the lab test pages load (#163, #1195)", st == 200 and len(json.loads(body).get("pages", [])) > 10, (st, body[:200]))
+
+        # ---- (#1195) a child's growth percentile in the visit summary: the server finds the page's growth tables in
+        # this install's layout (the image keeps them in nginx's folder, a checkout's app has them mounted at /srv/www)
+        st, _, body = req("/api/profiles", {"name": "Growth smoke (fictional)"})
+        child = json.loads(body).get("id") if st == 200 else None
+        if check("a profile for a fictional child is made", bool(child), body[:200]):
+            day = lambda n: (datetime.date.today() + datetime.timedelta(days=n)).isoformat()
+            check("its birth date and sex", req(f"/api/profiles/{child}/person", {"birthDate": day(-365 * 6), "sex": "female"}, method="PUT")[0] == 200)
+            check("its height", req(f"/api/profiles/{child}/person/heights", {"date": day(-20), "cm": 116.0})[0] == 200)
+            st, _, body = req(f"/api/profiles/{child}/summary/preview", {"sections": ["bmi"], "labs": [], "questions": ""})
+            rows = ((json.loads(body).get("measures") or {}).get("bmi") or {}).get("rows", []) if st == 200 else []
+            check("the visit summary gives the child's height percentile (#1195)",
+                  any(r[1] == "Height" and r[3] for r in rows), (st, rows or body[:200]))
+            check("the fictional child's profile is deleted again",
+                  req(f"/api/profiles/{child}", {"confirm_name": "Growth smoke (fictional)"}, method="DELETE")[0] == 200)
 
         # ---- sign-out ends the session on the server
         if a.phone_secret:   # a profile's own phone secret, as Sources → Phone and watch makes one (#1103)

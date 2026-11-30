@@ -13,7 +13,9 @@ The key file (SANGUITY_KEY_FILE, default auth/data_key, made on first start) hol
 first line encrypts; any line decrypts what was written with it, so a key can be rotated: add a new first line
 (setup new-key), restart the app and the receiver (each re-encrypts its files with it as it starts), then drop
 the old line.
-server.manage reencrypt does the same with the app stopped.
+server.manage reencrypt does the app's part with the app stopped; the receiver's files are re-encrypted only by the
+receiver as it starts, so the old line goes only once it has restarted too (reencrypt says whether its files still
+need it).
 
 Formats (all carry the id of the key that wrote them, so the right line is used):
   file   b"SGE1" + key id (4) + nonce (12) + ciphertext + tag (16)

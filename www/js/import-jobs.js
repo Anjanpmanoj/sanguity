@@ -386,6 +386,7 @@
     ["problems", ["problem or diagnosis", "problems or diagnoses"], "clipboard", INK2],
     ["upcoming", ["upcoming appointment", "upcoming appointments"], "calendar", "var(--c-visit)"],
     ["payments", ["payment", "payments"], "banknote", INK2],   // a payments spreadsheet's, for Costs (#1163)
+    ["family", ["family history entry", "family history entries"], "users", INK2],   // a relative's (#1201: jobs.summarise)
     ["watch_days", ["day of activity data", "days of activity data"], "watch", INK2],
     ["workouts", KIND.exercise, "dumbbell", INK2],
     ["ecgs", ["ECG recording", "ECG recordings"], "activity", INK2],
@@ -398,7 +399,7 @@
     ["cycle", ["cycle tracking record", "cycle tracking records"], "droplet", "var(--c-cycle)"],
     ["updated", UPDATED, "test-tube-diagonal", "var(--c-lab)"],   // results here updated in place (#869), once saved
     ["changed", CHANGED, "pencil", INK2]];   // records here updated in place (#920), once saved
-  const RECORDS = new Set(["results", "allergies", "problems", "upcoming", "payments"]);   // besides events: what's a record
+  const RECORDS = new Set(["results", "allergies", "problems", "upcoming", "payments", "family"]);   // besides events: what's a record
   // a wearable's (the server's jobs._watch_counts), counted in the review's bar beside the records (#500)
   const WATCH = new Set(["watch_days", "workouts", "ecgs", "rhythm", "bp_readings", "temp_readings", "glucose_readings", "cgm_days", "heights", "cycle"]);
   // the counts c, each {k, n, words, mark, tone, record}: events by kind, most first (a lab draw left out where there are
@@ -531,6 +532,26 @@
           if (!ok) { busy(false); back(add); return; }
           saving();
         });
+        // how a payments spreadsheet's signs were read (#1199): which is money paid out, as most of the file's amounts
+        // are or as chosen, the others refunds; and a way to read a file the other way (jobs.py reread), the review
+        // drawn again once it's read
+        const signs = Object.entries(j.signs || {}).map(([file, x]) => {
+          const other = x.out === "negative" ? "positive" : "negative", flip = node("button", {class: "btn", type: "button", text: `Read ${other} amounts as paid out`});
+          flip.addEventListener("click", async () => {
+            f.held = card.contains(document.activeElement);
+            busy(true); flip.disabled = true; say("Reading it again…");
+            const ok = await act("reread", {money_out: {[file]: other}});
+            if (ok === null) return;
+            if (!ok) { busy(false); flip.disabled = false; back(flip); return; }
+            card.replaceChildren();
+            f.step("find", STAGES.parsing);
+            f.progress(null);
+            f.hold();
+            done(poll(card, pid, j.id, STAGES.parsing));
+          });
+          return node("p", {class: "imp-signs"}, `${file}: ${x.out} amounts read as paid out${x.chosen ? ", as chosen" : ", as most are"}: ` +
+            `${plural(x.payments, ["payment", "payments"])}, ${plural(x.refunds, ["refund", "refunds"])}. `, flip);
+        });
         cancel.addEventListener("click", async () => {
           f.held = card.contains(document.activeElement);
           busy(true); say("Cancelling…");
@@ -547,7 +568,7 @@
             : sgNothing(j) ? "Nothing in this upload is left to add to this profile. Cancel it to remove the upload."
             : "Everything in this upload is in this profile already. Tick a duplicate to add it again anyway, or cancel."}),
           j.importer === "pdf-labs" ? node("p", {class: "howto", text: "Experimental: check each value against the PDF before adding."}) : null,   // (#1122)
-          j.new ? tiles(j) : null, restoredLine(j.restores, false), split(j), labs.part, same.part, dups.part, copiesLine(j), updatesLine(j), changedLine(j), changes.part, notes(j),
+          ...signs, j.new ? tiles(j) : null, restoredLine(j.restores, false), split(j), labs.part, same.part, dups.part, copiesLine(j), updatesLine(j), changedLine(j), changes.part, notes(j),
           node("div", {class: "sg-bar imp-actions", role: "region", "aria-label": "Add or cancel this import"},
             node("span", {class: "sg-bar-what"}, node("span", {class: "sg-bar-n", text: "Not saved yet"}), msg),
             node("span", {class: "sg-bar-acts"}, cancel, add)));
@@ -739,6 +760,7 @@
     if (c.problems) out.push(plural(c.problems, ["problem or diagnosis", "problems or diagnoses"]));
     if (c.upcoming) out.push(plural(c.upcoming, ["upcoming appointment", "upcoming appointments"]));
     if (c.payments) out.push(plural(c.payments, ["payment", "payments"]));   // typed in before its counts were kept (#517)
+    if (c.family) out.push(plural(c.family, LISTED.family));   // (#1201)
     if (c.entries) out.push(plural(c.entries, ["problem, appointment or weight", "problems, appointments or weights"]));
     if (c.watch_days) out.push(plural(c.watch_days, EXTRA.find(x => x[0] === "watch_days")[1]));   // as the review says it (#534)
     if (c.workouts) out.push(plural(c.workouts, ["workout", "workouts"]));

@@ -59,7 +59,7 @@ One rule for a result already here (#868), an upload's, a sync's and Type them i
 import collections, copy, json, re
 from datetime import datetime, timezone
 
-from . import crossmatch, ranges, records
+from . import crossmatch, oop, ranges, records
 from .importers import common
 
 ROWS = records.ROWS
@@ -72,7 +72,9 @@ def _canon(x):
 
 
 def _body(e):
-    return _canon({k: v for k, v in e.items() if k != "id"})
+    """A record with no source key as compared for a duplicate: _bare's, not the id, import or version an export gave
+    it (#1190: an export's "imp", the exporting install's import, made every one new again)."""
+    return _canon(_bare(e))
 
 
 def _point(p):
@@ -109,7 +111,11 @@ def _text_read(t):
 
 
 def _entry(x):
-    return "k:" + x["key"] if isinstance(x, dict) and isinstance(x.get("key"), str) and x["key"].strip() else "c:" + _canon(x)
+    """A list entry's identity: its key, else its content, not the import an export said a payment came from
+    (oop.VIA, #1190)."""
+    if isinstance(x, dict) and isinstance(x.get("key"), str) and x["key"].strip():
+        return "k:" + x["key"]
+    return "c:" + _canon({k: v for k, v in x.items() if k != oop.VIA} if isinstance(x, dict) else x)
 
 
 def _labdays(data):
@@ -890,7 +896,7 @@ def _sample_value(p):
 def samples(new):
     """A few of what's new for the review screen (#282), latest first, SAMPLES of each: {"events": {kind: [{"t",
     "title"}]} (visible events), "results": [{"t", "name", "value", "unit"}] (the value as reported), "allergies",
-    "problems": [{"t", "title"}], "upcoming", "payments": [{"t", "title"}]}. Each "t" as the records give it, its offset kept, which
+    "problems": [{"t", "title"}], "upcoming", "payments", "family": [{"t", "title"}]}. Each "t" as the records give it, its offset kept, which
     the review says as a day in the person's zone as the Timeline does (#1102: cut to its source's date, a stay at 21:40
     in Chicago was a day before the Timeline's); a problem's and an allergy's a date, as the Overview's."""
     by_kind = collections.defaultdict(list)
@@ -917,7 +923,16 @@ def samples(new):
                                  for u in new.get("upcoming") or [] if isinstance(u, dict)]),
             # (#1163) a payments spreadsheet's: who was paid, and how much
             "payments": _latest([{"t": str(p.get("d") or "")[:10], "title": _paid(p)}
-                                 for p in _meta_lists(new).get("outOfPocket.payments") or [] if isinstance(p, dict)])}
+                                 for p in _meta_lists(new).get("outOfPocket.payments") or [] if isinstance(p, dict)]),
+            # (#1201) a relative's family history: who, and what they had
+            "family": _latest([{"t": str(x.get("date") or "")[:10], "title": _relative(x)}
+                               for x in new.get("familyHistory") or [] if isinstance(x, dict)])}
+
+
+def _relative(x):
+    """A family history entry as the review lists it: "Mother · Type 2 diabetes mellitus, Myocardial infarction"."""
+    had = ", ".join(str(c.get("name")) for c in x.get("conditions") or [] if isinstance(c, dict) and c.get("name"))
+    return str(x.get("relation") or "Relative") + (f" · {had}" if had else "")
 
 
 def _paid(p):

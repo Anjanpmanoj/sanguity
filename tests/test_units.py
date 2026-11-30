@@ -7,7 +7,7 @@ what it doesn't know. Fictional data only.
 
   python3 tests/test_units.py
 """
-import os, sys, tempfile, unittest
+import json, os, re, sys, tempfile, unittest
 from decimal import Decimal
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -95,14 +95,16 @@ class Factors(unittest.TestCase):
         self.assertEqual(units.conversions(None, "m"), {}, "metres (a watch's distance) aren't a height")
 
 
-def page_js(expr):
-    """expr evaluated in node with ranges.js and units.js loaded as a page loads them (one scope), as JSON."""
+def page_js(expr, also=(), pre=""):
+    """expr evaluated in node with ranges.js and units.js loaded as a page loads them (one scope), as JSON; also: more
+    of www/js's files, loaded after them; pre: code run before them."""
     import json, subprocess
     js = ("const vm = require('vm'), fs = require('fs'); const ctx = vm.createContext({CFG: {units: {}}});"
+          "vm.runInContext(process.env.PAGE_PRE || '', ctx);"
           "for (const f of process.argv.slice(1, -1)) vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, {filename: f});"
           "console.log(JSON.stringify(vm.runInContext(process.argv.at(-1), ctx)));")
-    files = [os.path.join(ROOT, "www", "js", n) for n in ("ranges.js", "units.js")]
-    r = subprocess.run(["node", "-e", js, *files, expr], capture_output=True, text=True, timeout=60)
+    files = [os.path.join(ROOT, "www", "js", n) for n in ("ranges.js", "units.js", *also)]
+    r = subprocess.run(["node", "-e", js, *files, expr], capture_output=True, text=True, timeout=60, env={**os.environ, "PAGE_PRE": pre})
     if r.returncode:
         raise AssertionError(r.stderr)
     return json.loads(r.stdout)
@@ -128,6 +130,27 @@ class PageFigures(unittest.TestCase):
                 self.assertEqual(Decimal(g), want, f"{t} × {a}")
         self.assertEqual(got[0], "0.0000136", "1.2E-3 µmol/L of creatinine in mg/dL")
         self.assertEqual(page_js("[ucFmt(0, 3), ucFmt(NaN, 3), ucFmt(-1.5e-8, 2), ucFmt(1e-30, 3)]"), ["0", "", "-0.0000000150", "0." + "0" * 29 + "100"])
+
+    def test_a_lab_change_said_alike_on_the_overview_and_latest(self):
+        """#1201: an Overview key-lab tile wrote its change with fmtNum (2 places under 10), so PSA 0.018 then 0.021
+        was "no change" and 0.012 then 0.018 "↑ 0.01", where Labs > Latest and the lab panel said "↑ 0.003" and
+        "↑ 0.006" (to the places the results are printed with); and a converted unit "↑ 0.16" for Latest's "↑ 0.165".
+        One rule now, lab-panel.js labChgWords (labChgAmt), which every view of a lab's change says it by."""
+        with open(os.path.join(ROOT, "www", "js", "util.js"), encoding="utf-8") as f:
+            chg = re.search(r"^const chgWords = .*$", f.read(), re.M).group()   # (util.js needs a page to load)
+        pts = [[0, 0.018, None, None, None, "0.018"], [0, 0.021, None, None, None, "0.021"], [0, 0.012, None, None, None, "0.012"],
+               [0, 0.835, None, None, None, "0.835"], [0, 1.0, None, None, None, "1.00"], [0, 88.4, None, None, None, "88.4"],
+               [0, 85.75, None, None, None, "85.75"], [0, 14.8, None, None, None, "14.8"], [0, 14.8, None, None, None, "14.8"]]
+        got = page_js(f"const P = {json.dumps(pts)}; [[0, 1], [2, 0], [1, 0], [3, 4], [5, 6], [7, 8]].map(([a, b]) => labChgWords(P[a], P[b]))",
+                      also=("lab-panel.js",), pre=chg)
+        self.assertEqual(got, ["↑ 0.003", "↑ 0.006", "↓ 0.003", "↑ 0.165", "↓ 2.65", "no change"])
+        # the tile and Latest each say it by that rule, and no view works out a lab's change's places on its own
+        js = {n: open(os.path.join(ROOT, "www", "js", n), encoding="utf-8").read() for n in ("overview.js", "latest.js", "lab-panel.js")}
+        tile = re.search(r"^function labTile\(.*?^}", js["overview.js"], re.S | re.M).group()
+        self.assertIn("labChgWords(prev, last)", tile)
+        self.assertNotIn("fmtNum(Math.abs(d)", tile)
+        self.assertIn("labChgWords(prev, q)", re.search(r"^function ltChange\(.*?^}", js["latest.js"], re.S | re.M).group())
+        self.assertEqual(sum(t.count("toFixed(Math.max(labDec") for t in js.values()), 1, "lab-panel.js labChgAmt only")
 
     def test_a_unit_said_alike_on_the_page_and_the_server(self):
         """#1103: a unit as people write it, one rule in two places: util.js unitSaid (the pages) and units.said (what

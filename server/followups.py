@@ -9,7 +9,8 @@ about ({id, title, t}: the event's id, and its title and day as they were, so it
 or comes back under another id from an export); whether it's done; and whether the calendar feed shows its words. The
 feed lists the ones not done that have a date, each as an all-day event: "Sanguity follow-up" with nothing more
 unless the person ticked Show its words for that one (the owner's decision: calendar apps keep the feed on their
-servers), whatever the feed's own detail setting.
+servers), whatever the feed's own detail setting, and then only in that person's own feed (#1194: show_for keeps
+who, one each; calendar.words_for, calendar.keep_words_choice).
 
 One row each in followups (schema version 56, db.py), its body encrypted; who added or changed it and when are plain, as the journal's
 are. The records list them as "followups" (records._assemble); Export everything carries them, and loading an export
@@ -54,7 +55,10 @@ def check(f, today, was=None):
         raise FollowUpError("Say what the follow-up is.")
     if len(text) > TEXT_MAX:
         raise FollowUpError(f"The follow-up is too long (at most {TEXT_MAX} characters).")
-    body = {"text": text, "show": bool(f.get("show")), "done": bool(f.get("done"))}
+    body = {"text": text, "done": bool(f.get("done"))}
+    for k in ("show", "show_others"):   # the saver's own choice, absent to keep it (calendar.keep_words_choice, #1194)
+        if f.get(k) is not None:
+            body[k] = bool(f[k])
     about = f.get("about")
     if about:
         if not isinstance(about, dict) or not isinstance(about.get("title") or "", str):
@@ -97,26 +101,33 @@ def from_export(x):
     return body
 
 
+def _shown(r, b):
+    """b as listed and kept from now on: show_for, whose feeds show its words (calendar.words_for), in place of show"""
+    out = {k: v for k, v in b.items() if k not in ("show", "show_by", "show_name")}
+    return {**out, "show_for": calendar.words_for(b, r["created_by"], r["created_name"], r["changed_by"])}
+
+
 def _rows(db, pid, ids=None):
-    q = "SELECT id, body, created_name, created, changed_name, changed FROM followups WHERE profile_id=?"
-    return [(r, json.loads(crypto.dec(r["body"]))) for r in db.execute(q + " ORDER BY id", (pid,)).fetchall()
+    q = "SELECT id, body, created_by, created_name, created, changed_by, changed_name, changed FROM followups WHERE profile_id=?"
+    return [(r, _shown(r, json.loads(crypto.dec(r["body"])))) for r in db.execute(q + " ORDER BY id", (pid,)).fetchall()
             if ids is None or r["id"] in ids]
 
 
 def listing(db, pid, ids=None):
-    """The profile's follow-ups, oldest first: {id, text, due?, said?, from?, about?, show, done, done_at?, by, at,
-    changed, changed_by} (the records' "followups", an export's too)."""
+    """The profile's follow-ups, oldest first: {id, text, due?, said?, from?, about?, show_for, done,
+    done_at?, by, at, changed, changed_by} (the records' "followups", an export's too)."""
     return [{"id": r["id"], **b, "by": r["created_name"], "at": r["created"], "changed": r["changed"],
              "changed_by": r["changed_name"]} for r, b in _rows(db, pid, ids)]
 
 
 def get(db, pid, fid):
-    r = db.execute("SELECT body FROM followups WHERE id=? AND profile_id=?", (fid, pid)).fetchone()
-    return json.loads(crypto.dec(r["body"])) if r else None
+    r = db.execute("SELECT body, created_by, created_name, changed_by FROM followups WHERE id=? AND profile_id=?", (fid, pid)).fetchone()
+    return _shown(r, json.loads(crypto.dec(r["body"]))) if r else None
 
 
 def add(db, pid, who, body, at=None):
     from . import records
+    calendar.keep_words_choice(db, pid, who, body)
     fid = db.execute("INSERT INTO followups(profile_id, body, created_by, created_name, created) VALUES(?, ?, ?, ?, ?)",
                      (pid, _enc(body), who["id"], who["username"], at or dbm.now())).lastrowid
     records._bump(db, pid)
@@ -125,6 +136,7 @@ def add(db, pid, who, body, at=None):
 
 def change(db, pid, who, fid, body):
     from . import records
+    calendar.keep_words_choice(db, pid, who, body, get(db, pid, fid))
     n = db.execute("UPDATE followups SET body=?, changed_by=?, changed_name=?, changed=? WHERE id=? AND profile_id=?",
                    (_enc(body), who["id"], who["username"], dbm.now(), fid, pid)).rowcount
     records._bump(db, pid)
@@ -145,15 +157,20 @@ def any_(db, pid):
     return db.execute("SELECT 1 FROM followups WHERE profile_id=? LIMIT 1", (pid,)).fetchone() is not None
 
 
-def feed_events(db, pid):
-    """The follow-ups the calendar feed lists: not done, with a date. [{ident, day, summary, words}], words: the
-    person's own text when they chose to show it, else None (the summary is then GENERIC)."""
+def _theirs(b, uid):
+    """whether person uid chose to show b's words in their own feed (a feed of no one's, uid None: never)"""
+    return uid is not None and any(p["id"] == uid for p in b["show_for"])
+
+
+def feed_events(db, pid, uid):
+    """The follow-ups the calendar feed of person uid lists: not done, with a date. [{ident, day, summary, words}],
+    words: its own text when uid chose to show it (#1194: no one else's choice), else None (the summary is then GENERIC)."""
     out = []
     for r, b in _rows(db, pid):
         if b.get("done") or not b.get("due"):
             continue
-        out.append({"ident": f"followup|{r['id']}", "day": date.fromisoformat(b["due"]),
-                    "summary": b["text"] if b.get("show") else GENERIC, "words": b["text"] if b.get("show") else None})
+        words = b["text"] if _theirs(b, uid) else None
+        out.append({"ident": f"followup|{r['id']}", "day": date.fromisoformat(b["due"]), "summary": words or GENERIC, "words": words})
     return out
 
 

@@ -237,7 +237,7 @@ function oopRows() {
   pays.forEach((p, i) => {
     const x = info.get(i) || {i, key: p.key, src: /^manual:/.test(p.key || "") ? "typed" : /^payments-csv:/.test(p.key || "") ? "file" : "records", hsa: p.hsa || null, premium: /premium/i.test(p.group || "")};
     rows.push({type: "pay", d: p.d, who: p.payee || "", group: p.group || "Other", amount: p.amount || 0, counted: x.dup != null ? 0 : (p.amount || 0),
-      src: x.src, hsa: x.hsa || null, hsaFrom: x.hsaFrom, premium: !!x.premium, key: x.key, i, dup: x.dup, claim: x.claim != null ? claimOf.get(x.claim) || null : null,
+      src: x.src, hsa: x.hsa || null, hsaFrom: x.hsaFrom, premium: !!x.premium, key: x.key, i, dup: x.dup, twin: x.twin, bill: x.bill, claim: x.claim != null ? claimOf.get(x.claim) || null : null,
       match: x.match, receipt: x.receipt, marked: x.marked, account: p.account || "", memo: p.memo || "", est: p.est});
   });
   const shares = o.claims || (DATA.costs || []).filter(c => c.id != null && c.owe >= 0.01).map(c => ({id: c.id, owe: c.owe, counted: c.owe, hsa: null}));
@@ -259,13 +259,22 @@ function oopOf(rows) {
 const srcText = r => r.type === "claim" ? `Your share, per ${r.ins ? r.ins + "'s" : "the"} claim; no payment recorded`
   : (OOP_SRC[r.src] || OOP_SRC.records) + (r.est ? " (estimated)" : "");
 const oopKey = r => r.type === "claim" ? "c" + r.id : "p" + r.i;
-async function sendMark(body, msg) {
+/* focus once the editor's own buttons have drawn the list again (never <body>): Close's back to the row's date, the
+   button that opened it (#448); a mark's (key) where it was, else, the button gone ("These are two payments" isn't
+   drawn once they are, #1198), the editor's Save; its row filtered out since (a row above or HSA only picked, the
+   editor under the list then), to what's picked, else the list (#455) */
+function oopFocus(key, mark) {
+  if (mark && document.activeElement && document.activeElement !== document.body) return;
+  (mark && $("#oopEdit .oop-form .btn.primary") || $(`#paidTable tr[data-oop="${key}"] .cell-btn`) || $("#paidCard [aria-pressed=true]") || $("#paidTable"))?.focus();
+}
+async function sendMark(body, msg, key) {
   sayIn(msg, "Saving…");
   try {
     const r = await api(`profiles/${PROFILE.id}/costs/mark`, {method: "PUT", body: JSON.stringify(body)});
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { sayIn(msg, typeof j.detail === "string" ? j.detail : `Couldn't save (${r.status}).`, true); return; }
     storePut("oop", j);   // a mark changes only the out-of-pocket part, which its reply carries (store.js, #405)
+    oopFocus(key, true);
     const again = document.querySelector("#oopEdit .oop-msg");
     sayIn(again, "Saved.");
   } catch (e) { sayIn(msg, "Couldn't reach the server: " + e.message, true); }
@@ -281,19 +290,22 @@ function oopEditor(r) {
     if (r.dup != null) {
       const o = oopRows().find(x => x.type === "pay" && x.i === r.dup);
       lines.push(`Counted once: it looks like the ${o ? srcText(o).toLowerCase() : "other"} payment${o ? " of " + fmtD(dayTs(o.d)) : ""}, which is counted instead.`);
+    } else if (r.twin != null) {   // the same amount and payee a few days apart: counted as two until said the same (#1193)
+      const o = oopRows().find(x => x.type === "pay" && x.i === r.twin);
+      if (o) lines.push(`Counted as its own payment. The payment of ${fmtD(dayTs(o.d))} is the same amount to the same payee; if it's this one, say so.`);
     }
     if (r.claim) lines.push(`Paid the claim “${r.claim.title}” of ${fmtD(dayTs(r.claim.d))} (your share ${usd2(r.claim.owe)}), ${r.match === "auto" ? "matched by amount, date and provider" : "matched by hand"}; that share isn't counted again.`);
-    else if (r.counted) lines.push("Not matched to a claim.");
+    else if (r.bill != null) {   // a bill with no claim, paid by this one (#1193)
+      const b = ((DATA.oop || {}).bills || []).find(x => x.id === r.bill);
+      lines.push(b ? `Paid the bill from ${b.provider} of ${fmtD(dayTs(b.service))}, matched by provider, amount and date; it's no longer counted as not yet paid.` : "Paid a bill.");
+    } else if (r.counted) lines.push("Not matched to a claim.");
     if (r.hsa) lines.push(`Tagged ${r.hsa}${r.hsaFrom === "account" ? " from what it was paid with" : r.hsaFrom === "typed" ? " when it was typed in" : ""}.`);
   } else lines.push(`Where the number came from: the claim's patient responsibility${r.ins ? ", as " + r.ins + " reported it" : ""}. It's counted until a payment is matched to the claim.`);
   for (const l of lines) box.append(el("p", {class: "hint", style: {margin: "2px 0"}, text: l}));
   const btns = el("div", {class: "btns my-2"});
   if (r.receipt != null && byId.get(r.receipt)) btns.append(el("button", {class: "btn", type: "button", text: "Open receipt", onclick: () => openEvent(byId.get(r.receipt))}));
   if (r.claim && byId.get(r.claim.id)) btns.append(el("button", {class: "btn", type: "button", text: "Open claim", onclick: () => openEvent(byId.get(r.claim.id))}));
-  // closed, focus goes back to the row's date, the button that opened it (#448); its row filtered out since (a row
-  // above or HSA only picked, the editor under the list then), to what's picked, else the list (#455), never <body>
-  btns.append(el("button", {class: "btn", type: "button", text: "Close", onclick: () => { paidState.open = null; renderCosts();
-    ($(`#paidTable tr[data-oop="${oopKey(r)}"] .cell-btn`) || $("#paidCard [aria-pressed=true]") || $("#paidTable")).focus(); }}));
+  btns.append(el("button", {class: "btn", type: "button", text: "Close", onclick: () => { paidState.open = null; renderCosts(); oopFocus(oopKey(r)); }}));
   box.append(btns);
   if (canEdit()) {
     const target = r.type === "claim" ? {event: r.id} : {payment: r.key};
@@ -316,9 +328,10 @@ function oopEditor(r) {
     form.append(el("button", {class: "btn primary", type: "button", text: "Save", onclick: () => {
       const body = {...target, hsa: hsa.value};
       if (claim) body.claim = +claim.value;
-      sendMark(body, msg);
+      sendMark(body, msg, oopKey(r));
     }}));
-    if (r.dup != null) form.append(el("button", {class: "btn", type: "button", text: "These are two payments", onclick: () => sendMark({...target, same: false}, msg)}));
+    if (r.dup != null) form.append(el("button", {class: "btn", type: "button", text: "These are two payments", onclick: () => sendMark({...target, same: false}, msg, oopKey(r))}));
+    else if (r.twin != null) form.append(el("button", {class: "btn", type: "button", text: "Same payment", onclick: () => sendMark({...target, same: true}, msg, oopKey(r))}));
     box.append(form);
   }
   box.append(msg);
@@ -550,7 +563,7 @@ function planCard(y) {
         el("button", {class: "btn needs-server", type: "button", text: "Remove", onclick: async () => {
           if (await ask({title: `Remove the plan year from ${fmtD(dayTs(p.start))}?`, message: "The claims stay as they are.", action: "Remove", danger: true}))
             costSend(`plans/${p.id}`, "DELETE", null, msg, () => { if (planState.edit === p.id) planState.edit = null; summaryState.year = null;
-              requestAnimationFrame(() => $("#planCard h2").focus()); });
+              requestAnimationFrame(() => { ($("#planAdd") || $("#planCard h2")).focus(); announce(`Removed the plan year from ${fmtD(dayTs(p.start))}.`); }); });
         }})), msg);
       if (planState.edit === p.id) part.append(planForm(p));
     }
@@ -665,6 +678,10 @@ function billCard() {
     const lines = [billFacts(b)];
     if (b.claim != null) lines.push(`Billed ${usd2(b.amount)} · owed per plan ${usd2(b.owe)} · paid so far ${usd2(b.paid)}${b.payments.length ? ` (${b.payments.length} payment${b.payments.length === 1 ? "" : "s"})` : ""}`,
       `Claim of ${c ? fmtD(dayTs(c.t)) : "—"}${c ? `: ${c.title}` : ""}, ${b.match === "auto" ? "matched by provider, date and amount" : "chosen by hand"}.`);
+    else if (b.payments.length) {   // no claim: paid by a payment matched to the bill itself (#1193)
+      const p = ((DATA.outOfPocket || {}).payments || [])[b.payments[0]];
+      lines.push(`Paid ${usd2(b.paid)}${p ? ` on ${fmtD(dayTs(p.d))}` : ""}, the payment matched by provider, amount and date.`);
+    }
     if (b.due) lines.push(`Due ${fmtD(dayTs(b.due))}.`);
     const part = el("div", {id: "bill-" + b.id, class: "mt-3 bill-lines"}, el("h3", {class: "sub", text: `${b.provider}, ${fmtD(dayTs(b.service))} · ${usd2(b.amount)}`}),
       ...lines.map((l, i) => el("p", {class: i ? "hint" : null, text: l})));
@@ -675,7 +692,11 @@ function billCard() {
       onclick: () => { billState.edit = billState.edit === b.id ? null : b.id; keepFocus(renderCosts); $("#bill-service")?.focus(); }}),
       el("button", {class: "btn needs-server", type: "button", text: "Remove", onclick: async () => {
         if (await ask({title: `Remove the bill from ${b.provider}?`, message: "Its file, if it has one, stays among the records' documents.", action: "Remove", danger: true}))
-          costSend(`bills/${b.id}`, "DELETE", null, msg, () => { if (billState.edit === b.id) billState.edit = null; requestAnimationFrame(() => $("#billCard h2").focus()); });
+          costSend(`bills/${b.id}`, "DELETE", null, msg, () => { if (billState.edit === b.id) billState.edit = null;
+            const at = [...document.querySelectorAll("#billCard .bill-lines")].findIndex(x => x.id === "bill-" + b.id);
+            requestAnimationFrame(() => {   // focus on the next bill's Remove, else the one before's, else Add a bill (#1204)
+              focusNear([...document.querySelectorAll("#billCard .bill-lines")], Math.max(at, 0), ".btns button:last-child", $("#billAdd") || $("#billCard h2"));
+              announce(`Removed the bill from ${b.provider}.`); }); });
       }}));
     if (btns.childNodes.length) part.append(btns);
     part.append(msg);
@@ -688,22 +709,29 @@ function billCard() {
    (server/taxreport.py). The year is the calendar year, or from the month the profile's setting costs.taxStart says
    (owners and editors change it here); its preview (total, how many, how many without a receipt) is the server's,
    so it's exactly what the zip holds. Facts only, with a word to check what counts with a tax adviser */
-const taxState = {year: null, seen: {}};   // the year picked; previews by "year/month"
+const taxState = {year: null, seen: {}, of: []};   // the year picked; previews by "year/month", of the records in of
+/* the previews fetched, for the records as they are now (#1199): any change to the payments or bills puts in new
+   records (store.js storeRecords) or a new out-of-pocket part (storePut "oop"), and the previews of the old are
+   dropped, so the line never says other figures than the zip */
+const taxSeen = () => {
+  if (taxState.of[0] !== DATA || taxState.of[1] !== DATA.oop) { taxState.of = [DATA, DATA.oop]; taxState.seen = {}; }
+  return taxState.seen;
+};
 const taxStart = () => Math.min(12, Math.max(1, Math.round(+(CFG.costs || {}).taxStart || 1)));
 const taxYearOf = (d, m) => +d.slice(0, 4) - (+d.slice(5, 7) < m ? 1 : 0);
 const taxLabel = (y, m) => m === 1 ? String(y) : `${y}–${String(y + 1).slice(2)}`;
 const MONTH_NAMES = Array.from({length: 12}, (_, i) => new Date(2026, i, 15).toLocaleDateString("en-US", {month: "long"}));
 async function taxPreview(y, m) {
-  const k = `${y}/${m}`, out = $("#taxSays");
-  if (!taxState.seen[k]) {
+  const k = `${y}/${m}`, out = $("#taxSays"), seen = taxSeen();
+  if (!seen[k]) {
     try {
       const r = await api(`profiles/${PROFILE.id}/costs/tax-report?year=${y}&preview=1`), j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : `${r.status}`);
-      taxState.seen[k] = j;
-    } catch (e) { if (out) sayIn(out, "Couldn't get the year's figures: " + e.message, true); return; }
+      seen[k] = j;
+    } catch (e) { if (out && seen === taxSeen()) sayIn(out, "Couldn't get the year's figures: " + e.message, true); return; }
   }
-  const j = taxState.seen[k];
-  if (!out || taxState.year !== y || taxStart() !== m) return;   // another picked since
+  const j = seen[k];
+  if (!out || taxState.year !== y || taxStart() !== m || seen !== taxSeen()) return;   // another picked since, or the records changed (its own preview follows)
   const n = k => `${k} payment${k === 1 ? "" : "s"}`;   // for care and for premiums apart, then both (#1163)
   out.textContent = `${fmtD(dayTs(j.from))} to ${fmtD(dayTs(j.to))}: ${usd2(j.care)} for care in ${n(j.careCount)} · ${usd2(j.premiums)} for premiums in ${n(j.premiumCount)}`
     + ` · ${usd2(j.total)} in ${n(j.count)} in all · ${j.receipts} with a receipt · ${j.missing} without one.`;

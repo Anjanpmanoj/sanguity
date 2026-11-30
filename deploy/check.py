@@ -15,6 +15,9 @@ there is taken in once on the first start of a version that keeps them in the se
 is warned about. .env.example sets none of them and shows the opt-in ones only commented out; the all-in-one container
 and the released image set none.
 
+--version VERSION       the version being released, which the TrueNAS and CasaOS templates must name as their image
+                        tag and app version (release.yml passes the tag's; by default CHANGELOG.md's newest release);
+                        a prerelease's (X.Y.Z-rc.N) templates name the release it previews, X.Y.Z
 --truenas-lib DIR       also render the TrueNAS app with TrueNAS's app library (library/<version> of
                         github.com/truenas/apps), as their CI does, and compare the rendered compose file
 
@@ -154,6 +157,35 @@ def compare(label, want, got, same=None):
         check(f"{label}: {name} has a read-only root filesystem", bool(g["read_only"]) == bool(w["read_only"]))
 
 
+def changelog_version():
+    """(#1195) CHANGELOG.md's newest release: the first "## [X.Y.Z]" section after [Unreleased] (.github/scripts/changelog.py
+    reads the same headings)."""
+    with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
+        for m in re.finditer(r"^## \[([^\]]+)\]", f.read(), re.M):
+            if m.group(1) != "Unreleased":
+                return m.group(1)
+    return None
+
+
+def versions_ok(version):
+    """(#1195) Every tag a template pins is the version being released: a template naming another one (0.1.0, never
+    published) stops a catalog install at the image pull, and the tag's tree keeps it for good. Unraid's runs :latest.
+    A prerelease (0.2.0-rc.2, a vX.Y.Z-PRERELEASE tag) previews its release, so the templates name that release, 0.2.0:
+    the same tree then passes both this check and the templates job's, which has no --version (CHANGELOG's newest)."""
+    release = version.split("+")[0].split("-")[0]
+    previews = f" (the release {version} previews)" if release != version else ""
+    app = load_yaml(os.path.join(HERE, "truenas", "sanguity", "app.yaml"))
+    ixv = load_yaml(os.path.join(HERE, "truenas", "sanguity", "ix_values.yaml"))
+    casa = load_yaml(os.path.join(HERE, "casaos", "Sanguity", "docker-compose.yml"))
+    named = {"truenas: app.yaml's app_version": app.get("app_version"),
+             "truenas: ix_values.yaml's image tag": ixv["images"]["image"]["tag"],
+             "casaos: x-casaos's version": casa.get("x-casaos", {}).get("version")}
+    for name, svc in casa["services"].items():
+        named[f"casaos: {name}'s image tag"] = str(svc.get("image")).split("@")[0].rsplit(":", 1)[-1]
+    for label, got in named.items():
+        check(f"{label} is the version being released, {release}{previews}", str(got).split("@")[0] == release, got)
+
+
 def image_ok(label, image):
     check(f"{label}: uses the released image {IMAGE}", str(image).split("@")[0].rsplit(":", 1)[0] == IMAGE, image)
 
@@ -188,6 +220,66 @@ def compose_settings(name):
     env = env_of(app)
     for k in ("RECEIVER_PORT", "SANGUITY_SAVED_SETTINGS"):
         check(f"{name}: the app gets {k} only as .env sets it", env.get(k) == "${" + k + ":-}", env.get(k))
+
+
+def checkout_app_files():
+    """(#1195) What the server reads from beside server/ is in a checkout install's app too: each file the released
+    image copies into /app (docker/app.Dockerfile's stage "release") whose name the server's code gives, compose.yaml's
+    app service mounts at the same place. lab-test-pages.json wasn't, so /api/lab-test-pages answered 500 there."""
+    docker = open(os.path.join(ROOT, "docker", "app.Dockerfile"), encoding="utf-8").read()
+    release = docker.split("AS release", 1)[1].split("\nFROM ", 1)[0]
+    copied = {}   # source in the checkout -> its place in the image
+    for line in re.findall(r"^COPY\s+(?!--)(.+)$", release, re.M):
+        *srcs, dest = line.split()
+        if not dest.startswith("/app/"):
+            continue
+        for src in srcs:
+            copied[src] = dest + os.path.basename(src) if dest.endswith("/") else dest
+    code = ""
+    for root, _, names in os.walk(os.path.join(ROOT, "server")):
+        code += "".join(open(os.path.join(root, n), encoding="utf-8").read() for n in names if n.endswith(".py"))
+    read = {src: at for src, at in copied.items() if not src.endswith("/") and f'"{os.path.basename(src)}"' in code}
+    check("compose.yaml: the server's own files the image copies are found (#1195)", len(read) >= 4, sorted(read))
+    app = load_yaml(os.path.join(ROOT, "compose.yaml"))["services"]["app"]
+    mounted = {target(v): (os.path.normpath(source(v)), read_only(v)) for v in app.get("volumes", [])}
+    for src, at in sorted(read.items()):
+        check(f"compose.yaml: the app has {src} at {at}, read-only, as the released image does (#1195)",
+              mounted.get(at) == (os.path.normpath(src), True), mounted.get(at))
+
+
+RUN_CMD = re.compile(r"docker compose(?: -f \S+)? run ([^`|#;\"')]*?)(?: {2,}|$|[`|#;\"')])")
+RUN_VALUE_FLAGS = {"-v", "--volume", "-e", "--env", "-w", "--workdir", "-u", "--user", "--name", "--entrypoint", "-p", "--publish"}
+PROGRAMS = {"python", "python3", "sh"}   # what the image runs; a word after the service's name replaces its command
+
+
+def compose_run_commands():
+    """(#1195) Every `docker compose run SERVICE ...` the docs and messages give runs: what follows the service's name
+    replaces its whole command (no service has an entrypoint), so it is a program the image has, or nothing (setup's
+    own command, which rebuilds). `docker compose run --rm setup rebuild` asked Docker for a program named rebuild."""
+    known = set()
+    for name in ("compose.yaml", "compose.release.yaml"):
+        services = load_yaml(os.path.join(ROOT, name))["services"]
+        known |= set(services)
+        check(f"{name}: no service has an entrypoint (what follows `run SERVICE` is its command)",
+              not any("entrypoint" in svc for svc in services.values()))
+    places = [os.path.join(ROOT, n) for n in ("README.md", "CONTRIBUTING.md", "SECURITY.md")]
+    for sub, ext in (("docs", ".md"), ("deploy", ".md"), ("docker", ".py"), ("server", ".py")):
+        for root, _, names in os.walk(os.path.join(ROOT, sub)):
+            places += [os.path.join(root, n) for n in names if n.endswith(ext)]
+    found = []
+    for path in places:
+        if not os.path.isfile(path):
+            continue
+        for n, line in enumerate(open(path, encoding="utf-8"), 1):
+            for m in RUN_CMD.finditer(line.rstrip("\n").rstrip("\\")):
+                words, args = m.group(1).split(), []
+                while words and words[0].startswith("-"):   # run's own options, and the values some take
+                    words = words[2:] if words[0] in RUN_VALUE_FLAGS else words[1:]
+                service, args = (words[0], words[1:]) if words else ("", [])
+                found.append(f"{os.path.relpath(path, ROOT)}:{n}")
+                check(f"{os.path.relpath(path, ROOT)}:{n}: `docker compose run {service}` runs a program or its own command",
+                      service in known and (not args or args[0] in PROGRAMS), " ".join(words))
+    check("the docs' `docker compose run` commands are found", len(found) >= 3, found)
 
 
 def env_example():
@@ -241,6 +333,14 @@ def web_and_https():
           and "if ($sg_to_base) { return 302 /health.lab/; }" in got and "http://app:8000" not in got
           and got.index("map $request_uri") < got.index("\nserver {") < got.index("rewrite ^/health"), got[:400])
     check("docker/web.py: balanced braces in what it writes", got.count("{") == got.count("}"))
+    quiet = {loc: re.search(re.escape(loc) + r" \{[^}]*?error_log /dev/null crit;", got) is not None
+             for loc in ("location = /connect/return", r"location ~ ^/api/profiles/\d+/calendar\.ics$",
+                         "location = /api/share/view", r"location ~ ^/api/profiles/\d+/uploads/\d+/files$")}
+    check("nginx.conf, as docker/web.py writes it: the locations whose address carries a token, a sign-in code or a "
+          "file's name write no error log, whose lines hold the request's (#1188)", all(quiet.values()), quiet)
+    main_conf = open(os.path.join(ROOT, "docker", "nginx-main.conf"), encoding="utf-8").read()
+    check("docker/nginx-main.conf: no access log, and the error log only on the inherited stderr (#203, #1188)",
+          "access_log off;" in main_conf and re.findall(r"^\s*error_log\s+([^;]+);", main_conf, re.M) == ["stderr warn"])
     bad = [b for b in ("/a b", "/x;}", "/../etc", "api") if web.url_base({"good": {"URL_BASE": b}})]
     check("docker/web.py: a base that isn't one is never written into nginx's config", not bad, bad)
     check("docker/web.py: the base the app tries, else the good one's",
@@ -550,14 +650,20 @@ def restart_policies():
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--truenas-lib")
+    ap.add_argument("--version")
     a = ap.parse_args()
     try:
+        version = a.version or changelog_version()
+        check("the version being released is known (--version, or a release in CHANGELOG.md)", bool(version))
+        versions_ok(version)
         check("every setting the page owns is one of the server's settings (server/config.py's VARS)",
               bool(PAGE_OWNED) and PAGE_OWNED <= SETTINGS, sorted(PAGE_OWNED - SETTINGS))
         check("no container's own variable is a page setting or a managed one (#1158)",
               not set(CONFIG.CONTAINER) & (RESTART | MANAGED | PAGE_OWNED), sorted(set(CONFIG.CONTAINER) & (RESTART | MANAGED | PAGE_OWNED)))
         for name in ("compose.yaml", "compose.release.yaml"):
             compose_settings(name)
+        checkout_app_files()
+        compose_run_commands()
         env_example()
         image_and_allinone()
         web_and_https()

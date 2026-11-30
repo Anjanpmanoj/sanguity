@@ -32,7 +32,7 @@ Standard library only, and the input is treated as hostile: zip limits (files, s
 paths outside the copy, no symbolic links, no XML entity declarations. Nothing is sent anywhere.
 Exit status: 0 done, 2 refused (a format it can't clean, or unsafe input), 1 an unexpected error.
 """
-import argparse, base64, collections, csv, hashlib, hmac, io, json, os, random, re, secrets, shutil, stat, struct
+import argparse, base64, collections, csv, hashlib, hmac, io, json, os, random, re, secrets, shutil, stat, struct, time
 import sys, tempfile, unicodedata, zipfile, zlib
 import xml.parsers.expat
 from datetime import date, timedelta
@@ -128,14 +128,19 @@ YEAR = r"(?:19|20|21)\d\d"
 # ------------------------------------------------------------------ patterns for text
 
 DATES = [   # (group name, pattern): every form moves by the run's offset and keeps its own spelling
-    ("D1", rf"(?<![\d.])(?P<y1>{YEAR})(?P<s1>[-/.])(?P<m1>0?[1-9]|1[0-2])(?P=s1)(?P<d1>0?[1-9]|[12]\d|3[01])(?!\d)"),
-    ("D2", rf"(?<![\d.])(?P<y2>{YEAR})(?P<m2>0[1-9]|1[0-2])(?P<d2>0[1-9]|[12]\d|3[01])(?P<t2>(?:\d\d){{0,3}}(?:\.\d+)?)(?![\d.])"),
-    ("D3", rf"(?<![\d/.:-])(?P<a3>\d{{1,2}})(?P<s3>[/.-])(?P<b3>\d{{1,2}})(?P=s3)(?P<y3>{YEAR}|(?<=/)\d\d)(?![\d/]|\.\d)"),
-    ("D4", rf"(?<![A-Za-z])(?P<n4>(?i:{MON}))(?P<p4>\.?\s+)(?P<y4>{YEAR})(?!\d)"),
+    ("D1", rf"(?<!\d)(?<!\d\.)(?P<y1>{YEAR})(?P<s1>[-/._])(?P<m1>0?[1-9]|1[0-2])(?P=s1)(?P<d1>0?[1-9]|[12]\d|3[01])(?!\d)"),
+    ("D2", rf"(?<!\d)(?<!\d\.)(?P<y2>{YEAR})(?P<m2>0[1-9]|1[0-2])(?P<d2>0[1-9]|[12]\d|3[01])(?P<t2>(?:\d\d){{0,3}}(?:\.\d+)?)(?!\d|\.\d)"),
+    # after a hyphen only when a word or a four-digit year is before it ("My_Chart-11-28-2026", the end of
+    # "11/28/2026-12/02/2026"), never a run of numbers ("pg 12-13-14", "1-2-3-2026")
+    ("D3", rf"(?:(?<![\d/:-])|(?<=[^\d/:-]-)|(?<=(?:19|20|21)\d\d-)|(?<=[A-Za-z]:)|(?<=/\d\d-))(?<!\d\.)(?P<a3>\d{{1,2}})(?P<s3>[/._-])(?P<b3>\d{{1,2}})(?P=s3)(?P<y3>{YEAR}|(?<=/)\d\d)(?![\d/]|\.\d)"),
+    ("D8", rf"(?<![A-Za-z\d])(?P<d8>[0-3]?\d)(?P<n8>(?i:{MON}))(?P<y8>{YEAR})(?!\d)"),   # 28Nov2026
+    ("D7", rf"(?<![A-Za-z])(?P<n7>(?i:{MON}))(?P<s7>[-_/.])(?P<d7>[0-3]?\d)(?P=s7)(?P<y7>{YEAR})(?!\d)"),
+    ("D9", rf"(?<![\d.])(?P<y9>{YEAR})(?P<s9>[-_/.])(?P<n9>(?i:{MON}))(?P=s9)(?P<d9>[0-3]?\d)(?!\d)"),   # 2026-Nov-28
+    ("D4", rf"(?<![A-Za-z])(?P<n4>(?i:{MON}))(?P<p4>\.?\s+|[_-])(?P<y4>{YEAR})(?!\d)(?:(?<!-\d\d\d\d)|(?!-\d{{3}}))"),
     ("D5", rf"(?<![A-Za-z])(?P<n5>(?i:{MON}))(?P<p5>\.?\s+)(?P<d5>[0-3]?\d)(?P<o5>(?i:st|nd|rd|th))?(?!\d)"
            rf"(?:(?P<c5>,?\s+)(?P<y5>{YEAR})(?!\d))?"),
-    ("D6", rf"(?<![\d.])(?P<d6>[0-3]?\d)(?P<o6>(?i:st|nd|rd|th))?(?P<s6>[\s-])(?P<n6>(?i:{MON}))(?P<p6>\.?[\s,-]+)"
-           rf"(?P<y6>{YEAR}|\d\d)(?!\d)"),
+    ("D6", rf"(?<![\d.])(?P<d6>[0-3]?\d)(?P<o6>(?i:st|nd|rd|th))?(?P<s6>[\s_/.-])(?P<n6>(?i:{MON}))(?![A-Za-z])"
+           rf"(?:(?P<p6>\.?[\s,_-]+|[./])(?P<y6>{YEAR}|\d\d)(?!\d))?(?(y6)|(?![-_]\d{{3}}))"),   # 28 Nov 2026, 28/Nov/2026, 28th November
 ]
 NAMEWORD = r"[A-Z][a-zA-Z'’]*[a-zA-Z](?:-[A-Z][a-zA-Z'’]*)?"
 NAMES = rf"{NAMEWORD}(?:\s+(?:[A-Z]\.|{NAMEWORD})){{0,2}}"
@@ -159,29 +164,41 @@ _KINDS = ["Hospital", "Hospitals", "Clinic", "Clinics", "Medical Center", "Medic
 ORG_KINDS = "(?:" + "|".join(k.replace(" ", r"\s+") for k in sorted(_KINDS + [k.upper() for k in _KINDS], key=len,
                                                                      reverse=True)) + r")(?![A-Za-z])"
 TEXT_RULES = [
-    ("EM", r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"),
-    ("KID", None),   # known identifiers too short for the shapes below (pass 2 only)
+    ("URI", r"(?i:data):[A-Za-z0-9.+/-]*(?:;[A-Za-z0-9=.+-]+)*,[A-Za-z0-9+/=%._~-]*"),   # an inline picture or file
+    ("EM", r"(?:(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+|[A-Za-z0-9._%+-]{1,64})@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"),
     ("KPH", None),   # known addresses and other phrases (pass 2 only)
+    ("IP", r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)"),   # IPv4
     ("SSN", r"(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])"),
     ("PH", r"(?<![\w+])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?![\d-])"
            r"|(?<![\w+])\+\d{1,3}(?:[\s.-]?\(?\d{1,4}\)?){2,5}(?![\d-])"),
+    # a hyphenated name that runs into a date of other separators ("Visit-Summary-11.28.2026", "scan-2026.11.28",
+    # "lab-results-11-28-2026_2"), which the code rule below would take as a whole; the prefix can't backtrack over the
+    # splits of a long run of letters and digits (a hex field), so the rule stays linear
+    ("HYD", rf"(?<![A-Za-z0-9_-])(?![0-3]?\d-(?i:{MON})-)(?P<hyd_p>(?=[A-Za-z0-9-]*[A-Za-z])(?:[A-Za-z0-9]+-)+)(?P<hyd_d>"
+            rf"[0-3]?\d(?P<hyd_s>[._/])(?:[0-3]?\d|(?i:{MON}))(?P=hyd_s){YEAR}(?!\d)"
+            rf"|{YEAR}(?P<hyd_t>[._/])(?:[01]?\d|(?i:{MON}))(?P=hyd_t)[0-3]?\d(?!\d)"
+            rf"|[0-3]?\d-[0-3]?\d-{YEAR}(?=_)|{YEAR}-[01]?\d-[0-3]?\d(?=_))"),
 ] + DATES + [
+    ("KID", None),   # known identifiers too short for the shapes below (pass 2 only); after the dates, so a
+                     # year that is also an identifier ("2026") never takes the head of 2026-11-28
     ("LID", rf"(?<![A-Za-z])(?P<lid_t>{ID_LABELS})(?P<lid_s>\s*[:#]?\s*)(?P<lid_v>(?=[A-Za-z0-9-]*\d)[A-Za-z0-9][A-Za-z0-9-]{{3,}})"),
     ("HON", rf"(?<![A-Za-z])(?P<hon_t>(?:Dr|Mr|Mrs|Ms|Mx|Miss|Prof|Dear|DR|MR|MRS|MS|MISS|PROF|DEAR)\.?\s+)(?P<hon_n>{NAMES})"),
     ("CRD", rf"(?<![A-Za-z])(?P<crd_n>{NAMEWORD}(?:\s+(?:[A-Z]\.|{NAMEWORD})){{1,2}})(?P<crd_t>{CRED})"),
     ("LAB", rf"(?<![A-Za-z])(?P<lab_t>{LABELS}\s*:\s*)(?P<lab_n>{NAMEWORD}(?:,?\s+(?:[A-Z]\.|{NAMEWORD})){{0,3}})"),
     ("ORG", rf"(?<![A-Za-z])(?P<org_n>(?:{NAMEWORD}\s+){{1,3}})(?P<org_k>{ORG_KINDS})"),
     ("IDT", r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?![A-Za-z0-9_-])"),
-    ("DIG", r"(?<![\d.,])\d{7,}(?![\d.,])"),
+    ("DIG", r"(?<!\d)(?<!\d[.,])\d{7,}(?!\d|[.,]\d)"),   # a full stop or comma after it ends a sentence
     ("KNM", r"(?<![A-Za-z])[A-Za-z][A-Za-z'’]*(?![A-Za-z])"),   # a word: replaced if it's a known name (pass 2)
 ]
 DATE_RE = re.compile("|".join(f"(?P<{n}>{p})" for n, p in DATES))
-DATEISH = re.compile(rf"(?i)^\s*(?:\d|[-/.,:+T ]|Z|AM|PM|UTC|GMT|{MON}|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*|st|nd|rd|th)+\s*$")
-HL7_TS = re.compile(r"^(?P<y>(?:19|20|21)\d\d)(?P<m>0[1-9]|1[0-2])?(?P<d>0[1-9]|[12]\d|3[01])?(?P<rest>(?:\d\d){0,3}(?:\.\d+)?(?:[+-]\d{4})?)$")
+DATEISH = re.compile(rf"(?i)^\s*(?:\d|[-/.,:+T ]|Z|AM|PM|UTC|GMT|{MON}(?![a-z])|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*(?![a-z])|st|nd|rd|th)+\s*$")
+HL7_TS = re.compile(r"^(?P<y>(?:19|20|21)\d\d)(?:(?P<m>0[1-9]|1[0-2])(?P<d>0[1-9]|[12]\d|3[01])?)?(?P<rest>(?:\d\d){0,3}(?:\.\d+)?(?:[+-]\d{4})?)$")
 UNIT_NUMBER = re.compile(r"^\d+(?:\.\d+)?[A-Za-z%/]{1,6}$")
 NUMBER = re.compile(r"^(\s*[<>]=?\s*)?(-?)(\d+)(?:([.,])(\d+))?(\s*)$")
 WORD = re.compile(r"[A-Za-z][A-Za-z'’]*")
-HTML_TEXT = re.compile(r"(^|>)([^<]+)(?=<|$)")
+MARKUP = re.compile(r"<[A-Za-z/!?]")                      # a tag, a comment or a declaration: HTML or XML
+COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.S)
+XHTML = "http://www.w3.org/1999/xhtml"
 
 # ------------------------------------------------------------------ JSON keys
 
@@ -200,17 +217,33 @@ ID_KEYS = {"mrn", "ssn", "npi", "mbi", "hicn", "medicareid", "medicaidid", "memb
            "cardnumber", "licensenumber", "license", "passport", "driverslicense", "insuranceid", "employeeid",
            "userid", "username", "login", "deviceid", "serialnumber", "udi", "mrnnumber", "chartnumber", "taxid",
            "ein", "dea", "deanumber", "nationalid", "nhsnumber", "healthcardnumber", "insurancenumber"}
+USER_KEYS = {"by", "changedby", "createdby", "updatedby", "deletedby", "modifiedby", "actor", "createdname",
+             "changedname"}   # the account that wrote or changed it (Sanguity's own export: journal, plans, bills)
+ID_IF_DIGIT = {"member", "group", "rxgroup", "subscriber", "policy"}   # "member": "482915", but "group": "Dental"
+IP_KEYS = {"ip", "ipaddress", "ipaddr", "remoteaddr", "remoteaddress", "remoteip", "clientip", "clientaddress",
+           "xforwardedfor", "forwardedfor", "sourceip"}
 ID_SUFFIX = re.compile(r"(?:Id|ID|_id|-id|_ID|Number|_number|Num|_num|No|_no)$")
 PHONE_KEY = re.compile(r"(?i)phone|telephone|^tel$|mobile|^cell|fax|pager")
 EMAIL_KEY = re.compile(r"(?i)e-?mail")
-BIRTH_KEY = re.compile(r"(?i)birth|^dob$|dateofbirth|birthdate|^born")
+BIRTH_KEY = re.compile(r"(?i)birth|dob$|^dob|^born")
+BIRTH_DAY_KEY = re.compile(r"dob|dateofbirth|birthdate|birthtime|birthday|born|^birth$|birthts|birthepoch|birthms|"
+                           r"birthunix|birthstamp")   # a key that names the day
+NOT_BIRTH_DAY = re.compile(r"year|age|order|weight|count|place|name|number|no$|id$")
 DATE_KEY = re.compile(r"(?i)date|time|instant|^dt$|when|period|start|end|issued|created|updated|recorded|"
-                      r"written|authored|onset|abatement|collected|received|exported|built|^d$|^t$|admit|discharge")
+                      r"written|authored|onset|abatement|collected|received|exported|built|^d$|^t$|^at$|^ts$|^changed$|"
+                      r"admit|discharge")
+NOT_TIME_KEY = re.compile(r"(?i)size|bytes|length|count|amount|total|balance|price|cost|charge|paid|steps|distance|"
+                          r"energy|duration|calories|value|reading|quantity|zip|postal")
+EPOCH = (946684800, 4102444800)   # seconds from 2000 to 2100: a number in this range (or its ms) is taken for a time
 STREET_KEY = re.compile(r"(?i)^(?:address|addr|street|streetaddress|address[_ ]?line\d?|line\d?|address\d)$")
 CITY_KEY = re.compile(r"(?i)^(?:city|town|district|county|municipality|locality|suburb)$")
 POSTAL_KEY = re.compile(r"(?i)^(?:zip|zipcode|zip_code|postal|postalcode|postal_code|postcode)$")
 PERSON_NAME_KEYS = {"firstname", "lastname", "middlename", "givenname", "familyname", "surname", "maidenname",
-                    "mothersmaidenname", "nickname", "preferredname", "legalname"}
+                    "mothersmaidenname", "nickname", "preferredname", "legalname", "holder", "policyholder",
+                    "cardholder", "insured"}
+PERSON_LISTS = {"familyentries", "familyhistory", "requests"}   # Sanguity's own: a relative's, a records request's
+NAME_GLUE = {"maiden", "name", "nee", "née", "born", "formerly", "aka", "known", "as", "also", "previously", "birth",
+             "alias", "legal", "preferred", "former"}   # words around a name in a name field, kept
 EITHER_KEYS = {"fullname", "patientname", "membername", "subscribername", "providername", "orderprovidername",
                "authorname", "sendername", "recipientname", "doctorname", "physicianname", "prescribername",
                "clinicianname", "nursename", "guarantorname", "who", "doctor", "physician", "provider", "prescriber",
@@ -228,7 +261,8 @@ PERSON_HINT = re.compile(r"(?i)^(?:users?|authors?|senders?|recipients?|from|to|
                          r"doctors?|physicians?|clinicians?|careteam|patient|subject|beneficiary|subscriber|"
                          r"policyholder|guarantor|contacts?|emergencycontact|guardian|relatedperson|employees?|staff|"
                          r"nurses?|orderingprovider|renderingprovider|referringprovider|attendingprovider|pcp|signer|"
-                         r"verifier|enterer|informant|members?|people|persons?|caregivers?|generalpractitioner)$")
+                         r"verifier|enterer|informant|members?|people|persons?|caregivers?|generalpractitioner|"
+                         r"emergency)$")
 ORG_HINT = re.compile(r"(?i)^(?:departments?|organi[sz]ations?|orgs?|facility|facilities|locations?|sites?|"
                       r"resultinglab|performinglab|laborator(?:y|ies)|clinics?|hospitals?|practices?|pharmac(?:y|ies)|"
                       r"payors?|payers?|insurers?|insurance|custodian|serviceprovider|managingorganization|assigner|"
@@ -240,14 +274,15 @@ NOTE_KEYS = {"body", "bodyhtml", "bodytext", "html", "note", "notes", "comment",
              "message", "messagebody", "messagetext", "letter", "lettertext", "subject", "div", "notetext",
              "clinicalnotes", "progressnote", "freetext", "patientinstruction", "summarytext", "addendum"}
 NOTE_CTX = {"note", "notes", "comment", "comments", "providercomments", "addenda", "addendum", "annotation",
-            "annotations", "narrative", "impression", "findings", "messages", "remarks"}
+            "annotations", "narrative", "impression", "findings", "messages", "remarks",
+            "lines"}   # the lines typed on Sanguity's emergency card
 VALUE_KEYS = {"value", "numericvalue", "resultvalue", "result", "valuenumeric", "measurement", "reading"}
 NOT_VALUE_CTX = re.compile(r"(?i)range|amount|balance|billed|paid|pays|charge|cost|price|responsibility|allowed|"
                            r"deductible|copay|coinsurance|adjudication|total|benefit|owe|liability|limit|low|high")
 
 # ------------------------------------------------------------------ CSV headers
 
-CSV_BIRTH = re.compile(r"(?i)\b(?:dob|birth|birthdate|geburt)")
+CSV_BIRTH = re.compile(r"(?i)(?<![a-z])dob|dob(?![a-z])|birth|geburt")
 CSV_DATE = re.compile(r"(?i)date|datum|fecha|time|when|collected|drawn|reported|resulted|period|service|\bdos\b|"
                       r"admit|discharge|visit|day|issued|received|from|through|thru")
 CSV_PHONE = re.compile(r"(?i)phone|\btel\b|mobile|\bcell\b|fax")
@@ -324,18 +359,22 @@ def _jpeg():
 
 GIF = (b"GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00"
        b",\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;")
-PLACEHOLDERS = {"pdf": _pdf, "png": _png, "jpeg": _jpeg, "gif": lambda: GIF}
+PLACEHOLDERS = {"pdf": _pdf, "png": _png, "jpeg": _jpeg, "gif": lambda: GIF,
+                "xml": lambda: f'<?xml version="1.0" encoding="UTF-8"?>\n<removed>{PLACEHOLDER_TEXT}</removed>\n'.encode()}
 
 
 def media_kind(content_type):
-    """"pdf", "png", "jpeg", "gif", "text" or None for a MIME type."""
+    """"pdf", "png", "jpeg", "gif", "xml", "text" or None for a MIME type. An XML document (a C-CDA, a FHIR resource
+    as XML) is replaced as a document: the rules for notes would keep its elements and attributes, and the records in
+    them, as they were."""
     ct = (content_type or "").split(";")[0].strip().lower()
     if ct == "application/pdf":
         return "pdf"
     if ct in ("image/png", "image/jpeg", "image/jpg", "image/gif"):
         return {"image/png": "png", "image/gif": "gif"}.get(ct, "jpeg")
-    if ct.startswith("text/") or ct in ("application/xml", "application/json", "application/xhtml+xml",
-                                       "application/fhir+json", "application/fhir+xml", "application/hl7-v3+xml"):
+    if ct in ("application/xml", "text/xml") or (ct.endswith("+xml") and ct != "application/xhtml+xml"):
+        return "xml"
+    if ct.startswith("text/") or ct in ("application/json", "application/xhtml+xml", "application/fhir+json"):
         return "text"
     return None
 
@@ -449,6 +488,21 @@ KIND_ORDER = ["people's names", "organisation names", "identifiers", "phone numb
               "dates", "birth dates", "notes replaced", "documents replaced", "values jittered", "file names"]
 
 
+# What no run can promise to have found, printed after every report (the guide's "What it doesn't catch")
+CANT_FIND = (
+    "names, places, employers and events it didn't recognise as such, in any text the copy keeps",
+    "dates it can't read: \"last Tuesday\", a year on its own, month names in other languages, six digits with no "
+    "separators, a two-digit year after a dot or hyphen (02.03.26, 03-02-26), \"mar 2\" in lower case, a day and month in text "
+    "written other than \"2 Mar\" or \"2nd May\" (2/Mar, 2-Mar, 2 MAR, 2 May), a date held "
+    "as a number under a key that doesn't say it is one, a birth date in seconds within 115 days of 1970 or in milliseconds from 29 Nov 1969 to 21 Jan 1970, "
+    "a date right after a number and a hyphen (the end of 3/2-3/9/2026, Labs_v2-03-02-2026), a Unix time in a JSON list that doesn't start with one or "
+    "used as a key, a month and year after a slash (Mar/2026); one left beside a moved date shows the shift",
+    "web addresses and IPv6 addresses in text, which are kept",
+    "rare diagnoses, treatments, exact times or long series of values that could identify you with other facts",
+    "anything in a part of a file it couldn't read, and in any file named above",
+)
+
+
 class Report:
     def __init__(self):
         self.changed = collections.Counter()
@@ -456,6 +510,8 @@ class Report:
         self.unknown = []          # rel: read as a format the tool doesn't know, cleaned by the general rules
         self.kept_text = []        # (rel, where): free text kept after cleaning
         self.unread_dates = collections.Counter()   # rel -> dates it couldn't read
+        self.uncleaned = collections.Counter()      # rel -> values it couldn't clean, written as null
+        self.unchecked = []        # (rel, what): kept, but the tool couldn't look at all of it
         self.notes = []            # other things to say
         self.files = 0
         self.offset_days = 0
@@ -466,6 +522,8 @@ class Report:
     def as_dict(self):
         return {"changed": dict(self.changed), "left_out": list(self.left_out), "unknown_format": list(self.unknown),
                 "kept_text": list(self.kept_text), "unreadable_dates": dict(self.unread_dates),
+                "uncleaned": dict(self.uncleaned),
+                "unchecked": list(self.unchecked),
                 "notes": list(self.notes), "files": self.files, "offset_days": self.offset_days}
 
     def text(self, out_path):
@@ -476,8 +534,10 @@ class Report:
                 if self.changed.get(k):
                     lines.append(f"  {k}: {self.changed[k]}")
             if self.changed.get("dates") or self.changed.get("birth dates"):
-                lines.append("  (every date moved back by the same number of whole weeks: the order, the gaps between "
-                             "dates and the weekdays are as they were; birth dates are 1 January of their year)")
+                lines.append("  (every date it read moved back by the same number of whole weeks: the order, the gaps between "
+                             "dates and the weekdays are as they were; birth dates are 1 January of their year. A date "
+                             "it missed, left beside a moved one, shows how far they all moved: search the copy for "
+                             "the dates you know)")
         if self.left_out:
             lines.append(f"Left out of the copy ({len(self.left_out)}):")
             lines += [f"  {rel}: {why}" for rel, why in self.left_out[:30]]
@@ -495,13 +555,28 @@ class Report:
                 check.append(f"    {rel}: {where}")
             if len(files) > 1 or len(self.kept_text) > 12:
                 check.append("    (" + ", ".join(f"{r}: {n}" for r, n in files.most_common(8)) + ")")
+        if self.unchecked:
+            what = collections.defaultdict(collections.Counter)
+            for rel, w in self.unchecked:
+                what[w][rel] += 1
+            if what.get("markup"):
+                n = what["markup"]
+                check.append(f"{sum(n.values())} note(s) kept with --keep-notes hold markup (HTML or XML): their "
+                             "comments and inline pictures were dropped, but their tags and attributes were only "
+                             "cleaned by the general rules, like free text: " + ", ".join(
+                                 f"{r} ({c})" for r, c in n.most_common(8)))
         if self.unread_dates:
             check.append("Dates it couldn't read were left as they are: " +
                          ", ".join(f"{r} ({n})" for r, n in self.unread_dates.most_common(8)))
+        if self.uncleaned:
+            check.append("Values it couldn't clean were left out (written as null): " +
+                         ", ".join(f"{r} ({n})" for r, n in self.uncleaned.most_common(8)))
         check += self.notes
         if check:
             lines.append("Look these over before you share the copy:")
             lines += [f"  - {c}" if not c.startswith("    ") else c for c in check]
+        lines.append("It can't find these, wherever they are, so look for them yourself:")
+        lines += [f"  - {c}" for c in CANT_FIND]
         lines.append("Automated cleaning misses things. Open the copy and look through it before you share it: search "
                      "it for your surname, your date of birth, your street and your record numbers "
                      "(docs/anonymising-exports.md).")
@@ -539,15 +614,17 @@ class Anonymiser:
         self.report = Report()
         self.report.offset_days = self.offset.days
         self.collecting = True
+        self.whole_field = False   # date_value is reading a field that holds only a date
         self.person_tokens = {}    # normalised word -> "given" | "family"
         self.org_tokens = set()
         self.place_tokens = set()  # words of addresses and cities
         self.fakes = {}            # normalised word -> made-up word
         self.fakes_used = set()
         self.ids, self.used_ids = {}, set()
-        self.phones, self.emails = {}, {}
+        self.phones, self.emails, self.ips = {}, {}, {}
         self.phrases = {}          # casefolded address line or city -> made-up one
         self.births = set()        # (y, m, d) of birth dates
+        self.births_open = []      # (y, a, b): a birth date like 06/07/1981 whose order is known after pass 1
         self.dayfirst_votes = [0, 0]
         self.dayfirst = False
         self.rel = ""
@@ -568,6 +645,7 @@ class Anonymiser:
         """Pass 1 has seen every file: settle the slash-date order and build the pattern of known names."""
         self.collecting = False
         self.dayfirst = self.dayfirst_votes[0] > self.dayfirst_votes[1]
+        self.births.update((y, b, a) if self.dayfirst else (y, a, b) for y, a, b in self.births_open)
         self.originals = set(self.person_tokens) | self.org_tokens | self.place_tokens
         self.text_rx = self._compile(known=True)
         self.cache = {}
@@ -616,8 +694,9 @@ class Anonymiser:
         return f.upper() if c.isupper() else f.lower()
 
     # -------------------------------------------------------------- people and organisations
-    def _name_words(self, s, role=None):
-        """[(start, end, word, role)] for the words of a person's name that are to be replaced."""
+    def _name_words(self, s, role=None, field=False):
+        """[(start, end, word, role)] for the words of a person's name that are to be replaced. In a field known to
+        hold a name (field) lowercase words are names too."""
         words = list(re.finditer(r"[A-Za-z][A-Za-z'’]*", s))
         comma = s.find(",")
         if comma > 0:
@@ -625,7 +704,8 @@ class Anonymiser:
             if after and after[0].casefold() in CREDENTIALS:
                 comma = -1
         named = [m for m in words if m.group().casefold() not in PREFIXES and m.group().casefold() not in CREDENTIALS
-                 and _norm(m.group()) not in STOP and not m.group().islower()]
+                 and _norm(m.group()) not in STOP and (not m.group().islower() if not field else
+                                                       _norm(m.group()) not in NAME_GLUE)]
         out = []
         for i, m in enumerate(named):
             if role:
@@ -637,17 +717,23 @@ class Anonymiser:
             out.append((m.start(), m.end(), m.group(), r))
         return out
 
-    def person(self, s, count=True, role=None):
+    def person(self, s, count=True, role=None, field=False):
+        """A person's name with its words replaced. field: s is a whole field known to hold a name (every word in it
+        is one, lowercase ones too); otherwise only its capitalised words."""
         if not isinstance(s, str) or not s.strip():
             return s
-        parts = self._name_words(s, role)
+        core = s.strip()
+        if field and not self.collecting and len(core) >= 4 and core in self.ids:   # an account's name ("tpomfrey")
+            return s.replace(core, self.ident(core))
+        parts = self._name_words(s, role, field)
         if self.collecting:
             for _, _, w, r in parts:
                 if len(w) > 1:
                     self.person_tokens.setdefault(_norm(w), r)
             return s
-        if not parts:
-            return s
+        if not parts:   # no capitalised words: perhaps an account's name ("tpomfrey") found elsewhere
+            core = s.strip()
+            return s.replace(core, self.ident(core)) if len(core) >= 4 and core in self.ids else s
         out, at = [], 0
         for a, b, w, r in parts:
             out.append(s[at:a])
@@ -776,6 +862,46 @@ class Anonymiser:
                 d = d - 9 if d > 9 else d
             total += d
         return body + str((10 - total % 10) % 10)
+
+    def username(self, s):
+        """An account's name (who wrote an entry, who opened the profile): a made-up one, the same everywhere, even
+        when it is short. Known from pass 1, so the same name in free text is replaced too."""
+        if not isinstance(s, str) or not s.strip():
+            return s
+        if "@" in s:
+            return self.email(s)
+        core = s.strip()
+        if self.collecting:
+            if not self.ids.get(core):
+                r = self.rng("user", core)
+                for _ in range(100):
+                    fake = f"{r.choice(GIVEN).lower()}{r.randint(10, 99)}"
+                    if fake not in self.used_ids and fake != core:
+                        break
+                self.ids[core] = fake
+                self.used_ids.add(fake)
+            return s
+        self.count("identifiers")
+        return s.replace(core, self.ids.get(core) or core)
+
+    def ip(self, s):
+        """An IP address: a made-up one from the ranges kept for documentation (192.0.2.x, 198.51.100.x,
+        203.0.113.x, 2001:db8::), the same for the same address. A loopback address says nothing and is kept."""
+        if not isinstance(s, str) or not s.strip() or self.collecting:
+            return s
+        parts = [p.strip() for p in s.split(",")]   # X-Forwarded-For: a list
+        out = []
+        for p in parts:
+            if p in ("127.0.0.1", "::1", "") or not re.fullmatch(r"[0-9A-Fa-f:.]+", p):
+                out.append(p)
+                continue
+            if p not in self.ips:
+                r = self.rng("ip", p)
+                self.ips[p] = (f"2001:db8::{r.getrandbits(16):x}:{r.getrandbits(16):x}" if ":" in p else
+                               f"{r.choice(('192.0.2', '198.51.100', '203.0.113'))}.{r.randint(1, 254)}")
+            out.append(self.ips[p])
+            self.count("identifiers")
+        return ", ".join(out) if len(parts) > 1 else s.replace(parts[0], out[0])
 
     def phone(self, s):
         if not isinstance(s, str) or not any(c.isdigit() for c in s):
@@ -943,7 +1069,7 @@ class Anonymiser:
                 elif int(b) > 12:
                     self.dayfirst_votes[1] += 1
                 return m.group()
-            df = g("s3") == "." or int(a) > 12 or (int(b) <= 12 and (self.dayfirst if dayfirst is None else dayfirst))
+            df = int(a) > 12 or (int(b) <= 12 and (g("s3") == "." or (self.dayfirst if dayfirst is None else dayfirst)))
             yy = int(y) if len(y) == 4 else (2000 + int(y) if int(y) < 50 else 1900 + int(y))
             d, mo = (a, b) if df else (b, a)
             new = self._move(yy, int(mo), int(d))
@@ -952,7 +1078,26 @@ class Anonymiser:
             ny = f"{new[0]:04d}" if len(y) == 4 else f"{new[0] % 100:02d}"
             nd, nm = self._pad(d, new[2]), self._pad(mo, new[1])
             return f"{nd}{g('s3')}{nm}{g('s3')}{ny}" if df else f"{nm}{g('s3')}{nd}{g('s3')}{ny}"
+        if g("D8") is not None:
+            new = self._move(int(g("y8")), self._month_no(g("n8")), int(g("d8")))
+            if new is None:
+                return self._unread(m)
+            return f"{self._pad(g('d8'), new[2])}{self._month(g('n8'), new[1])}{new[0]:04d}"
+        if g("D7") is not None:
+            new = self._move(int(g("y7")), self._month_no(g("n7")), int(g("d7")))
+            if new is None:
+                return self._unread(m)
+            s = g("s7")
+            return f"{self._month(g('n7'), new[1])}{s}{self._pad(g('d7'), new[2])}{s}{new[0]:04d}"
+        if g("D9") is not None:
+            new = self._move(int(g("y9")), self._month_no(g("n9")), int(g("d9")))
+            if new is None:
+                return self._unread(m)
+            s = g("s9")
+            return f"{new[0]:04d}{s}{self._month(g('n9'), new[1])}{s}{self._pad(g('d9'), new[2])}"
         if g("D4") is not None:
+            if not self.collecting and m.group() in self.ids:   # an account "april-1990"
+                return self.ident(m.group())
             mid = self._move(int(g("y4")), self._month_no(g("n4")), 15)
             if mid is None:
                 return m.group()
@@ -961,6 +1106,8 @@ class Anonymiser:
             mo, d = self._month_no(g("n5")), int(g("d5"))
             if g("y5") is None:
                 if g("n5").islower() or self.collecting:   # "may 5" is probably not a date
+                    if not self.collecting and g("n5") in self.ids:   # but "june" may be someone's account name
+                        return self.ident(g("n5")) + m.group()[len(g("n5")):]
                     return m.group()
                 try:
                     new = date(2000 if (mo, d) == (2, 29) else 2001, mo, d) + self.offset
@@ -975,6 +1122,28 @@ class Anonymiser:
                     f"{g('c5')}{new[0]:04d}")
         if g("D6") is not None:
             y = g("y6")
+            if y is None:   # "28 Nov", "28th November": as D5's month and day
+                mo, d = self._month_no(g("n6")), int(g("d6"))
+                n6 = g("n6").rstrip(".")
+                whole = self.whole_field == m.span()   # the field's own text, found once in date_value
+                # in text, only with a space between and a month that reads as one: not "2 may", "28/Nov", "3-June",
+                # "X 3 MAY CAUSE", "30\nMay refill" (May needs an ordinal), "20/20 OCT" (a capitals abbreviation);
+                # a field that holds nothing else (a date column's "28-Nov") is a date
+                if self.collecting or not whole and (
+                        n6.islower() or g("s6") not in (" ", "\t")
+                        or (n6.casefold() == "may" and not g("o6"))
+                        or (n6.isupper() and n6.casefold() not in MONTHS)):
+                    if not self.collecting and g("n6") in self.ids:   # "dose 5 june": an account named for a month
+                        a, b = m.start("n6") - m.start(), m.end("n6") - m.start()
+                        return m.group()[:a] + self.ident(g("n6")) + m.group()[b:]
+                    return m.group()
+                try:
+                    new = date(2000 if (mo, d) == (2, 29) else 2001, mo, d) + self.offset
+                except ValueError:
+                    return self._unread(m)
+                self.count("dates")
+                return (f"{self._pad(g('d6'), new.day)}{self._ordinal(g('o6'), new.day)}{g('s6')}"
+                        f"{self._month(g('n6'), new.month)}")
             yy = int(y) if len(y) == 4 else (2000 + int(y) if int(y) < 50 else 1900 + int(y))
             new = self._move(yy, self._month_no(g("n6")), int(g("d6")))
             if new is None:
@@ -1004,7 +1173,13 @@ class Anonymiser:
             return None
         if not self.date_rx.search(s):
             return None
-        return self.dates(s, dayfirst)
+        core = s.strip()
+        at = s.index(core)
+        self.whole_field = (at, at + len(core))
+        try:
+            return self.dates(s, dayfirst)
+        finally:
+            self.whole_field = False
 
     def quick_date(self, s):
         """date_value for the millions of "2024-03-09 10:00:00 -0500" in an Apple Health export, the day cached."""
@@ -1018,12 +1193,14 @@ class Anonymiser:
         dv = self.date_value(s)
         return s if dv is None else dv
 
-    def birth(self, s, dayfirst=None):
+    def birth(self, s, dayfirst=None, where=None):
         """A birth date: remembered in pass 1 (so the same date in free text is generalised too), then written as
         1 January of its moved year, in its own format."""
         if not isinstance(s, str) or not s.strip():
             return s
         m = HL7_TS.match(s.strip())
+        if not m and not self.date_rx.search(s):   # birthName, birthPlace: no date, so cleaned as text
+            return self.text(s, where, dayfirst=dayfirst)
         found = []
         if m and m.group("d"):
             found.append((int(m.group("y")), int(m.group("m")), int(m.group("d"))))
@@ -1037,20 +1214,35 @@ class Anonymiser:
                 elif g("D3"):
                     a, b, y = int(g("a3")), int(g("b3")), g("y3")
                     yy = int(y) if len(y) == 4 else (2000 + int(y) if int(y) < 50 else 1900 + int(y))
-                    df = g("s3") == "." or a > 12 or (b <= 12 and (self.dayfirst if dayfirst is None else dayfirst))
+                    if dayfirst is None and a <= 12 and b <= 12 and g("s3") != "." and self.collecting:
+                        self.births_open.append((yy, a, b))   # the run's order: settled once pass 1 is done
+                        continue
+                    df = a > 12 or (b <= 12 and (g("s3") == "." or (self.dayfirst if dayfirst is None else dayfirst)))
                     found.append((yy, b, a) if df else (yy, a, b))
+                elif g("D7"):
+                    found.append((int(g("y7")), self._month_no(g("n7")), int(g("d7"))))
+                elif g("D9"):
+                    found.append((int(g("y9")), self._month_no(g("n9")), int(g("d9"))))
+                elif g("D8"):
+                    found.append((int(g("y8")), self._month_no(g("n8")), int(g("d8"))))
                 elif g("D5") and g("y5"):
                     found.append((int(g("y5")), self._month_no(g("n5")), int(g("d5"))))
-                elif g("D6"):
+                elif g("D6") and g("y6"):
                     y = g("y6")
                     yy = int(y) if len(y) == 4 else (2000 + int(y) if int(y) < 50 else 1900 + int(y))
                     found.append((yy, self._month_no(g("n6")), int(g("d6"))))
+        # words or numbers beside the dates (and a time of day): "DOB 6/23/1978 MRN 00918273 per Dr. X"
+        more = not m and re.search(r"[A-Za-z\d]", re.sub(r"[T ]\d\d:\d\d(?::\d\d)?(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?", "",
+                                                         self.date_rx.sub("", s)))
         if self.collecting:
             self.births.update(found)
+            if more:
+                self.text(s, flag=False, dayfirst=dayfirst)
             return s
         if m:   # an HL7 timestamp, of any precision
             return self.hl7(s, birth=True)
-        return self.dates(s, dayfirst)
+        # cleaned as text, so the words go too; the date is still kept to the year, as pass 1 remembered it
+        return self.text(s, where, dayfirst=dayfirst) if more else self.dates(s, dayfirst)
 
     def hl7(self, s, birth=False):
         """An HL7 timestamp (YYYY[MM[DD[HHMM[SS]]]][+-ZZZZ]) moved, keeping its precision."""
@@ -1078,6 +1270,60 @@ class Anonymiser:
         self.count("dates")
         out = f"{new.year:04d}" + (f"{new.month:02d}" if mo else "") + (f"{new.day:02d}" if d else "") + m.group("rest")
         return s.replace(m.group(0), out, 1)
+
+    def birth_epoch(self, x):
+        """A birth date held as a Unix time: remembered in pass 1, then written as midnight UTC on 1 January of its
+        moved year, in the same unit. In seconds a birth date lies between about -2.3e9 (1897) and now, so from 5e9 it
+        is milliseconds (10^11, the line for a present-day time, would read 1966 to 1973 in milliseconds as seconds).
+        A day outside 1880 to 2100 (.NET's empty date, 0001-01-01) is a placeholder and kept."""
+        if x in (-62135596800, -62135596800000):   # 0001-01-01 in seconds would read as 1968 in milliseconds
+            return x
+        unit = 1 if -2840140800 <= x <= time.time() + 86400 else 1000   # 1880 to today in seconds; else ms
+        try:
+            day = date(1970, 1, 1) + timedelta(seconds=x / unit)
+            new_year = (day + self.offset).year
+        except OverflowError:
+            return x
+        if not 1880 <= day.year <= 2100:
+            return x
+        if self.collecting:
+            self.births.add((day.year, day.month, day.day))
+            return x
+        self.count("birth dates")
+        new = (date(new_year, 1, 1) - date(1970, 1, 1)).days * 86400 * unit
+        return type(x)(new)
+
+    def epoch(self, x, keyed=False):
+        """A Unix time (seconds or milliseconds, an int, a float or digits) moved by the offset; None when x isn't
+        one. Under a key that says it is a time (keyed) any 10- to 14-digit number counts; anywhere else only one
+        from 2000 to 2100, as a time left beside a moved date would give the offset away."""
+        if isinstance(x, bool):
+            return None
+        if isinstance(x, str):
+            if not re.fullmatch(r"\d{10}(?:\d{3})?(?:\.\d+)?", x.strip()):
+                return None
+            new = self.epoch(float(x) if "." in x else int(x), keyed)
+            return None if new is None else x.replace(x.strip(), str(new))
+        if not isinstance(x, (int, float)):
+            return None
+        ms = abs(x) >= 10 ** 11
+        if not (10 ** 9 <= abs(x) < 10 ** 14 if keyed else
+                EPOCH[0] * (1000 if ms else 1) <= x < EPOCH[1] * (1000 if ms else 1)):
+            return None
+        if self.collecting:
+            return x
+        self.count("dates")
+        return x + self.offset.days * 86400 * (1000 if ms else 1)
+
+    def oid(self, v):
+        """A made-up OID under 2.25 (UUID-derived OIDs) for one that names a system, a study or a series of its own
+        (a DICOM UID often holds the day it was made)."""
+        if self.collecting:
+            return v
+        if not self.ids.get(v):
+            self.ids[v] = "2.25." + str(self.rng("oid", v).getrandbits(100))
+        self.count("identifiers")
+        return self.ids[v]
 
     # -------------------------------------------------------------- values
     def jitter_value(self, v):
@@ -1123,10 +1369,19 @@ class Anonymiser:
         kind, t = m.lastgroup, m.group()
         if not names and kind in ("KPH", "HON", "CRD", "LAB", "ORG", "KNM"):
             return t
+        if kind == "URI":
+            if self.collecting:
+                return t
+            self.count("documents replaced")
+            return t[:t.index(":") + 1] + ","   # an empty data: address
         if kind == "EM":
             return self.email(t)
+        if kind == "IP":
+            return self.ip(t)
         if kind == "KID":
             return self.ident(t)
+        if kind == "HYD":
+            return self._code(m.group("hyd_p")[:-1]) + "-" + self.dates(m.group("hyd_d"), dayfirst)
         if kind == "KPH":
             return self.street(t)
         if kind in ("SSN", "DIG"):
@@ -1158,23 +1413,54 @@ class Anonymiser:
         whole if pass 1 found it or it looks like one; a code made of words and dates piece by piece."""
         if not self.collecting and t in self.ids:
             return self.ident(t)
-        pieces = re.findall(r"\d{4}-\d{2}-\d{2}|[^-]+|-", t)
+        pieces = self._code_pieces(t)
         words = [p for p in pieces if p.isalpha() and len(p) >= 3]
+        if len(pieces) == 1 and (dm := DATE_RE.match(t)) and t[dm.end():].isalpha() and UNIT_NUMBER.match(t):
+            # "20261128a" alone
+            return self.dates(dm.group()) + t[dm.end():]
         if len(pieces) == 1 or not (words or any(DATE_RE.fullmatch(p) for p in pieces)):
             if sum(c.isdigit() for c in t) >= 4 and not UNIT_NUMBER.match(t):
                 return self.ident(t)
             return "-".join(self._known(p) for p in t.split("-"))
         out = []
         for p in pieces:
+            dm = DATE_RE.match(p)
             if p == "-":
                 out.append(p)
             elif DATE_RE.fullmatch(p):
                 out.append(self.dates(p))
+            elif dm and p[dm.end():].isalpha() and UNIT_NUMBER.match(p):   # "20261128a", kept whole below
+                out.append(self.dates(dm.group()) + p[dm.end():])
+            elif re.fullmatch(YEAR, p):   # a year alone (Nov-2026, INV-2026-0042) is no identifier
+                out.append(p)
             elif (not self.collecting and p in self.ids) or (sum(c.isdigit() for c in p) >= 4 and not UNIT_NUMBER.match(p)):
                 out.append(self.ident(p))
             else:
                 out.append(self._known(p))
         return "".join(out)
+
+    @staticmethod
+    def _code_pieces(t):
+        """A hyphen-joined token's pieces and hyphens, a date spread over three pieces ("results-11-28-2026",
+        "Summary-Nov-28-2026", "x-2026-11-28") kept as one piece."""
+        parts, out, i = t.split("-"), [], 0
+        while i < len(parts):
+            j = "-".join(parts[i:i + 3]) if i + 2 < len(parts) else ""
+            m = DATE_RE.match(j) if j else None
+            if m and m.end() > len(j) - len(parts[i + 2]):   # the date ends in the third piece ("2026-11-28T0930")
+                out.append(m.group())
+                if j[m.end():]:
+                    out.append(j[m.end():])
+                i += 3
+            elif i + 1 < len(parts) and re.fullmatch(rf"(?i:{MON})", parts[i]) and re.fullmatch(YEAR, parts[i + 1]):
+                out.append(parts[i] + "-" + parts[i + 1])   # "statement-Nov-2026"
+                i += 2
+            else:
+                out.append(parts[i])
+                i += 1
+            if i < len(parts):
+                out.append("-")
+        return [p for p in out if p]
 
     def _known(self, t):
         """A word or code replaced if pass 1 found it as a name or an identifier."""
@@ -1190,27 +1476,28 @@ class Anonymiser:
         return t
 
     def note(self, s, where=None):
-        """A note or message: replaced with "Text removed." (HTML keeps its tags), or with --keep-notes cleaned."""
-        if not isinstance(s, str) or not s.strip() or not re.search(r"[A-Za-z]", s):
+        """A note or message: replaced with "Text removed.", or with --keep-notes cleaned. Markup (HTML, XML) keeps
+        none of its tags: their attributes, comments and inline pictures hold as much as the text between them. Only
+        a note that is one element keeps that element's name (and the XHTML namespace a FHIR narrative needs), so a
+        <div> is still a <div>."""
+        if not isinstance(s, str) or not s.strip():
             return s
+        if not any(c.isalpha() for c in s):   # numbers alone (a phone, an MRN, a date): cleaned, never kept whole
+            return self.text(s, flag=False)
+        markup = bool(MARKUP.search(s))
         if self.notes != "replace":
-            return self.text(s, where)
+            if markup and not self.collecting:
+                self.report.unchecked.append((self.rel, "markup"))
+            return self.text(COMMENT.sub("", s) if markup else s, where)
         if self.collecting:
             self.text(s)   # names in a note still count as names to find elsewhere
             return s
         self.count("notes replaced")
-        if re.search(r"<[A-Za-z/][^>]*>", s):
-            first = [True]
-
-            def run(m):
-                if not re.search(r"[A-Za-z]", m.group(2)):
-                    return m.group(0)
-                lead = re.match(r"\s*", m.group(2)).group()
-                out = m.group(1) + lead + (REMOVED if first[0] else "")
-                first[0] = False
-                return out
-            return HTML_TEXT.sub(run, s)
         lead, trail = re.match(r"\s*", s).group(), re.search(r"\s*$", s).group()
+        one = re.fullmatch(r"<([A-Za-z][\w.-]*)(\s[^<>]*)?>.*</\1\s*>", s.strip(), re.S) if markup else None
+        if one:
+            ns = f' xmlns="{XHTML}"' if re.search(rf"\sxmlns\s*=\s*[\"']{re.escape(XHTML)}[\"']", one.group(2) or "") else ""
+            return f"{lead}<{one.group(1)}{ns}>{REMOVED}</{one.group(1)}>{trail}"
         return lead + REMOVED + trail
 
     def path(self, rel):
@@ -1233,6 +1520,25 @@ class Anonymiser:
         if not isinstance(d, dict):
             return self._field(key, d, {}, path, rt)
         rt = d.get("resourceType") if isinstance(d.get("resourceType"), str) else rt
+        try:
+            out = self._known_shape(d, path, rt, key)
+        except RecursionError:   # "nested too deeply" refuses the file
+            raise
+        except Exception:   # an odd name, address, contact, attachment or identifier: left out, as an odd value is
+            if self.collecting:
+                return d
+            self.report.uncleaned[self.rel] += 1
+            return None
+        if out is not None:
+            return out
+        out = {}
+        for k, v in d.items():
+            out[self._key(k)] = self._field(k, v, d, path + (k,), rt)
+        return out
+
+    def _known_shape(self, d, path, rt, key):
+        """A dict of a shape it knows (a name, an address, a contact point, an attachment, an identifier, a FHIR
+        text), cleaned as that; None for any other."""
         kl = (key or "").lower() if isinstance(key, str) else ""
         keys = set(d)
         if keys & {"given", "family"} and keys <= {"use", "text", "family", "given", "prefix", "suffix", "period", "id",
@@ -1273,10 +1579,7 @@ class Anonymiser:
             out = dict(d)
             out["div"] = self.note(d["div"], self._where(path + ("div",)))
             return out
-        out = {}
-        for k, v in d.items():
-            out[self._key(k)] = self._field(k, v, d, path + (k,), rt)
-        return out
+        return None
 
     def _human_name(self, d, path, rt):
         out = {}
@@ -1313,7 +1616,8 @@ class Anonymiser:
 
     def _attachment(self, d, path, rt):
         out = {}
-        kind = media_kind(d.get("contentType"))
+        ct = d.get("contentType")
+        kind = media_kind(ct if isinstance(ct, str) else None)
         for k, v in d.items():
             if k == "data" and isinstance(v, str) and v:
                 out[k] = self._data(v, kind, path + (k,))
@@ -1332,14 +1636,14 @@ class Anonymiser:
         if "data" in out and "size" in out and not self.collecting:
             try:
                 out["size"] = len(base64.b64decode(out["data"]))
-            except ValueError:
+            except (ValueError, TypeError):
                 pass
         return out
 
     def _data(self, b64, kind, path):
         """Inline base64 content (a FHIR attachment, a C-CDA nonXMLBody): text cleaned like a note, a document
         replaced by a placeholder of its type."""
-        if self.collecting and kind != "text":
+        if self.collecting and kind not in ("text", "xml"):
             return b64
         try:
             raw = base64.b64decode(b64, validate=False)
@@ -1352,6 +1656,9 @@ class Anonymiser:
                 text = raw.decode("latin-1")
             new = self.note(text, self._where(path))
             return b64 if self.collecting else base64.b64encode(new.encode("utf-8")).decode("ascii")
+        if self.collecting:   # an XML document: its names still count as names to find elsewhere
+            self.text(raw.decode("utf-8", "replace"))
+            return b64
         self.count("documents replaced")
         return base64.b64encode(PLACEHOLDERS[kind]() if kind in PLACEHOLDERS else b"").decode("ascii")
 
@@ -1378,9 +1685,17 @@ class Anonymiser:
             return False
         return bool(ID_SUFFIX.search(k)) and not k.lower().endswith(("paid", "valid", "void", "grid"))
 
+    @staticmethod
+    def _near(path):
+        """The lowercased key nearest above a field's own (past list indexes), or None."""
+        return next((p.lower() for p in reversed(path[:-1]) if isinstance(p, str)), None)
+
     def _context(self, path, rt, parent):
         """"person", "org", "either" or None: whose name a "name" or "display" field holds, from the keys above it."""
-        if "resourceType" in parent and rt in PERSON_RT:
+        if "resourceType" in parent and (rt in PERSON_RT or rt == "FamilyMemberHistory"):
+            return "person"
+        near = self._near(path)
+        if near in PERSON_LISTS or (near == "card" and "emergency" in path):   # a relative's, the card's own
             return "person"
         if "resourceType" in parent and rt in ORG_RT:
             return "org"
@@ -1397,23 +1712,74 @@ class Anonymiser:
                 break
         return None
 
+    def _times_after(self, x, out):
+        """A list whose first item is a Unix time that moved ([start, end, "deep"], a run of sample times): a later
+        number of the same unit within about 400 days of it is a time too and moves with it, so end - start can't
+        give the shift; a value or a code beside it ([t, 98], [t, 1200000000]) is far from it and stays."""
+        if self.collecting or not x or not isinstance(x[0], (int, float)) or isinstance(x[0], bool):
+            return out
+        ms = abs(x[0]) >= 10 ** 11
+        step = self.offset.days * 86400 * (1000 if ms else 1)
+        if not step or out[0] != x[0] + step:
+            return out
+        near = 400 * 86400 * (1000 if ms else 1)
+        for i in range(1, len(x)):
+            v = x[i]
+            if (isinstance(v, (int, float)) and not isinstance(v, bool) and out[i] == v
+                    and (abs(v) >= 10 ** 11) == ms and abs(v - x[0]) <= near):
+                self.count("dates")
+                out[i] = v + step
+        return out
+
     def _field(self, k, x, parent, path, rt):
         if isinstance(x, dict):
             return self._walk(x, path, rt, k)
         if isinstance(x, list):
-            return [self._field(k, v, parent, path + (i,), rt) for i, v in enumerate(x)]
+            out = [self._field(k, v, parent, path + (i,), rt) for i, v in enumerate(x)]
+            try:
+                return self._times_after(x, out)
+            except RecursionError:
+                raise
+            except Exception:   # a time beside a number too large to compare ([1e999, 10**400]): the list is left out
+                if self.collecting:
+                    return x
+                self.report.uncleaned[self.rel] += 1
+                return None
+        try:
+            return self._value(k, x, parent, path, rt)
+        except Exception:   # one odd value never stops the run: it is left out (null) and the report names its file
+            if self.collecting:
+                return x
+            self.report.uncleaned[self.rel] += 1
+            return None
+
+    def _value(self, k, x, parent, path, rt):
         if x is None or isinstance(x, bool):
             return x
         kl = k.lower() if isinstance(k, str) else ""
         kn = kl.replace("_", "").replace("-", "").replace(" ", "")
         if isinstance(x, (int, float)):
-            if self._id_key(k) and not (rt and kl == "id"):
+            if (self._id_key(k) and not (rt and kl == "id")) or kn in ID_IF_DIGIT:
                 return self.ident(x)
-            if DATE_KEY.search(kl) and isinstance(x, int) and 10 ** 9 <= abs(x) < 10 ** 14:   # epoch seconds or ms
-                if self.collecting:
-                    return x
-                self.count("dates")
-                return x + self.offset.days * 86400 * (1000 if abs(x) >= 10 ** 11 else 1)
+            if PHONE_KEY.search(kn) and not kn.endswith(("type", "use")):
+                return self.phone(x)
+            if BIRTH_KEY.search(kn) and (isinstance(x, int) or x.is_integer()) and 19000101 <= x <= 21991231:   # "dob": 19780623
+                bv = self.birth(str(int(x)))
+                if isinstance(bv, str) and bv.isdigit():
+                    return type(x)(int(bv))
+            if BIRTH_DAY_KEY.search(kn) and not NOT_BIRTH_DAY.search(kn) and 10 ** 7 <= abs(x) < 10 ** 14:
+                return self.birth_epoch(x)   # "dob": 267408000000, a Unix time
+            keyed = bool(DATE_KEY.search(kl))
+            if keyed and isinstance(x, int) and 19000101 <= x <= 21991231:   # "date": 20261128
+                dv = self.date_value(str(x))
+                if dv is not None and dv.isdigit():
+                    return int(dv)
+            # a time under a key that may hold one: not a code, a count or a value, and in a list ([t, value])
+            # only its first item
+            maybe = not (NOT_TIME_KEY.search(kn) or kl == "id" or kn in KEEP_KEYS or kn.endswith(KEEP_SUFFIXES)
+                         or (path and isinstance(path[-1], int) and path[-1] != 0))
+            if (keyed or maybe) and (new := self.epoch(x, keyed)) is not None:
+                return new
             if self.jitter and kn in VALUE_KEYS and not any(isinstance(p, str) and NOT_VALUE_CTX.search(p) for p in path):
                 return self.jitter_value(x)
             return x
@@ -1421,11 +1787,20 @@ class Anonymiser:
             return x
         where = self._where(path)
         if BIRTH_KEY.search(kn):
-            return self.birth(x)
+            return self.birth(x, where=where)
         if kl == "id" and rt and "resourceType" in parent:
             return self.ident(x)
         if kl in ("reference", "fullurl"):
             return self._reference(x)
+        if kn.endswith("uid") and re.fullmatch(r"(?:urn:oid:)?\d+(?:\.\d+)+", x):   # a DICOM study's or series' UID
+            pre = "urn:oid:" if x.startswith("urn:oid:") else ""
+            return pre + self.oid(x[len(pre):])
+        if kn in USER_KEYS:
+            return self.username(x)
+        if kn in IP_KEYS:
+            return self.ip(x)
+        if kn in ID_IF_DIGIT and any(c.isdigit() for c in x):
+            return self.ident(x)
         if kn == "npi" or self._id_key(k):
             if self.keep_orgs and (rt in ORG_RT or self._context(path, rt, parent) == "org"):
                 return x
@@ -1441,11 +1816,15 @@ class Anonymiser:
         if POSTAL_KEY.match(kn):
             return self.postal(x)
         if kn in KEEP_KEYS or kn.endswith(KEEP_SUFFIXES):
+            if re.match(r"(?i)\s*data:", x):   # an inline picture or file (Patient.photo, Attachment.url)
+                return self.text(x.strip(), flag=False)
             if kn in ("url",) and not re.match(r"(?i)^[a-z][a-z0-9+.-]*:", x) and "/" in x:
                 return self._url_path(x)
             return x
         if kn in PERSON_NAME_KEYS:
-            return self.person(x)
+            return self.person(x, field=True)
+        if kn == "to" and self._near(path) in PERSON_LISTS:   # whom a records request went to
+            return self.either(x)
         if kn in EITHER_KEYS:
             return self.either(x)
         if kn in ORG_KEYS:
@@ -1461,12 +1840,14 @@ class Anonymiser:
                 elif ORG_HINT.match(stem):
                     ctx = "org"
             if ctx == "person":
-                return self.person(x)
+                return self.person(x, field=True)
             if ctx == "org":
                 return self.org(x)
             if ctx == "either":
                 return self.either(x)
         dv = self.date_value(x, compact=bool(DATE_KEY.search(kl)))
+        if dv is None and DATE_KEY.search(kl):
+            dv = self.epoch(x, keyed=True)
         if dv is not None:
             return dv
         if not self.collecting and len(x) >= 4 and x in self.ids:
@@ -1594,6 +1975,7 @@ class XmlFile:
     def pi(self, target, data):
         self.flush()
         self._close_pending()
+        data = self.an.text(data, flag=False)   # <?generator date="..."?>: its dates and names too
         self.write(f"<?{target} {data}?>" + ("" if self.stack else "\n"))
 
     def _close_pending(self):
@@ -1673,14 +2055,16 @@ class XmlFile:
                 if v.startswith("2.16.840.1.113883.") or (an.keep_orgs and self._has(*ORG_PARENTS)):
                     return v
                 if re.fullmatch(r"[\d.]+", v):
-                    return self._oid(v)
+                    return an.oid(v)
                 return an.ident(v)
+        if kl == "value" and BIRTH_KEY.search(l.replace("_", "").replace("-", "")):   # FHIR XML <birthDate value>
+            return an.birth(v)
         if kl == "value" and "unit" not in a and (l in TIME_ELEMENTS or str(a.get("type", "")).endswith("TS")):
             if HL7_TS.match(v.strip()):
                 return an.birth(v) if l == "birthTime" else an.hl7(v)
         if kl == "value" and l == "value" and a.get("type") == "PQ" and not self._has("referenceRange"):
             return an.jitter_value(v)
-        if l == "Me" and "DateOfBirth" in kl:
+        if (l == "Me" and "DateOfBirth" in kl) or BIRTH_KEY.search(kl.replace("_", "").replace("-", "")):
             return an.birth(v)
         if kl in APPLE_DATES or (l == "ExportDate" and kl == "value"):
             return an.quick_date(v)
@@ -1694,6 +2078,8 @@ class XmlFile:
             return an.jitter_value(v)
         if kl == "path" and l == "FileReference":
             return an.path(v)
+        if kl == "href" and not v.startswith("#"):   # a link out: mailto:, ?mrn=..., a data: address
+            return an.text(v, flag=False)
         if kl in XML_KEEP_ATTRS or kl in ("root", "extension", "type"):
             return v
         if kl == "value" and l in APPLE_RECORD:
@@ -1703,17 +2089,6 @@ class XmlFile:
         if dv is not None:
             return dv
         return an.text(v, flag=False)
-
-    def _oid(self, v):
-        """A made-up OID under 2.25 (UUID-derived OIDs) for one that names an organisation's own system."""
-        an = self.an
-        if an.collecting:
-            return v
-        if v not in an.ids or not an.ids[v]:
-            r = an.rng("oid", v)
-            an.ids[v] = "2.25." + str(r.getrandbits(100))
-        an.count("identifiers")
-        return an.ids[v]
 
     def text_run(self, run):
         an, e = self.an, self.stack[-1] if self.stack else None
@@ -1741,6 +2116,8 @@ class XmlFile:
                 new = an.text(core, self.where() if _words(core) >= 6 else None)
         elif self.root == "HealthData":
             new = an.text(core, flag=False)
+        elif BIRTH_KEY.search(l.replace("_", "").replace("-", "")):   # <dob>, <DateOfBirth> in an XML of its own
+            new = an.birth(core, where=self.where())
         else:
             new = an.date_value(core) or an.text(core, self.where())
         return lead + new + trail
@@ -1891,10 +2268,11 @@ def csv_file(an, dst, text, enc, bom, newline, delim):
             if not cell.strip():
                 new.append(cell)
             elif k == "birth":
-                new.append(an.birth(cell, dfirst.get(c)))
+                new.append(an.birth(cell, dfirst.get(c), where))
             elif k == "date":
-                dv = an.date_value(cell, dfirst.get(c))
-                if dv is None and not an.collecting and re.search(r"\d", cell) and not re.fullmatch(
+                seen = an.report.unread_dates[an.rel] if not an.collecting else 0
+                dv = an.date_value(cell, dfirst.get(c))   # unchanged (the shift is never 0) is unread, counted once
+                if (dv is None or dv == cell and an.report.unread_dates[an.rel] == seen) and not an.collecting and re.search(r"\d", cell) and not re.fullmatch(
                         r"\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AaPp]\.?[Mm]\.?)?\s*", cell):
                     an.report.unread_dates[an.rel] += 1
                 new.append(dv if dv is not None else an.text(cell, flag=False, dayfirst=dfirst.get(c)))
@@ -1934,10 +2312,7 @@ def csv_file(an, dst, text, enc, bom, newline, delim):
 
 
 def text_file(an, dst, text, enc, bom):
-    if an.notes == "replace":
-        new = an.note(text, "the whole file")
-    else:
-        new = an.text(text, "the whole file")
+    new = an.note(text, "the whole file")   # replaced, or with --keep-notes cleaned (markup without its comments)
     if not an.collecting:
         write_text(dst, new, enc, bom)
 
@@ -2150,6 +2525,9 @@ class Run:
                 tree.not_json.add(rel)
             text_file(an, dst, text, enc, bom)
             return
+        if self._activity_log(obj):
+            raise Skip("Sanguity's activity log (who opened the profile, when and from where), which isn't needed to "
+                       "write an importer")
         if an.collecting and not self._known_json(obj):
             tree.unknown.add(rel)
         new = an.json_doc(obj)
@@ -2166,13 +2544,21 @@ class Run:
         write_text(dst, body + ("\n" if text.endswith("\n") else ""), enc, bom)
 
     @staticmethod
+    def _activity_log(obj):
+        """Sanguity's activity.json (an owner's Export everything): [{at, actor, action, detail, ip}]."""
+        return (isinstance(obj, list) and bool(obj) and
+                all(isinstance(e, dict) and {"at", "actor", "action"} <= set(e) for e in obj))
+
+    @staticmethod
     def _known_json(obj):
+        """A format whose fields the tool knows; any other is cleaned by the general rules, and the report says so."""
         if isinstance(obj, dict):
             keys = set(obj)
             return bool(keys & {"resourceType", "events", "groups", "details", "letters", "users", "list", "data",
                                 "admissions", "departments"}) or any(isinstance(v, dict) and "messages" in v
-                                                                     for v in obj.values())
-        return isinstance(obj, list)
+                                                                     for v in obj.values()) \
+                or str(obj.get("_format", "")).startswith("sanguity-settings")
+        return isinstance(obj, list) and bool(obj) and all(isinstance(e, dict) and "resourceType" in e for e in obj)
 
 
 def write_zip(src_dir, dst):

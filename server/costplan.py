@@ -232,7 +232,8 @@ def years(data, typed, flows=()):
 # date of service within BILL_DAYS days of the claim's, the amount billed the claim's share or its billed amount first,
 # then the nearest in time; one bill a claim. A claim imported later is offered then, as it's worked out each time.
 # Served as data["oop"]["bills"]: [{id, service, provider, amount, due, claim (event id), match ("marked" | "auto" |
-# None), none (said to have no claim yet), owe (the claim's share), paid (payments matched to that claim, oop.py),
+# None), none (said to have no claim yet), owe (the claim's share), paid (payments matched to that claim, or with no
+# claim to the bill itself, its paidBy "auto": oop._pay_bills, #1193),
 # payments ([i]), file (the document's event id), by, at, changed, changed_by}], newest service first.
 
 BILL_DAYS = 3
@@ -285,24 +286,26 @@ def drop_bill(db, pid, eid):
     return _drop(db, "cost_bills", pid, eid)
 
 
-def lined_up(data, kept, claim_paid, key_of):
+def lined_up(data, kept, claim_paid, keys_of):
     """The bills served (see above). kept: bills(); claim_paid: {claim event id: (paid, [payment i])} from oop.py;
-    key_of(event) -> its key."""
+    keys_of(event) -> the keys it's found by (edits.marked_keys)."""
     from . import oop
     events = {e.get("id"): e for e in data.get("events") or [] if isinstance(e, dict)}
     by_key = {}
     for e in events.values():
-        by_key.setdefault(key_of(e), e)
+        for k in keys_of(e):
+            by_key.setdefault(k, e)
     claims = [c for c in data.get("costs") or [] if isinstance(c, dict) and c.get("id") in events
               and isinstance(c.get("d"), str) and str(c.get("status") or "") != "Replaced"]
     ckey = {}
     for c in claims:
-        ckey.setdefault(key_of(events[c["id"]]), c)
+        for k in keys_of(events[c["id"]]):
+            ckey.setdefault(k, c)
     out, taken = [], set()
     for b in kept:
         x = {k: b.get(k) for k in ("id", "service", "provider", "amount", "due", "by", "at", "changed", "changed_by")}
         doc = by_key.get(b.get("file")) if b.get("file") else None
-        x.update(claim=None, match=None, none=b.get("claim") == "", owe=None, paid=0.0, payments=[],
+        x.update(claim=None, match=None, none=b.get("claim") == "", owe=None, paid=0.0, payments=[], paidBy=None,
                  file=doc["id"] if doc and doc.get("k") in ("document", "letter") else None)
         c = ckey.get(b.get("claim")) if b.get("claim") else None
         if c is not None:

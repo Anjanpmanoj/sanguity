@@ -407,6 +407,49 @@ class Notify(unittest.TestCase):
         db.execute("UPDATE users SET pw_hash=?, must_change_pw=0, temp_pw_expires=NULL WHERE id=?",
                    (main.sec.hash_password(PW["ada"]), self.uid["ada"]))
 
+    def test_signing_out_other_devices_or_removing_a_passkey_makes_the_topic_new(self):
+        """(#1194) Sign out all other devices and removing a passkey are what a lost phone is for, as a password
+        change: that person's topic is made new (no one else's), and the reply says so, for the page to ask them to
+        subscribe again; someone with no topic gets none made, and the reply says nothing of one."""
+        self.set_server()
+        db = self.db()
+        for n in ("kim", "lee"):
+            notify.topic(db, self.uid[n])
+        kim, phone = self.signed_in("kim"), self.signed_in("kim")
+
+        def renewed(do):
+            before = {n: notify.topic(db, self.uid[n], make=False) for n in ("kim", "lee")}
+            r = do()
+            self.assertEqual(r.status_code, 200, r.text)
+            after = {n: notify.topic(db, self.uid[n], make=False) for n in ("kim", "lee")}
+            self.assertEqual(after["lee"], before["lee"], "someone else's topic")
+            return after["kim"] != before["kim"] and r.json().get("notify_topic") is True
+        self.assertTrue(renewed(lambda: kim.post("/api/sessions/revoke-others", headers=H)), "Sign out all other devices")
+        self.assertEqual(phone.get("/api/me", headers=H).status_code, 401)
+        db.execute("INSERT INTO passkeys(user_id, credential_id, public_key, rp_id, name, created) VALUES(?, ?, ?, ?, ?, ?)",
+                   (self.uid["kim"], "fictional-credential", b"\x00", "testserver", "Lost phone", int(time.time())))
+        pk = db.execute("SELECT id FROM passkeys WHERE credential_id='fictional-credential'").fetchone()[0]
+        self.assertTrue(renewed(lambda: kim.request("DELETE", f"/api/me/passkeys/{pk}", json={"password": PW["kim"]}, headers=H)),
+                        "a passkey removed")
+        self.assertTrue(renewed(lambda: kim.post("/api/me/password", json={"current": PW["kim"], "new": "another fictional long passphrase"},
+                                                 headers=H)), "a password changed")
+        db.execute("UPDATE users SET pw_hash=? WHERE id=?", (main.sec.hash_password(PW["kim"]), self.uid["kim"]))
+        # the page says it, for each of the three: subscribe again
+        page = open(os.path.join(ROOT, "www", "js", "account.js"), encoding="utf-8").read()
+        self.assertEqual(page.count("topicGone(r.notify_topic)"), 3)
+        # with the server since unset, the topic is still made new, but the reply doesn't say so: the page's
+        # Notifications section isn't shown, so it couldn't be subscribed to there
+        settings.clear(db, ["notify.url"], "install")
+        before = notify.topic(db, self.uid["kim"], make=False)
+        r = kim.post("/api/sessions/revoke-others", headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertNotIn("notify_topic", r.json())
+        self.assertNotEqual(notify.topic(db, self.uid["kim"], make=False), before)
+        db.execute("DELETE FROM notify_topics WHERE user_id=?", (self.uid["kim"],))
+        r = kim.post("/api/sessions/revoke-others", headers=H)
+        self.assertNotIn("notify_topic", r.json())
+        self.assertIsNone(notify.topic(db, self.uid["kim"], make=False))
+
     def test_a_restore_keeps_todays_topics_choices_and_token(self):
         from server import backup
         self.assertLessEqual({"notify_topics", "notify_optins", "notify_sent"}, set(backup.ACCESS_TABLES))

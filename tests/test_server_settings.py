@@ -709,6 +709,45 @@ class UrlBaseHttpsLogProxy(unittest.TestCase):
         streamed = {k[1] for k, v in seen.items() if v > 64 * 1024}
         self.assertEqual(streamed, {k[1] for k in files}, "the paths given more than 64k: those that take a file, no other")
 
+    def test_b3b_the_https_listener_serves_every_page_nginx_names(self):
+        """(#1188) Built-in HTTPS serves www/ itself: every page nginx.conf serves by name answers there too, with the
+        pages' headers, /connect/return (the return address a vendor is given on such an install) and the old
+        /connect.html among them; they 404'd, served only in development. Run in a server of its own, started with
+        built-in HTTPS's files set and without SANGUITY_SERVE_STATIC, as the image starts it."""
+        import subprocess
+        with open(os.path.join(ROOT, "nginx.conf"), encoding="utf-8") as f:
+            conf = re.sub(r"#[^\n]*", "", f.read())
+        named = re.search(r"location ~ \^/\(([\w|]+)\)\\\.html\$", conf).group(1).split("|")
+        pages = sorted({"/"} | {f"/{n}.html" for n in named}
+                       | {p for p in re.findall(r"location = (/\S*)", conf) if not p.startswith(("/api/", "/healthz", "/manifest", "/sw."))})
+        self.assertTrue({"/connect/return", "/connect.html", "/share.html", "/sources.html"} <= set(pages), pages)
+        data = tempfile.mkdtemp(prefix="sanguity-https-pages-")
+        self.addCleanup(shutil.rmtree, data, True)
+        for d in ("records", "keys", "build"):
+            os.makedirs(os.path.join(data, d))
+        env = {**os.environ, "SANGUITY_DATA": data, "SANGUITY_RECORDS": os.path.join(data, "records"),
+               "SANGUITY_BUILD": os.path.join(data, "build"), "SANGUITY_KEY_FILE": os.path.join(data, "keys", "data_key"),
+               "SANGUITY_LEGACY_WWW": os.path.join(data, "www"), "SANGUITY_WATCH_FILE": os.path.join(data, "watch", "daily.json"),
+               "SANGUITY_WATCH_KEYS": os.path.join(data, "watch-keys", "keys.json")}
+        env.pop("SANGUITY_SERVE_STATIC", None)
+        script = (
+            "import json, sys\n"
+            "from server import server_settings as ss\n"
+            "ss.https_files = lambda values=None: ('tls/cert.pem', 'tls/key.pem')   # built-in HTTPS on, as main.py starts\n"
+            "from fastapi.testclient import TestClient\n"
+            "from server import https_guard, main\n"
+            "c = TestClient(https_guard.https_app(main.app), base_url='https://health.example.test')\n"
+            "out = {}\n"
+            "for p in json.loads(sys.argv[1]):\n"
+            "    r = c.get(p)\n"
+            "    out[p] = [r.status_code, r.headers.get('content-type', '').split(';')[0], r.headers.get('content-security-policy') == main.PAGE_CSP,\n"
+            "              r.headers.get('referrer-policy'), r.headers.get('cache-control')]\n"
+            "print(json.dumps(out))\n")
+        r = subprocess.run([sys.executable, "-c", script, json.dumps(pages)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        got = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(got, {p: [200, "text/html", True, "no-referrer", "no-store"] for p in pages})
+
     def test_b4_hsts_is_opt_in_and_only_built_in_https_sends_it(self):
         """(#1177, the owner's decision) HSTS is a setting beside built-in HTTPS's, off by default, its help saying it
         holds the whole host name to HTTPS, its plain-http port too. Turned on (confirmed first, said as it is), it's

@@ -29,6 +29,7 @@ from fastapi.testclient import TestClient   # noqa: E402
 from server import accounts, atrest, crypto, db as dbm, main, manage, oidc, profiles as prof, twofactor   # noqa: E402
 from tests import netguard   # noqa: E402
 from tests.fakeoidc import FakeOIDC   # noqa: E402
+from tests.softkey import SoftKey   # noqa: E402
 
 H = {"X-Sanguity": "1"}
 PW = {"ada": "a fictional admin's long passphrase", "kim": "seventeen quiet orange kites", "lee": "maple tunnel brisk saddle"}
@@ -83,7 +84,7 @@ class OIDC(unittest.TestCase):
         main.sec.throttle._fails.clear()   # (each test from the same address)
         db = dbm.connect()
         db.execute("DELETE FROM oidc_identities")
-        db.execute("DELETE FROM meta WHERE k IN ('oidc', 'oidc.secret', 'require_2fa')")
+        db.execute("DELETE FROM meta WHERE k IN ('oidc', 'oidc.secret', 'oidc.auth_time', 'require_2fa')")
         db.close()
         oidc._cache.clear()
         oidc.pending.clear()
@@ -424,6 +425,105 @@ class OIDC(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(c.get("/api/me").status_code, 401, "the account is signed out everywhere")
 
+    def test_a_sign_in_is_fresh_only_when_the_provider_signed_its_person_in_just_now(self):   # #1187
+        """The session a provider's sign-in starts passes the fresh check only as long as its ID token's auth_time says
+        (the person signed in at the provider within REAUTH_MINUTES): a provider that sent the browser straight back
+        on a session from a day before, or said nothing of when, starts one that asks again."""
+        self.set_up()
+        self.link("ada", "ada-subject-1")
+        self.idp.person = {"sub": "ada-subject-1"}
+        verified = lambda: dbm.connect().execute("SELECT verified_at FROM sessions ORDER BY id DESC LIMIT 1").fetchone()[0]  # noqa: E731
+        link_kim = lambda c: c.post(f"/api/users/{self.uid['kim']}/oidc", json={"subject": "kim-subject-9"}, headers=H)  # noqa: E731
+        for token in ({"amr": ["pwd", "mfa"], "auth_time": int(time.time()) - 86400}, {"amr": ["pwd", "mfa"], "auth_time": None}):
+            self.idp.token = token
+            c, r = self.oidc_sign_in()
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(c.get("/api/me").json()["user"]["username"], "ada")
+            self.assertEqual(link_kim(c).json()["detail"], "reauth_required", token)
+        self.assertLessEqual(verified() or 0, int(time.time()) - 86400)
+        then = int(time.time()) - 120   # two minutes before: fresh, until two minutes before REAUTH_MINUTES are up
+        self.idp.token = {"amr": ["pwd", "mfa"], "auth_time": then}
+        c, r = self.oidc_sign_in()
+        self.assertEqual(verified(), then, "when the provider says, not when it came back")
+        self.assertEqual(link_kim(c).status_code, 200)
+        self.idp.token = {"amr": ["pwd", "mfa"], "auth_time": int(time.time()) + 3600}   # (a clock ahead: never later than now)
+        c, r = self.oidc_sign_in()
+        self.assertLessEqual(verified(), int(time.time()))
+        # (#1187's review) one factor said, so the account's second step: a passkey's tap alone keeps the provider's
+        # day-old time (a person at the browser can ask for the assertion without the key's PIN); a PIN or a
+        # fingerprint, or a typed code, is a fresh check of its own
+        unlink_kim = lambda: dbm.connect().execute("DELETE FROM oidc_identities WHERE user_id=?", (self.uid["kim"],))  # noqa: E731
+        here = {**H, "Origin": "http://localhost"}   # (passkeys need HTTPS, or this computer's own name)
+        ada = TestClient(main.app, base_url="http://localhost")
+        r = ada.post("/api/login", json={"username": "ada", "password": PW["ada"]}, headers=H)
+        self.assertEqual(ada.post("/api/login/code", json={"ticket": r.json()["ticket"], "code": self.code("ada")}, headers=H).status_code, 200)
+        key = SoftKey(origin="http://localhost")
+        o = ada.post("/api/me/passkeys/options", json={"password": PW["ada"]}, headers=here).json()
+        self.assertEqual(ada.post("/api/me/passkeys", json={"state": o["state"], "credential": key.create(o["options"]), "name": "Key"},
+                                  headers=here).status_code, 200)
+        try:
+            self.idp.token = {"auth_time": int(time.time()) - 86400}
+            for user_verified, fresh in ((False, False), (True, True)):
+                c, url = self.start(TestClient(main.app, base_url="http://localhost"))
+                t = self.come_back(c, url).json()["ticket"]
+                o = c.post("/api/login/passkey/options", json={"ticket": t}, headers=here).json()
+                r = c.post("/api/login/passkey", json={"state": o["state"], "credential": key.get(o["options"], verified=user_verified),
+                                                       "ticket": t}, headers=here)
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertEqual(c.get("/api/me").json()["user"]["username"], "ada")
+                unlink_kim()
+                self.assertEqual(link_kim(c).status_code == 200, fresh, user_verified)
+            c, url = self.start(TestClient(main.app, base_url="http://localhost"))
+            t = self.come_back(c, url).json()["ticket"]
+            self.assertEqual(c.post("/api/login/code", json={"ticket": t, "code": self.code("ada")}, headers=H).status_code, 200)
+            unlink_kim()
+            self.assertEqual(link_kim(c).status_code, 200, "a typed code: fresh")
+        finally:
+            dbm.connect().execute("DELETE FROM passkeys WHERE user_id=?", (self.uid["ada"],))
+
+    def test_made_up_returns_dont_count_and_a_known_browser_counts_on_its_own(self):   # #1187
+        """Everyone behind one reverse proxy has its address: a return whose state matches nothing isn't counted (it
+        never reached the provider, and a state can't be guessed), and a browser that has signed in here before counts
+        its own failures, so a stranger's 20 real starts with a bad code hold up only browsers not known here."""
+        self.set_up()
+        self.link("kim", "kim-subject-1")
+        kim, r = self.oidc_sign_in()   # kim's browser has signed in once: it's known (sg_device)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertTrue(any(ck.name == "sg_device" for ck in kim.cookies.jar))
+        main.sec.throttle._fails.clear()
+        failures = lambda: dbm.connect().execute("SELECT COUNT(*) FROM signin_failures").fetchone()[0]  # noqa: E731
+        kept = failures()
+        stranger = client()
+        for i in range(25):
+            r = stranger.post("/api/login/oidc/return", json={"state": f"made-up-{i}", "code": "x"}, headers=H)
+            self.assertEqual(r.status_code, 401, r.text)
+        self.assertEqual(failures(), kept, "nor kept as failed sign-ins: anyone could add them without limit")
+        backs = [q(self.idp.authorize(self.start(stranger)[1])) for _ in range(8)]   # real states, from another browser
+        before = len(self.idp.requests)
+        for back in backs:   # sent through kim's browser (a page elsewhere opening login.html?state=…&code=x)
+            r = kim.post("/api/login/oidc/return", json={"code": "x", "state": back["state"]}, headers=H)
+            self.assertIn("another browser", r.json()["detail"])
+        self.assertEqual(len(self.idp.requests), before, "the provider isn't asked")
+        self.assertEqual(failures(), kept)
+        c, url = self.start(kim)
+        self.assertEqual(self.come_back(c, url).status_code, 200, "nor counted: nothing in them reached the provider")
+        self.assertEqual(self.oidc_sign_in()[1].status_code, 200, "made-up states aren't counted: a new browser still gets in")
+        before = len(self.idp.requests)
+        for _ in range(20):   # real starts, back with a code the provider never gave
+            c, url = self.start(client())
+            back = q(self.idp.authorize(url))
+            self.assertEqual(c.post("/api/login/oidc/return", json={"code": "made-up", "state": back["state"]}, headers=H).status_code, 401)
+        self.assertGreater(len(self.idp.requests), before)
+        self.assertEqual(self.oidc_sign_in()[1].status_code, 429, "a browser not known here: held up with its address")
+        c, url = self.start(kim)
+        self.assertEqual(self.come_back(c, url).status_code, 200, "kim's own browser: counted on its own")
+        for _ in range(5):   # and its own failures still wait
+            c, url = self.start(kim)
+            back = q(self.idp.authorize(url))
+            self.assertEqual(kim.post("/api/login/oidc/return", json={"code": "made-up", "state": back["state"]}, headers=H).status_code, 401)
+        c, url = self.start(kim)
+        self.assertEqual(self.come_back(c, url).status_code, 429)
+
     # ------------------------------------------------------------ the provider's settings
     def test_the_client_secret_is_encrypted_and_never_given_to_a_page(self):
         ada = self.set_up()
@@ -498,6 +598,54 @@ class OIDC(unittest.TestCase):
         self.assertIn("is off", out.getvalue())
         self.assertEqual(client().post("/api/login", json={"username": "kim", "password": PW["kim"]}, headers=H).status_code, 200)
         self.assertFalse(client().get("/api/login/oidc").json()["only"])
+
+    def test_oidc_only_needs_a_way_to_confirm_its_you(self):   # #1187's review
+        """A provider whose ID tokens say nothing of when it signed its person in never passes a fresh check (#1187):
+        OIDC only goes on only for an admin with a code or a passkey, or once the provider says when."""
+        db = dbm.connect()
+        secret = db.execute("SELECT totp_secret FROM users WHERE id=?", (self.uid["ada"],)).fetchone()[0]
+        ada = self.set_up()
+        db.execute("UPDATE users SET totp_secret=NULL WHERE id=?", (self.uid["ada"],))   # (one sign-in for ada: her password)
+        solo = mock.patch.object(accounts, "solo_install", return_value=True)   # (a one-person install)
+        solo.start()
+        try:
+            self.idp.person, self.idp.token = {"sub": "ada-subject-1"}, {"auth_time": None}
+            r = ada.post("/api/me/oidc/start", json={"password": PW["ada"]}, headers=H)
+            back = q(self.idp.authorize(r.json()["url"]))
+            self.assertEqual(ada.post("/api/login/oidc/return", json={"code": back["code"], "state": back["state"]}, headers=H).status_code, 200)
+            r = ada.put("/api/settings/install/oidc", json={"only": True}, headers=H)
+            self.assertEqual(r.status_code, 409, r.text)
+            self.assertIn("auth_time", r.json()["detail"])
+            self.idp.token = {}   # (it says now)
+            self.assertEqual(self.oidc_sign_in()[1].status_code, 200)
+            self.assertEqual(ada.put("/api/settings/install/oidc", json={"only": True}, headers=H).status_code, 200)
+            # an ordinary sign-in without it changes nothing: OIDC Core makes auth_time required only when max_age is asked
+            self.idp.token = {"auth_time": None}
+            self.assertEqual(self.oidc_sign_in()[1].status_code, 200)
+            db.execute("UPDATE users SET totp_secret=? WHERE id=?", (secret, self.uid["ada"]))
+            r = ada.post("/api/me/2fa/off", json={"password": PW["ada"]}, headers=H)
+            self.assertEqual((r.status_code, r.json()["detail"]), (403, "reauth_required"), "not the 409")
+            # on, and the provider's fresh check comes back without it: her last code or passkey can't go, the same
+            # dead end by another door
+            r = ada.post("/api/me/reauth/oidc/start", headers=H)
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(self.come_back(ada, r.json()["url"]).status_code, 401)
+            r = ada.post("/api/me/2fa/off", json={"password": PW["ada"]}, headers=H)
+            self.assertEqual(r.status_code, 409, r.text)
+            self.assertIn("auth_time", r.json()["detail"])
+            db.execute("UPDATE users SET totp_secret=NULL WHERE id=?", (self.uid["ada"],))
+            pk = db.execute("INSERT INTO passkeys(user_id, credential_id, public_key, rp_id, name, created) VALUES(?,?,?,?,?,?)",
+                            (self.uid["ada"], "c1187", b"k", "localhost", "Phone", 0)).lastrowid
+            r = ada.request("DELETE", f"/api/me/passkeys/{pk}", json={"password": PW["ada"]}, headers=H)
+            self.assertEqual(r.status_code, 409, r.text)
+            self.assertIn("auth_time", r.json()["detail"])
+            with redirect_stdout(io.StringIO()):
+                manage.run(["oidc-only", "off"])
+        finally:
+            solo.stop()
+            db.execute("DELETE FROM passkeys WHERE credential_id='c1187'")
+            db.execute("UPDATE users SET totp_secret=? WHERE id=?", (secret, self.uid["ada"]))
+            db.close()
 
     def test_with_oidc_only_nobody_is_held_at_a_password_change_and_no_password_is_reset(self):
         """A password that signs in nowhere needn't be replaced: an account marked to change its password signs in with

@@ -7,6 +7,18 @@
 
 **Your medical records, insurance claims and wearable data on one private timeline, on your own server.**
 
+## What beta means
+
+- First public beta. One person has used it day to day.
+- The newest features (the emergency card, Costs, insurance cards, notifications) have had the least use.
+- Check your emergency card against your records before relying on it.
+- Keep your original exports: Sanguity shouldn't be your only copy.
+- The sample anonymiser (`tools/anonymise.py`) is a first pass, not a guarantee: read its copy through before you
+  post it anywhere.
+- Take a backup before upgrading; things may change between versions.
+- Found a problem? Report it on [GitHub Issues](https://github.com/sanguity/sanguity/issues); a security problem, as
+  [SECURITY.md](SECURITY.md) says.
+
 Sanguity brings together what your patient portals, insurers, phone and watch know about you: lab trends, visits,
 hospital stays, medications, documents and what your care actually cost. Upload the exports you can download, type
 records in, and let your phone send its readings. It runs on hardware you control, encrypts what it keeps, and talks
@@ -188,7 +200,7 @@ experimental and off by default: an admin turns them on under **Settings → Ins
 other people under **Settings → Install → Accounts and sign-in** (for admins), then share profiles with them under **Profile → Sharing → People**.
 
 **Your records:** put each export in its own folder under `RECORDS_DIR` (default `./records`), copy
-`sources.example.json` to `sources.json` and describe them, then `docker compose run --rm setup rebuild`; the first profile picks up the rebuild automatically.
+`sources.example.json` to `sources.json` and describe them, then `docker compose run --rm setup` (setup rebuilds the data each time it runs); the first profile picks up the rebuild automatically.
 Dashboard preferences (key labs, lab nicknames, visits counted as workouts, milestones...) are changed on the
 **Settings** page, per profile; a `settings.json` (on a checkout install next to `compose.yaml`, on a release
 install in `./config`; see
@@ -200,7 +212,7 @@ and aren't read from the file after that (see `corrections.example.json`).
 
 | Command | What it does |
 |---|---|
-| `docker compose run --rm setup rebuild` | Rebuild the data after adding or updating exports |
+| `docker compose run --rm setup` | Rebuild the data after adding or updating exports |
 | `docker compose exec app python -m server.manage reset-password NAME` | One-time password for a locked-out account |
 | `docker compose exec app python -m server.manage list` | Accounts, profiles and who has which role |
 | `docker compose exec app python -m server.manage remove-user NAME --hand-to OTHER` | Delete an account for good (also under **Settings → Install → Accounts and sign-in**); profiles only it owned go to OTHER |
@@ -605,6 +617,8 @@ a lab panel has been drawn at a steady rhythm, the next expected draw as a tenta
 ([Notifications](#notifications)): your calendar app fetches the feed every few hours.
 Events say only "Appointment" or "Labs expected" unless you choose full details (title, place, panels, source),
 since calendars often sync to a phone maker's or email provider's cloud; results and diagnoses are never included.
+A follow-up says only "Sanguity follow-up" and a records request "Sanguity records request" unless you tick Show its
+words (or who it went to) on it: then your own feed alone shows them, never another member's.
 **Medication reminders** (#162) are set on a current medication's details on the Timeline (owners and editors): times
 of day, which days, from and until. The feed lists them as repeating events in the time zone they were set in, saying
 only "Medication" unless you choose full details; they end on their until day, or on the day the records say the
@@ -626,7 +640,9 @@ turns them on under **Settings → Notifications**, for each profile they can se
 portal's sync brought new records) and **Dose reminders** (at the times of the medication schedules with Remind me
 on, in the time zone they were set in; paused ones don't remind). Each person has a topic of their own on that
 server, made for them, that can't be guessed: subscribe to the address shown there in the ntfy app, and **Make a new
-topic** if it's been seen by someone else. A profile's notifications go only to the topics of the people who turned
+topic** if it's been seen by someone else. It's made new for you, as your calendar feeds end, when you change your
+password, remove a passkey or sign out all other devices (a lost phone's ntfy app holds the old one): the page says
+so, and you subscribe to the new one. A profile's notifications go only to the topics of the people who turned
 them on and can still see it. A notification says only which profile and what kind, "Sanguity: new results for Ben"
 or "Sanguity: a dose is due for Ben", never a result, a medication or anything else of the records; tapping it opens
 Sanguity, where you sign in to see what it is. Each is sent once, in the background, tried again a few times if the
@@ -865,11 +881,14 @@ The provider's sign-in counts as two-factor sign-in when its ID token says so: `
 methods of two factors (a password and a code or key, say: `pwd` and `otp`; a code sent by email alone, or a password with
 a risk check, is one factor), or an `acr` you set under
 Sign-in provider. Otherwise Sanguity asks for the account's
-own code or passkey after it, where the account has one, as after a password.
+own code or passkey after it, where the account has one, as after a password. A sign-in with the provider counts as
+having just confirmed it's you (for changes that ask again) only while its ID token's `auth_time` says the provider
+signed you in within the last few minutes; a provider that sends no `auth_time` never counts, so there a code or a
+passkey confirms it's you.
 
 **Sign in with OIDC only** turns off passwords and passkeys on their own for every account: everyone signs in with the
-provider. It's offered only once your own identity there has signed in, and while it's on the provider's settings
-can't be changed. Where Sanguity would ask for the password (to confirm it's you, to turn on two-factor sign-in, to
+provider. It's offered only once your own identity there has signed in, and, unless you have a code or a passkey,
+once its ID tokens carry `auth_time` (until they do, your last code or passkey can't be removed while it's on); while it's on the provider's settings can't be changed. Where Sanguity would ask for the password (to confirm it's you, to turn on two-factor sign-in, to
 add a passkey), it asks for a code, a passkey or signing in again at the provider instead, and nobody is held at a
 password change. If the provider stops working, turn it back on the server:
 `docker compose exec app python -m server.manage oidc-only off`.
@@ -905,7 +924,8 @@ Examples (`health.example.com` is your Sanguity's address):
   `https://accounts.google.com`; its token endpoint and signing keys are on other hosts (`oauth2.googleapis.com`,
   `www.googleapis.com`), which Sanguity contacts because Google's own discovery document names them, as listed under
   Outside connections. Google's ID tokens don't say whether two factors were used, so the account's own code or
-  passkey follows, where it has one.
+  passkey follows, where it has one; and where they don't say when it signed you in (`auth_time`), its sign-in
+  never counts as having just confirmed it's you.
 
 ### Install as a phone app
 
@@ -1003,7 +1023,9 @@ the receiver puts it back when it starts, moving what it had to `WATCH_DIR/befor
 30 days later (`RESTORE_KEEP_DAYS` on the receiver; it may hold a profile deleted since); if the receiver
 was left running, `docker compose restart receiver`. On the all-in-one container (Unraid), stop it, run the restore
 with the same folders, and start it again. A backup from before #227 has no phone and watch data, and the receiver's
-is left as it is. Where the app can't write `WATCH_DIR/keys/`, the restore leaves the phone and watch data in
+is left as it is, but for a profile today's data and the backup give the same number to while they are two people: the
+receiver moves today's one's phone and watch data to `before-restore-<time>/` as it starts (a second restore before
+then still asks it to). Where the app can't write `WATCH_DIR/keys/`, the restore leaves the phone and watch data in
 `DATA_DIR/watch-restored-<time>/` and says how to move it in by hand; **Settings → Install → Backups** lists it beside the
 `before-restore-<time>/` folders, and the app deletes it 30 days after the restore too, or sooner with **Delete now**
 (the backup still has it).

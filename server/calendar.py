@@ -19,6 +19,8 @@ What a feed holds:
                  and nothing more unless they chose to show that one's words, whatever the feed's detail setting
   records requests (#1133, rec_requests.py)  waiting or extended, on the response date of the rule picked, all day:
                  "Sanguity records request" unless the person chose to show that one's words
+                 Show is each person's own choice for their own feed (#1194, words_for): theirs alone shows the
+                 words; every other member's, a Minimal one included, says only the generic words
   medication reminders (#162, med_reminders.py)  each time of day of each schedule line with Remind me on (#1094),
                  with its amounts in the full wording, as a recurring event (RRULE) in the line's own time zone (TZID, with a VTIMEZONE), ending on its until day or the day
                  the records say the medication stopped; listed while the feed's "meds" is on (the default)
@@ -173,6 +175,49 @@ def fetched(db, feed):
 
 
 # ---------------------------------------------------------------- dates a number of days, weeks or months on
+
+def words_for(body, created_by=None, created_name=None, changed_by=None):
+    """(#1194) Whose feeds a follow-up's or records request's words show in: each person who ticked Show for their own
+    feed (its show_for, [{id, name}]), never another member's. One ticked before who ticked was kept (show alone) is
+    its author's (created_by, created_name) while nobody else has saved it since (changed_by NULL or the author: someone
+    else may have been the one who ticked it, so then it's no one's until someone ticks it again); one put back from an
+    export has no author, so no one's either. -> [{id, name}]"""
+    if isinstance(body.get("show_for"), list):
+        return [p for p in body["show_for"] if isinstance(p, dict) and p.get("id") is not None]
+    if not body.get("show"):
+        return []
+    if body.get("show_by") is not None:   # (as this was kept for a while before it became a list)
+        return [{"id": body["show_by"], "name": body.get("show_name")}]
+    if created_by is not None and changed_by in (None, created_by):
+        return [{"id": created_by, "name": created_name}]
+    return []
+
+
+def keep_words_choice(db, pid, who, body, was=None):
+    """(#1194) body's show_for from a save by who, was the one before (its show_for as words_for gives it). body["show"]
+    is who's own choice for who's own feed alone: True or False adds or ends theirs, absent (None) keeps it as it was,
+    so a save that sends back what the records list (Mark done) changes no one's. Other people's choices stay while
+    they can still view the profile (a member whose account isn't disabled), never handed to who; an owner's
+    show_others False ends them all (an owner can end anyone's, a chooser since made a viewer can't save). -> body"""
+    mine = body.pop("show", None)
+    end_others = body.pop("show_others", None) is False
+    for k in ("show_by", "show_name"):
+        body.pop(k, None)
+    before = words_for(was or {})
+    others = [p for p in before if p["id"] != who["id"]]
+    if others:
+        can = {r[0] for r in db.execute(
+            """SELECT m.user_id FROM memberships m JOIN users u ON u.id = m.user_id
+               WHERE m.profile_id=? AND u.disabled=0""", (pid,))}
+        others = [p for p in others if p["id"] in can]
+    if others and end_others and db.execute("SELECT 1 FROM memberships WHERE user_id=? AND profile_id=? AND role='owner'",
+                                            (who["id"], pid)).fetchone():
+        others = []
+    if mine is None:
+        mine = any(p["id"] == who["id"] for p in before)
+    body["show_for"] = others + ([{"id": who["id"], "name": who["username"]}] if mine else [])
+    return body
+
 
 def add_months(d, n):
     """d (a date) n calendar months on: the same day of the month, or that month's last day where it has fewer (Jan 31
@@ -417,12 +462,14 @@ def build(db, feed, base_url, now=None):
             event(e["ident"], e["summary"], desc, None, None, False, when=e["lines"])
 
     # (#1138) follow-ups not done, on their day: "Sanguity follow-up" unless the person chose to show that one's words;
-    # (#1133) records requests waiting, on the day the rule picked gives for a response, worded the same way
+    # (#1133) records requests waiting, on the day the rule picked gives for a response, worded the same way; the words
+    # only in the feed of the person who chose them (#1194, words_for)
     from . import followups, rec_requests
-    for e in followups.feed_events(db, pid):
+    whose = feed["user_id"] if "user_id" in feed.keys() else None   # (a feed of no one's: no one's words, feed_events)
+    for e in followups.feed_events(db, pid, whose):
         desc = ("You noted this follow-up in Sanguity." if e["words"] else "A follow-up you noted. Details are in Sanguity.") + f"\nOpen Sanguity: {link}"
         event(e["ident"], e["summary"], desc, e["day"], e["day"] + timedelta(days=1), True)
-    for e in rec_requests.feed_events(db, pid):
+    for e in rec_requests.feed_events(db, pid, whose):
         desc = "The response date of the rule you picked for a records request. Details are in Sanguity." + f"\nOpen Sanguity: {link}"
         event(e["ident"], e["summary"], desc, e["day"], e["day"] + timedelta(days=1), True)
 

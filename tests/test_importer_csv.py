@@ -153,6 +153,19 @@ class Shape(unittest.TestCase):
         self.assertEqual((up["n"], up["txt"]), (0, [["2025-03-14T12:00:00", "Negative"]]))
 
 
+class EveryTextResult(Written):
+    def test_more_than_fifty_text_results_of_a_test_are_all_kept(self):   # #1190
+        """60 weekly "Negative" results of one test: all 60 kept, oldest first (the latest 50 alone left 10 out of Labs
+        with no word of it, and counted as new when uploaded again)."""
+        from datetime import date, timedelta
+        days = [(date(2020, 1, 1) + timedelta(weeks=n)).isoformat() for n in range(60)]
+        files = self.write("dipsticks.csv", "Date,Test,Result,Units,Reference Range,Flag,Panel\n"
+                           + "".join(f"{d},Urine Ketones,Negative,,,,Urinalysis\n" for d in days))
+        up = series(csv_labs.parse(files)["data"], "Urine Ketones")
+        self.assertEqual(len(up["txt"]), 60)
+        self.assertEqual([t[0][:10] for t in up["txt"]], days)
+
+
 class Values(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

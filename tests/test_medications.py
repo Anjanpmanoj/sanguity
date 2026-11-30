@@ -54,6 +54,40 @@ class Rules(unittest.TestCase):
         self.assertEqual(medications.med_key("Examplo acid 400 mg"), "examplo acid")
         self.assertEqual(medications.med_key("Examplomab"), "examplomab")
 
+    def test_names_apart_after_a_digit_and_combinations_apart(self):   # #1191
+        """Vitamin B12 and Vitamin B6 (names differing after a digit) are two medications, as are a drug and its
+        combination product; a name starting with a form word (Potassium chloride) groups its strengths as one."""
+        k = medications.med_key
+        for a, b in (("Vitamin B12 1000 mcg tablet", "Vitamin B6 50 mg tablet"), ("Vitamin D3 2000 unit capsule", "Vitamin D2 50000 unit capsule"),
+                     ("Coenzyme Q10 100 mg", "Coenzyme 100 mg"), ("Omega-3 1000 mg", "Omega-6"),
+                     ("Amlodipine 5 mg tablet", "Amlodipine 5 mg-benazepril 20 mg capsule"),
+                     ("Acetaminophen 325 MG Oral Tablet", "Acetaminophen 325 MG / Oxycodone Hydrochloride 5 MG Oral Tablet"),
+                     ("Losartan 50 mg", "Losartan 50 mg-hydrochlorothiazide 12.5 mg")):
+            self.assertNotEqual(k(a), k(b), (a, b))
+        for a, b in (("Vitamin B12 1000 mcg tablet", "VITAMIN B-12 500MCG TAB"), ("Potassium chloride ER 20 mEq tablet", "Potassium chloride ER 10 mEq tablet"),
+                     ("Amlodipine 5 mg-benazepril 20 mg capsule", "Amlodipine-benazepril 5-20 mg capsule"), ("Insulin glargine 100 unit/mL", "Insulin glargine"),
+                     ("Losartan potassium 50 mg", "Losartan 100 mg tablet"), ("Humalog Mix 75/25", "Humalog Mix 50/50"), ("5-fluorouracil cream", "5-Fluorouracil 5% cream"),
+                     # a unit's denominator isn't a second ingredient (RxNorm names)
+                     ("albuterol 0.09 MG/ACTUAT Metered Dose Inhaler", "Albuterol 90 mcg inhaler"),
+                     ("fluticasone propionate 0.05 MG/ACTUAT Nasal Spray", "Fluticasone propionate 50 mcg nasal spray"),
+                     ("fentanyl 0.025 MG/HR Transdermal System", "Fentanyl 25 mcg/hr patch"),
+                     ("Fluticasone-salmeterol 250-50 mcg/dose inhaler", "fluticasone-salmeterol"),
+                     ("Amoxicillin 250 MG/5ML Oral Suspension", "Amoxicillin 500 mg capsule"),
+                     ("mupirocin 20 MG/G Topical Ointment 22 g", "Mupirocin 2% ointment"),
+                     ("hydrocortisone 10 MG/G topical cream 30 g tube", "hydrocortisone 10 MG/G Topical Cream")):
+            self.assertEqual(k(a), k(b), (a, b))
+        self.assertEqual([k(n) for n in ("Vitamin B12 1000 mcg tablet", "Potassium chloride ER 20 mEq tablet", "Sodium chloride 0.9% nasal spray",
+                                         "Amlodipine 5 mg-benazepril 20 mg capsule", "Oral rehydration salts")],
+                         ["vitamin b12", "potassium chloride", "sodium chloride", "amlodipine-benazepril", "oral rehydration salts"])
+        data = records_of(*[med(i, "2025-01-10" if i < 4 else "2025-02-01", t, status="Active") for i, t in enumerate((
+            "Vitamin B12 1000 mcg tablet", "Amlodipine 5 mg tablet", "Potassium chloride ER 20 mEq tablet",
+            "Fictorin 5 mg tablet", "Vitamin B6 50 mg tablet", "Amlodipine 5 mg-benazepril 20 mg capsule", "Potassium chloride ER 10 mEq tablet"))])
+        meds = medications.history(data)
+        self.assertEqual(sorted((m["name"], len(m["spans"]), m["spans"][-1]["open"], len(m["changes"])) for m in meds),
+                         [("Amlodipine 5 mg tablet", 1, True, 0), ("Amlodipine 5 mg-benazepril 20 mg capsule", 1, True, 0), ("Fictorin 5 mg tablet", 1, True, 0),
+                          ("Potassium chloride ER 10 mEq tablet", 2, True, 1), ("Vitamin B12 1000 mcg tablet", 1, True, 0), ("Vitamin B6 50 mg tablet", 1, True, 0)],
+                         "each current; potassium chloride's strength a dose change")
+
     def test_start_dose_change_and_stop_as_spans_with_fills_marked(self):
         data = records_of(
             med(1, "2025-02-03T09:00:00", "Fictorin 5 mg tablet", instructions="Take 1 tablet daily", status="Active",
@@ -78,6 +112,21 @@ class Rules(unittest.TestCase):
                                          "to": "Fictorin 10 mg tablet · Take 1 tablet daily", "id": 2}])
         self.assertEqual([(f["t"], f["id"], f["pharmacy"], f["supply"]) for f in m["fills"]],
                          [("2025-02-05", 4, None, 30), ("2025-05-14", 5, "Corner Pharmacy", 90)])
+
+    def test_a_supply_of_thousands_of_digits_is_none(self):
+        """(#1186) a fill's supply written as 5,000 digits (in daysSupply, or its sub's "-day supply") made its profile's
+        records answer 500 until the import was undone: int() refuses more than 4,300 digits. And "²", which isdigit()
+        passes and int() refuses. At most 4 digits are read. And 1e999, which json reads as infinity and writes as Infinity."""
+        rx = [fill(1, "2025-02-05T17:00:00", "FICTORIN 5MG TAB", sub="Pharmacy fill · " + "9" * 5000 + "-day supply"),
+              fill(2, "2025-03-05T17:00:00", "FICTORIN 5MG TAB", sub="Pharmacy fill · 9999-day supply"),
+              fill(3, "2025-04-05T17:00:00", "FICTORIN 5MG TAB"), fill(4, "2025-05-05T17:00:00", "FICTORIN 5MG TAB"),
+              fill(5, "2025-06-05T17:00:00", "FICTORIN 5MG TAB"), fill(6, "2025-07-05T17:00:00", "FICTORIN 5MG TAB")]
+        data = records_of(med(9, "2025-02-01T09:00:00", "Fictorin 5 mg tablet", status="Active"), rx=rx)
+        data["details"].update({"3": {"type": "claim", "daysSupply": "9" * 5000}, "4": {"type": "claim", "daysSupply": "\u00b2"},
+                                "5": {"type": "claim", "daysSupply": " 30 "}, "6": {"type": "claim", "daysSupply": 1e999}})
+        (m,) = medications.history(data)
+        self.assertEqual([(f["id"], f["supply"]) for f in m["fills"]], [(1, None), (2, 9999), (3, None), (4, None), (5, 30), (6, None)])
+        self.assertIsNone(medications.SUPPLY.search("9" * 5000 + "-day supply"))   # the FHIR export's too
 
     def test_no_end_in_the_records_is_open(self):
         (m,) = medications.history(records_of(med(1, "2026-01-10", "Examplomab 10 mg", instructions="Once daily", status="Active")))
@@ -597,6 +646,202 @@ class InTheRecords(unittest.TestCase):
         finally:
             db.close()
 
+    def test_a_stop_stays_on_the_listing_it_was_made_on(self):   # #1191
+        """Stopped taking on a medication of the records, and records that list it again later (prescribed again): the
+        stop stays on the day it was made, with its reason, and the later listing is a new time it's taken, current
+        (the visit summary, the schedule), not stopped on its own day. Stopping the later listing keeps the first stop;
+        Undo puts it back as it was; Started again and stopped after it, each time its own."""
+        import io, zipfile
+        from datetime import date
+        from server import med_log, profiles, summary
+        db = dbm.connect()
+        uid = db.execute("SELECT id FROM users WHERE username='robin'").fetchone()[0]
+        pid = profiles.create_profile(db, "A stop stays (fictional)", owner_id=uid)
+        db.close()
+        p = f"/api/profiles/{pid}"
+
+        def store(*rows):
+            db = dbm.connect()
+            with dbm.transaction(db):
+                for (iid,) in db.execute("SELECT id FROM imports WHERE profile_id=?", (pid,)).fetchall():
+                    records.drop(db, pid, [iid])
+                records.store(db, pid, records_of(*rows), "connection:9", fmt="fhir")
+            db.close()
+
+        def med_now():
+            (m,) = self.c.get(p + "/data").json()["medications"]
+            return m
+
+        def spans(m):
+            return [(s["from"], s["to"], s["stopped"], s.get("reason"), s["dose"]) for s in m["spans"]]
+        FIRST = med("a", "2025-01-10T08:00:00", "Fictorin 10 mg tablet", instructions="Once daily", status="Active", src="Fictional clinic")
+        store(FIRST)
+        key = med_now()["key"]
+        r = self.c.post(p + "/medications/stopped", headers=H, json={"key": key, "day": "2025-06-01", "reason": "cough"})
+        self.assertEqual(r.status_code, 200, r.text)
+        for later in (med("b", "2026-02-01T08:00:00", "Fictorin 20 mg tablet", instructions="Once daily", status="Active", src="Fictional clinic"),
+                      med("b", "2026-02-01T08:00:00", "Fictorin 10 mg tablet", instructions="Once daily with water", status="Active", src="Fictional clinic")):
+            store(FIRST, later)
+            m = med_now()
+            self.assertEqual(spans(m), [("2025-01-10", "2025-06-01", True, "cough", "Once daily"),
+                                        ("2026-02-01", None, False, None, later[1]["instructions"])], later[0]["title"])
+            self.assertEqual((m["stop"], m["spans"][-1]["title"]), (None, later[0]["title"]))
+            self.assertEqual([x["name"] for x in summary._medications(self.c.get(p + "/data").json(), "2026-11-29")], [later[0]["title"]],
+                             "prescribed again: current")
+            self.assertEqual(medications.gaps(m), [("2025-06-02", "2026-01-31")])
+            r = self.c.get(p + "/export?format=fhir")
+            self.assertEqual(r.status_code, 200, r.text[:300])
+            z = zipfile.ZipFile(io.BytesIO(r.content))
+            bundle = json.loads(z.read(next(n for n in z.namelist() if n.endswith(".json"))))
+            self.assertEqual(sorted((x["medicationCodeableConcept"]["text"], x["status"], x["effectivePeriod"].get("end", "")[:10],
+                                     [c.get("text") for c in x.get("statusReason") or []])
+                                    for x in (e["resource"] for e in bundle["entry"]) if x["resourceType"] == "MedicationStatement"),
+                             sorted([("Fictorin 10 mg tablet", "stopped", "2025-06-01", ["cough"]), (later[0]["title"], "active", "", [])]),
+                             "the FHIR export: the stop on the listing it was made on, the later listing active")
+            lines = [{"times": ["09:00"], "days": ["mo", "tu", "we", "th", "fr", "sa", "su"], "from": "2025-01-01"}]
+            self.assertEqual([len(med_log.scheduled(lines, date.fromisoformat(d), m.get("stop"), medications.gaps(m))) for d in ("2025-09-01", "2026-03-01")],
+                             [0, 1], "no dose between, doses again from the later listing")
+        # stopping the later listing too: the first stop kept, each with its own day and reason; Undo
+        r = self.c.post(p + "/medications/stopped", headers=H, json={"key": key, "day": "2026-05-01", "reason": "rash"})
+        self.assertEqual(r.status_code, 200, r.text)
+        was = r.json()["was"]
+        self.assertEqual(spans(med_now()), [("2025-01-10", "2025-06-01", True, "cough", "Once daily"),
+                                            ("2026-02-01", "2026-05-01", True, "rash", "Once daily with water")])
+        self.assertEqual(med_now()["stop"], "2026-05-01")
+        self.assertEqual(self.c.put(p + "/medications/taking", headers=H, json={"key": key, "was": was}).status_code, 200)
+        self.assertEqual(spans(med_now())[-1], ("2026-02-01", None, False, None, "Once daily with water"))
+        # Started again after both, then stopped: each time its own
+        self.assertEqual(self.c.post(p + "/medications/stopped", headers=H, json={"key": key, "day": "2026-05-01"}).status_code, 200)
+        self.assertEqual(self.c.post(p + "/medications/again", headers=H, json={"key": key, "day": "2026-07-01"}).status_code, 200)
+        self.assertEqual(self.c.post(p + "/medications/stopped", headers=H, json={"key": key, "day": "2026-08-01", "reason": "done"}).status_code, 200)
+        self.assertEqual([(s[0], s[1], s[3]) for s in spans(med_now())], [("2025-01-10", "2025-06-01", "cough"), ("2026-02-01", "2026-05-01", None),
+                                                                         ("2026-07-01", "2026-08-01", "done")])
+        db = dbm.connect()
+        try:
+            profiles.delete_profile(db, pid)
+        finally:
+            db.close()
+
+    def test_marks_kept_by_a_key_from_before_keyed_again(self):   # #1191
+        """A reminder, a dose and Stopped taking saved when Vitamin B12 and B6 shared the key "vitamin b" (B6 its newest
+        listing, its name), and a change kept by a name starting with a form word ("potassium chloride er 20 meq
+        tablet"): once, at start-up, each is keyed as its medication is now; again, nothing changes. An export from
+        before is keyed the same way as it's loaded (export.restore: medications.rekeyed)."""
+        from server import crypto, edits, med_log, med_reminders, profiles
+        db = dbm.connect()
+        uid = db.execute("SELECT id FROM users WHERE username='robin'").fetchone()[0]
+        pid = profiles.create_profile(db, "Keys from before (fictional)", owner_id=uid)
+        with dbm.transaction(db):
+            records.store(db, pid, records_of(med("a", "2026-01-10T08:00:00", "Vitamin B12 1000 mcg tablet", status="Active"),
+                                              med("b", "2026-02-01T08:00:00", "Vitamin B6 50 mg tablet", status="Active"),
+                                              med("c", "2026-02-01T08:00:00", "Potassium chloride ER 20 mEq tablet", status="Active")), "upload")
+        db.close()
+        p = f"/api/profiles/{pid}"
+        r = self.c.post(p + "/medications/reminders", headers=H, json={"med": "vitamin b6", "times": ["08:00"], "days": ["mo"], "start": "2026-11-01", "tz": "UTC"})
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertEqual(self.c.post(p + "/medications/doses", headers=H, json={"med": "vitamin b6", "t": "2026-11-02T08:00", "status": "taken"}).status_code, 201)
+        self.assertEqual(self.c.post(p + "/medications/stopped", headers=H, json={"key": "vitamin b6", "day": "2026-11-10"}).status_code, 200)
+        self.assertEqual(self.c.put(p + "/medications/hidden", headers=H, json={"key": "potassium chloride", "hidden": True}).status_code, 200)
+
+        def keys():
+            db = dbm.connect()
+            try:
+                return sorted((t, json.loads(crypto.dec(b)).get("med") or json.loads(crypto.dec(b)).get("key"))
+                              for t in ("med_reminders", "med_doses", "med_entries") for (b,) in db.execute(f"SELECT body FROM {t} WHERE profile_id=?", (pid,)))
+            finally:
+                db.close()
+        now = keys()
+        self.assertEqual(now, [("med_doses", "vitamin b6"), ("med_entries", "potassium chloride"), ("med_entries", "vitamin b6"), ("med_reminders", "vitamin b6")])
+        old = {"vitamin b6": "vitamin b", "potassium chloride": "potassium chloride er 20 meq tablet"}
+        db = dbm.connect()
+        with dbm.transaction(db):   # as saved before #1191
+            for t, field, enc in (("med_reminders", "med", med_reminders._enc), ("med_doses", "med", med_log._enc), ("med_entries", "key", medications._enc)):
+                for i, b in db.execute(f"SELECT id, body FROM {t} WHERE profile_id=?", (pid,)).fetchall():
+                    b = json.loads(crypto.dec(b))
+                    db.execute(f"UPDATE {t} SET body=? WHERE id=?", (enc({**b, field: old[b[field]]}), i))
+            dbm.meta_set(db, medications.OLD_KEYS, None)
+        try:
+            self.assertEqual(sorted(m["key"] for m in self.c.get(p + "/data").json()["medications"]), ["vitamin b12", "vitamin b6"])
+            self.assertEqual(medications.rekeyed(records.assemble(db, pid)), {"vitamin b": "vitamin b6", "potassium chloride er 20 meq tablet": "potassium chloride"})
+            self.assertGreaterEqual(medications.rekey_old(db), 1)
+            self.assertEqual(keys(), now, "keyed as the medications are now")
+            self.assertEqual(dbm.meta_get(db, medications.OLD_KEYS), "done")
+            self.assertEqual(medications.rekey_old(db), 0, "once")
+            d = self.c.get(p + "/data").json()
+            self.assertEqual([(m["key"], m["stop"]) for m in d["medications"]], [("vitamin b12", None), ("vitamin b6", "2026-11-10")])
+            self.assertEqual([h["key"] for h in d["hiddenMeds"]], ["potassium chloride"])
+            # an export from before, loaded: its marks keyed as its records' medications are now
+            from server import export
+            two = profiles.create_profile(db, "An export from before (fictional)", owner_id=uid)
+            data = {**records_of(med("a", "2026-01-10T08:00:00", "Vitamin B12 1000 mcg tablet", status="Active"),
+                                 med("b", "2026-02-01T08:00:00", "Vitamin B6 50 mg tablet", status="Active")),
+                    "doses": [{"med": "vitamin b", "name": "Vitamin B6 50 mg tablet", "t": "2026-11-02T08:00", "status": "taken"}],
+                    "medEntries": [{"key": "vitamin b", "stop": "2026-11-10", "status": "Stopped"}]}
+            with dbm.transaction(db):
+                export.restore(db, two, data, lambda name: None, [])
+            self.assertEqual([medications.get(db, two, x["id"])["key"] for x in medications.listing(db, two)], ["vitamin b6"])
+            self.assertEqual([x["med"] for x in med_log.listing(db, two)], ["vitamin b6"])
+            profiles.delete_profile(db, two)
+            # ...its records as its renames have them: a dose kept by the renamed title's key from before
+            three = profiles.create_profile(db, "An export from before, renamed (fictional)", owner_id=uid)
+            data = {**records_of(med("a", "2026-01-10T08:00:00", "Pyridoxine 50 mg tablet", status="Active")),
+                    "doses": [{"med": "vitamin b", "name": "Vitamin B6 50 mg tablet", "t": "2026-11-02T08:00", "status": "taken"}]}
+            data["corrections"] = {"edits": [{"action": "rename", "key": edits.key_of(data["events"][0]),
+                                              "value": {"title": "Vitamin B6 50 mg tablet", "was": {"title": "Pyridoxine 50 mg tablet"}}}]}
+            with dbm.transaction(db):
+                export.restore(db, three, data, lambda name: None, [])
+            self.assertEqual([x["med"] for x in med_log.listing(db, three)], ["vitamin b6"], "keyed as the renamed medication is now")
+            profiles.delete_profile(db, three)
+        finally:
+            profiles.delete_profile(db, pid)
+            db.close()
+
+    def test_undo_of_removing_your_own_keeps_its_times_started_again(self):   # #1191
+        """Removing your own medication that was stopped and started again (taken now), then Undo: it comes back with
+        the times it was started again, current as it was, not stopped at its first stop."""
+        from server import profiles
+        db = dbm.connect()
+        uid = db.execute("SELECT id FROM users WHERE username='robin'").fetchone()[0]
+        pid = profiles.create_profile(db, "Undo keeps again (fictional)", owner_id=uid)
+        db.close()
+        p = f"/api/profiles/{pid}"
+        r = self.c.post(p + "/medications/own", headers=H, json={"name": "Calmora", "dose": "1 tablet", "start": "2025-01-10", "status": "Active"})
+        self.assertEqual(r.status_code, 201, r.text)
+        key = r.json()["key"]
+        for path, body in (("stopped", {"day": "2025-03-01", "reason": "stomach"}), ("again", {"day": "2025-04-01"}),
+                           ("stopped", {"day": "2025-05-01"}), ("again", {"day": "2025-06-01"})):
+            self.assertEqual(self.c.post(f"{p}/medications/{path}", headers=H, json={"key": key, **body}).status_code, 200, path)
+
+        def spans():
+            (m,) = self.c.get(p + "/data").json()["medications"]
+            return [(s["from"], s["to"], s["open"]) for s in m["spans"]]
+        before = spans()
+        self.assertEqual(before, [("2025-01-10", "2025-03-01", False), ("2025-04-01", "2025-05-01", False), ("2025-06-01", None, True)])
+        (eid,) = [x["id"] for x in self.c.get(p + "/medications/entries").json()["entries"]]
+        r = self.c.delete(f"{p}/medications/own/{eid}", headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        gone = r.json()["removed"]
+        self.assertEqual(len(gone["again"]), 2)
+        r = self.c.post(p + "/medications/own", headers=H, json=gone)   # Undo, as medmine.js posts it
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertEqual(spans(), before, "back with the times it was started again, taken now")
+        (row,) = self.c.get(p + "/medications/entries").json()["entries"]
+        self.assertEqual(row["again"], gone["again"])
+        # what isn't a time it was started again is refused; a new entry (no key) takes none
+        db = dbm.connect()
+        with dbm.transaction(db):
+            db.execute("DELETE FROM med_entries WHERE profile_id=?", (pid,))
+        db.close()
+        self.assertEqual(self.c.post(p + "/medications/own", headers=H, json={**gone, "again": [{"from": "2025-04-01", "to": "2025-03-01"}]}).status_code, 400)
+        r = self.c.post(p + "/medications/own", headers=H, json={k: v for k, v in gone.items() if k != "key"})
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertNotIn("again", self.c.get(p + "/medications/entries").json()["entries"][0], "only an Undo brings them")
+        db = dbm.connect()
+        try:
+            profiles.delete_profile(db, pid)
+        finally:
+            db.close()
+
     def test_the_days_between_the_times_it_was_taken(self):   # #1161
         """Started again after it stopped: the days between give no dose. Its schedule's counts don't take them as
         missed, the doses a day gives are none on them, the calendar feed starts its event on the day it was started
@@ -654,8 +899,8 @@ class InTheRecords(unittest.TestCase):
         - Lisinopril renamed Zestril (#921's case): Zestril takes the reminder and the side effect, its fill (still
           "LISINOPRIL") a medication of fills alone; the feed still has the reminder.
         - Zestril, another clinic's listing of it, renamed Lisinopril: one medication, Zestril's reminder with it.
-        - Vitamin B6 renamed Pyridoxine (B6 and B12 shared the key "vitamin b", named for B6, its newest listing):
-          two medications, the reminder with Pyridoxine, B12 alone under "vitamin b".
+        - Fictorin 10 mg renamed Placebex (it and Fictorin 5 mg shared the key "fictorin", named for 10 mg, its newest
+          listing): two medications, the reminder with Placebex, Fictorin 5 mg alone under "fictorin".
         - Lisinopril renamed Zestril, then back: the reminder back on Lisinopril, and Undo leaves it there."""
         from datetime import date
         from server import journal, med_reminders
@@ -696,7 +941,7 @@ class InTheRecords(unittest.TestCase):
         def clean(*iids):
             db = dbm.connect()
             with dbm.transaction(db):
-                for t in ("edits", "med_reminders", "journal"):
+                for t in ("edits", "med_reminders", "journal", "med_entries"):
                     db.execute(f"DELETE FROM {t}")
                 records.drop(db, self.pid, list(iids))
             db.close()
@@ -732,18 +977,46 @@ class InTheRecords(unittest.TestCase):
         finally:
             clean(iid)
 
-        # Vitamin B6 renamed Pyridoxine, to tell it from B12
-        iid = store(med("a", "2026-01-10T08:00:00", "Vitamin B12 1000 mcg tablet", instructions="One daily", status="Active"),
-                    med("b", "2026-03-01T08:00:00", "Vitamin B6 50 mg tablet", instructions="One daily", status="Active"))
+        # Fictorin 10 mg (another drug, listed by mistake under that name) renamed Placebex, to tell it from Fictorin 5 mg
+        iid = store(med("a", "2026-01-10T08:00:00", "Fictorin 5 mg tablet", instructions="One daily", status="Active"),
+                    med("b", "2026-03-01T08:00:00", "Fictorin 10 mg tablet", instructions="One daily", status="Active"))
         try:
-            remind("vitamin b")
+            remind("fictorin")
             before = state()
-            self.assertEqual(before[0], [("vitamin b", "Vitamin B6 50 mg tablet", 2, 0)])
-            edit = rename("Vitamin B6 50 mg tablet", "Pyridoxine 50 mg tablet")
-            self.assertEqual(state()[:3], ([("pyridoxine", "Pyridoxine 50 mg tablet", 1, 0), ("vitamin b", "Vitamin B12 1000 mcg tablet", 1, 0)],
-                                           ["pyridoxine"], 1), "split, the reminder with the one it was set on, by its name")
+            self.assertEqual(before[0], [("fictorin", "Fictorin 10 mg tablet", 2, 0)])
+            edit = rename("Fictorin 10 mg tablet", "Placebex 10 mg tablet")
+            self.assertEqual(state()[:3], ([("fictorin", "Fictorin 5 mg tablet", 1, 0), ("placebex", "Placebex 10 mg tablet", 1, 0)],
+                                           ["placebex"], 1), "split, the reminder with the one it was set on, by its name")
             undo(edit)
             self.assertEqual(state(), before)
+        finally:
+            clean(iid)
+
+        # (#1191) Zestril marked stopped, and Zestril hidden, renamed Lisinopril: the stop and the hiding go with it
+        iid = store(med("a", "2025-01-10T08:00:00", "Zestril 10 mg tablet", instructions="One tablet daily", status="Active"))
+        try:
+            remind("zestril")
+            r = self.c.post(f"/api/profiles/{self.pid}/medications/stopped", headers=H, json={"key": "zestril", "day": "2025-06-01", "reason": "cough"})
+            self.assertEqual(r.status_code, 200, r.text)
+
+            def taken():
+                d = self.data()
+                return ([(m["key"], m["stop"], m["spans"][-1].get("reason")) for m in d.get("medications") or []], [h["key"] for h in d.get("hiddenMeds") or []],
+                        sorted((x["key"], x.get("stop")) for x in self.c.get(f"/api/profiles/{self.pid}/medications/entries").json()["entries"]))
+            before = taken()
+            self.assertEqual(before, ([("zestril", "2025-06-01", "cough")], [], [("zestril", "2025-06-01")]))
+            edit = rename("Zestril 10 mg tablet", "Lisinopril 10 mg tablet")
+            self.assertEqual(taken(), ([("lisinopril", "2025-06-01", "cough")], [], [("lisinopril", "2025-06-01")]), "still stopped, under its new key")
+            self.assertEqual(sorted(r["med"] for r in self.data()["reminders"]), ["lisinopril"])
+            undo(edit)
+            self.assertEqual(taken(), before, "undone: the stop back on Zestril")
+            r = self.c.put(f"/api/profiles/{self.pid}/medications/hidden", headers=H, json={"key": "zestril", "hidden": True})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(taken()[:2], ([], ["zestril"]))
+            edit = rename("Zestril 10 mg tablet", "Lisinopril 10 mg tablet")
+            self.assertEqual(taken()[:2], ([], ["lisinopril"]), "still hidden")
+            undo(edit)
+            self.assertEqual(taken()[:2], ([], ["zestril"]))
         finally:
             clean(iid)
 

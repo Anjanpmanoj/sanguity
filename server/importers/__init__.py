@@ -15,7 +15,7 @@ every time the same source data is parsed and unique within one parse's output.
 
 Standard library only here, so build.py can import common.py through this package.
 """
-import collections, importlib, logging, os, pkgutil, re
+import collections, importlib, logging, math, os, pkgutil, re
 
 log = logging.getLogger("sanguity.importers")
 
@@ -25,6 +25,12 @@ NOT_IMPORTERS = {"common"}   # modules in this package that hold shared code, no
 REQUIRED_KEYS = {"events": list, "details": dict, "labs": list, "costs": list}
 OPTIONAL_KEYS = {"upcoming": list, "problems": list, "milestones": list, "clinicWeights": list, "outOfPocket": dict,
                  "watch": dict}   # a daily watch summary (watch_store.py), saved apart from the records
+# (#1186) an event's title, a lab series' name and its unit, at most: no record has a longer one, and what's put
+# together from the records each time they change (encounters.tidy, the lab pages) needn't read megabytes of one
+MAX_NAME = 4096
+# ... and any other text a record holds (a visit's sub, a letter's body, a detail's fields), at most: the longest a
+# portal writes is a note of some kilobytes, and what the child sends back is unpickled whole in the server
+MAX_TEXT = 1024 ** 2
 
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]*$")
@@ -163,6 +169,8 @@ def check(out, files=None):
         if not isinstance(e, dict) or any(k not in e for k in ("id", "t", "k", "title")):
             p.append(f"event {i} needs id, t, k and title")
             continue
+        if len(str(e["title"])) > MAX_NAME:
+            p.append(f"event {e['id']!r}: its title is longer than {MAX_NAME:,} characters")
         if e["id"] in ids:
             p.append(f"event id {e['id']!r} is used twice")
         ids.add(e["id"])
@@ -179,10 +187,130 @@ def check(out, files=None):
         if not isinstance(s, dict) or "name" not in s or not isinstance(s.get("pts", []), list):
             p.append(f"lab series {i} needs a name and a pts list")
             continue
+        if len(str(s["name"])) > MAX_NAME or len(str(s.get("unit") or "")) > MAX_NAME:
+            p.append(f"lab series {i}: its name or unit is longer than {MAX_NAME:,} characters")
+            continue
         key_ok(f"lab series {s['name']!r}", s, lab_keys)
+    for k in data:   # any text, at any depth (walked, not recursed: a crafted file may nest deeply)
+        stack = [data[k]]
+        while stack:
+            x = stack.pop()
+            if isinstance(x, str):
+                if len(x) > MAX_TEXT:
+                    p.append(f"data[{k!r}] holds a text longer than {MAX_TEXT:,} characters")
+                    break
+            elif isinstance(x, float):   # 1e999 is read as infinity, and written as Infinity, which no browser reads
+                if not math.isfinite(x):
+                    p.append(f"data[{k!r}] holds a number too large to keep, or not a number")
+                    break
+            elif isinstance(x, dict):
+                stack += x.keys()
+                stack += x.values()
+            elif isinstance(x, (list, tuple)):
+                stack += x
     for k in ("problems", "upcoming"):   # entries may carry keys too, unique within their own list
         seen = set()
         for i, x in enumerate(data.get(k) or []):
             if isinstance(x, dict):
                 key_ok(f"{k} {i}", x, seen)
     return p
+
+
+# ------------------------------------------------------------------ read in a child process (server.sandbox, #1186)
+
+def read(found, name, files, cycle, money_out=None):
+    """What a job reads of an upload, run in a child process: the importer named (or the one match() picks), found(its
+    NAME) once it's picked, its parse (with cycle=True where cycle is and it READS_CYCLE; with money_out, the review's
+    reread, where it has MONEY_OUT, #1199) and check(), as plain values: {"importer", "problems"} with problems, else
+    {"importer", "tied" (NAMEs), "problems": [], "cycle" (whether it was asked to read cycle records), "data",
+    "warnings" (strings), "signs" (a MONEY_OUT importer's, a dict, or None)}; None when no importer recognises the
+    files."""
+    tied = []
+    if name:
+        mod = get(name)
+        if not mod:
+            raise ValueError(f"There's no importer called {name!r}.")
+    else:
+        hit = match(files)
+        mod, tied = hit["importer"], hit["tied"]
+        if not mod:
+            return None
+    found(mod.NAME)
+    reads = bool(cycle and getattr(mod, "READS_CYCLE", False))
+    money = money_out if getattr(mod, "MONEY_OUT", False) else None
+    out = mod.parse(files, cycle=True) if reads else mod.parse(files, money_out=money) if money else mod.parse(files)
+    problems = check(out, files)
+    if problems:
+        return {"importer": mod.NAME, "problems": problems[:5]}
+    _waves_apart(found, out["data"])
+    signs = out.get("signs") if getattr(mod, "MONEY_OUT", False) and isinstance(out.get("signs"), dict) else None
+    return {"importer": mod.NAME, "tied": [m.NAME for m in tied], "problems": [], "cycle": reads, "data": out["data"],
+            "warnings": [str(w) for w in out.get("warnings") or []], "signs": signs or None}
+
+
+def parse_with(found, name, files):
+    """The importer named's parse of files, run in a child process (sync's pull): {"data", "warnings" (strings)}."""
+    out = get(name).parse(files)
+    _waves_apart(found, out["data"])
+    return {"data": out["data"], "warnings": [str(w) for w in out.get("warnings") or []]}
+
+
+# Each ECG recording's samples are sent on their own, not in what read and parse_with return: a 30-second recording is
+# 15,360 numbers, about 132 KB of a pickle, so an export with some 485 of them (an ECG a day for 16 months) was past
+# what the child may send back at once (sandbox.MAX_RESULT) and refused. Sent as ecg.pack's bytes (gzipped JSON, a
+# few bytes a sample), one recording to a message, and kept so in the server (ecg.as_text: each unpacked only to check
+# it, as it comes): held as numbers, all of them at once, they took about 47 bytes a sample, so 100 crafted recordings
+# in a 1.3 MB upload raised the server by 800 MB. At most this many samples in all, about 4,000 such recordings (as
+# many as the 512 MB a result could be before MAX_RESULT, #1186), and at most MAX_WAVE_BYTES of them packed (a real
+# recording packs to about 48 KB: some 2,700 of them, past the 2,500 the child reads within its memory).
+MAX_WAVE_SAMPLES = 60_000_000
+MAX_WAVE_BYTES = 128 * 1024 * 1024
+_WAVE = "ecg_wave"
+
+
+def _waves_apart(send, data):
+    """In the child: data's watch summary's "ecg_waves" ({key: waveform}) sent a recording at a time, send((_WAVE, key,
+    ecg.pack(waveform))), and left as {} for in_child to fill again."""
+    from .. import ecg
+    watch = data.get("watch") if isinstance(data, dict) else None
+    waves = watch.get("ecg_waves") if isinstance(watch, dict) else None
+    if not isinstance(waves, dict) or not waves:
+        return
+    watch["ecg_waves"] = {}
+    while waves:
+        k, w = waves.popitem()   # (each let go of as it's sent)
+        send((_WAVE, k, ecg.pack(w)))
+
+
+def in_child(target, *args, found=None):
+    """sandbox.run of read or parse_with, as the server reads an upload or a pull: found(NAME) as read finds its
+    importer, and each ECG recording's samples it sent apart (_waves_apart) put back in its watch summary's
+    "ecg_waves", in the order they were in, packed (ecg.as_text; ecg.waveform reads one). Refused (sandbox.Refused)
+    past MAX_WAVE_SAMPLES or MAX_WAVE_BYTES."""
+    from .. import ecg, sandbox
+    waves, counted = {}, [0, 0]   # samples, packed bytes
+
+    def heard(message):
+        if isinstance(message, tuple) and len(message) == 3 and message[0] == _WAVE:
+            raw = message[2] if isinstance(message[2], bytes) else None
+            counted[1] += len(raw or b"")
+            if raw is None or counted[1] > MAX_WAVE_BYTES:
+                raise sandbox.Refused()
+            try:   # unpacked only to check it and count its samples, then let go (#1186)
+                w = ecg.unpack(raw)
+            except (OSError, EOFError, ValueError):
+                w = None
+            if w is None:
+                raise sandbox.Refused()
+            counted[0] += len(w["samples"])
+            del w
+            if counted[0] > MAX_WAVE_SAMPLES:
+                raise sandbox.Refused()
+            waves[message[1]] = ecg.as_text(raw)
+        elif found:
+            found(message)
+    out = sandbox.run(target, *args, on_message=heard)
+    watch = ((out or {}).get("data") or {}).get("watch") if isinstance(out, dict) else None
+    if waves and isinstance(watch, dict) and watch.get("ecg_waves") == {}:
+        watch["ecg_waves"] = dict(reversed(waves.items()))   # sent last first (popitem)
+    return out

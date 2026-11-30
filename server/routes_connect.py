@@ -26,19 +26,18 @@ Admins (vendor settings, option 1: each install registers its own app):
   DELETE /api/connect/sources/{id}                          remove one no profile is connected to
   POST   /api/connect/sources/{id}/test                     "Test this connection": read its discovery
 
-/connect/return itself is a static page (www/connect-return.html, served by nginx): the session cookie is
+/connect/return itself is a static page (www/connect-return.html, served by nginx, or main.py where the app serves www/): the session cookie is
 SameSite=Strict, so it isn't sent on the vendor's redirect, and the page posts what came back same-origin instead.
 """
-import os
 import urllib.parse
 from typing import Any, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from . import connections as conns, db as dbm, sync
-from .main import PAGE_CSP, WWW, _client_ip, admin, connected, get_db, need, user
+from .main import _client_ip, admin, connected, get_db, need, user
 
 router = APIRouter()   # the pages, when the app serves www/ itself; the API, refused while connected sources are off (#1096)
 api = APIRouter(dependencies=[Depends(connected)])
@@ -243,20 +242,5 @@ def test_source(cid: int, request: Request, s=Depends(admin), db=Depends(get_db)
 
 router.include_router(api)
 
-
-# ---------------------------------------------------------------- the pages, when the app serves www/ itself (development)
-
-if os.environ.get("SANGUITY_SERVE_STATIC") == "1":   # in Docker, nginx serves these (nginx.conf)
-    def _page(name, referrer=False):
-        headers = {"Cache-Control": "no-store", "Content-Security-Policy": PAGE_CSP}
-        if referrer:
-            headers["Referrer-Policy"] = "no-referrer"
-        return FileResponse(os.path.join(WWW, name), media_type="text/html", headers=headers)
-
-    @router.get("/connect/return", include_in_schema=False)
-    def return_page():
-        return _page("connect-return.html", referrer=True)
-
-    @router.get("/connect.html", include_in_schema=False)
-    def connect_page():
-        return _page("connect.html")
+# (#1188) its pages, /connect/return and the old /connect.html, are served with the others wherever the app serves www/
+# (main.py: development, and built-in HTTPS), as nginx.conf serves them

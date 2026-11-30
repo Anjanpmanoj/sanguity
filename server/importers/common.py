@@ -249,11 +249,102 @@ def stable_source(src):
     return src.split("#", 1)[0].strip() if isinstance(src, str) else ""
 
 
-TAG_RE = re.compile(r"<[^>]+>")
+# a tag; one never holds a "<" (#1186: "<[^>]+>" looked for the end of one from every "<", which 1 MB of them made
+# minutes, and took in what followed a stray "<" up to the next tag's end)
+TAG_RE = re.compile(r"<[^<>]+>")
 
 
 def strip_html(h):
     return html.unescape(TAG_RE.sub(" ", h or "")).replace("\xa0", " ")
+
+
+# ------------------------------------------------------------------ zips (#1186)
+# The zip-bomb rule, one for every zip: a file unpacked from a zip may be at most the server's UPLOAD_MAX_ZIP_RATIO
+# times its packed size (the zip's own size where that's smaller), once it's bigger than RATIO_FROM, counting what is
+# actually unpacked, not what its header says. uploads._unzip holds a zip that was sent to it; an importer that opens a
+# zip inside one (MyChart's visit-records/*.zip) to it too, through read_member: a 40 KB export whose inner zip held
+# 40 MB of "<a/>" deflated 1000:1 took 1 GB of the server's memory.
+RATIO_FROM = 1 << 20
+ZIP_RATIO = 200   # UPLOAD_MAX_ZIP_RATIO's default, where the server's settings aren't loaded (build.py)
+
+
+def zip_ratio():
+    """The ratio in force: the server's UPLOAD_MAX_ZIP_RATIO where its settings are loaded, else ZIP_RATIO. Looked up,
+    not imported, so build.py keeps to the standard library."""
+    import sys
+    config = sys.modules.get("server.config")
+    return config.setting("UPLOAD_MAX_ZIP_RATIO") if config else ZIP_RATIO
+
+
+def unpacks_too_far(n, info, zip_size, ratio=None):
+    """Whether n bytes unpacked so far from zip entry `info`, in a zip of zip_size bytes, break the zip-bomb rule."""
+    return n > RATIO_FROM and n > (ratio or zip_ratio()) * max(min(info.compress_size, zip_size), 1)
+
+
+def read_member(zf, info, zip_size, limit):
+    """Up to limit + 1 bytes of zip entry `info` (more than limit: too large, for the caller to say), read a piece at a
+    time; ValueError, in words, when it unpacks to more than the zip-bomb rule allows."""
+    out, n, ratio = [], 0, zip_ratio()
+    with zf.open(info) as f:
+        while n <= limit and (piece := f.read(min(1 << 20, limit + 1 - n))):
+            n += len(piece)
+            if unpacks_too_far(n, info, zip_size, ratio):
+                raise ValueError(f"{info.filename[:200]} unpacks to far more than its size: it looks like a zip bomb, "
+                                 "so it was left out.")
+            out.append(piece)
+    return b"".join(out)
+
+
+# ------------------------------------------------------------------ JSON read whole (#1186)
+# What an importer's JSON may take of the server's memory once loaded, by json_cost's estimate: a file is read into
+# Python objects whole, and 16 MB of "[]," (an 82 KB zip within the zip-bomb rule) took 437 MB. json_cost counts
+# what makes an object (a value after a "," or ":", a list or an object) at the most one takes, a Decimal's: it's
+# within a few percent for a file of numbers, and twice what FHIR as portals write it takes (30 MB of Observations
+# were 205 MB), so this is about 70 MB of FHIR. And the text: json.load holds the file as one string, then its
+# strings, each at 1, 2 or 4 bytes a character by the widest in it (one emoji in 64 MB of letters took 532 MB),
+# written as it is or escaped (\u0100 on, and a surrogate's \ud800 for one past U+FFFF).
+JSON_MEMORY = 512 * 1024 ** 2
+_WIDE = re.compile(rb"[\xc4-\xef]|\\u(?:0[1-9a-fA-F]|[1-9a-fA-F])")   # a character past U+00FF: 2 bytes a character
+_WIDEST = re.compile(rb"[\xf0-\xf4]|\\u[dD][89abAB]")   # ... past U+FFFF: 4
+
+
+def json_cost(path):
+    """An estimate of the memory json.load takes for the file at path, in bytes, at least what it takes; for an NDJSON
+    file, its lines together. The file is read a piece at a time."""
+    n, size, width = 0, 0, 1
+    with open(path, "rb") as f:
+        tail = b""   # an escape cut in two by a piece's end
+        while piece := f.read(1 << 20):
+            seen, tail = tail + piece, piece[-5:]
+            n += 128 * (piece.count(b",") + piece.count(b":")) + 64 * (piece.count(b"[") + piece.count(b"{"))
+            size += len(piece)
+            if width < 4 and _WIDEST.search(seen):
+                width = 4
+            elif width < 2 and _WIDE.search(seen):
+                width = 2
+    return n + 2 * width * size   # the file as one string, and the strings it holds
+
+
+class TooLarge(ValueError):
+    """A file refused before it's read, for the memory reading it would take (#1186): the whole upload's refusal."""
+
+
+def json_too_large(rel):
+    return TooLarge(f"{rel} would take more of the server's memory to read than a health record does (with the "
+                      f"JSON before it, over {JSON_MEMORY // 1024 ** 2} MB), so the upload was not read.")
+
+
+def load_json(path, rel, spent=None, **kw):
+    """The JSON file at path read whole (json.load, keyword arguments passed on), refused before it's read with
+    json_too_large when json_cost puts it over JSON_MEMORY: with spent (a list of one number, the estimate of what the
+    same parse read before), this file and those together. Every importer that reads a JSON file whole reads it here."""
+    cost = json_cost(path) + (spent[0] if spent else 0)
+    if cost > JSON_MEMORY:
+        raise json_too_large(rel)
+    if spent is not None:
+        spent[:] = [cost]
+    with open(path, encoding="utf-8-sig") as f:
+        return json.load(f, **kw)
 
 
 # ------------------------------------------------------------------ lab names
@@ -277,6 +368,13 @@ def lab_defs():
 def _panels():
     """{lower-case canonical name: its panel}, from lab-aliases.json's "panels" ({panel: [canonical names]})."""
     return {n.lower(): p for p, names in (_aliases_file().get("panels") or {}).items() for n in names}
+
+
+def text_results(txt, key=None):
+    """A lab series' text results ([time, value as reported]), oldest first: every one of them. (#1190) Each importer
+    kept only the latest 50, so older ones were left out of Labs with no word of it and counted as new on the next
+    upload of them."""
+    return sorted(txt or [], key=key)
 
 
 def lab_panel(name):

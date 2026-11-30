@@ -55,7 +55,8 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
 from . import common
-from .common import canonical_lab, comparator, range_edge, range_text, report_flag, unit_key
+from .common import (JSON_MEMORY, canonical_lab, comparator, json_cost, json_too_large, range_edge, range_text, report_flag,
+                     unit_key)
 
 NAME = "fhir"
 LABEL = "FHIR records (Apple Health, Blue Button, patient portals)"
@@ -206,11 +207,14 @@ def detect(files):
 
 def _load(files, warnings):
     """Every FHIR resource in the upload as (resource, relative path of the file it came from)."""
-    out, bad = [], []
+    out, bad, cost = [], [], 0
     for rel in sorted(files):
         if not _is_json_name(rel):
             continue
         path = files[rel]
+        cost += json_cost(path)   # each file is read whole, into objects (#1186)
+        if cost > JSON_MEMORY:
+            raise json_too_large(rel)
         if rel.lower().endswith((".ndjson", ".jsonl")):
             with open(path, encoding="utf-8-sig") as f:
                 skipped = 0
@@ -371,6 +375,27 @@ def status_of(x):
     return cap(x if isinstance(x, str) else text_of(x))
 
 
+# "Type/id" at the end of a full URL or a reference (before a "/_history/<version>"). Each is tried only where a run of
+# letters starts and takes the run whole (#1186: "[A-Za-z]+/" tried at every letter of a long one, which a 1 MB fullUrl
+# made minutes). A "/_history/" runs to the end, newlines and all: where "." stopped at one, every "Type/id/_history/"
+# before it was scanned to it, and "A/b/_history/" * 8,000 and a newline took seconds a reference
+_TAIL = re.compile(r"(?<![A-Za-z])([A-Za-z]++/[^/]++)$")
+_REF_TAIL = re.compile(r"(?<![A-Za-z])([A-Za-z]++/[^/]++)(?:/_history/.*)?$", re.S)
+
+
+def _paragraphs(div):
+    """The text of each <p>...</p> in a narrative, as re.findall("<p>(.*?)</p>", re.S) finds them, in time linear in
+    the narrative (#1186: that pattern looked for an end from every "<p>", which "<p>" * 66,666 made 26 seconds)."""
+    out, i = [], div.find("<p>")
+    while i >= 0:
+        j = div.find("</p>", i + 3)
+        if j < 0:
+            break
+        out.append(div[i + 3:j])
+        i = div.find("<p>", j + 4)
+    return out
+
+
 class Index:
     """Resolve references: "Type/id", "urn:uuid:..." full URLs, and contained resources ("#id")."""
 
@@ -381,7 +406,7 @@ class Index:
                 self.by[f"{r['resourceType']}/{r['id']}"] = r
             if r.get("_fullUrl"):
                 self.by[r["_fullUrl"]] = r
-                tail = re.search(r"([A-Za-z]+/[^/]+)$", r["_fullUrl"])
+                tail = _TAIL.search(r["_fullUrl"])
                 if tail:
                     self.by.setdefault(tail.group(1), r)
 
@@ -393,7 +418,7 @@ class Index:
             return next((c for c in owner.get("contained") or [] if c.get("id") == s[1:]), None)
         if s in self.by:
             return self.by[s]
-        m = re.search(r"([A-Za-z]+/[^/]+?)(?:/_history/.*)?$", s)
+        m = _REF_TAIL.search(s)
         return self.by.get(m.group(1)) if m else None
 
     def name(self, ref, owner=None):
@@ -1185,7 +1210,7 @@ def parse(files):
                 continue
             # #205: the narrative a record adds to its Encounter ("additional", not one generated from its elements): the
             # visit's note, and the procedures done there as a paragraph "Procedures: a; b" (Sanguity's export writes them so)
-            paras = [common.strip_html(x).strip() for x in re.findall(r"<p>(.*?)</p>", (r.get("text") or {}).get("div") or "", re.S)] \
+            paras = [common.strip_html(x).strip() for x in _paragraphs((r.get("text") or {}).get("div") or "")] \
                 if (r.get("text") or {}).get("status") == "additional" else []
             procs = [x for p in paras if p.startswith("Procedures: ") for x in p[len("Procedures: "):].split("; ") if x]
             note = "\n\n".join(p for p in paras if p and not p.startswith("Procedures: "))
@@ -1292,7 +1317,7 @@ def parse(files):
         series.append({"name": name, "unit": s["unit"], "panel": panel, "n": len(pts),
                        **({"loinc": s["loinc"]} if s["loinc"] else {}),
                        **({"key": f"loinc:{s['loinc']}"} if s["loinc"] else {"key": f"fhir:{s['code']}"} if s["code"] else {}),
-                       "pts": pts, "txt": sorted(s["txt"], key=lambda p: p[0])[-50:]})
+                       "pts": pts, "txt": common.text_results(s["txt"], key=lambda p: p[0])})
     # series keys are unique within an import: one test code split by unit gets "|<unit as reported>" on each,
     # and (rarely) the same code and unit under two reported names gets "|<name>" as well
     for extra in (lambda s: s["unit"], lambda s: s["name"].strip().lower()):

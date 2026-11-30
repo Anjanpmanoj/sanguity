@@ -49,7 +49,9 @@ def _save(db, s, pid, request, change):
 def mark(pid: int, body: Mark, request: Request, s=Depends(user), db=Depends(get_db)):
     need(db, s, pid, "editor")
     e, key = _key(db, pid, body.event)
-    if e.get("k") not in keydocs.DOC_KINDS:
+    # (#1190) of the kind it's shown as: one moved to Documents by a correction is offered the mark (drawer.js)
+    shown = next((x for x in (records.assemble(db, pid) or {}).get("events") or [] if x.get("id") == body.event), e)
+    if shown.get("k") not in keydocs.DOC_KINDS:
         raise HTTPException(400, "Only a document, a letter or a report can be a key document.")
     _save(db, s, pid, request, lambda have: have.__setitem__(key, {"kind": body.kind, "kept": body.kept or ""}))
     return with_records(db, pid, {"event": body.event})

@@ -17,9 +17,11 @@ that re-filing against the stays from every source it reads.
 """
 import collections
 import hashlib
+import json
 import math
 import re
 
+from . import common
 from .common import iso, number_text
 
 
@@ -193,11 +195,9 @@ def deductible(*places, keys=("deductible", "deductibleAmount", "appliedToDeduct
 
 
 def load_json(files, rel):
-    import json
     try:
-        with open(files[rel], encoding="utf-8-sig") as f:
-            return json.load(f)
-    except (UnicodeDecodeError, ValueError) as e:
+        return common.load_json(files[rel], rel)   # refused before it's read if it would take too much memory (#1186)
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
         raise ValueError(f"{rel} isn't readable JSON ({e.__class__.__name__}).") from None
 
 

@@ -78,11 +78,14 @@
       el("td", {text: SAYS[o.details] + (o.labs ? ", with expected labs" : "") + (o.meds ? ", with medication reminders" : "")}),
       el("td", {text: when(o.last_fetched)}),
       el("td", {class: "acts"}, el("button", {class: "btn small", type: "button", text: "Turn off", "aria-label": `Turn off ${possessive(o.username)} feed`,
-        onclick: async () => {
+        onclick: async ev => {
+          const at = [...$("#calList").rows].indexOf(ev.currentTarget.closest("tr"));
           if (!await ask({title: `Turn off ${possessive(o.username)} calendar feed?`, message: "Their calendar app stops getting updates.",
                           action: "Turn off feed", danger: true})) return;
           try { await call(`profiles/${pid}/calendar/${o.id}`, "DELETE"); await load(); say(`${possessive(o.username)} feed is off.`); }
-          catch (e) { say(e.message, true); }
+          catch (e) { say(e.message, true); return; }
+          // focus on the next feed's Turn off, else the one before's, else on what's left to press (#1204: on the page)
+          focusNear([...$("#calList").rows], Math.max(at, 0), "button", $("#calNew").hidden ? $("#calRevoke") : $("#calCreate"));
         }})))));
   }
 
@@ -106,7 +109,7 @@
   $("#calRevoke").onclick = async () => {
     if (!await ask({title: "Turn off your calendar feed?", message: "Its address stops working. Remove the subscription from your calendar app too.",
                     action: "Turn off feed", danger: true})) return;
-    try { await call(`profiles/${pid}/calendar`, "DELETE"); await load(); say("Your calendar feed is off."); }
+    try { await call(`profiles/${pid}/calendar`, "DELETE"); await load(); $("#calCreate").focus(); say("Your calendar feed is off."); }   // (#1204: focus fell to the page)
     catch (e) { say(e.message, true); }
   };
   /* what the feed says, changed at once, with an Undo (#272) that puts back what it was if it's still as set here */
@@ -126,7 +129,8 @@
   $("#calDetailsNow").onchange = () => patch({details: $("#calDetailsNow").value});
   $("#calLabsNow").onchange = () => patch({labs: $("#calLabsNow").checked});
   $("#calMedsNow").onchange = () => patch({meds: $("#calMedsNow").checked});   // (#162)
-  $("#calDone").onclick = () => { $("#calSetup").hidden = true; $("#calUrl").value = ""; unQr(); say(""); };
+  // the address put away, focus on Get a new address, the feed's own controls (#1204: it fell to the page with Done)
+  $("#calDone").onclick = () => { $("#calSetup").hidden = true; $("#calUrl").value = ""; unQr(); say(""); $("#calRotate").focus(); };
 
   /* follow the profile picker: sharing.js fills it, then sets its value */
   const sel = $("#profile");

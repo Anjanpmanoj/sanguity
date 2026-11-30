@@ -25,61 +25,11 @@ from fastapi.testclient import TestClient   # noqa: E402
 from server import db as dbm, main, security as sec   # noqa: E402
 import given   # noqa: E402  (#1158: a setting as the app holds it)
 from tests.whole_records import whole   # noqa: E402  records with every record's details (#217)
+from tests.softkey import SoftKey   # noqa: E402
 import logging   # noqa: E402
 
 logging.getLogger("sanguity.security").setLevel(logging.ERROR)   # quiet here; assertLogs turns it on where it's checked
 H = {"X-Sanguity": "1"}
-
-
-class SoftKey:
-    """A software passkey: real WebAuthn messages (attestation "none", ES256), as a phone or security key sends them."""
-    ORIGIN = "https://health.example.com"   # in PUBLIC_ORIGINS above; passkeys need HTTPS
-
-    def __init__(self, origin=ORIGIN):
-        import secrets
-        from cryptography.hazmat.primitives.asymmetric import ec
-        self.key, self.cid, self.count, self.origin = ec.generate_private_key(ec.SECP256R1()), secrets.token_bytes(32), 0, origin
-        self.handle = None
-
-    @staticmethod
-    def b64(b):
-        import base64
-        return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
-
-    @staticmethod
-    def unb64(s):
-        import base64
-        return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
-
-    def _client(self, kind, challenge, origin=None):
-        return json.dumps({"type": kind, "challenge": challenge, "origin": origin or self.origin, "crossOrigin": False}).encode()
-
-    def _auth_data(self, rp_id, flags, extra=b""):
-        import hashlib, struct
-        return hashlib.sha256(rp_id.encode()).digest() + bytes([flags]) + struct.pack(">I", self.count) + extra
-
-    def create(self, options):
-        import cbor2, struct
-        nums = self.key.public_key().public_numbers()
-        cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: nums.x.to_bytes(32, "big"), -3: nums.y.to_bytes(32, "big")})
-        self.handle = options["user"]["id"]
-        auth = self._auth_data(options["rp"]["id"], 0x45, bytes(16) + struct.pack(">H", len(self.cid)) + self.cid + cose)
-        att = cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": auth})
-        return {"id": self.b64(self.cid), "rawId": self.b64(self.cid), "type": "public-key", "clientExtensionResults": {},
-                "response": {"clientDataJSON": self.b64(self._client("webauthn.create", options["challenge"])),
-                             "attestationObject": self.b64(att), "transports": ["internal"]}}
-
-    def get(self, options, verified=True, origin=None, rp_id=None):
-        import hashlib
-        from cryptography.hazmat.primitives import hashes
-        from cryptography.hazmat.primitives.asymmetric import ec
-        self.count += 1
-        auth = self._auth_data(rp_id or options["rpId"], 0x05 if verified else 0x01)
-        client_data = self._client("webauthn.get", options["challenge"], origin)
-        sig = self.key.sign(auth + hashlib.sha256(client_data).digest(), ec.ECDSA(hashes.SHA256()))
-        return {"id": self.b64(self.cid), "rawId": self.b64(self.cid), "type": "public-key", "clientExtensionResults": {},
-                "response": {"clientDataJSON": self.b64(client_data), "authenticatorData": self.b64(auth),
-                             "signature": self.b64(sig), "userHandle": self.handle}}
 
 
 class other_key:
@@ -790,8 +740,15 @@ class Api(unittest.TestCase):
         r = tess.post("/api/me/password", json={"current": "tess keeps a long passphrase", "new": "kq7 zv3m"}, headers=H)
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(tess.post("/api/me/2fa/off", json={"password": "wrong password!!"}, headers=H).status_code, 403)
+        # every other device signed out, and the reply says how many, so the page can say it (#1198)
+        x = dbm.connect()
+        uid = x.execute("SELECT id FROM users WHERE username='tess'").fetchone()[0]
+        for t in ("tess-1198-a", "tess-1198-b"):
+            x.execute("INSERT INTO sessions(token_hash, user_id, created, last_seen, expires, verified_at) VALUES(?, ?, ?, ?, ?, ?)",
+                       (t, uid, dbm.now(), dbm.now(), dbm.now() + 86400, dbm.now()))
+        x.close()
         r = tess.post("/api/me/2fa/off", json={"password": "kq7 zv3m"}, headers=H)
-        self.assertEqual((r.status_code, r.json()["must_change_pw"]), (200, True))
+        self.assertEqual((r.status_code, r.json()["must_change_pw"], r.json().get("signed_out_elsewhere")), (200, True, 2), r.text)
         self.assertTrue(tess.get("/api/me").json()["user"]["must_change_pw"])
         r = tess.post("/api/me/password", json={"current": "kq7 zv3m", "new": "kq7 zv3m again"}, headers=H)
         self.assertEqual(r.status_code, 400)   # 15 characters again without the second factor
@@ -1256,6 +1213,96 @@ class Api(unittest.TestCase):
         db.close()
         self.assertEqual(kim.post("/api/login", json={"username": "kim", "password": PW["sam"]}, headers=H).status_code, 429)
 
+    def test_a_shared_browser_counts_each_account_apart(self):   # #1187: the known-browser key names its account
+        db = dbm.connect()
+        for n in ("tab1187a", "tab1187b"):
+            if not db.execute("SELECT 1 FROM users WHERE username=?", (n,)).fetchone():
+                db.execute("INSERT INTO users(username, pw_hash, created) VALUES(?, ?, 0)", (n, sec.hash_password(PW["sam"])))
+        db.close()
+        tablet = client()   # one browser both have signed in from, so it's known to each
+        for n in ("tab1187a", "tab1187b"):
+            self.assertEqual(tablet.post("/api/login", json={"username": n, "password": PW["sam"]}, headers=H).status_code, 200)
+        wrong = lambda: tablet.post("/api/login", json={"username": "tab1187a", "password": "not the password"}, headers=H).status_code  # noqa: E731
+        self.assertEqual([wrong() for _ in range(4)], [401] * 4)
+        # the other account's right password clears only its own count, never the one guessed at
+        self.assertEqual(tablet.post("/api/login", json={"username": "tab1187b", "password": PW["sam"]}, headers=H).status_code, 200)
+        self.assertEqual(wrong(), 401)
+        self.assertEqual(wrong(), 429)
+        self.assertEqual(tablet.post("/api/login", json={"username": "tab1187a", "password": PW["sam"]}, headers=H).status_code, 429)
+        # and that account's wait never holds up the other's sign-in from the same browser
+        self.assertEqual(tablet.post("/api/login", json={"username": "tab1187b", "password": PW["sam"]}, headers=H).status_code, 200)
+
+    def test_no_typed_username_spells_another_steps_throttle_key(self):   # #1187
+        import time
+        from server import accounts, crypto, twofactor
+        db = dbm.connect()
+        if not db.execute("SELECT 1 FROM users WHERE username='vic1187'").fetchone():
+            accounts.create(db, "vic1187", password="vic keeps a long passphrase")
+        uid = db.execute("SELECT id FROM users WHERE username='vic1187'").fetchone()[0]
+        secret = twofactor.new_secret()
+        db.execute("UPDATE users SET totp_secret=?, totp_last_step=0 WHERE id=?", (crypto.enc(secret), uid))
+        db.close()
+        stranger = client()   # no account, from the same address (as behind a reverse proxy)
+        for name in (f"2fa|{uid}", "pw|vic1187", "setup"):
+            codes = [stranger.post("/api/login", json={"username": name, "password": "not a password here"}, headers=H).status_code
+                     for _ in range(6)]
+            self.assertEqual(codes[-1], 429, name)   # (held back on its own keys)
+        c = client()
+        t = c.post("/api/login", json={"username": "vic1187", "password": "vic keeps a long passphrase"}, headers=H).json()["ticket"]
+        r = c.post("/api/login/code", json={"ticket": t, "code": twofactor._code(secret, int(time.time() // twofactor.PERIOD))}, headers=H)
+        self.assertEqual(r.status_code, 200, r.text)   # her code step isn't held back by "2fa|<her id>"'s tries
+        r = c.post("/api/me/reauth", json={"secret": "vic keeps a long passphrase"}, headers=H)
+        self.assertEqual(r.status_code, 200, r.text)   # nor her password checks by "pw|vic1187"'s
+        self.assertEqual(client().post("/api/setup", json={"code": "WRONG-CODE", "username": "x", "password": "y" * 16},
+                                       headers=H).status_code, 409)   # nor setup by "setup"'s (set up already: 409, not 429)
+
+    def test_made_up_passkey_answers_dont_count_and_a_known_browser_counts_on_its_own(self):   # #1187's review
+        """As a return from the sign-in provider: everyone behind one reverse proxy has its address, so a passkey's
+        answer whose state matches nothing isn't counted (nor kept as a failed sign-in), a browser that has signed in
+        here before counts its own failures, and the fresh check counts on the signed-in account."""
+        from server import accounts
+        pw = "kim keeps a long passphrase too"
+        db = dbm.connect()
+        if not db.execute("SELECT 1 FROM users WHERE username='kim1187'").fetchone():
+            accounts.create(db, "kim1187", password=pw)
+        db.close()
+        kim, key = client(), SoftKey()
+        self.assertEqual(kim.post("/api/login", json={"username": "kim1187", "password": pw}, headers=H).status_code, 200)
+        self.add_passkey(kim, pw, key)   # her browser is known now (sg_device), and her second step is the passkey
+        sec.throttle.clear(*list(sec.throttle._fails))
+        failures = lambda: dbm.connect().execute("SELECT COUNT(*) FROM signin_failures").fetchone()[0]  # noqa: E731
+        kept, stranger = failures(), client()
+        for i in range(25):
+            r = stranger.post("/api/login/passkey", json={"state": f"made-up-{i}", "credential": {}}, headers=O)
+            self.assertEqual(r.status_code, 401, r.text)
+        self.assertEqual(failures(), kept, "not kept as failed sign-ins: anyone could add them without limit")
+        self.assertEqual(sec.throttle._fails, {}, "nor counted")
+        for _ in range(20):   # real states, answered by a passkey not registered here: counted with the address
+            o = stranger.post("/api/login/passkey/options", json={}, headers=O).json()
+            r = stranger.post("/api/login/passkey", json={"state": o["state"], "credential": SoftKey().get(o["options"])}, headers=O)
+            self.assertEqual(r.status_code, 401, r.text)
+        o = client().post("/api/login/passkey/options", json={}, headers=O).json()
+        self.assertEqual(client().post("/api/login/passkey", json={"state": o["state"], "credential": key.get(o["options"])},
+                                       headers=O).status_code, 429, "a browser not known here: held up with its address")
+        t = kim.post("/api/login", json={"username": "kim1187", "password": pw}, headers=H).json()["ticket"]
+        o = kim.post("/api/login/passkey/options", json={"ticket": t}, headers=O).json()
+        r = kim.post("/api/login/passkey", json={"state": o["state"], "credential": key.get(o["options"]), "ticket": t}, headers=O)
+        self.assertEqual(r.status_code, 200, "her own browser's second step: counted on its own")
+        o = kim.post("/api/login/passkey/options", json={}, headers=O).json()
+        r = kim.post("/api/login/passkey", json={"state": o["state"], "credential": key.get(o["options"])}, headers=O)
+        self.assertEqual(r.status_code, 200, "and a passkey on its own")
+        o = kim.post("/api/me/reauth/passkey/options", headers=O).json()
+        r = kim.post("/api/me/reauth/passkey", json={"state": o["state"], "credential": key.get(o["options"])}, headers=O)
+        self.assertEqual(r.status_code, 200, "and the fresh check, on her account")
+        for _ in range(5):   # her own browser's failures still wait
+            o = kim.post("/api/login/passkey/options", json={}, headers=O).json()
+            self.assertEqual(kim.post("/api/login/passkey", json={"state": o["state"], "credential": SoftKey().get(o["options"])},
+                                      headers=O).status_code, 401)
+        o = kim.post("/api/login/passkey/options", json={}, headers=O).json()
+        self.assertEqual(kim.post("/api/login/passkey", json={"state": o["state"], "credential": key.get(o["options"])},
+                                  headers=O).status_code, 429)
+        sec.throttle.clear(*list(sec.throttle._fails))
+
     def test_short_idle_timeout_keeps_active_sessions(self):
         db = dbm.connect()
         if not db.execute("SELECT 1 FROM users WHERE username='idle'").fetchone():
@@ -1272,6 +1319,31 @@ class Api(unittest.TestCase):
             self.assertEqual(c.get("/api/me").status_code, 401)   # unused for over a minute: signed out
         finally:
             env.__exit__(None, None, None)
+            db.close()
+
+    def test_me_says_when_idle_sign_out_ends_it(self):   # #1202
+        """An open page leaves when idle sign-out ends its sign-in (pwa.js SgIdle), from /api/me's session_ends and
+        session_left (the seconds to it, by the server's clock). Both from the sign-in's last use: a page asking on its
+        own (background, #1063) hears the time the server will end it, not a fresh idle length from now."""
+        db = dbm.connect()
+        if not db.execute("SELECT 1 FROM users WHERE username='idle-ends'").fetchone():
+            db.execute("INSERT INTO users(username, pw_hash, created) VALUES('idle-ends', ?, 0)", (sec.hash_password(PW["ben"]),))
+        who = "user_id=(SELECT id FROM users WHERE username='idle-ends')"
+        c = self.login("idle-ends", PW["ben"])
+        polled = {"X-Sanguity-Background": "1"}
+        env = given.settings(SESSION_IDLE_MINUTES="5")
+        env.__enter__()
+        try:
+            db.execute(f"UPDATE sessions SET last_seen=? WHERE {who}", (dbm.now() - 200,))
+            j = c.get("/api/me", headers=polled).json()
+            self.assertLessEqual(abs(j["session_ends"] - (dbm.now() + 100)), 2, j["session_ends"])   # unused 200 s of 300
+            self.assertLessEqual(abs(j["session_left"] - 100), 2, j["session_left"])
+            j = c.get("/api/me").json()   # the person: use, so the whole length again
+            self.assertLessEqual(abs(j["session_left"] - 300), 2, j["session_left"])
+            self.assertLessEqual(abs(j["session_ends"] - (dbm.now() + 300)), 2)
+        finally:
+            env.__exit__(None, None, None)
+            db.execute(f"DELETE FROM sessions WHERE {who}")
             db.close()
 
     def test_a_page_polling_doesnt_keep_an_idle_sign_in(self):   # #1063
@@ -1578,6 +1650,20 @@ class Api(unittest.TestCase):
         for i in range(20):
             t.fail(*sec.login_keys(f"user{i}", "10.2.0.1"))
         self.assertGreater(t.wait(*sec.login_keys("someone-else", "10.2.0.1")), 0)
+        # (#1187) a browser known to two accounts counts each apart: one's sign-in never clears the other's count
+        for _ in range(5):
+            t.fail(*sec.login_keys("ben", "10.4.0.1", device="d" * 64))
+        t.clear(sec.login_keys("zoe", "10.4.0.1", device="d" * 64)[0])
+        self.assertGreater(t.wait(*sec.login_keys("ben", "10.4.0.1", device="d" * 64)), 0)
+        self.assertEqual(t.wait(*sec.login_keys("zoe", "10.4.0.1", device="d" * 64)), 0)
+        # (#1187) each step's keys are its own: no typed name spells another step's (its delimiter is escaped)
+        others = set(sec.password_keys("demo", "10.5.0.1") + sec.code_keys(1, "10.5.0.1")
+                     + (sec.key("pair", "setup", "10.5.0.1"), sec.key("ip", "passkey", "10.5.0.1"), sec.key("ip", "oidc", "10.5.0.1")))
+        for name in ("2fa|1", "2fa|1|10.5.0.1", "pw|demo", "in|demo", "setup", "dev|" + "d" * 64, "demo|10.5.0.1", "demo%7C"):
+            mine = set(sec.login_keys(name, "10.5.0.1")) | set(sec.login_keys(name, "10.5.0.1", device="d" * 64))
+            self.assertFalse(mine & others, name)
+        self.assertNotEqual(sec.login_keys("a|b", "10.5.0.1"), sec.login_keys("a%7Cb", "10.5.0.1"))
+        self.assertEqual(sec.password_keys(" Demo ", "10.5.0.1"), sec.password_keys("demo", "10.5.0.1"))
         # a flood of made-up usernames can't grow memory without bound
         t2 = sec.Throttle()
         t2.MAX_KEYS = 100

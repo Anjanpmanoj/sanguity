@@ -30,7 +30,7 @@ function ltChange(pts, last) {
   const prev = pts.findLast(p => p.ts < last[0].ts);
   if (!prev) return {words: "–", said: "no result before it in this period"};
   const each = last.map(q => !labSure(prev) || !labSure(q) ? "change not worked out"
-    : chgWords(q[1] - prev[1], Math.abs(q[1] - prev[1]).toFixed(Math.max(labDec(prev), labDec(q)))));
+    : labChgWords(prev, q));
   return {words: each.join("; "), said: `since ${fmtD(prev.ts)}`, prev};
 }
 /* ---- New (#996): a lab's latest result added since this browser's first look at Latest for this profile (an upload,

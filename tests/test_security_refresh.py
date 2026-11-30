@@ -16,7 +16,7 @@ Fictional data only.
 
   python3 tests/test_security_refresh.py
 """
-import ast, inspect, io, json, logging, os, re, shutil, sys, tempfile, textwrap, time, unittest
+import ast, inspect, io, json, logging, os, re, shutil, subprocess, sys, tempfile, textwrap, time, unittest, urllib.parse
 from unittest import mock
 from datetime import date, timedelta
 
@@ -135,6 +135,7 @@ ROUTES = {
     ("POST", "/api/profiles/{pid}/uploads/{upload_id}/import"): (USER, "editor"),
     ("GET", "/api/profiles/{pid}/jobs"): (USER, "editor"), ("GET", "/api/profiles/{pid}/jobs/{jid}"): (USER, "editor"),
     ("POST", "/api/profiles/{pid}/jobs/{jid}/confirm"): (USER, "editor"), ("POST", "/api/profiles/{pid}/jobs/{jid}/discard"): (USER, "editor"),
+    ("POST", "/api/profiles/{pid}/jobs/{jid}/reread"): (USER, "editor"),   # (#1199)
     ("POST", "/api/profiles/{pid}/imports/{iid}/undo"): (USER, "editor"), ("PUT", "/api/profiles/{pid}/imports/{iid}/name"): (USER, "editor"),
     ("GET", "/api/profiles/{pid}/edits"): (USER, "editor"), ("POST", "/api/profiles/{pid}/edits"): (USER, "editor"),
     ("DELETE", "/api/profiles/{pid}/edits/{edit_id}"): (USER, "editor"), ("GET", "/api/profiles/{pid}/edits/similar"): (USER, "editor"),
@@ -474,7 +475,7 @@ PLAIN = {
     "passkeys": {"credential_id", "public_key", "rp_id", "name", "transports"},
     "notify_optins": {"kind"}, "notify_sent": {"key", "kind", "state"},   # (#1130) ids, a kind and a state: never a message
     "oidc_identities": {"issuer", "subject"},   # (#1109) the provider's address and its id for the person: looked up by, as a credential id
-    "profiles": {"name", "build_mtime", "watch_file"}, "recovery_codes": {"code_hash"}, "same_results": {"pair"},
+    "profiles": {"name", "build_mtime", "watch_file", "uid"}, "recovery_codes": {"code_hash"}, "same_results": {"pair"},
     "series": {"key_hash"}, "sessions": {"token_hash", "ip", "agent"}, "settings": {"key", "value"},
     "share_links": {"created_name", "token_hash", "revoked_name"}, "signin_failures": {"ip", "step"},
     "smart_clients": {"name", "vendor", "issuer", "client_id", "auth", "scopes", "discovery"},
@@ -656,6 +657,69 @@ class QuietLogs(unittest.TestCase):
         self.assertIn("Oncology", why[pid], "its admins are told why")
 
 
+# ---------------------------------------------------------------- (#1188) the old addresses go only to the app's pages
+
+MOVED_JS = r"""
+const vm = require("vm"), fs = require("fs"), src = fs.readFileSync(process.argv[1], "utf8"), out = {};
+for (const a of JSON.parse(fs.readFileSync(0, "utf8"))) {
+  const u = new URL(a), went = [];
+  const ctx = {location: {pathname: u.pathname, hash: u.hash, search: u.search, href: u.href, replace: t => went.push(t)},
+    document: {body: {dataset: {}}}, addEventListener() {}, URL};
+  try { vm.runInNewContext(src, ctx, {filename: "moved.js"}); } catch (e) { went.push("THROWS " + e.message); }
+  out[a] = went.map(t => t.startsWith("THROWS") ? t : (r => r.protocol + "//" + r.host + r.pathname + r.search + r.hash)(new URL(t, u.href)));
+}
+console.log(JSON.stringify(out));
+"""
+
+
+def moved(addresses):
+    """{address: [where moved.js sent the browser, resolved against the page]}, run in node as the page runs it"""
+    r = subprocess.run(["node", "-e", MOVED_JS, os.path.join(ROOT, "www", "js", "moved.js")], input=json.dumps(addresses),
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise AssertionError(r.stderr)
+    return json.loads(r.stdout)
+
+
+@unittest.skipUnless(shutil.which("node") or os.environ.get("CI"), "needs node")   # in CI, a missing node fails
+class Moved(unittest.TestCase):
+    """ASVS 5.1.5 (docs/security-review.md): no redirect takes an address from the request. account.html and admin.html
+    sent the browser to whatever their # held when it had ".html" in it: a link naming the real install opened
+    someone else's look-alike sign-in page (and a javascript: one reached location.replace)."""
+    BASE = "https://health.example.test"
+
+    def test_a_hostile_hash_stays_on_the_install(self):
+        hostile = ["https://evil.example/login.html", "//evil.example/a.html", "https:evil.example/x.html",
+                   "%68ttps://evil.example/login.html", "javascript:alert(document.domain)//.html",
+                   "data:text/html,<script>alert(1)</script>.html", "x.html/../../api/logout", "constructor", "__proto__",
+                   "toString", "%E0%A4%A", "\\\\evil.example/a.html"]
+        pages = ["/account.html", "/admin.html", "/settings.html", "/sharing.html", "/import.html", "/connect.html",
+                 "/providers.html", "/sub/account.html"]
+        got = moved([f"{self.BASE}{p}?profile=2#{h}" for p in pages for h in hostile])
+        known = {"/settings.html", "/sharing.html", "/sources.html", "/sub/settings.html", "/sub/sharing.html", "/sub/sources.html"}
+        for a, went in got.items():
+            for w in went:
+                self.assertFalse(w.startswith("THROWS"), (a, w))
+                u = urllib.parse.urlsplit(w)
+                self.assertEqual(f"{u.scheme}://{u.netloc}", self.BASE, (a, w))
+                self.assertIn(u.path, known, (a, w))
+                self.assertRegex(u.fragment, r"^[\w-]*$", (a, w))
+                self.assertNotIn("evil", w, (a, w))
+        self.assertEqual(got[f"{self.BASE}/account.html?profile=2#https://evil.example/login.html"],
+                         [f"{self.BASE}/settings.html?profile=2#security"], "its first group, as with no #")
+
+    def test_the_old_addresses_still_go_where_they_went(self):
+        want = {"/account.html": "/settings.html#security", "/account.html#passkeys": "/settings.html#passkeys",
+                "/account.html?profile=2#profiles": "/sharing.html?profile=2#people", "/admin.html": "/settings.html#general",
+                "/admin.html#activity": "/settings.html#installLog", "/admin.html#labs": "/sharing.html#labmatches",
+                "/settings.html#watch": "/sources.html#phone", "/settings.html#this%20person": "/sharing.html#about",
+                "/sharing.html#newProfile": "/guide.html?new", "/import.html#link": "/sources.html#link",
+                "/import.html": "/sources.html#upload", "/connect.html#admin": "/settings.html#admin",
+                "/providers.html": "/sources.html#portals"}
+        got = moved([self.BASE + a for a in want])
+        self.assertEqual({a[len(self.BASE):]: w for a, w in got.items()}, {a: [self.BASE + w] for a, w in want.items()})
+
+
 # ---------------------------------------------------------------- nginx keeps no access log
 
 class Nginx(unittest.TestCase):
@@ -671,6 +735,32 @@ class Nginx(unittest.TestCase):
                 self.assertRegex(l, r"\baccess_log off;")
         with open(os.path.join(ROOT, "docker", "nginx-main.conf"), encoding="utf-8") as f:
             self.assertIn("access_log off;", f.read())   # the released image's main configuration
+
+    # (#1188) the locations whose request line carries a token, a sign-in code or a file's name
+    QUIET = (r"location = /connect/return", r"location ~ ^/api/profiles/\d+/calendar\.ics$", r"location = /api/share/view",
+             r"location ~ ^/api/profiles/\d+/uploads/\d+/files$")
+
+    def test_no_error_log_of_a_request_line_with_a_token(self):
+        """nginx's error log writes the request line (`request: "PROPFIND /api/profiles/1/calendar.ics?token=…"`) when
+        limit_except refuses one, or the app can't be reached: those locations log nowhere, at any level."""
+        with open(os.path.join(ROOT, "nginx.conf"), encoding="utf-8") as f:
+            conf = f.read()
+        blocks, cur, depth = {}, None, 0
+        for l in (l.split("#", 1)[0].strip() for l in conf.splitlines()):
+            if cur is None and l.startswith("location"):
+                cur, depth = l.split("{", 1)[0].strip(), 0
+                blocks[cur] = ""
+            if cur is not None:
+                blocks[cur] += l + "\n"
+                depth += l.count("{") - l.count("}")
+                if depth <= 0:
+                    cur = None
+        for loc in self.QUIET:
+            self.assertIn(loc, blocks)
+            self.assertRegex(blocks[loc], r"(^|\s)error_log /dev/null crit;", loc)
+        for loc, body in blocks.items():   # a location that refuses by method carries one, or names nothing secret
+            if "limit_except" in body and "ocr/languages" not in loc:
+                self.assertIn("error_log /dev/null crit;", body, loc)
 
 
 if __name__ == "__main__":

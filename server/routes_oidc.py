@@ -18,16 +18,18 @@
   DELETE /api/users/{uid}/oidc/{iid}      admin, after the fresh check: unlink one (the account signed out everywhere)
 
 A sign-in ends in main._start_session as a password's does: the sign-in lengths, the device cookie, the security log
-(login.ok method "oidc", or "oidc + code", "oidc + passkey"). A failure is login.fail, step "oidc", counted by the
-address's throttle as a failed passkey is; an identity linked to no account is refused plainly, and no account is made."""
+(login.ok method "oidc", or "oidc + code", "oidc + passkey"), fresh only as the ID token's auth_time says (#1187). A
+failure once the code reached the provider is login.fail, step "oidc", counted as a passkey's is: a browser known here
+on its own, any other with its address; one before (oidc.OidcError.counted False) is only logged, login.refused. An
+identity linked to no account is refused plainly, and no account is made."""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from . import accounts, activity, config, crypto, db as dbm, general, oidc, security as sec
-from .main import (_audit, _client_ip, _password, _remember_device, _request_host, _same_site, _secure, _session,
-                   _start_session, _verified, admin, fresh, get_db, must_change, second_step, settled)
+from . import accounts, activity, config, crypto, db as dbm, general, oidc, passkeys, security as sec
+from .main import (_audit, _client_ip, _known_device, _password, _remember_device, _request_host, _same_site, _secure,
+                   _session, _start_session, _verified, admin, fresh, get_db, must_change, second_step, settled)
 
 router = APIRouter()
 
@@ -86,7 +88,7 @@ class Return(BaseModel):
 @router.post("/api/login/oidc/return")
 def login_return(body: Return, request: Request, response: Response, db=Depends(get_db)):
     ip = _client_ip(request)
-    keys = ("ip:oidc|" + ip,)
+    keys = sec.oidc_keys(ip, _known_device(request, db, None, any_account=True))
     if (w := sec.throttle.wait(*keys)):
         _audit("login.throttled", request, step="oidc")
         raise HTTPException(429, f"Too many failed sign-ins. Try again in {w} seconds.", headers={"Retry-After": str(w)})
@@ -95,6 +97,10 @@ def login_return(body: Return, request: Request, response: Response, db=Depends(
     try:
         entry, claims, mfa = oidc.finish(db, (body.state or "")[:200], body.code, request.cookies.get(name), body.error, ip=ip)
     except oidc.OidcError as e:
+        if not e.counted:   # (#1187's review) a state that matches nothing, or never reached the provider: neither
+            # counted nor kept as a failed sign-in (alerts.record), which anyone could add without limit; logged only
+            _audit("login.refused", request, warn=False, step="oidc", reason=str(e)[:200])
+            raise _refused(e) from None
         if e.status < 500:   # (a provider that didn't answer isn't the person's wrong try)
             sec.throttle.fail(*keys)
         _audit("login.fail", request, step="oidc", reason=str(e)[:200])
@@ -113,10 +119,13 @@ def login_return(body: Return, request: Request, response: Response, db=Depends(
                             f"Your {label} identity isn't linked to an account here. Sign in another way and link it under "
                             "Settings, Sign-in and security, or ask an admin to link it to your account.")
     oidc.used(db, issuer, sub, oidc.shown_name(claims))
-    if not mfa and (step := second_step(db, u, "oidc")):   # the provider didn't say two factors: the account's own, now
+    if not mfa and (step := second_step(db, u, "oidc", oidc.signed_in_at(claims))):   # the provider didn't say two factors: the account's own, now
         return {**step, "username": u["username"]}
     _remember_device(request, response, db, u["id"])
-    _start_session(request, response, db, u["id"], "oidc" + (" (the provider's two factors)" if mfa else ""), idp_mfa=mfa)
+    # (#1187) fresh only as long as the provider says it signed its person in: a browser it sent straight back on an
+    # old session there (Log out, then Sign in with…) passes no fresh check with nothing typed
+    _start_session(request, response, db, u["id"], "oidc" + (" (the provider's two factors)" if mfa else ""), idp_mfa=mfa,
+                   checked_at=oidc.signed_in_at(claims))
     return {"must_change_pw": must_change(db, u), "username": u["username"]}
 
 
@@ -289,6 +298,11 @@ def install_put(body: Provider, request: Request, s=Depends(admin), db=Depends(g
         if not oidc.works_for(db, s["id"]):
             raise HTTPException(409, f"Sign in with {after['label']} yourself first: link your own identity under Settings, "
                                      "Sign-in and security (or sign in with it), so an OIDC-only server still lets you in.")
+        if not (s["totp_secret"] or passkeys.count(db, s["id"]) or oidc.says_when(db)):   # (#1187's review)
+            raise HTTPException(409, f"{after['label']} doesn't say when it signed you in (its ID token has no auth_time), so "
+                                     "with OIDC only on nothing here could confirm it's you before a change that needs it. "
+                                     "Turn on an authenticator app or add a passkey first, or set the provider to send auth_time "
+                                     "and sign in with it again.")
     fresh(request, s, "change the sign-in provider")
     after["only"] = bool(body.only) if body.only is not None else bool(before["only"])
     with dbm.transaction(db):

@@ -1,7 +1,8 @@
 /* Sanguity · the journal (#49): notes, symptoms and side effects the person writes, beside the records; and (#161) a
    day's mood and energy, symptom groups logged in one go, where on the body, and photos.
    The records (GET api/profiles/{pid}/data) list them as DATA.journal = [{id, kind, t, title, severity, note, med, by,
-   at, changed, changed_by, where?, group?, photos?, mood?, energy?}]; each becomes an event of kind "journal" in EV (a
+   at, changed, changed_by, rev (its version, sent back as "was" with a change: #1206), where?, group?, photos?, mood?,
+   energy?}]; each becomes an event of kind "journal" in EV (a
    mood: kind "mood", its own lane; id: minus the entry's id, so it never meets a record's), drawn in its timeline lane
    and opened in the drawer like any event. Labs shows them as markers in a row of its event track over the charts
    (CHART_LAYERS, trends.js; event-track.js, #294), and moods in a row of their own. Severity is shown by the marker's size, the kind by its
@@ -346,7 +347,7 @@ function jWherePart(chosen, label = "Where on the body (optional)") {
    file itself (a data: address, as the page's policy allows) until the entry is saved. -> {node, get()} */
 const J_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"], J_PHOTOS_MAX = 6, J_PHOTO_MB = 20;
 function jPhotosPart(have, uid) {
-  const photos = (have || []).map(p => ({id: p.id, alt: p.alt || "", spot: p.spot?.name || "", src: jPhotoUrl(p)}));
+  const photos = (have || []).map(p => ({id: p.id, alt: p.alt || "", spot: typeof p.spot === "string" ? p.spot : p.spot?.name || "", src: p.src || jPhotoUrl(p)}));
   const spots = el("datalist", {id: `j-spots-${uid}`}, ...jSpotNames().map(n => el("option", {value: n})));   // earlier spots, or a new name (#1139)
   const list = el("div", {class: "jpics jpics-edit"}), msg = el("p", {class: "hint jphoto-msg", role: "status"});
   const input = el("input", {type: "file", id: `j-photo-${uid}`, accept: J_PHOTO_TYPES.join(","), multiple: true, class: "jphoto-in",
@@ -388,14 +389,16 @@ function jPhotosPart(have, uid) {
   draw();
   const node = el("div", {class: "jfield jphotos"}, el("span", {id: `j-photo-${uid}-l`}, "Photos (optional) ", el("span", {class: "hint", text: `JPEG, PNG or WebP, up to ${J_PHOTOS_MAX}`})),
     el("label", {class: "btn pick", id: `j-photo-${uid}-b`}, "Add photos…", input), list, spots, msg);   // the button's look (#353)
-  return {node, get: () => photos.map(p => ({id: p.id, alt: p.alt.trim(), spot: p.spot.trim()}))};
+  return {node, get: () => photos.map(p => ({id: p.id, alt: p.alt.trim(), spot: p.spot.trim()})), all: () => photos.map(p => ({...p}))};
 }
 
 /* the add / edit form. j: the entry (null: a new one); preset: {kind, t} for a new one; back(): what Cancel shows */
 function journalForm(j, preset, back) {
-  const isNew = !j, cur = j || {kind: preset.kind || "symptom", t: preset.t || isoDay(Date.now()), title: "", severity: 5, note: "", med: null};
+  const keep = preset.keep;   // (#1206) what was typed in a form refused as stale, put back over the entry as it's saved now
+  const isNew = !j, cur0 = j || {kind: preset.kind || "symptom", t: preset.t || isoDay(Date.now()), title: "", severity: 5, note: "", med: null};
+  const cur = keep ? {...cur0, ...keep.typed, photos: [...keep.typed.photos, ...(cur0.photos || []).filter(p => !keep.typed.photos.some(q => q.id === p.id))]} : cur0;
   const whose = ME && ME.profiles.length > 1 ? ` · ${PROFILE.name}` : "";   // which profile's journal, when there's a choice
-  const body = jDrawer(isNew ? "New journal entry" : "Edit journal entry", isNew ? "A note, a symptom, a side effect or a mood" + whose : `${J_LABEL[cur.kind]} · ${jWhen(cur)}`);
+  const body = jDrawer(isNew ? "New journal entry" : "Edit journal entry", isNew ? "A note, a symptom, a side effect or a mood" + whose : `${J_LABEL[cur0.kind]} · ${jWhen(cur0)}`);
   const msg = el("p", {class: "hint edit-msg", role: "status"});
   const uid = jUid(), id = n => `j-${n}-${uid}`;
   const kinds = el("div", {class: "seg wrap jkinds", role: "radiogroup", "aria-label": "Kind of entry"});
@@ -427,11 +430,17 @@ function journalForm(j, preset, back) {
     where.node, jRow2("Linked medication (optional)", med)].filter(Boolean);
   const moods = [mood.node, energy.node];
   const noteRow = jRow2("Note", note), timeRow = jRow2("Time (optional)", time);
+  // (#1201) a mood has no photos, so an entry that has some isn't made one (the server refuses: journal.check), said
+  // here as Mood is picked, under it; its photos were hidden, then deleted on Save unsaid
+  const saved = j?.photos?.length || 0;
+  const picsSaid = `This entry has ${saved > 1 ? saved + " photos" : "a photo"}, and a mood entry has none: to keep ${saved > 1 ? "them" : "it"}, add the mood as an entry of its own, or remove ${saved > 1 ? "its photos" : "its photo"} and save first.`;
+  const moodPics = saved ? el("p", {class: "hint", text: picsSaid, hidden: ""}) : null;
   const setKind = k => {
     kind = k;
     for (const b of kinds.children) { b.setAttribute("aria-checked", b.dataset.kind === k); b.tabIndex = b.dataset.kind === k ? 0 : -1; }
     for (const r of rated) r.hidden = k === "note" || k === "mood";
     for (const r of moods) r.hidden = k !== "mood";
+    if (moodPics && moodPics.hidden !== (k !== "mood")) { moodPics.hidden = k !== "mood"; if (k === "mood") announce(picsSaid); }
     photos.node.hidden = k === "mood"; timeRow.hidden = k === "mood";   // a mood is a day's, with no photos
     noteRow.querySelector("label").textContent = k === "note" ? "Note" : "Note (optional)";
     title.placeholder = k === "side_effect" ? "e.g. Nausea" : k === "symptom" ? "e.g. Headache" : "";
@@ -443,26 +452,44 @@ function journalForm(j, preset, back) {
   const form = el("form", {class: "jform", novalidate: true},
     el("div", {class: "jfield"}, el("span", {class: "jlabel", text: "Kind"}), kinds),
     el("div", {class: "jwhen"}, jRow2("Date", date), timeRow),
-    ...rated, ...moods, noteRow, photos.node,
+    ...rated, ...moods, moodPics, noteRow, photos.node,
     el("div", {class: "btns"}, el("button", {class: "btn primary", type: "submit", text: isNew ? "Add to journal" : "Save"}),
       el("button", {class: "btn", type: "button", text: "Cancel", onclick: () => back()})), msg);
+  const reopen = isNew ? {created: true} : {entry: j.id, stale: said => jStale(j, msg, back, said, () => ({kind, t: date.value + (time.value ? "T" + time.value.slice(0, 5) : ""),
+    title: title.value, severity: +sev.input.value, med: med.value || null, where: where.get(), note: note.value, photos: photos.all(), mood: mood.get(), energy: energy.get()}))};
   form.onsubmit = ev => {
     ev.preventDefault();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) { sayIn(msg, "Pick a date.", true); date.focus(); return; }
     if (date.value > date.max) { sayIn(msg, "That date is more than a year ahead: check the year.", true); date.focus(); return; }   // typed past the picker's max (#479)
     if (kind === "mood") {
       if (mood.get() == null && energy.get() == null) { sayIn(msg, "Tick Mood, Energy or both.", true); return; }
-      const out = {kind, t: date.value, mood: mood.get(), energy: energy.get(), note: note.value};
-      return jSend(isNew ? "" : `/${j.id}`, {method: isNew ? "POST" : "PUT", body: JSON.stringify(out)}, msg, isNew ? {created: true} : {entry: j.id});
+      const out = {kind, t: date.value, mood: mood.get(), energy: energy.get(), note: note.value, ...(isNew ? {} : {was: j.rev})};
+      return jSend(isNew ? "" : `/${j.id}`, {method: isNew ? "POST" : "PUT", body: JSON.stringify(out)}, msg, reopen);
     }
     const out = {kind, t: date.value + (time.value ? "T" + time.value.slice(0, 5) : ""), note: note.value, photos: photos.get()};
     if (kind !== "note") Object.assign(out, {title: title.value, severity: +sev.input.value, med: med.value || null, where: where.get(), group: j?.group || null});
     else if (j && j.title) out.title = j.title;
-    jSend(isNew ? "" : `/${j.id}`, {method: isNew ? "POST" : "PUT", body: JSON.stringify(out)}, msg, isNew ? {created: true} : {entry: j.id});
+    if (!isNew) out.was = j.rev;   // (#1206) refused when the entry was changed since
+    jSend(isNew ? "" : `/${j.id}`, {method: isNew ? "POST" : "PUT", body: JSON.stringify(out)}, msg, reopen);
   };
   body.append(form);
   showDrawer();
+  if (keep) sayIn(msg, keep.said, true);
   (kind === "note" || kind === "mood" ? note : title).focus({preventScroll: true});
+}
+/* (#1206) a change refused because the entry was changed since this page read it (409, said): a button to read it again,
+   as it's saved now, into the form, with everything typed here put back over it (the kind, date, time, title, severity,
+   where, medication, note, mood and energy, and the photos as they were here, a photo sent from here kept) and any photo
+   added to it since kept too */
+function jStale(j, msg, back, said, typed) {
+  sayIn(msg, [said + " ", el("button", {class: "btn", type: "button", text: "Load it again", onclick: async () => {
+    let now;
+    try { const r = await api(`profiles/${PROFILE.id}/journal`); now = r.ok ? (await r.json()).entries.find(x => x.id === j.id) : undefined; }
+    catch (err) { sayIn(msg, "Couldn't reach the server: " + err.message, true); return; }
+    if (!now) { storePut("journal", {removed: [j.id]}); sayIn(msg, "This entry was deleted since: it can't be saved.", true); return; }
+    storePut("journal", {journal: [now]});
+    journalForm(now, {keep: {typed: typed(), said: "Loaded again as it's saved now, with what you typed kept and any photos added since: check it, then save."}}, back);
+  }})], true);
 }
 
 /* ---------------------------------------------------------------- symptom groups (#161)
@@ -612,7 +639,11 @@ async function jSend(path, opts, msg, reopen) {
   let r, j;
   try { r = await api(`profiles/${PROFILE.id}/journal${path}`, opts); j = await r.json().catch(() => ({})); }
   catch (err) { sayIn(msg, "Couldn't reach the server: " + err.message, true); return; }
-  if (!r.ok) { sayIn(msg, typeof j.detail === "string" ? j.detail : `Couldn't save the entry (${r.status}).`, true); return; }
+  if (!r.ok) {
+    const said = typeof j.detail === "string" ? j.detail : `Couldn't save the entry (${r.status}).`;
+    if (r.status === 409 && reopen.stale) reopen.stale(said); else sayIn(msg, said, true);
+    return;
+  }
   // a profile with no records yet (#401): the page again, with the entry on the Timeline's Journal view (#472: the
   // empty card has no tabs to draw it in), the entry opened there and its saving said (#477: journalSaved)
   if (!DATA) {

@@ -17,8 +17,14 @@ report's CSV). Sanguity connects to no bank, card or HSA account: payments are w
 The same money can arrive two of those ways, so annotate() works out, for every payment and every claim share:
 
   dup       a payment that is another one, arrived from another import: the same amount, within DUP_DAYS days, to
-            a payee with a word in common (or no payee). The one from the earlier import is counted; this one is
-            listed beside it but not counted. A mark {"same": false} says they are two payments.
+            a payee with a word in common (or no payee), and evidence it's the same one (#1193): they came different
+            ways (typed, a file, records), or are of the same day, or have the same reference (a memo with a digit,
+            from files or records, that only they carry: _refs); paired one to one, the nearest first. The one from the earlier import is counted; this one is listed
+            beside it but not counted. A mark {"same": false} says they are two payments; {"same": true} says a
+            payment is the one it may be (its "twin") without that evidence: the same copay typed in after each of
+            three visits is three payments until a person says otherwise. In an export loaded (one import), payments
+            are of another import where the export says so (VIA, stamp) or they were recorded another way (typed, a
+            file), so a payment counted once there is counted once here (#1190).
   claim     the claim a payment paid. Typed or marked links first (a mark {"claim": <claim's key>}); then, for
             payments with no link and no mark {"claim": ""} ("no claim"), the claim whose share is the same
             amount, dated from MATCH_BEFORE days before to MATCH_AFTER days after it, with a payee sharing a word
@@ -35,7 +41,7 @@ their own line. costplan.years sums it per plan or calendar year (Costs' Summary
 out; the page adds up the same rows for a period (costs.js oopFigures), and the tax-year report lists premiums apart.
 
 Marks are what a person said about one payment or claim share on the Costs tab, kept in the cost_marks table
-(schema version 27): {"hsa": "HSA" | "FSA" | "", "claim": <claim key> | "", "same": false}, each field present only
+(schema version 27): {"hsa": "HSA" | "FSA" | "", "claim": <claim key> | "", "same": false | true}, each field present only
 when said ("" is "none"; a field left out is worked out). Like edits (edits.py), a mark belongs to the profile, not
 to an import, and finds its payment or claim again by key: a payment's own key ("manual:h:...") or, for an export's
 payments, which have none, "pay:h:" and a hash of its date, payee, amount, account and memo; a claim's event key
@@ -44,10 +50,12 @@ payments, which have none, "pay:h:" and a hash of its date, payee, amount, accou
 data["oop"] (only when the profile has payments, marks, claims or plan years, so records with none are served as
 before):
   payments  [{i (place in outOfPocket.payments), key, src, imp, hsa, hsaFrom, premium, claim (event id), match, dup
-             (i of the payment counted instead), receipt (event id), marked}]
+             (i of the payment counted instead), twin (i of one it may be, for a mark {"same": true}), receipt
+             (event id), marked}]
   claims    [{id (event id), key, owe, by ([i] matched), paid, counted, hsa, marked}]   claim shares over zero
   plans     the plan years typed in (costplan.plans, #1127)
-  bills     the bills typed in, each lined up against a claim (costplan.lined_up, #1128)
+  bills     the bills typed in, each lined up against a claim (costplan.lined_up, #1128); one with no claim is paid
+            by a payment matched to it as one is to a claim (_pay_bills, #1193): the payment's "bill" is its id
   years     the deductible and out-of-pocket sums per plan year, or calendar year outside them, with the year's
             payments, premiums and what's not yet paid (costplan.years, flows())
 Never stored from an import (records.SERVED): an export's data.json has it, worked out again when loaded.
@@ -80,6 +88,28 @@ def payment_key(p):
     amount = p.get("amount")
     return "pay:h:" + _h(p.get("d"), p.get("payee"), f"{amount:.2f}" if isinstance(amount, (int, float)) else amount,
                          p.get("account"), p.get("memo"))
+
+
+VIA = "via"   # (#1190) a payment's import, as an export stamps it: "<import id>", after an earlier one "<id>/<earlier>"
+
+
+def stamp(data, imps):
+    """For Export everything (records._assemble raw), in place: each payment of data's outOfPocket.payments with the
+    import it came from here (imps[i], payment i's) in VIA, before the one an earlier export gave it, so once the export
+    is loaded as one import, payments that came from two imports are still two to compare (annotate's dup), and those
+    of one import still never are. Never the payments' other fields, nor their keys."""
+    pays = (data.get("outOfPocket") or {}).get("payments") if isinstance(data.get("outOfPocket"), dict) else None
+    if not isinstance(pays, list):
+        return
+    data["outOfPocket"] = {**data["outOfPocket"], "payments": [
+        {**p, VIA: "/".join(str(x) for x in (imps[i], p.get(VIA)) if x not in (None, ""))} if isinstance(p, dict) and i < len(imps) else p
+        for i, p in enumerate(pays)]}
+
+
+def _came(p):
+    """Where a payment of annotate()'s came from, for the same-payment check: its import, the import an export said it
+    came from (VIA), and how it was recorded (typed, a file, other records: an export made before #1190 says no VIA)."""
+    return p["imp"], str(p["_p"].get(VIA) or ""), p["src"]
 
 
 def source(fmt, key):
@@ -158,6 +188,71 @@ def _money(x):
     return round(float(x), 2) if isinstance(x, (int, float)) and not isinstance(x, bool) else 0.0
 
 
+def _ref(p):
+    """A payment's memo as a reference may be one (it has a digit: "Ref 4471", a check number), else None."""
+    memo = " ".join(str(p.get("memo") or "").split()).lower()
+    return memo if re.search(r"\d", memo) else None
+
+
+def _refs(out_p):
+    """The memos that tell one payment apart: each carried only by the same payment arriving again (#1193). A memo
+    is no reference when it is typed in (a note, "HSA card 1234", typed on each copay), when one import has it twice,
+    or when payments of other amounts or more than DUP_DAYS days apart carry it (a card's number on every row of a
+    bank's file, "DEBIT CARD 4471")."""
+    by = {}
+    for p in out_p:
+        ref = _ref(p["_p"])
+        if ref is not None:
+            by.setdefault(ref, []).append(p)
+    refs = set()
+    for ref, ps in by.items():
+        days = [p["_day"] for p in ps]
+        if (len(ps) >= 2 and all(p["src"] != "typed" for p in ps) and len({p["imp"] for p in ps}) == len(ps)
+                and len({round(p["_amt"], 2) for p in ps}) == 1 and None not in days and max(days) - min(days) <= DUP_DAYS):
+            refs.add(ref)
+    return refs
+
+
+def _same_payments(out_p):
+    """Mark each payment that is another one arriving again (its "dup"), and each that may be but has no evidence it
+    is (its "twin", for a person to say so). Candidates: from other imports, the same amount, within DUP_DAYS days, a
+    payee alike, neither marked {"same": false}. They are the same payment only with evidence of it: they came
+    different ways (typed, a file, records), or are of the same day, or have the same reference, or a person marked
+    one {"same": true}. Paired one to one, the nearest in time first: a payment counted takes at most one from each
+    other import, and one that stands in for another is never folded in turn. The earlier import's is counted."""
+    cands, refs = [], _refs(out_p)
+    for a_n, a in enumerate(out_p):
+        if a["_m"].get("same") is False or a["_day"] is None:
+            continue
+        for b in out_p[a_n + 1:]:
+            if b["_m"].get("same") is False or b["_day"] is None or _came(b) == _came(a):
+                continue
+            gap = abs(a["_day"] - b["_day"])
+            if abs(a["_amt"] - b["_amt"]) < 0.005 and gap <= DUP_DAYS and _alike(a["_p"].get("payee"), b["_p"].get("payee")):
+                ref = _ref(a["_p"])
+                sure = (a["src"] != b["src"] or gap == 0 or (ref in refs and ref == _ref(b["_p"]))
+                        or a["_m"].get("same") is True or b["_m"].get("same") is True)
+                cands.append((0 if sure else 1, gap, a["i"], b["i"], a, b))
+    cands.sort(key=lambda t: t[:4])
+    took = {}   # i of a payment counted: where those it has taken one from came from (_came)
+    for unsure, _, _, _, a, b in cands:
+        first, second = (a, b) if (a["imp"] or 0) <= (b["imp"] or 0) else (b, a)
+        if unsure or first["dup"] is not None or second["dup"] is not None or second["i"] in took \
+                or _came(second) in took.get(first["i"], ()):
+            continue
+        second["dup"] = first["i"]
+        took.setdefault(first["i"], set()).add(_came(second))
+        if first["hsa"] is None and first["hsaFrom"] != "marked" and second["hsa"]:   # what the other one says
+            first["hsa"], first["hsaFrom"] = second["hsa"], second["hsaFrom"]          # fills in what this one lacks
+        if first["receipt"] is None:
+            first["receipt"] = second["receipt"]
+    for unsure, _, _, _, a, b in cands:   # the nearest that may be the same, for a person to say so
+        if unsure and a["dup"] is None and b["dup"] is None:
+            later, other = (b, a) if (a["imp"] or 0) <= (b["imp"] or 0) else (a, b)
+            if later["twin"] is None and later["i"] not in took:
+                later["twin"] = other["i"]
+
+
 def annotate(db, pid, data, imps=()):
     """Add data["oop"] (see the module's docstring) to the assembled records; imps[i] is the import payment i came
     from. Returns data."""
@@ -172,7 +267,8 @@ def annotate(db, pid, data, imps=()):
     events = {e.get("id"): e for e in data.get("events") or [] if isinstance(e, dict)}
     by_key = {}
     for e in events.values():
-        by_key.setdefault(edits.key_of(e), e)
+        for k in edits.marked_keys(e):
+            by_key.setdefault(k, e)
     out_p = []
     for i, p in enumerate(pays):
         if not isinstance(p, dict):
@@ -191,26 +287,11 @@ def annotate(db, pid, data, imps=()):
         receipt = by_key.get(p.get("receipt")) if p.get("receipt") else None
         out_p.append({"i": i, "key": key, "src": source(fmt, key), "imp": imp,
                       "hsa": hsa, "hsaFrom": src_tag, "premium": bool(PREMIUM.search(str(p.get("group") or ""))),
-                      "claim": None, "match": None, "dup": None,
+                      "claim": None, "match": None, "dup": None, "twin": None, "bill": None,
                       "receipt": receipt["id"] if receipt else None, "marked": bool(m),
                       "_p": p, "_m": m, "_day": _day(p.get("d")), "_amt": _money(p.get("amount"))})
 
-    # the same payment from two imports: the earlier import's is counted
-    for a_n, a in enumerate(out_p):
-        if a["dup"] is not None or a["_m"].get("same") is False or a["_day"] is None:
-            continue
-        for b in out_p[a_n + 1:]:
-            if b["dup"] is not None or b["_m"].get("same") is False or b["_day"] is None or b["imp"] == a["imp"]:
-                continue
-            if abs(a["_amt"] - b["_amt"]) < 0.005 and abs(a["_day"] - b["_day"]) <= DUP_DAYS and _alike(a["_p"].get("payee"), b["_p"].get("payee")):
-                first, second = (a, b) if (a["imp"] or 0) <= (b["imp"] or 0) else (b, a)
-                second["dup"] = first["i"]
-                if first["hsa"] is None and first["hsaFrom"] != "marked" and second["hsa"]:   # what the other one says
-                    first["hsa"], first["hsaFrom"] = second["hsa"], second["hsaFrom"]          # fills in what this one lacks
-                if first["receipt"] is None:
-                    first["receipt"] = second["receipt"]
-                if first is b:
-                    break
+    _same_payments(out_p)
     counted = [p for p in out_p if p["dup"] is None]
 
     # claim shares
@@ -218,12 +299,13 @@ def annotate(db, pid, data, imps=()):
     for c in data.get("costs") or []:
         if not isinstance(c, dict) or c.get("id") not in events or _money(c.get("owe")) < 0.01:
             continue
-        key = edits.key_of(events[c["id"]])
-        m = said.get(key) or {}
+        key, keys = edits.key_of(events[c["id"]]), edits.marked_keys(events[c["id"]])   # (#1190) as imported, any edit made
+        m = next((said[k] for k in keys if k in said), {})
         x = {"id": c["id"], "key": key, "owe": _money(c.get("owe")), "by": [], "paid": 0.0, "counted": 0.0,
              "hsa": (m.get("hsa") or None), "marked": bool(m), "_d": _day(c.get("d")), "_prov": c.get("prov") or c.get("title")}
         claims.append(x)
-        ckeys.setdefault(key, x)
+        for k in keys:
+            ckeys.setdefault(k, x)
 
     def link(p, cl, how):
         p["claim"], p["match"] = cl["id"], how
@@ -254,17 +336,41 @@ def annotate(db, pid, data, imps=()):
     for cl in claims:
         cl["counted"] = 0.0 if cl["by"] else cl["owe"]
 
-    bills = costplan.lined_up(data, kept, {c["id"]: (c["paid"], c["by"]) for c in claims}, edits.key_of)
+    bills = costplan.lined_up(data, kept, {c["id"]: (c["paid"], c["by"]) for c in claims}, edits.marked_keys)
+    _pay_bills(counted, bills)
     data["oop"] = {"payments": [{k: v for k, v in p.items() if not k.startswith("_")} for p in out_p],
                    "claims": [{k: v for k, v in c.items() if not k.startswith("_")} for c in claims],
                    "plans": typed, "years": costplan.years(data, typed, flows(data, counted, claims, bills)), "bills": bills}
     return data
 
 
+def _pay_bills(counted, bills):
+    """A bill with no claim (self-pay, "no claim yet", or its claim's import undone) is paid by a payment matched to
+    it the way one is to a claim (#1193): one counted for care and paying no claim, the bill's amount, dated from
+    MATCH_BEFORE days before to MATCH_AFTER days after its date of service, a payee sharing a word with its provider;
+    the nearest in time, one payment a bill. Sets the bill's paid, payments and paidBy ("auto"), the payment's bill."""
+    pairs = []
+    for p in counted:
+        if p["claim"] is not None or p["premium"] or p["_day"] is None or p["_amt"] <= 0:
+            continue
+        for b in bills:
+            d = _day(b.get("service"))
+            if b.get("claim") is not None or d is None or abs(_money(b.get("amount")) - p["_amt"]) >= 0.005:
+                continue
+            gap = p["_day"] - d
+            if -MATCH_BEFORE <= gap <= MATCH_AFTER and _alike(p["_p"].get("payee"), b.get("provider")):
+                pairs.append((abs(gap), p["i"], b["id"], p, b))
+    pairs.sort(key=lambda t: t[:3])
+    for _, _, _, p, b in pairs:
+        if p["bill"] is None and not b["payments"]:
+            p["bill"] = b["id"]
+            b.update(paid=p["_amt"], payments=[p["i"]], paidBy="auto")
+
+
 def flows(data, counted, claims, bills):
     """The money of each day, for costplan.years: [(ISO day, what, amount)], what one of costplan.FLOWS. A payment
     counted is paid (for care) or premiums; a claim's share counted is unpaidShares and notPaid; a bill lined up with
-    no claim is notPaid (no payment is recorded against a bill); an HSA or FSA tag adds it to hsa or fsa too."""
+    no claim and no payment matched to it is notPaid; an HSA or FSA tag adds it to hsa or fsa too."""
     days = {c.get("id"): str(c.get("d") or "")[:10] for c in data.get("costs") or [] if isinstance(c, dict)}
     out = []
     for p in counted:
@@ -278,5 +384,6 @@ def flows(data, counted, claims, bills):
             out += [(d, "unpaidShares", cl["counted"]), (d, "notPaid", cl["counted"])]
             if cl["hsa"]:
                 out.append((d, cl["hsa"].lower(), cl["counted"]))
-    out += [(b["service"], "notPaid", _money(b.get("amount"))) for b in bills if b.get("claim") is None and b.get("service")]
+    out += [(b["service"], "notPaid", _money(b.get("amount"))) for b in bills
+            if b.get("claim") is None and not b.get("payments") and b.get("service")]
     return out

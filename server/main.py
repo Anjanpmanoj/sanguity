@@ -3,7 +3,7 @@
 Roles on a profile:  owner (view, import/edit, share, delete) · editor (view, import/edit) · viewer (view).
 Admin is an account flag for managing accounts only; it gives no access to anyone's records.
 """
-import ipaddress, json, logging, os, secrets, string, sys, threading, time, traceback, urllib.parse
+import ipaddress, json, logging, os, secrets, string, sys, threading, time, urllib.parse
 from contextlib import asynccontextmanager
 from typing import Literal, Optional
 
@@ -11,7 +11,8 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import accounts, activity, alerts, atrest, backup, backup_jobs, calendar, config, crypto, db as dbm, demo, edits, export, fhir_export, general, hrzones, jobs, milestones, notify, ocr, oidc, passkeys, profiles as prof, records, security as sec, server_settings as restart_settings, settings, sync, twofactor, units, uploads, watch_keys, watch_store
+from .tracebacks import quiet_traceback   # noqa: F401 (main.quiet_traceback, as before)
+from . import accounts, activity, alerts, atrest, backup, backup_jobs, calendar, config, crypto, db as dbm, demo, edits, export, fhir_export, general, hrzones, jobs, medications, milestones, notify, ocr, oidc, once, passkeys, profiles as prof, records, security as sec, server_settings as restart_settings, settings, sync, twofactor, units, uploads, watch_keys, watch_store
 
 log = logging.getLogger("sanguity")
 # security events (sign-ins, refused second steps and access): one JSON line each on the app's output, so
@@ -24,23 +25,6 @@ if not audit.handlers:
     audit.addHandler(_h)
     audit.setLevel(logging.INFO)
     audit.propagate = False
-
-
-def quiet_traceback(exc):
-    """A traceback with where each exception happened (file, line, function, the line of code) and its type, but not
-    its message, nor its cause's or context's: an importer's message quotes a file's name, and an unexpected
-    KeyError or ValueError can quote a record's text (#203)."""
-    chain, seen = [], set()
-    while exc is not None and id(exc) not in seen:
-        seen.add(id(exc))
-        chain.append(exc)
-        exc = exc.__cause__ or (None if exc.__suppress_context__ else exc.__context__)
-    parts = []
-    for e in reversed(chain):   # the first one raised first, as Python prints them
-        frames = "".join(traceback.format_list(traceback.extract_tb(e.__traceback__)))
-        parts.append(f"Traceback (most recent call last):\n{frames}{type(e).__module__}.{type(e).__qualname__}"
-                     " (its message isn't logged: it may quote records)")
-    return "\n\nWhile handling that, another exception:\n\n".join(parts)
 
 
 class QuietTracebacks(logging.Filter):
@@ -73,7 +57,7 @@ def set_log_level(level=None):
 
 set_log_level()
 RANK = {"viewer": 1, "editor": 2, "owner": 3}
-WWW = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "www")
+WWW = config.www_path()   # the page's files: www/ beside server/, else the released image's or a checkout install's (#1159, #1195)
 
 
 # ---------------------------------------------------------------- startup
@@ -131,6 +115,9 @@ async def lifespan(app):
                 print(f"Keyed {rekeyed} record(s) from a FHIR server that stamps each write by the server itself, as they "
                       "are now, so a change at the source updates them in place.", flush=True)
             records.merge_copies(db)   # the copies #1022's bug made, which the keying left sharing one key (#1068)
+            if (rekeyed := medications.rekey_old(db)):   # (#1191) medication marks kept by a key from before
+                print(f"Keyed the medication reminders, doses and changes of {rekeyed} profile(s) as their medications are "
+                      "grouped now (Vitamin B12 apart from B6, a combination apart from its first drug).", flush=True)
             from . import labmap   # lab-name matches reviews made before schema version 41: their profile's own (#927)
             labmap.scope_old(db)
             if (given := sync.backfill_keys(db)):   # a lab event's rows' own records, from before #885 (schema version 40)
@@ -154,7 +141,8 @@ async def lifespan(app):
                       "or a connection, so they stay on (Settings → Install → Connected sources).", flush=True)
             pid = prof.bootstrap(db)
             from . import cycle_tracking   # cycle tracking turned off, its deletion done: its setting goes (#935)
-            cycle_tracking.restored(db)   # (#964) cycle records a restore a stop cut short brought back and doesn't keep
+            cycle_tracking.restored(db)   # (#964) cycle records a restore a stop cut short brought back and doesn't keep, and
+            # (#1205) a deletion whose rewrite of the uploads a stop cut short or that failed
             cycle_tracking.forget_done(db)
             watch_keys.publish(db)   # the watch receiver's secrets, from the database (#46)
             if pid:
@@ -320,7 +308,11 @@ async def guard(request: Request, call_next):
             _audit("csrf.refused", request, path=request.url.path, origin=(origin or "")[:200])
             return JSONResponse({"detail": "Request refused (cross-site check)."}, status_code=403)
     began = time.monotonic()
-    resp = await call_next(request)
+    if request.url.path.startswith("/api/") and request.method == "POST":   # (#1206) a create sent twice made once
+        token = next((t for n in config.session_cookies() if (t := request.cookies.get(n))), None)
+        resp = await once.handle(request, call_next, token)
+    else:
+        resp = await call_next(request)
     if log.isEnabledFor(logging.DEBUG):   # (#1159) the route's pattern and the status, never the path or a value
         route = getattr(request.scope.get("route"), "path", None) or "(no route)"
         fields = sorted(request.query_params.keys())[:20] if log.isEnabledFor(TRACE) else None
@@ -514,16 +506,19 @@ def _secure(request):
     return request.url.scheme == "https"
 
 
-def _start_session(request, response, db, uid, how=None, idp_mfa=False):
+def _start_session(request, response, db, uid, how=None, idp_mfa=False, checked_at=True):
     """A new session for uid. how: the way they signed in, for the security log (None: a fresh session after a
-    change, not a sign-in). idp_mfa (#1109): an OIDC sign-in the provider said used more than one factor."""
+    change, not a sign-in). idp_mfa (#1109): an OIDC sign-in the provider said used more than one factor.
+    checked_at: when its person was last checked, which the fresh check reads (verified_at): True, just now by the
+    caller (a password, a code or a passkey typed here); a time (a sign-in provider's auth_time, #1187), never later
+    than now; or None, not known, so the fresh check asks again."""
     token, now = sec.new_token(), dbm.now()
+    verified = now if checked_at is True else min(int(checked_at), now) if checked_at else None
     life = _lifetime(db, {**dict(db.execute("SELECT id, totp_secret FROM users WHERE id=?", (uid,)).fetchone()), "idp_mfa": int(idp_mfa)})
     db.execute("DELETE FROM sessions WHERE expires<=?", (now,))
-    # every caller has just checked the person (password, code, passkey or the sign-in provider), so the session starts verified
     db.execute("INSERT INTO sessions(token_hash, user_id, created, last_seen, expires, ip, agent, verified_at, idp_mfa) VALUES(?,?,?,?,?,?,?,?,?)",
                (sec.token_hash(token), uid, now, now, now + life,
-                _client_ip(request), (request.headers.get("user-agent") or "")[:300], now, int(idp_mfa)))
+                _client_ip(request), (request.headers.get("user-agent") or "")[:300], verified, int(idp_mfa)))
     secure = _secure(request)
     name, path = config.session_cookie(secure)   # (#1159) at the URL base, under one
     response.set_cookie(name, token, max_age=life, path=path, httponly=True, samesite="strict", secure=secure)
@@ -568,7 +563,7 @@ async def setup_refused(request: Request, exc: SetupRefused):
 
 @app.post("/api/setup")
 def setup(body: Setup, request: Request, response: Response, db=Depends(get_db)):
-    keys = ("pair:setup|" + _client_ip(request),)
+    keys = (sec.key("pair", "setup", _client_ip(request)),)
     if (w := sec.throttle.wait(*keys)):
         raise HTTPException(429, f"Too many tries. Wait {w} seconds.", headers={"Retry-After": str(w)})
     want = dbm.meta_get(db, "setup_code")
@@ -654,13 +649,14 @@ def login(body: Login, request: Request, response: Response, db=Depends(get_db))
     return {"must_change_pw": bool(u["must_change_pw"])}
 
 
-def second_step(db, u, first):
+def second_step(db, u, first, checked_at=True):
     """The second step's answer after a right first one (first: "password", or "oidc" for a sign-in provider's that
-    didn't say it used more than one factor, #1109), where account u has a code or a passkey; else None."""
+    didn't say it used more than one factor, #1109), where account u has a code or a passkey; else None. checked_at:
+    when the first step last checked its person, as _start_session takes it (the provider's auth_time, #1187)."""
     keys_n = passkeys.count(db, u["id"])
     if not (u["totp_secret"] or keys_n):
         return None
-    return {"two_factor": True, "ticket": _tickets.issue(u["id"], first),
+    return {"two_factor": True, "ticket": _tickets.issue(u["id"], first, checked_at),
             "methods": {"code": bool(u["totp_secret"]), "passkey": keys_n > 0,
                         **({"codes_stopped": True} if accounts.codes_stopped(u) else {}),   # (#928: a recovery code still works)
                         "sites": passkeys.sites(db, u["id"])}}   # where they were made, for a page at 127.0.0.1 (#535)
@@ -674,13 +670,20 @@ class _Tickets:
     def __init__(self):
         self._t, self._lock = {}, threading.Lock()
 
-    def issue(self, uid, first="password"):
+    def issue(self, uid, first="password", checked_at=True):
         token, now = sec.new_token(), dbm.now()
         with self._lock:
             if len(self._t) >= self.MAX:
                 self._t = {k: v for k, v in self._t.items() if v[1] > now}
-            self._t[sec.token_hash(token)] = [uid, now + self.TTL, 0, first]
+            self._t[sec.token_hash(token)] = [uid, now + self.TTL, 0, first, checked_at]
         return token
+
+    def checked_at(self, token):
+        """When the ticket's first step checked its person, as _start_session takes it: True (just now, a password
+        typed here), or the sign-in provider's auth_time, or None (it didn't say) (#1187's review)."""
+        with self._lock:
+            t = self._t.get(sec.token_hash(token or ""))
+            return t[4] if t else None
 
     def first(self, token):
         """How the ticket's first step was passed: "password", or "oidc" (#1109), for the security log."""
@@ -721,7 +724,7 @@ def login_code(body: LoginCode, request: Request, response: Response, db=Depends
     u = db.execute("SELECT * FROM users WHERE id=? AND disabled=0", (uid,)).fetchone() if uid else None
     if not u or not u["totp_secret"]:
         raise HTTPException(401, "That took too long. Enter your password again.")
-    keys = ("pair:2fa|" + str(uid) + "|" + _client_ip(request), "user:2fa|" + str(uid))
+    keys = sec.code_keys(uid, _client_ip(request))
     code = twofactor.looks_like_code(body.code)
     if code and accounts.codes_stopped(u):   # (#928: before the throttle, whose wait wouldn't help)
         _audit("login.fail", request, u, step="code", reason="codes stopped")
@@ -822,7 +825,7 @@ def login_passkey(body: PasskeyFinish, request: Request, response: Response, db=
     """Sign in with a passkey: the step after the password or the sign-in provider (with the ticket), or on its own."""
     if not body.ticket:
         _oidc_only(db, request, "passkey")
-    keys = ("ip:passkey|" + _client_ip(request),)
+    keys = sec.passkey_keys(_client_ip(request), _known_device(request, db, None, any_account=True))
     if (w := sec.throttle.wait(*keys)):
         _audit("login.throttled", request, step="passkey")
         raise HTTPException(429, f"Too many failed sign-ins. Try again in {w} seconds.", headers={"Retry-After": str(w)})
@@ -832,8 +835,11 @@ def login_passkey(body: PasskeyFinish, request: Request, response: Response, db=
         if not want:
             raise HTTPException(401, "That took too long. Enter your password again.")
     try:
-        uid, name = passkeys.authenticate(db, body.state[:200], body.credential, ticket=(body.ticket or "")[:200] or None)
+        uid, name, person = passkeys.authenticate(db, body.state[:200], body.credential, ticket=(body.ticket or "")[:200] or None)
     except passkeys.PasskeyError as e:
+        if not e.counted:   # (#1187's review) a state that matches nothing: not counted, nor kept as a failed sign-in
+            _audit("login.refused", request, warn=False, step="passkey", reason=str(e)[:200])
+            raise
         sec.throttle.fail(*keys)
         if body.ticket:
             _tickets.failed(body.ticket[:200])
@@ -847,21 +853,25 @@ def login_passkey(body: PasskeyFinish, request: Request, response: Response, db=
         _audit("login.fail", request, step="passkey", reason="account disabled", uid=uid)
         raise HTTPException(401, "That account can't sign in.")
     first = _tickets.first(body.ticket[:200]) if body.ticket else None
+    # (#1187's review) fresh from now only where the passkey verified its person (a PIN or a fingerprint) or the first
+    # step was typed here: after a provider's sign-in, a tap alone keeps the provider's time, as its sign-in would
+    checked_at = True if person or not body.ticket else _tickets.checked_at(body.ticket[:200])
     if body.ticket:
         _tickets.used(body.ticket[:200])
     _remember_device(request, response, db, uid)
-    _start_session(request, response, db, uid, first + " + passkey" if first else "passkey")
+    _start_session(request, response, db, uid, first + " + passkey" if first else "passkey", checked_at=checked_at)
     return {"must_change_pw": must_change(db, u), "username": u["username"]}
 
 
-def _known_device(request, db, u):
-    """The device-cookie hash, when this browser has signed in to account u before; else None."""
+def _known_device(request, db, u, any_account=False):
+    """The device-cookie hash, when this browser has signed in to account u before (any_account: to any account,
+    for a return from the sign-in provider or a passkey, which say whose only after it's counted); else None."""
     token = request.cookies.get(config.DEVICE_COOKIE)
-    if not u or not token or len(token) > 200:
+    if not (u or any_account) or not token or len(token) > 200:
         return None
     h = sec.token_hash(token)
-    r = db.execute("SELECT 1 FROM devices WHERE token_hash=? AND user_id=? AND last_seen>?",
-                   (h, u["id"], dbm.now() - config.DEVICE_DAYS * 86400)).fetchone()
+    r = db.execute("SELECT 1 FROM devices WHERE token_hash=? AND last_seen>?" + ("" if any_account else " AND user_id=?"),
+                   (h, dbm.now() - config.DEVICE_DAYS * 86400) + (() if any_account else (u["id"],))).fetchone()
     return h if r else None
 
 
@@ -923,10 +933,12 @@ def me(s=Depends(any_user), db=Depends(get_db)):
             "two_factor_required": required, "reauth_minutes": config.setting("REAUTH_MINUTES"),
             "session": sign_in_lengths(), "may_create_profiles": may_create_profiles(s),   # (#1001: You → Sign-in and security, New profile)
             "profiles": _profiles_for(db, s["id"]) if not (must_change(db, s) or needs_2fa) else [],
-            "password_min": _password_min(db, s), "session_ends": _session_ends(db, s),
+            "password_min": _password_min(db, s), "session_ends": (ends := _session_ends(db, s)),
+            "session_left": ends - dbm.now(),   # (#1202) the seconds to it, by the server's clock: a device's may be off
             "connected_sources": settings.connected_sources(),   # (#1096) whether any page offers them: on or off, no more
             "sign_in_provider": oidc.brief(db),   # (#1109) the provider's button name and whether it's the only way in, or None
             "version": general.version()["version"],   # the records page's foot (None: a checkout or a build without one)
+            "stage": general.STAGE or None,   # (#1196) beside it: "beta"
             "instance_name": settings.install_value("instance.name") or None,   # (#1159) the title's and the top bar's
             "update": _update_for(db, s),   # (#1159) admins: a newer release, when checking for them is on
             "calendar_feeds": calendar.count_for(db, s["id"]),   # what changing the password or removing a passkey ends (#597)
@@ -949,11 +961,14 @@ def _update_for(db, s):
 
 
 def _session_ends(db, s):
-    """When this sign-in ends at the latest (epoch seconds), if it stays in use: the offline copy of records a device
-    may keep (#56, www/js/offline.js) is deleted at this time even if the device never reaches the server again."""
+    """When this sign-in ends (epoch seconds) if it isn't used again: the offline copy of records a device may keep
+    (#56, www/js/offline.js) is deleted at this time even if the device never reaches the server again, and with idle
+    sign-out on, an open page leaves at it (#1202, pwa.js SgIdle). Idle from its last use as _session noted it (a
+    background request, #1063, isn't one), so a page asking on its own hears when the server will end it."""
     ends = min(s["expires"], s["s_created"] + _lifetime(db, s))
     if (idle := config.setting("SESSION_IDLE_MINUTES")):
-        ends = min(ends, dbm.now() + idle * 60)
+        seen = db.execute("SELECT last_seen FROM sessions WHERE id=?", (s["sid"],)).fetchone()
+        ends = min(ends, (seen[0] if seen else dbm.now()) + idle * 60)
     return ends
 
 
@@ -983,13 +998,19 @@ def change_password(body: PasswordChange, request: Request, s=Depends(any_user),
     with dbm.transaction(db):
         db.execute("UPDATE users SET pw_hash=?, must_change_pw=0, temp_pw_expires=NULL, pw_short=? WHERE id=?",
                    (pw, int(len(body.new) < config.setting("PASSWORD_MIN_LENGTH")), s["id"]))
-        n = db.execute("DELETE FROM sessions WHERE user_id=? AND id<>?", (s["id"], s["sid"])).rowcount
         # its calendar feeds end too (#597, the owner's decision), as signing out everywhere ends them (#590): a password
-        # is changed when someone else may have had it, and so may a feed's address; the page said how many beforehand
-        feeds = calendar.drop_for(db, s["id"])
-        notify.renew(db, s["id"])   # (#1130) and their notification topic is made new, for the same reason
+        # is changed when someone else may have had it, and so may a feed's address; the page said how many beforehand;
+        # and their notification topic is made new (#1130), for the same reason
+        n, feeds, topic = accounts.sign_out_others(db, s)
         activity.log(db, "password", s, ip=_client_ip(request))
-    return {"ok": True, "signed_out_elsewhere": n, "calendar_feeds": feeds}
+    return {"ok": True, "signed_out_elsewhere": n, "calendar_feeds": feeds, **_topic_new(topic)}
+
+
+def _topic_new(renewed):
+    """(#1194) A reply's word that the person's notification topic is new, for the page to say: subscribe again; only
+    while a notification server is set, as the page's Notifications section is only then shown (renewed either way)."""
+    from . import notify
+    return {"notify_topic": True} if renewed and notify.configured() else {}
 
 
 class FreshCheck(BaseModel):
@@ -1009,7 +1030,7 @@ def _verified(db, s, stepped=False):
 def reauth(body: FreshCheck, request: Request, s=Depends(user), db=Depends(get_db)):
     """The fresh check before a powerful admin action (see fresh): the password, or a code from the app."""
     if s["totp_secret"] and twofactor.looks_like_code(body.secret):   # no password is 6 digits (8 at least)
-        keys = ("pair:2fa|" + str(s["id"]) + "|" + _client_ip(request), "user:2fa|" + str(s["id"]))
+        keys = sec.code_keys(s["id"], _client_ip(request))
         if (w := sec.throttle.wait(*keys)) and not accounts.codes_stopped(s):
             raise HTTPException(429, f"Too many wrong codes. Try again in {w} seconds.", headers={"Retry-After": str(w)})
         if _code_checked(request, db, s, body.secret, "fresh check") is None:
@@ -1042,13 +1063,14 @@ def reauth_passkey_options(request: Request, s=Depends(user), db=Depends(get_db)
 def reauth_passkey(body: PasskeyFinish, request: Request, s=Depends(user), db=Depends(get_db)):
     """The fresh check with one of the account's own passkeys, which must verify the person (#930: a PIN or a
     fingerprint, as the password it stands in for would; a tap alone on a key left plugged in isn't enough)."""
-    keys = ("ip:passkey|" + _client_ip(request),)
+    keys = sec.passkey_keys(_client_ip(request), uid=s["id"])
     if (w := sec.throttle.wait(*keys)):
         raise HTTPException(429, f"Too many failed tries. Try again in {w} seconds.", headers={"Retry-After": str(w)})
     try:
-        uid, _ = passkeys.authenticate(db, body.state[:200], body.credential, fresh=True)
+        uid, _, _ = passkeys.authenticate(db, body.state[:200], body.credential, fresh=True)   # (its person verified)
     except passkeys.PasskeyError as e:
-        sec.throttle.fail(*keys)
+        if e.counted:
+            sec.throttle.fail(*keys)
         _audit("reauth.fail", request, s, action="fresh check", step="passkey", reason=str(e)[:200])
         raise
     if uid != s["id"]:   # the state was issued for this account's passkeys, so this can't happen
@@ -1121,7 +1143,7 @@ def two_factor_confirm(body: TwoFactorConfirm, request: Request, s=Depends(settl
     if s["totp_secret"]:
         raise HTTPException(409, "Two-factor sign-in is already on.")
     _password(request, db, s, body.password, "turn on two-factor sign-in")
-    keys = ("pair:2fa|" + str(s["id"]) + "|" + _client_ip(request),)
+    keys = sec.code_keys(s["id"], _client_ip(request), per_account=False)
     if (w := sec.throttle.wait(*keys)):
         raise HTTPException(429, f"Too many wrong codes. Try again in {w} seconds.")
     step = twofactor.verify(crypto.dec(s["totp_pending"]), body.code)
@@ -1140,7 +1162,7 @@ def two_factor_new_codes(body: TwoFactorCode, request: Request, s=Depends(settle
     """Replace the recovery codes; needs a current code from the app."""
     if not s["totp_secret"]:
         raise HTTPException(409, "Two-factor sign-in is off.")
-    keys = ("pair:2fa|" + str(s["id"]) + "|" + _client_ip(request),)
+    keys = sec.code_keys(s["id"], _client_ip(request), per_account=False)
     if (w := sec.throttle.wait(*keys)) and not accounts.codes_stopped(s):
         raise HTTPException(429, f"Too many wrong codes. Try again in {w} seconds.")
     if _code_checked(request, db, s, body.code, "new recovery codes") is None:   # counted (#928)
@@ -1152,6 +1174,17 @@ def two_factor_new_codes(body: TwoFactorCode, request: Request, s=Depends(settle
     return {"recovery_codes": codes}
 
 
+def _keeps_a_fresh_check(db, s, codes, keys):
+    """With Sign in with OIDC only on and a provider whose ID tokens never say when it signed its person in, an admin's
+    code or passkey is the only fresh check left (#1187's review): the last can't go, as OIDC only couldn't go on
+    without it (routes_oidc). codes, keys: what the account would have after the change."""
+    if s["is_admin"] and not (codes or keys) and oidc.only(db) and not oidc.says_when(db):
+        label = oidc.load(db)["label"]
+        raise HTTPException(409, f"{label} doesn't say when it signed you in (its ID token has no auth_time), so with "
+                                 "Sign in with OIDC only on this is the last thing here that can confirm it's you. Turn Sign "
+                                 f"in with {label} only off first, or set the provider to send auth_time and sign in with it again.")
+
+
 @app.post("/api/me/2fa/off")
 def two_factor_off(body: TwoFactorOff, request: Request, s=Depends(settled), db=Depends(get_db)):
     """Turn it off; needs the password. Signs out everywhere else."""
@@ -1160,13 +1193,16 @@ def two_factor_off(body: TwoFactorOff, request: Request, s=Depends(settled), db=
     if accounts.two_factor_required(db) and not passkeys.count(db, s["id"]):
         raise HTTPException(409, "This server requires two-factor sign-in, so it can't be turned off. "
                                  "Add a passkey first if you want to stop using the authenticator app.")
+    _keeps_a_fresh_check(db, s, 0, passkeys.count(db, s["id"]))
     _password(request, db, s, body.password, "turn off two-factor sign-in")
     with dbm.transaction(db):
+        # how many other devices it signs out, for the page to say (#1198), as a password change's reply does
+        n = db.execute("SELECT COUNT(*) FROM sessions WHERE user_id=? AND id<>?", (s["id"], s["sid"])).fetchone()[0]
         accounts.turn_off_2fa(db, s["id"])
         activity.log(db, "2fa.off", s, ip=_client_ip(request))
     # turn_off_2fa ended every session, this one too: start a fresh one so the page keeps working
     after = db.execute("SELECT must_change_pw FROM users WHERE id=?", (s["id"],)).fetchone()
-    response = JSONResponse({"ok": True, "must_change_pw": must_change(db, after)})
+    response = JSONResponse({"ok": True, "must_change_pw": must_change(db, after), "signed_out_elsewhere": n})
     _start_session(request, response, db, s["id"])
     return response
 
@@ -1238,6 +1274,8 @@ def passkey_remove(pk: int, body: PasskeyRemove, request: Request, s=Depends(set
     can't take away its person's way in, nor keep a device it signed in on. The account's calendar feeds end too (#597,
     the owner's decision): a passkey is removed when its device is lost, and that device's calendar app holds their
     addresses (turning off one's own authenticator app keeps them: accounts.turn_off_2fa)."""
+    if db.execute("SELECT 1 FROM passkeys WHERE id=? AND user_id=?", (pk, s["id"])).fetchone():
+        _keeps_a_fresh_check(db, s, s["totp_secret"], passkeys.count(db, s["id"]) - 1)
     _password(request, db, s, body.password, "remove a passkey")
     with dbm.transaction(db):
         r = db.execute("SELECT name FROM passkeys WHERE id=? AND user_id=?", (pk, s["id"])).fetchone()
@@ -1248,12 +1286,11 @@ def passkey_remove(pk: int, body: PasskeyRemove, request: Request, s=Depends(set
                                      "Add another passkey or turn on the authenticator app first.")
         db.execute("DELETE FROM passkeys WHERE id=?", (pk,))
         accounts.short_password_check(db, s["id"])
-        n = db.execute("DELETE FROM sessions WHERE user_id=? AND id<>?", (s["id"], s["sid"])).rowcount
-        feeds = calendar.drop_for(db, s["id"])   # (#597)
+        n, feeds, topic = accounts.sign_out_others(db, s)   # (#597, #1194) its feeds and notification topic too
         activity.log(db, "passkey.remove", s, detail={"name": r["name"]}, ip=_client_ip(request))
     after = db.execute("SELECT must_change_pw FROM users WHERE id=?", (s["id"],)).fetchone()
     return {"ok": True, "left": passkeys.count(db, s["id"]), "must_change_pw": must_change(db, after), "signed_out_elsewhere": n,
-            "calendar_feeds": feeds}
+            "calendar_feeds": feeds, **_topic_new(topic)}
 
 
 @app.get("/api/sessions")
@@ -1274,12 +1311,11 @@ def revoke_session(sid: int, s=Depends(any_user), db=Depends(get_db)):
 
 @app.post("/api/sessions/revoke-others")
 def revoke_others(s=Depends(any_user), db=Depends(get_db)):
-    """Sign out everywhere else. The account's calendar feeds go too (#590): it may follow a lost phone, whose
-    calendar app holds their addresses."""
+    """Sign out everywhere else. The account's calendar feeds go too (#590), and its notification topic is made new
+    (#1194): it may follow a lost phone, whose calendar and ntfy apps hold their addresses."""
     with dbm.transaction(db):
-        n = db.execute("DELETE FROM sessions WHERE user_id=? AND id<>?", (s["id"], s["sid"])).rowcount
-        feeds = calendar.drop_for(db, s["id"])
-    return {"ok": True, "revoked": n, "calendar_feeds": feeds}
+        n, feeds, topic = accounts.sign_out_others(db, s)
+    return {"ok": True, "revoked": n, "calendar_feeds": feeds, **_topic_new(topic)}
 
 
 # ---------------------------------------------------------------- profiles and sharing
@@ -1523,7 +1559,7 @@ def profile_export(pid: int, request: Request, cycle: bool = False, format: str 
     p = export.plan(db, pid, cycle=cycle, activity=role == "owner")   # the activity log is owners' only (#589)
     activity.log(db, "export", s, pid, {"cycle": True} if p["cycle"] else None, ip=_client_ip(request))
     now = settings.local_now(db, s["id"])   # dated in the exporting person's own time zone (#42)
-    return StreamingResponse(export.stream(p, s["username"], now), media_type="application/zip",
+    return StreamingResponse(export.stream(p, s["username"], now, uid=s["id"]), media_type="application/zip",
                              headers={"Content-Disposition": f'attachment; filename="{export.filename(p["name"], now)}"'})
 
 
@@ -1885,8 +1921,6 @@ app.include_router(__import__("server.routes_followups", fromlist=["router"]).ro
 app.include_router(__import__("server.routes_requests", fromlist=["router"]).router)    # records requests (#1133)
 
 
-if not os.path.isdir(WWW) and os.path.isdir("/usr/share/nginx/html"):   # (#1159) the released image's copy, nginx's
-    WWW = "/usr/share/nginx/html"
 # in Docker, nginx serves www/ and only proxies /api/ here; a server run without nginx (development), or serving
 # built-in HTTPS itself (#1159, python -m server), serves the pages too, with nginx.conf's headers
 PAGE_HEADERS = {"Cache-Control": "no-store", "Content-Security-Policy": PAGE_CSP, "X-Content-Type-Options": "nosniff",
@@ -1929,10 +1963,21 @@ if (os.environ.get("SANGUITY_SERVE_STATIC") == "1" or restart_settings.https_fil
     def service_worker():
         return FileResponse(os.path.join(WWW, "sw.js"), media_type="text/javascript", headers=PAGE_HEADERS)
 
+    # (#1188) where a connected source's sign-in comes back (#32), as nginx.conf serves it: built-in HTTPS's own address
+    # is the one the vendor is given there, so it's served wherever the app serves www/ (it was development's only)
+    @app.get("/connect/return", include_in_schema=False)
+    def connect_return():
+        return FileResponse(os.path.join(WWW, "connect-return.html"), media_type="text/html", headers=PAGE_HEADERS)
+
     @app.get("/{page}")
     @app.get("/", include_in_schema=False)
     def page(page: str = "index.html"):
-        if page not in ("index.html", "login.html", "setup.html", "account.html", "import.html", "settings.html", "providers.html", "summary.html", "share.html",
-                        "admin.html", "sources.html", "sharing.html", "guide.html"):
+        if page not in PAGES:
             raise HTTPException(404)
         return FileResponse(os.path.join(WWW, page), media_type="text/html", headers=PAGE_HEADERS)
+
+
+# (#1188) the pages nginx.conf serves by name, the app's too where it serves www/ (tests/test_server_settings.py keeps
+# the two alike)
+PAGES = ("index.html", "login.html", "setup.html", "account.html", "import.html", "settings.html", "providers.html", "connect.html",
+         "summary.html", "share.html", "admin.html", "sources.html", "sharing.html", "guide.html")

@@ -5,7 +5,8 @@ in the profile's activity log (as an "edit" with action "cost": what was said, n
   PUT /api/profiles/{pid}/costs/mark   {"payment": key} or {"event": claim event id}, then any of
                                        "hsa": "HSA" | "FSA" | "none" | "auto"
                                        "claim": a claim's event id, 0 for no claim, -1 to match it again (payments)
-                                       "same": false (two payments, not one) | true (look for it again) (payments)
+                                       "same": false (two payments, not one) | true (the same payment) | "auto" (worked
+                                       out again) (payments)
                                        -> {"mark": what's said now, "oop": data["oop"] as the records page reads it
                                        after the change}: the page puts it in place (store.js, #405), and its
                                        X-Records-Rev header is the records' revision after it
@@ -32,7 +33,7 @@ in the profile's activity log (as an "edit" with action "cost": what was said, n
 """
 import json
 
-from typing import Literal, Optional
+from typing import Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
@@ -49,7 +50,7 @@ class Mark(BaseModel):
     event: Optional[int] = None                            # or a claim's event id: its share
     hsa: Optional[Literal["HSA", "FSA", "none", "auto"]] = None
     claim: Optional[int] = None
-    same: Optional[bool] = None
+    same: Optional[Union[Literal["auto"], bool]] = None    # "auto": worked out again
 
 
 @router.put("/api/profiles/{pid}/costs/mark")
@@ -71,17 +72,17 @@ def mark(pid: int, body: Mark, request: Request, response: Response, s=Depends(u
             if body.claim > 0:
                 if body.claim not in claims or body.claim not in events:
                     raise HTTPException(400, "Choose one of this profile's claims with a share for you to pay.")
-                said["claim"] = edits.key_of(events[body.claim])
+                said["claim"] = edits.event_key(db, pid, body.claim)   # (#1190) as imported
             else:
                 said["claim"] = "" if body.claim == 0 else None
         if body.same is not None:
-            said["same"] = None if body.same else False
+            said["same"] = None if body.same == "auto" else body.same
     else:
         if body.event not in claims or body.event not in events:
             raise HTTPException(404, "There's no such claim in this profile's records.")
         if body.claim is not None or body.same is not None:
             raise HTTPException(400, "A claim's share can only be tagged HSA or FSA.")
-        key, what = edits.key_of(events[body.event]), "claim"
+        key, what = edits.event_key(db, pid, body.event), "claim"
     if body.hsa is not None:
         said["hsa"] = None if body.hsa == "auto" else "" if body.hsa == "none" else body.hsa
     if not said:
@@ -162,14 +163,14 @@ def _bill(db, pid, body, eid=None):
     if body.claim is not None and body.claim > 0:
         if body.claim not in events or not any(isinstance(c, dict) and c.get("id") == body.claim for c in data.get("costs") or []):
             raise costplan.PlanError("Choose one of this profile's claims.")
-        fields["claim"] = edits.key_of(events[body.claim])
+        fields["claim"] = edits.event_key(db, pid, body.claim)   # (#1190) as imported
     elif body.claim == 0:
         fields["claim"] = ""
     if body.file_import is not None:
         doc = next((e for e in data.get("events") or [] if e.get("imp") == body.file_import and e.get("k") in ("document", "letter")), None)
         if doc is None:
             raise costplan.PlanError("The bill's file wasn't saved: choose it again.")
-        fields["file"] = edits.key_of(doc)
+        fields["file"] = edits.event_key(db, pid, doc["id"])
     elif was.get("file") and not body.drop_file:
         fields["file"] = was["file"]
     return costplan.check_bill(fields)

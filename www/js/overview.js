@@ -152,8 +152,9 @@ function labTile(s, since, lastDraw) {
     // "as of" (a value older than the latest draw) on a line of its own, with no "·" to start a line (#389, #338); a
     // date of its own for the change ("since Sep 10, 2026": not the header's) on the next line, in either font, so the
     // tile is as tall in the fallback as in Inter
-    // the change as ↑ / ↓ or "no change" (util.js chgWords), never ▲ / ▼, a result's own flags (#623)
-    el("span", {class: "delta"}, ...(d == null ? [] : !sure ? ["change not worked out"] : [...keepDates(chgWords(d, fmtNum(Math.abs(d) < 1e-9 ? 0 : Math.abs(d)))
+    // the change as ↑ / ↓ or "no change", never ▲ / ▼, a result's own flags (#623), in the words and places Latest says it
+    // (lab-panel.js labChgWords, #1201: fmtNum's 2 places made 0.018 to 0.021 "no change")
+    el("span", {class: "delta"}, ...(d == null ? [] : !sure ? ["change not worked out"] : [...keepDates(labChgWords(prev, last)
       + (isoDay(prev.ts) === since ? "" : "\u00a0since")), ...(isoDay(prev.ts) === since ? [] : [" ", el("br"), ...keepDates(fmtD(prev.ts))])]),
       ...(last.ts < (lastDraw || 0) - 2 * DAY ? [...(d == null ? [] : [" ", el("br")]), ...keepDates(`as of ${fmtD(last.ts)}`)] : [])),
     // (#1103) none under two results: a lone dot in a band says nothing about a trend (its room kept, the tiles level)

@@ -42,6 +42,11 @@ JUNK = re.compile(r"(?:^|/)(?:__MACOSX/|\.[^/]*$|Thumbs\.db$|desktop\.ini$)", re
 _READER = r"""
 import json, sys
 try:
+    import ctypes, signal
+    ctypes.CDLL(None).prctl(1, signal.SIGKILL)   # PR_SET_PDEATHSIG: gone with what started it (#1186), its time limit too
+except Exception:
+    pass
+try:
     import resource
     resource.setrlimit(resource.RLIMIT_AS, (int(sys.argv[4]), int(sys.argv[4])))
 except Exception:

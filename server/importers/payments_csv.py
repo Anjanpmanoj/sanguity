@@ -11,8 +11,23 @@ is undone as any other.
 Each row is an entry of outOfPocket.payments: {d, payee, group, amount, account (what it was paid with), memo, est,
 key}, hsa where the file says HSA or FSA (else oop.py reads it from what it was paid with). What it was for is read
 from the category column, else the memo and payee: a premium, the pharmacy, dental, vision, equipment and supplies, or
-medical bills. Amounts in a file where every one is negative (a bank's or budgeting app's way of writing money out)
-are read as payments; in a file with both, a negative one is a refund, counted as it is.
+medical bills.
+
+Which sign is money paid out is decided for each file as a whole (#1199), unless its columns say it row by row; a
+refund is counted as a negative payment.
+- A file with a column for money in beside the one for money out (a budgeting app's Outflow and Inflow, a bank's
+  Debit and Credit), or one saying which each row is (Transaction Type: debit or credit), says so row by row. A
+  money-in column counts only where some row holds a number in it (a Yes/No refund flag doesn't), and a Transaction
+  Type only where it's a known debit or credit word (also inside ACH_CREDIT and the like); a Deposit column isn't
+  money in (an HSA's deposits are contributions, not refunds).
+- Otherwise, and for a row whose Transaction Type is blank or unknown, by its amounts: a file whose amounts are all one sign is payments; in one with both, the sign most of them
+  have is money out and the others are refunds (a bank's or budgeting app's export writes money out as negative, and
+  a refund now and then as positive: one refund row mustn't turn every payment into a refund). Even, a row whose memo,
+  payee or category says refund, return, reimbursement, reversal or credit settles it; else positive is money out.
+- money_out (the review's "Read positive amounts as paid out", or negative ones) says it outright: {file:
+  "negative" or "positive"}.
+parse returns the reading of each file read by its amounts with both signs in "signs": {file: {"out": "negative" or
+"positive", "payments": n, "refunds": n, "chosen": bool}}, which the review shows with a way to flip it.
 
 Source keys: "payments-csv:h:" + a hash of the date, payee, amount, paid with and memo, with ":2", ":3"... for a second
 and third row the same in one file (two copays on one day are two payments). The same file uploaded again, or an
@@ -29,6 +44,7 @@ from ._claims import hkey
 
 NAME = "payments-csv"
 LABEL = "Payments spreadsheet (CSV)"
+MONEY_OUT = True   # parse takes money_out: the review can read a file's signs the other way (#1199, jobs.reread)
 
 FIELDS = {
     "date": ["date", "payment date", "date paid", "paid on", "transaction date", "trans date", "posted date", "post date",
@@ -36,7 +52,10 @@ FIELDS = {
     "payee": ["payee", "paid to", "pay to", "merchant", "merchant name", "vendor", "provider", "description", "name",
               "recipient", "paid to provider", "who was paid", "to"],
     "amount": ["amount", "payment amount", "amount paid", "paid amount", "payment", "debit", "debit amount", "withdrawal",
-               "withdrawal amount", "charge", "charge amount", "total", "transaction amount", "amount usd"],
+               "withdrawal amount", "charge", "charge amount", "total", "transaction amount", "amount usd", "outflow",
+               "money out", "paid out"],
+    "refund": ["inflow", "credit", "credit amount", "money in", "refund", "refund amount"],   # not deposit: an HSA's are contributions
+    "direction": ["transaction type", "debit credit", "credit debit", "dr cr", "cr dr", "debit or credit", "direction"],
     "account": ["paid with", "paid from", "account", "account name", "payment method", "method", "card", "paid by",
                 "source", "funding source", "from account", "pay method"],
     "memo": ["memo", "note", "notes", "comment", "comments", "reference", "details"],
@@ -63,7 +82,7 @@ def _field(header):
     n = _csv._norm(header)
     if n in _LOOKUP:
         return _LOOKUP[n]
-    bare = _csv._norm(re.sub(r"\([^)]*\)|\[[^\]]*\]|\$", " ", header or ""))
+    bare = _csv.bare_header((header or "").replace("$", " "))
     return _LOOKUP.get(bare)
 
 
@@ -170,11 +189,40 @@ def group_of(category, *texts):
     return next((g for g, rx in GROUPS if re.search(rx, t, re.I)), "Medical bills")
 
 
-def parse(files, mapping=None):
-    """Payments from every spreadsheet in the upload, as {"data": data.json shape, "warnings": [...]}.
+_REFUND_WORDS = re.compile(r"refund|return|reimburs|revers|credit", re.I)
+_DEBIT = {"debit", "dr", "withdrawal", "payment", "purchase", "sale", "charge", "out", "outflow"}
+_CREDIT = {"credit", "cr", "refund", "return", "deposit", "in", "inflow"}
 
-    mapping: optional {field: header text or column index} with fields date, payee, amount, account, memo, group and
-    hsa. Raises ValueError when no file can be read."""
+
+def _direction(value):
+    """A Transaction Type's value as money "out" or "in" where it's a known debit or credit word (also inside ACH_CREDIT
+    and the like); None for a blank, an unknown value (POS, CHECK) or one with words of both, which the file's sign
+    rule reads instead."""
+    words = {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in re.split(r"[^a-z]+", (value or "").lower()) if w}
+    out, back = bool(words & _DEBIT), bool(words & _CREDIT)
+    return "out" if out and not back else "in" if back and not out else None
+
+
+def _out_sign(amounts, texts, chosen):
+    """Which sign is money out in a file read by its amounts (signed as written, none zero): "negative" or
+    "positive", and whether it was the person's choice. texts: each amount's row's memo, payee and category."""
+    if chosen in ("negative", "positive"):
+        return chosen, True
+    neg = sum(1 for a in amounts if a < 0)
+    pos = len(amounts) - neg
+    if neg != pos:
+        return ("negative" if neg > pos else "positive"), False
+    said = {a < 0 for a, t in zip(amounts, texts) if _REFUND_WORDS.search(t)}
+    return ("negative" if said == {False} else "positive"), False
+
+
+def parse(files, mapping=None, money_out=None):
+    """Payments from every spreadsheet in the upload, as {"data": data.json shape, "warnings": [...], "signs": {...}}.
+
+    mapping: optional {field: header text or column index} with fields date, payee, amount, refund (money in),
+    direction (debit or credit), account, memo, group and hsa. money_out: {file: "negative" or "positive"}, which sign
+    is money paid out in each file (or one of those for every file); else it's read from the file (above). Raises
+    ValueError when no file can be read."""
     warn = _csv._Warnings()
     found, errors = [], []
     for rel, path in _csv._candidates(files):
@@ -191,7 +239,7 @@ def parse(files, mapping=None):
     for e in errors:
         warn.add(f"Not read: {e}")
 
-    payments, seen = [], collections.Counter()
+    payments, seen, signs = [], collections.Counter(), {}
     for rel, rows, cols in found:
         get = lambda cells, f: cells[cols[f]].strip() if f in cols and cols[f] < len(cells) else ""   # noqa: E731
         amounts = [get(c, "amount") for _, c in rows]
@@ -201,7 +249,9 @@ def parse(files, mapping=None):
             how = "day/month" if order[sep] else "month/day"
             warn.add(f"{rel}: dates like 03{sep}04{sep}2025 could be read either way and nothing in the file "
                      f"settles it, so they were read as {how}. Check the dates if that's wrong.")
-        read = []
+        # a money-in column counts only where a row holds a number in it (not a Yes/No refund flag)
+        inflow = "refund" in cols and any(_claims_csv._money(get(c, "refund"), decimal_comma) for _, c in rows)
+        read = []   # (day, payee, amount, paid with, memo, for, hsa, sign settled by the row's own columns, amount as written)
         for line, cells in rows:
             if not any(c.strip() for c in cells):
                 continue
@@ -215,23 +265,58 @@ def parse(files, mapping=None):
                 warn.row("with a date that couldn't be read", f"{where} ({raw!r})")
                 continue
             amount = _claims_csv._money(get(cells, "amount"), decimal_comma)
-            if amount is None or not get(cells, "amount"):
+            written = amount
+            back = _claims_csv._money(get(cells, "refund"), decimal_comma) if inflow else None
+            way = _direction(get(cells, "direction")) if "direction" in cols else None
+            settled = True
+            if inflow and not amount and back:   # money in, in a column of its own: a refund
+                amount = -abs(back)
+            elif amount is None or not get(cells, "amount"):
                 warn.row("with no amount that could be read", f"{where} ({get(cells, 'amount')!r})")
                 continue
+            elif inflow:   # money out, in its own column, however it's written
+                amount = abs(amount)
+            elif way:   # debit or credit, said row by row
+                amount = -abs(amount) if way == "in" else abs(amount)
+            else:   # the file's sign rule, below
+                settled = False
             payee = get(cells, "payee")
             if not payee:
                 warn.row("with no payee", where)
                 continue
-            read.append((t[:10], payee, amount, get(cells, "account"), get(cells, "memo"), get(cells, "group"), get(cells, "hsa")))
-        nonzero = [r[2] for r in read if abs(r[2]) >= 0.005]
-        flip = bool(nonzero) and all(a < 0 for a in nonzero)
-        if flip:
-            warn.add(f"{rel}: every amount is negative, as a bank or budgeting app writes money paid out, so they were read as payments.")
-        elif any(a < 0 for a in nonzero):
-            n = sum(1 for a in nonzero if a < 0)
-            warn.add(f"{rel}: {n} amount{'s are' if n != 1 else ' is'} negative, read as {'refunds' if n != 1 else 'a refund'}.")
-        for d, payee, amount, account, memo, group, hsa in read:
-            amount = round(-amount if flip else amount, 2)
+            read.append((t[:10], payee, amount, get(cells, "account"), get(cells, "memo"), get(cells, "group"), get(cells, "hsa"), settled, written))
+        # which sign is money out, for the file as a whole (#1199): its own columns, else most of its amounts as written
+        # (rows a Transaction Type settles count towards which sign the file writes money out with, and keep theirs)
+        flip = False
+        if not all(r[7] for r in read):
+            every = [r for r in read if abs(r[8] or 0) >= 0.005]
+            nonzero = [r[2] for r in read if not r[7] and abs(r[2]) >= 0.005]
+            chosen = money_out.get(rel) if isinstance(money_out, dict) else money_out
+            out, picked = _out_sign([r[8] for r in every], [" ".join((r[4], r[1], r[5])) for r in every], chosen)
+            flip = out == "negative"
+            n = sum(1 for a in nonzero if (a > 0 if flip else a < 0))   # the refunds
+            some = len(nonzero) < len(every)   # some rows' Transaction Type said which they are
+            if n or picked or some:
+                signs[rel] = {"out": out, "payments": len(nonzero) - n, "refunds": n, "chosen": picked}
+            refunds = f"{'the other ' + str(n) if n != 1 else 'the other one'} as {'refunds' if n != 1 else 'a refund'}"
+            if some:
+                k = len(nonzero)
+                warn.add(f"{rel}: {k} row{'s' if k != 1 else ''} with a blank or unknown Transaction Type {'were' if k != 1 else 'was'} "
+                         f"read by the file's signs, {out} amounts as money paid out"
+                         + (", as chosen in the review" if picked else f", as most of the file's amounts are {out}"
+                            if 2 * sum(1 for r in every if (r[8] < 0) == flip) != len(every) else "")
+                         + (f", and {refunds}." if n else "."))
+            elif picked:
+                warn.add(f"{rel}: {out} amounts were read as money paid out, as chosen in the review" + (f", and {refunds}." if n else "."))
+            elif flip and not n:
+                warn.add(f"{rel}: every amount is negative, as a bank or budgeting app writes money paid out, so they were read as payments.")
+            elif n and flip:
+                warn.add(f"{rel}: most amounts are negative, as a bank or budgeting app writes money paid out, so they were read "
+                         f"as payments and the {'other ' + str(n) if n != 1 else 'one'} positive as {'refunds' if n != 1 else 'a refund'}.")
+            elif n:
+                warn.add(f"{rel}: {n} amount{'s are' if n != 1 else ' is'} negative, read as {'refunds' if n != 1 else 'a refund'}.")
+        for d, payee, amount, account, memo, group, hsa, settled, _ in read:
+            amount = round(-amount if flip and not settled else amount, 2)
             base = hkey(NAME, d, payee, f"{amount:.2f}", account, memo)
             seen[base] += 1
             p = {"d": d, "payee": payee, "group": group_of(group, memo, payee), "amount": amount, "account": account,
@@ -245,4 +330,4 @@ def parse(files, mapping=None):
         raise ValueError("No payments could be read from the spreadsheet." + (" " + " ".join(msgs) if msgs else ""))
     payments.sort(key=lambda p: (p["d"], p["payee"].lower(), p["amount"]))
     return {"data": {"events": [], "details": {}, "labs": [], "costs": [], "outOfPocket": {"payments": payments}},
-            "warnings": warn.list()}
+            "warnings": warn.list(), **({"signs": signs} if signs else {})}

@@ -253,6 +253,79 @@ class Costs(unittest.TestCase):
         self.assertEqual(edits._fold_costs(rows, {2: 1, 1: 4}), [{"id": 4, "owe": 5.0, "prov": "Clinic"}],
                          "the first's row and the second's both fold into the last")
 
+    def test_8_same_payment_only_with_evidence(self):   # #1193
+        """oop.annotate on its own: two payments are one only with evidence they're the same one arriving two ways
+        (typed and a file or records, two of the same day, the same reference), paired one to one, the nearest first;
+        the same amount to the same payee on other days, typed in or in files of their own, are two payments."""
+        def pay(d, payee, amount, memo=""):
+            return {"d": d, "payee": payee, "amount": amount, "group": "Medical bills", "memo": memo, "account": ""}
+        pays, imps = [], []
+
+        def add(imp, *rows):
+            pays.extend(rows)
+            imps.extend([imp] * len(rows))
+        add(1, pay("2026-03-02", "Riverside Physical Therapy", 30.0))     # typed after each visit, a save each
+        add(2, pay("2026-03-04", "Riverside Physical Therapy", 30.0))
+        add(3, pay("2026-03-06", "Riverside Physical Therapy", 30.0))
+        add(4, pay("2026-05-04", "Northgate Allergy", 25.0))              # typed, then a file listing it and two more
+        add(5, pay("2026-05-04", "NORTHGATE ALLERGY", 25.0), pay("2026-05-06", "NORTHGATE ALLERGY", 25.0),
+            pay("2026-05-07", "NORTHGATE ALLERGY", 25.0))
+        add(6, pay("2026-08-28", "Harbor Counseling", 20.0), pay("2026-08-31", "Harbor Counseling", 20.0))   # two months' files
+        add(7, pay("2026-09-02", "Harbor Counseling", 20.0), pay("2026-09-04", "Harbor Counseling", 20.0))
+        add(8, pay("2026-10-01", "Pine Dental", 90.0, "Ref 4471"))      # two files, the same reference, days apart
+        add(9, pay("2026-10-03", "Pine Dental", 90.0, "REF 4471"))
+        add(10, pay("2026-11-02", "Oak Imaging", 50.0))                  # two files listing the same day
+        add(11, pay("2026-11-02", "OAK IMAGING", 50.0))
+        add(12, pay("2026-06-28", "Elm Counseling", 20.0, "DEBIT CARD 4471"),   # two months' files, the card in every row
+            pay("2026-06-30", "Elm Counseling", 20.0, "DEBIT CARD 4471"))
+        add(13, pay("2026-07-02", "Elm Counseling", 20.0, "DEBIT CARD 4471"), pay("2026-07-04", "Elm Counseling", 20.0, "DEBIT CARD 4471"))
+        add(14, pay("2026-04-06", "Birch Physical Therapy", 30.0, "HSA card 1234"))   # typed, each with the same note
+        add(15, pay("2026-04-08", "Birch Physical Therapy", 30.0, "HSA card 1234"))
+        add(16, pay("2026-04-10", "Birch Physical Therapy", 30.0, "HSA card 1234"))
+        data = {"imports": {**{str(i): {"format": "manual"} for i in (1, 2, 3, 4, 14, 15, 16)},
+                            **{str(i): {"format": "payments-csv"} for i in (5, 6, 7, 8, 9, 10, 11, 12, 13)}},
+                "events": [], "costs": [], "outOfPocket": {"payments": pays}}
+        db = dbm.connect()
+        out = oop.annotate(db, 999999, data, imps)["oop"]
+        db.close()
+        dup = [p["dup"] for p in out["payments"]]
+        self.assertEqual(dup[0:3], [None, None, None], "three copays typed in on three days are three payments")
+        self.assertEqual(dup[3:7], [None, 3, None, None], "the typed one is the file's row of its day, and only that one")
+        self.assertEqual(dup[7:11], [None, None, None, None], "two months' files: four payments")
+        self.assertEqual(dup[11:15], [None, 11, None, 13], "the same reference; the same day in two files")
+        self.assertEqual(dup[15:19], [None, None, None, None], "a memo on every row of two files is no reference")
+        self.assertEqual(dup[19:22], [None, None, None], "a note typed on each payment is no reference")
+        self.assertEqual((out["payments"][1]["twin"], out["payments"][3]["twin"]), (0, None),
+                         "a payment that may be another is said so, to be marked the same")
+        self.assertEqual({y["start"]: y["paid"] for y in out["years"]}["2026-01-01"], 90 + 75 + 80 + 90 + 50 + 80 + 90)
+
+    def test_8b_typed_in_separately_and_said_the_same(self):   # #1193
+        """The same amount typed in to the same payee on three days, in three saves: three payments, the tax-year
+        report's too; a person can say two are the same payment, and then two again."""
+        def tax():
+            return self.robin.get(f"/api/profiles/{self.pid}/costs/tax-report", params={"year": 2026, "preview": 1}).json()
+        before = tax()
+        for d in ("2026-03-02", "2026-03-04", "2026-03-06"):
+            self.type_in([{"kind": "payment", "date": d, "payee": "Riverside Physical Therapy (fictional)", "amount": "30"}])
+        d, pays, _ = self.oop()
+        rows = d["outOfPocket"]["payments"]
+        mine = sorted((rows[i]["d"], i) for i in pays if "Riverside" in (rows[i].get("payee") or ""))
+        self.assertEqual([pays[i]["dup"] for _, i in mine], [None, None, None])
+        after = tax()
+        self.assertEqual((after["count"] - before["count"], round(after["total"] - before["total"], 2)), (3, 90.0))
+        first, second = mine[0][1], mine[1][1]
+        self.assertEqual(pays[second]["twin"], first)
+        self.mark(payment=pays[second]["key"], same=True)
+        self.assertEqual(self.oop()[1][second]["dup"], first, "said the same payment")
+        self.assertEqual(tax()["count"] - before["count"], 2)
+        self.mark(payment=pays[second]["key"], same=False)
+        self.assertIsNone(self.oop()[1][second]["dup"], "said two payments again")
+        self.assertNotIn("same", self.mark(payment=pays[second]["key"], same="auto")["mark"])
+        self.assertEqual((self.oop()[1][second]["dup"], self.oop()[1][second]["twin"]), (None, first), "worked out again")
+        self.mark(422, payment=pays[second]["key"], same="maybe")
+        for imp in {pays[i]["imp"] for _, i in mine}:   # undone, for the tests after
+            self.assertEqual(self.robin.post(f"/api/profiles/{self.pid}/imports/{imp}/undo", headers=H).status_code, 200)
+
     def test_5_matching_rules(self):
         """oop.annotate on its own: dates outside the window, other providers, refunds and premiums aren't matched."""
         data = {"imports": {"1": {"format": "sanguity-data"}},
@@ -319,6 +392,141 @@ class Costs(unittest.TestCase):
             r = self.robin.post(f"/api/profiles/{self.pid}/imports/{done['import_id']}/undo", headers=H)
             self.assertEqual(r.status_code, 200, r.text)
         self.assertFalse([p for p in self.oop()[1].values() if p["src"] == "file"], "undone, its payments are gone")
+
+    def test_91_marks_on_a_claim_without_a_source_key_survive_its_corrections(self):   # #1190
+        """A claim without a source key (the setup build's, the demo's): its HSA tag, a payment said to be for it and a
+        bill lined up with it stay on it once it's renamed or its date fixed; a mark kept under its title as shown (as
+        Costs kept them before) is still found."""
+        from server import edits
+        ev, row = claim(1, None, "2026-07-01", "Physical therapy", CLINIC, 75.0)
+        ev.pop("key")
+        db = dbm.connect()
+        with dbm.transaction(db):
+            iid = records.store(db, self.pid, {"events": [ev], "details": {}, "labs": [], "costs": [row],
+                                               "outOfPocket": {"payments": [{"d": "2026-09-01", "payee": "Someone else", "group": "Medical bills",
+                                                                             "amount": 75.0, "account": "Visa", "memo": "PT 1190"}]}}, "build")
+        db.close()
+        d = self.data()
+        pt = next(e["id"] for e in d["events"] if e["title"] == "Physical therapy")
+        pay = next(p for p in d["oop"]["payments"] if d["outOfPocket"]["payments"][p["i"]].get("memo") == "PT 1190")
+        bill = self.robin.post(f"/api/profiles/{self.pid}/costs/bills", json={"service": "2026-07-01", "provider": CLINIC, "amount": 75.0, "claim": pt}, headers=H)
+        self.assertEqual(bill.status_code, 201, bill.text)
+        try:
+            self.mark(event=pt, hsa="FSA")
+            self.mark(payment=pay["key"], claim=pt)
+
+            def said():
+                d = self.data()
+                c = next(c for c in d["oop"]["claims"] if c["id"] == pt)
+                p = next(p for p in d["oop"]["payments"] if p["key"] == pay["key"])
+                b = next(b for b in d["oop"]["bills"] if b["provider"] == CLINIC and b["service"] == "2026-07-01")
+                return c["hsa"], c["marked"], p["claim"] == pt, p["match"], b["claim"] == pt
+            self.assertEqual(said(), ("FSA", True, True, "marked", True))
+            for body in ({"action": "rename", "title": "PT evaluation"}, {"action": "date", "t": "2026-07-02"}):
+                r = self.robin.post(f"/api/profiles/{self.pid}/edits", json={"event": pt, **body}, headers=H)
+                self.assertEqual(r.status_code, 201, r.text)
+                self.assertEqual(said(), ("FSA", True, True, "marked", True), body["action"])
+            db = dbm.connect()   # a mark kept under the claim as shown, as Costs kept them before #1190
+            shown = edits.content_key("claim", "2026-07-02T00:00:00", "PT evaluation")
+            with dbm.transaction(db):
+                db.execute("DELETE FROM cost_marks WHERE profile_id=?", (self.pid,))
+                oop.set_mark(db, self.pid, None, shown, hsa="HSA")
+            db.close()
+            self.assertEqual(said()[:2], ("HSA", True))
+        finally:
+            db = dbm.connect()
+            with dbm.transaction(db):
+                db.execute("DELETE FROM cost_marks WHERE profile_id=?", (self.pid,))
+                db.execute("DELETE FROM edits WHERE profile_id=?", (self.pid,))
+                records.drop(db, self.pid, [iid])
+            db.close()
+            for b in self.data()["oop"]["bills"]:
+                if b["provider"] == CLINIC and b["service"] == "2026-07-01":
+                    self.assertEqual(self.robin.delete(f"/api/profiles/{self.pid}/costs/bills/{b['id']}", headers=H).status_code, 200)
+    def test_92_a_payment_counted_once_is_counted_once_after_its_export_is_loaded(self):   # #1190
+        """A payment typed in, typed again the next day in another sitting and then in a payments file uploaded: the
+        file's is the first one's (they came two ways), the second typed one has no evidence it's the same (#1193), so
+        two are counted; the profile's Export everything loaded into another profile (one import) counts the same
+        there too, and its export loaded again adds nothing."""
+        from server import profiles as prof
+        db = dbm.connect()
+        uid = db.execute("SELECT id FROM users WHERE username='robin'").fetchone()[0]
+        a, b = (prof.create_profile(db, f"Moving {n} (fictional)", owner_id=uid) for n in ("from", "to"))
+        db.close()
+        self.pid = a
+        self.type_in([{"kind": "payment", "date": "2026-03-21", "payee": CLINIC, "amount": "$60.00"}])
+        self.type_in([{"kind": "payment", "date": "2026-03-22", "payee": CLINIC, "amount": "$60.00"}])
+        self.saved(self.job(self.upload("bank.csv", b"Date,Paid to,Amount,Paid with,Memo\n2026-03-21,LAKESIDE CLINIC 0423,60.00,Visa,\n"))[0])
+
+        def counted():
+            d, pays, _ = self.oop()
+            return sorted(d["outOfPocket"]["payments"][p["i"]]["amount"] for p in pays.values() if p["dup"] is None), len(pays)
+        self.assertEqual(counted(), ([60.0, 60.0], 3))
+        r = self.robin.get(f"/api/profiles/{a}/export")
+        self.assertEqual(r.status_code, 200)
+        self.pid = b
+        for n in range(2):
+            jid, j = self.job(self.upload("export.zip", r.content))
+            self.assertEqual((j["state"], j["importer"], bool(j.get("new"))), ("preview", "sanguity", n == 0), j)
+            if n == 0:
+                self.saved(jid)
+            self.assertEqual(counted(), ([60.0, 60.0], 3))
+
+    def test_9b_a_payments_spreadsheet_with_both_signs(self):
+        """#1199: a budgeting app's export (money out negative) saved, then one overlapping it with a refund row: only
+        the new payment and the refund are new, the rest already here; the review says how it read the signs, and
+        reads them the other way when asked (and back), never for a file it didn't list"""
+        march = ("Date,Payee,Amount,Account,Memo\n03/02/2026,Lakeside Clinic (fictional),-40.00,HSA debit card,Copay\n"
+                 "03/10/2026,Northfield General (fictional),-750.00,Checking,Hospital bill\n")
+        jid, j = self.job(self.upload("march.csv", march.encode()))
+        self.assertEqual((j["counts"]["payments"], j["signs"]), (2, None), j)
+        first = self.saved(jid)
+        june = march + "06/01/2026,Corner Pharmacy (fictional),10.00,FSA card,Refund\n06/12/2026,Lakeside Clinic (fictional),-55.00,HSA debit card,Copay\n"
+        jid, j = self.job(self.upload("june.csv", june.encode()))
+        self.assertEqual((j["counts"]["payments"], j["duplicates"]["other"]), (2, 2), j)
+        self.assertEqual(j["signs"], {"june.csv": {"out": "negative", "payments": 3, "refunds": 1, "chosen": False}})
+        url = f"/api/profiles/{self.pid}/jobs/{jid}/reread"
+        for bad in ({"other.csv": "positive"}, {"june.csv": "sideways"}, {}):
+            self.assertEqual(self.robin.post(url, json={"money_out": bad}, headers=H).status_code, 400, bad)
+        self.assertEqual(self.kim.post(url, json={"money_out": {"june.csv": "positive"}}, headers=H).status_code, 403, "a viewer can't")
+
+        def again(sign):
+            self.assertEqual(self.robin.post(url, json={"money_out": {"june.csv": sign}}, headers=H).status_code, 202)
+            for _ in range(600):
+                j = self.robin.get(f"/api/profiles/{self.pid}/jobs/{jid}").json()
+                if j["state"] == "preview" and j.get("signs", {}).get("june.csv", {}).get("chosen"):
+                    return j
+                time.sleep(0.05)
+            self.fail("not read again")
+        j = again("positive")
+        self.assertEqual((j["counts"]["payments"], j["duplicates"]["other"], j["signs"]["june.csv"]["out"]), (4, 0, "positive"), j)
+        j = again("negative")
+        self.assertEqual((j["counts"]["payments"], j["duplicates"]["other"], j["signs"]["june.csv"]["refunds"]), (2, 2, 1), j)
+        second = self.saved(jid)
+        d, pays, _ = self.oop()
+        mine = sorted(d["outOfPocket"]["payments"][p["i"]]["amount"] for p in pays.values() if p["src"] == "file")
+        self.assertEqual(mine, [-10.0, 40.0, 55.0, 750.0], "each payment once, the refund a refund")
+        self.assertEqual(self.robin.post(url, json={"money_out": {"june.csv": "positive"}}, headers=H).status_code, 409, "saved: not read again")
+        for done in (second, first):
+            self.assertEqual(self.robin.post(f"/api/profiles/{self.pid}/imports/{done['import_id']}/undo", headers=H).status_code, 200)
+
+
+@unittest.skipUnless(shutil.which("node") or os.environ.get("CI"), "needs node")   # in CI, a missing node fails
+class ActivityWords(unittest.TestCase):
+    def test_a_same_mark_in_the_log(self):   # #1193
+        """The activity log says what a person decided about a payment: the same payment as another (same: true),
+        one of its own (false), or worked out again (null, "auto")."""
+        import subprocess
+        js = ("const vm = require('vm'), fs = require('fs'), ctx = vm.createContext({});"
+              "vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), ctx);"
+              "console.log(JSON.stringify(vm.runInContext("
+              "'[true, false, null].map(same => WHAT.edit({action: \"cost\", of: \"payment\", same}))', ctx)))")
+        r = subprocess.run(["node", "-e", js, os.path.join(ROOT, "www", "js", "activity.js")], capture_output=True, text=True,
+                           timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), ["marked an out-of-pocket payment as the same payment as another",
+                                                "marked an out-of-pocket payment as a payment of its own",
+                                                "marked an out-of-pocket payment to be checked for duplicates again"])
 
 
 if __name__ == "__main__":

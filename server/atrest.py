@@ -159,3 +159,27 @@ def seal_everything(db):
             dbm.meta_set(db, k, crypto.enc(crypto.dec(v)))
             fields += 1
     return {"files": files, "fields": fields}
+
+
+def receiver_on_older_keys():
+    """(#1189) How many files the watch receiver keeps (config.WATCH_STORE: its database, archive of uploads, daily.json
+    and the rest, seen read-only by the app) are sealed with a key that isn't the current one: those only the receiver
+    re-encrypts, as it starts (watch/receiver.py migrate), so an older key can't go until it has. None when the app
+    can't see the receiver's folder (no SANGUITY_WATCH_STORE): it can't tell. What a restore set aside there is left
+    out: like a backup, it stays as it was (reencrypt says those need the older keys)."""
+    top = config.WATCH_STORE
+    if not top or not os.path.isdir(top):
+        return None
+    n = 0
+    for root, dirs, files in os.walk(top):
+        if root == top:   # what a restore set aside there (before-restore-<time>/, kept 30 days): as old as a backup
+            dirs[:] = [d for d in dirs if not d.startswith("before-restore-")]
+        for name in files:
+            try:
+                with open(os.path.join(root, name), "rb") as f:
+                    head = f.read(8)
+            except OSError:
+                continue
+            if head[:4] in (crypto.MAGIC, crypto.STREAM) and not crypto.file_is_current(head):
+                n += 1
+    return n

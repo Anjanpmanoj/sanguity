@@ -177,6 +177,14 @@ lab to one:
 - **Not medical advice.** Sanguity shows what the records say. It doesn't diagnose, interpret or recommend, and
   its wording shouldn't either.
 
+## Making a release
+
+[`.github/workflows/release.yml`](.github/workflows/release.yml) says how, at its top: CHANGELOG.md's section, the
+TrueNAS and CasaOS templates' version (`deploy/check.py` fails until they name it), then the tag.
+- **The image's package must be public before a release** (#1195): GHCR makes `ghcr.io/sanguity/sanguity` private
+  when it is first pushed, and then no install can pull it. A repository owner changes it under the organisation's
+  Packages → sanguity → Package settings → Change visibility. The release job fails until anyone can pull it.
+
 ## How changes are reviewed
 
 1. For anything bigger than a small fix, open or find an issue first, so the approach can be agreed before you

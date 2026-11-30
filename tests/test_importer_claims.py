@@ -328,6 +328,88 @@ class Payments(Written):
             self.pays("Date,Payee,Amount\n,,\n")
         self.assertEqual(reg.check(out, None), [])
 
+    MARCH = ("Date,Payee,Amount,Account,Memo,Category\n03/02/2026,Lakeside Clinic,-40.00,HSA debit card,Office visit copay,Doctor\n"
+             "03/10/2026,Northfield General Hospital,-750.00,Checking,Hospital bill,Medical\n"
+             "04/03/2026,Example Health Plan,-186.00,Checking,Monthly premium,Insurance\n05/05/2026,Corner Pharmacy,-10.00,FSA card,,Pharmacy\n")
+    JUNE = MARCH + "06/01/2026,Corner Pharmacy,10.00,FSA card,Refund,Pharmacy\n06/12/2026,Lakeside Clinic,-55.00,HSA debit card,Office visit copay,Doctor\n"
+
+    def amounts(self, out):
+        return [(p["payee"], p["amount"]) for p in out["data"]["outOfPocket"]["payments"]]
+
+    def test_signs_by_most_of_a_file(self):   # #1199
+        """A budgeting app's export (money out negative) with one refund row: its payments are payments and the refund a
+        refund, keyed as the same export without the refund row is, so an overlapping upload adds only what's new"""
+        march, june = self.pays(self.MARCH), self.pays(self.JUNE)
+        self.assertEqual(self.amounts(june), [("Lakeside Clinic", 40.0), ("Northfield General Hospital", 750.0), ("Example Health Plan", 186.0),
+                                              ("Corner Pharmacy", 10.0), ("Corner Pharmacy", -10.0), ("Lakeside Clinic", 55.0)])
+        keys = {p["key"] for p in march["data"]["outOfPocket"]["payments"]}
+        self.assertEqual(sum(p["key"] in keys for p in june["data"]["outOfPocket"]["payments"]), 4, "the 4 March payments are the same 4")
+        self.assertEqual(june["signs"], {"payments.csv": {"out": "negative", "payments": 5, "refunds": 1, "chosen": False}})
+        self.assertIn("payments.csv: most amounts are negative, as a bank or budgeting app writes money paid out, so they were read as "
+                      "payments and the one positive as a refund.", june["warnings"])
+        self.assertNotIn("signs", march, "all one sign: nothing to choose")
+        # the review's choice, the other way round: the payments are refunds then, as it says
+        other = self.pays(self.JUNE, money_out={"payments.csv": "positive"})
+        self.assertEqual([a for _, a in self.amounts(other)], [-40.0, -750.0, -186.0, -10.0, 10.0, -55.0])
+        self.assertEqual(other["signs"]["payments.csv"], {"out": "positive", "payments": 1, "refunds": 5, "chosen": True})
+        self.assertEqual(self.pays(self.JUNE, money_out="negative")["data"], june["data"])
+        # most positive (a card's or an HSA's way): the negative ones are the refunds, as before
+        hsa = self.pays("Transaction Date,Description,Amount,Paid From\n2026-02-01,Lakeside Clinic,40.00,HSA\n"
+                        "2026-02-03,Corner Pharmacy,$12.50,HSA\n2026-02-09,Corner Pharmacy,($12.50),HSA\n")
+        self.assertEqual([a for _, a in self.amounts(hsa)], [40.0, 12.5, -12.5])
+        self.assertEqual(hsa["signs"]["payments.csv"]["out"], "positive")
+        # even: a row saying it's a refund settles it
+        even = self.pays("Date,Payee,Amount,Memo\n2026-04-01,Lakeside Clinic,-40.00,Copay\n2026-04-09,Lakeside Clinic,10.00,Refund\n")
+        self.assertEqual([a for _, a in self.amounts(even)], [40.0, -10.0])
+
+    def test_signs_from_a_files_own_columns(self):   # #1199
+        """A bank's Debit and Credit, a budgeting app's Outflow and Inflow, a Transaction Type of debit or credit: each
+        row says which it is, whatever most amounts are, and there's nothing to flip; a row whose Transaction Type doesn't
+        say goes by the file's signs, and those can be flipped"""
+        bank = self.pays("Date,Description,Debit,Credit,Balance\n2026-05-01,Lakeside Clinic,40.00,,960.00\n"
+                         "2026-05-02,Lakeside Clinic,,15.00,975.00\n2026-05-03,Corner Pharmacy,-12.50,,962.50\n")
+        self.assertEqual(sorted(a for _, a in self.amounts(bank)), [-15.0, 12.5, 40.0])
+        ynab = self.pays("Account,Flag,Date,Payee,Category Group/Category,Memo,Outflow,Inflow,Cleared\n"
+                         "HSA,,05/01/2026,Lakeside Clinic,Health: Doctor,,$40.00,$0.00,Cleared\n"
+                         "HSA,,05/04/2026,Lakeside Clinic,Health: Doctor,Refund,$0.00,$10.00,Cleared\n"
+                         "HSA,,05/06/2026,Bright Smile Dental,Health: Dental,,$90.00,$0.00,Cleared\n")
+        self.assertEqual(self.amounts(ynab), [("Lakeside Clinic", 40.0), ("Lakeside Clinic", -10.0), ("Bright Smile Dental", 90.0)])
+        mint = self.pays("Date,Description,Original Description,Amount,Transaction Type,Category,Account Name\n"
+                         "5/01/2026,Lakeside Clinic,LAKESIDE CLINIC,40.00,debit,Doctor,Visa\n"
+                         "5/04/2026,Lakeside Clinic,LAKESIDE CLINIC,10.00,credit,Doctor,Visa\n")
+        self.assertEqual(self.amounts(mint), [("Lakeside Clinic", 40.0), ("Lakeside Clinic", -10.0)])
+        self.assertFalse([x for x in (bank, ynab, mint) if "signs" in x])
+        # a Transaction Type left blank, or not a debit or credit word (POS), says nothing: those rows go by the file's signs
+        blank = self.pays("Date,Payee,Amount,Transaction Type\n2026-01-10,Lakeside Clinic,-40.00,\n2026-02-11,Corner Pharmacy,-12.50,\n")
+        self.assertEqual([a for _, a in self.amounts(blank)], [40.0, 12.5])
+        self.assertTrue(any("every amount is negative" in w for w in blank["warnings"]), blank["warnings"])
+        pos = self.pays("Date,Payee,Amount,Transaction Type\n2026-01-10,Lakeside Clinic,-40.00,POS\n"
+                        "2026-02-11,Corner Pharmacy,15.00,ACH_CREDIT\n2026-02-12,Corner Pharmacy,-12.50,POS\n")
+        self.assertEqual(self.amounts(pos), [("Lakeside Clinic", 40.0), ("Corner Pharmacy", -15.0), ("Corner Pharmacy", 12.5)])
+        self.assertEqual(pos["signs"]["payments.csv"], {"out": "negative", "payments": 2, "refunds": 0, "chosen": False})
+        self.assertIn("payments.csv: 2 rows with a blank or unknown Transaction Type were read by the file's signs, negative "
+                      "amounts as money paid out, as most of the file's amounts are negative.", pos["warnings"])
+        flipped = self.pays("Date,Payee,Amount,Transaction Type\n2026-01-10,Lakeside Clinic,-40.00,POS\n"
+                            "2026-02-11,Corner Pharmacy,15.00,ACH_CREDIT\n2026-02-12,Corner Pharmacy,-12.50,POS\n", money_out="positive")
+        self.assertEqual([a for _, a in self.amounts(flipped)], [-40.0, -15.0, -12.5], "the flip turns the unsaid rows only")
+        part = self.pays("Date,Payee,Amount,Transaction Type\n2026-01-10,Lakeside Clinic,-40.00,debit\n"
+                         "2026-02-11,Corner Pharmacy,-12.50,\n2026-02-12,Corner Pharmacy,10,\n")
+        self.assertEqual([a for _, a in self.amounts(part)], [40.0, 12.5, -10.0])
+        self.assertEqual(part["signs"]["payments.csv"]["refunds"], 1)
+
+    def test_a_money_in_column_that_isnt_money(self):   # #1199
+        """A Refund column of Yes and No isn't money in: the amounts keep their signs, read by the file's; an HSA's
+        Deposit column is contributions, not refunds, and isn't read as payments at all"""
+        flag = self.pays("Date,Payee,Amount,Refund\n2026-01-10,Lakeside Clinic,40.00,No\n2026-02-11,Corner Pharmacy,-12.50,Yes\n"
+                         "2026-02-12,Corner Pharmacy,30,No\n")
+        self.assertEqual([a for _, a in self.amounts(flag)], [40.0, -12.5, 30.0])
+        self.assertEqual(flag["signs"]["payments.csv"]["refunds"], 1)
+        hsa = self.pays("Date,Description,Withdrawal,Deposit,Balance\n2026-01-05,Payroll contribution,,200.00,200.00\n"
+                        "2026-01-10,Lakeside Clinic,40.00,,160.00\n2026-02-05,Payroll contribution,,200.00,360.00\n"
+                        "2026-02-11,Corner Pharmacy,12.50,,347.50\n")
+        self.assertEqual(self.amounts(hsa), [("Lakeside Clinic", 40.0), ("Corner Pharmacy", 12.5)])
+        self.assertTrue(any("no amount that could be read" in w for w in hsa["warnings"]), hsa["warnings"])
+
 
 if __name__ == "__main__":
     unittest.main()

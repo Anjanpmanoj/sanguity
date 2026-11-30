@@ -9,6 +9,8 @@ saved (jobs._save, export.restore), each journal photo pointing at its file in t
 """
 import json, posixpath
 
+from .common import load_json
+
 NAME = "sanguity"
 LABEL = "Sanguity data or export"
 
@@ -57,8 +59,7 @@ def parse(files):
     if not rel:
         raise ValueError("There's no data.json in this upload.")
     try:
-        with open(files[rel], encoding="utf-8") as f:
-            data = json.load(f)
+        data = load_json(files[rel], rel)   # refused if it would take too much memory (#1186)
     except (UnicodeDecodeError, json.JSONDecodeError) as e:
         raise ValueError(f"{rel} isn't readable JSON ({e.__class__.__name__}).") from None
     if not isinstance(data, dict) or not isinstance(data.get("events"), list):
@@ -66,6 +67,9 @@ def parse(files):
     for k, empty in (("details", {}), ("labs", []), ("costs", [])):
         data.setdefault(k, empty)
     data.pop("oop", None)   # an export's out-of-pocket working (#55, oop.py): worked out again once loaded
+    for x in data["events"] + (data["labs"] if isinstance(data["labs"], list) else []):
+        if isinstance(x, dict):
+            x.pop("imp", None)   # (#1190) the exporting install's import, which the record isn't: never compared or kept
 
     base, warnings, missing, outside = posixpath.dirname(rel), [], 0, 0
     for d in data["details"].values():

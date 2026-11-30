@@ -65,6 +65,16 @@ def sign_out_everywhere(db, uid, feeds=True):
         calendar.drop_for(db, uid)
 
 
+def sign_out_others(db, s):
+    """What a lost device leaves (#590, #597, #1194), ended from the device in hand (s, its session): every other
+    sign-in, the account's calendar feeds, whose addresses that device's calendar app holds, and its notification
+    topic, whose address its ntfy app holds. Used by a password change, a passkey's removal and Sign out all other
+    devices. -> (sessions ended, feeds ended, whether the topic is new: the person subscribes to it again)"""
+    from . import notify
+    n = db.execute("DELETE FROM sessions WHERE user_id=? AND id<>?", (s["id"], s["sid"])).rowcount
+    return n, calendar.drop_for(db, s["id"]), notify.renew(db, s["id"])
+
+
 def end_lost_access(db):
     """What depended on access that is gone ends for good (#590), so giving the access back doesn't bring it back:
     share links whose maker is no longer an active owner are revoked (share_links.stop_unowned), calendar feeds whose

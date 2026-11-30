@@ -44,6 +44,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from . import config, crypto, db as dbm, net, outside, smart
 
 OIDC_META, SECRET_META = "oidc", "oidc.secret"
+AUTH_TIME_META = "oidc.auth_time"   # (#1187's review) the provider as set up when its last ID token said when (says_when)
 SECRET_ENV = "OIDC_CLIENT_SECRET"
 PURPOSE = "Sign-in provider"
 BROWSER_COOKIE = "sanguity_oidc"
@@ -72,9 +73,11 @@ FIELDS = ("issuer", "client_id", "label", "scopes", "acr")
 class OidcError(Exception):
     """A refusal, said plainly: its HTTP status and words."""
 
-    def __init__(self, message, status=400):
+    def __init__(self, message, status=400, counted=True):
         super().__init__(message)
         self.status = status
+        self.counted = counted   # (#1187) False: a return refused before its code reached the provider, which the
+        # sign-in throttle doesn't count
 
 
 # ---------------------------------------------------------------- the provider's settings
@@ -388,6 +391,11 @@ def _number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+def signed_in_at(claims):
+    """When the provider says it signed its person in (the ID token's auth_time, whole seconds), or None: it didn't say."""
+    return int(claims["auth_time"]) if _number(claims.get("auth_time")) else None
+
+
 def verify(token, keys_for, issuer, client_id, nonce, now=None):
     """The claims of ID token `token`, once its signature is a key's of the provider (keys_for(force) -> the JWKS's
     keys; asked again, forced, for a key id it doesn't have) and its claims are right. Raises OidcError (401)."""
@@ -587,25 +595,35 @@ def _exchange(db, c, conf, cfg, code, entry):
 def finish(db, state, code, browser, error=None, who=None, ip=None):
     """(what start() kept, the ID token's claims, whether the provider says more than one factor was used)."""
     entry = pending.take(state)   # used up now, whatever follows: a state is never good twice
+    # Not counted (#1187), up to the code sent to the provider: nothing before it can be guessed (a state and the
+    # browser cookie are 256 bits each, and a state is used up), so failures there, made up behind a shared address or
+    # sent by a page elsewhere through a visitor's own browser, would only shut people out
     if not entry or entry["expires"] <= time.time():
-        raise OidcError("That sign-in took too long, or was used already. Start it again.", 401)
+        raise OidcError("That sign-in took too long, or was used already. Start it again.", 401, counted=False)
     if not isinstance(browser, str) or not hmac.compare_digest(_hash(browser), entry["browser"]):
-        raise OidcError("That sign-in was started in another browser, or this one's cookies were cleared. Start it again here.", 401)
+        raise OidcError("That sign-in was started in another browser, or this one's cookies were cleared. Start it again here.", 401,
+                        counted=False)
     if error:
         raise OidcError("The sign-in provider didn't sign you in" + (f" ({str(error)[:60]})" if error != "access_denied" else "")
-                        + ". Nothing changed here.", 401)
+                        + ". Nothing changed here.", 401, counted=False)
     cfg = load(db)
     if not configured(cfg) or (cfg["issuer"], cfg["client_id"]) != (entry["issuer"], entry["client_id"]):
-        raise OidcError("The sign-in provider was changed meanwhile. Start again.", 409)
+        raise OidcError("The sign-in provider was changed meanwhile. Start again.", 409, counted=False)
     if not isinstance(code, str) or not 0 < len(code) <= 2000:
-        raise OidcError("The sign-in provider sent no code back. Start again.", 401)
+        raise OidcError("The sign-in provider sent no code back. Start again.", 401, counted=False)
     c = client(db, who, ip)
     conf = discover(db, c)
     token = _exchange(db, c, conf, cfg, code, entry)
     claims = verify(token, lambda force: _jwks(c, conf["jwks_uri"], force), conf["issuer"], cfg["client_id"], entry["nonce"])
+    # (#1187's review) said when: set; not said: cleared only for a fresh check, asked with max_age, the one time OIDC
+    # Core makes a provider say it (others, such as node-oidc-provider, send it then only)
+    if signed_in_at(claims) is not None:
+        dbm.meta_set(db, AUTH_TIME_META, _set_up_as(cfg))
+    elif entry["purpose"] == "reauth":
+        dbm.meta_set(db, AUTH_TIME_META, None)
     # signed in at the provider after this check was started (whole seconds): no skew back, so a provider that ignored
     # max_age=0 and prompt=login doesn't pass on a sign-in from minutes before (#1109's recheck)
-    if entry["purpose"] == "reauth" and not (_number(claims.get("auth_time")) and claims["auth_time"] >= int(entry["started"])):
+    if entry["purpose"] == "reauth" and not (signed_in_at(claims) or 0) >= int(entry["started"]):
         raise OidcError("The sign-in provider didn't ask you to sign in again, so it can't confirm it's you now. Try again, "
                         "or use a code or a passkey.", 401)
     return entry, claims, multi_factor(claims, cfg["acr"])
@@ -653,6 +671,17 @@ def listing(db, uid, cfg=None):
              "linked_by_admin": r["by"] is not None and r["by_id"] != uid, "linked_by": r["by"]}
             for r in db.execute("""SELECT i.*, b.username AS by, b.id AS by_id FROM oidc_identities i
                                    LEFT JOIN users b ON b.id = i.linked_by WHERE i.user_id=? ORDER BY i.id""", (uid,))]
+
+
+def _set_up_as(cfg):
+    return f"{issuer_key(cfg['issuer'])}|{cfg['changed']}"
+
+
+def says_when(db):
+    """Whether the provider as set up now said when it signed its person in (auth_time) in its last ID token: without
+    it, no sign-in or fresh check with it ever counts as just now (#1187), which OIDC only would leave as the only one."""
+    cfg = load(db)
+    return configured(cfg) and dbm.meta_get(db, AUTH_TIME_META) == _set_up_as(cfg)
 
 
 def works_for(db, uid):

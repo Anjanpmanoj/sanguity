@@ -73,4 +73,12 @@
    figures too), whose rows must not change height when the web font arrives (#338). Everywhere else the default, which keeps small regular text crisp on Linux, where exact
    layout softens it; chart labels have their own rule (app.css, #253). */
 :where(.tile){text-rendering:geometricPrecision}
+/* a word longer than its line is broken rather than run past the screen (1.4.10): in prose where it must be (a host
+   name in a hint), and an address, a path, a key or a command (code) anywhere, in a row too (#1197: Notifications'
+   topic, 349 px at 320 and 670 px with text at 200%; "ntfy.home.example.net," in its hint). Neither moves what fits */
+:where(body){overflow-wrap:break-word}
+:where(code){overflow-wrap:anywhere}
+/* a placeholder (an example, or a search box's words): the muted text's 4.5:1 on a field in both themes, not the
+   browser's #757575 (3.49:1 on the dark theme's, #1197). A field is still named by a label of its own */
+::placeholder{color:var(--muted);opacity:1}
 }

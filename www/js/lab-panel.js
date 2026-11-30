@@ -24,6 +24,11 @@ const labIn = p => labRanged(p) && !flagOut(p[4]);
    the page's one reader of a value (ranges.js valueRead, #888: its own pattern read "4,5" with none, so "4,5" to "4,9" was
    "+0"); its number's where what's printed isn't one */
 const labDec = p => (valueRead(String(p[5] ?? "")) || numberRead(p[1]))?.dec || 0;
+/* a lab's change from result a to result b, as every view says it (Labs > Latest, the lab panel, the Overview's key-lab
+   tiles): its amount to the places either result is printed with (labDec), so 0.018 to 0.021 is "0.003" (#1201: the
+   tile rounded it to fmtNum's 2 places, "no change"), and in words ("↑ 0.003", "no change": util.js chgWords) */
+const labChgAmt = (a, b) => Math.abs(b[1] - a[1]).toFixed(Math.max(labDec(a), labDec(b)));
+const labChgWords = (a, b) => chgWords(b[1] - a[1], labChgAmt(a, b));
 /* a result given as the value measured, not as a bound ("<0.5", ">90", ranges.js rangeCmp): a change is worked out only
    between two such, here and on the Overview's tiles (#718), and Compare's medians are of these (#752) */
 const labSure = p => !rangeCmp(p[5]);
@@ -45,7 +50,7 @@ function labStats(pts) {
   // two at one time, #848); none where every result is at one time. [{a, b, text, pct}], text and pct "" where it isn't
   const signed = (v, t) => (v > 0 ? "+" : v < 0 ? "−" : "") + t;   // a minus sign, not a hyphen
   const chg = (a, b, d = b[1] - a[1], pct = a[1] ? Math.round(d / Math.abs(a[1]) * 100) : null) => labSure(a) && labSure(b)
-    ? {a, b, text: signed(d, Math.abs(d).toFixed(Math.max(labDec(a), labDec(b)))), pct: pct == null ? "" : ` (${signed(pct, Math.abs(pct))}%)`} : {a, b, text: "", pct: ""};
+    ? {a, b, text: signed(d, labChgAmt(a, b)), pct: pct == null ? "" : ` (${signed(pct, Math.abs(pct))}%)`} : {a, b, text: "", pct: ""};
   const change = first.ts === last.ts ? null : ckAt(pts, first.ts).flatMap(a => ckAt(pts, last.ts).map(b => chg(a, b)));
   return {n, first, last, low: ext(Math.min), high: ext(Math.max), median, bounds: n - m, where, ranged: pts.filter(labRanged).length,
     inside: pts.filter(labIn).length, flagged: pts.filter(p => FLAG_OF(p[4])).length, change,

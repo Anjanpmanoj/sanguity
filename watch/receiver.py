@@ -38,7 +38,9 @@ and Health Auto Export (Apple Health, iPhone) REST API automations (#148).
 - Backups (#227, server/backup.py): the app reads this folder read-only and takes each watch.db and raw/ into its
   backups. Restoring one leaves them in keys/restore/ (the one folder here the app writes); on start, before anything
   else, apply_restore() moves what is here to $DATA/before-restore-<time>/ and the backup's in. That folder is
-  deleted $RESTORE_KEEP_DAYS (30) days after the restore (restore_sweep, #593).
+  deleted $RESTORE_KEEP_DAYS (30) days after the restore (restore_sweep, #593). A backup with none of this folder's
+  data leaves it as it is, but for the slots its restore.json lists as "aside" (#1189: today's profile N, another than
+  the backup's), which go to that folder alone.
 
 One secret per profile (#46). The app makes each profile's secret on its Settings page and writes them all, sealed,
 to $KEYS_FILE (server/watch_keys.py); an upload goes to the profile whose secret signed it. Each profile has a slot:
@@ -344,8 +346,9 @@ def read_raw(path):
 
 
 def migrate():
-    """Seal what is still plaintext, or sealed with an older key, with the current key. Returns the count."""
-    return sum(_migrate(slot) for slot in slots_on_disk())
+    """Seal what is still plaintext, or sealed with an older key, with the current key, in every slot something is kept
+    for (a cycle.json alone under public/profiles/N included, #1189). Returns the count."""
+    return sum(_migrate(slot) for slot in slots_found())
 
 
 def _migrate(slot):
@@ -361,7 +364,7 @@ def _migrate(slot):
             if os.path.exists(db + ext):
                 os.remove(db + ext)
         n += 1
-    paths = [p for _, p in raw_files(slot)] + [db, summary_file(slot)] + ecg_files(slot)   # ECG samples (#182)
+    paths = [p for _, p in raw_files(slot)] + [db, summary_file(slot), cycle_file(slot)] + ecg_files(slot)   # ECG samples (#182), cycle.json (#1189)
     for p in paths:
         if os.path.isfile(p):
             with open(p, "rb") as f:
@@ -1586,10 +1589,28 @@ def apply_restore():
     src = restore_dir()
     if not os.path.isfile(os.path.join(src, "restore.json")):
         return None
+    try:
+        with open(os.path.join(src, "restore.json"), encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        doc = {}
     aside = os.path.join(DATA, "before-restore-" + datetime.now().strftime("%Y%m%d-%H%M%S"))
     while os.path.exists(aside):
         aside += "-1"
     os.makedirs(aside)
+    if isinstance(doc, dict) and isinstance(doc.get("aside"), list):   # (#1189) a backup with no data of this folder's
+        # whose profile N is another than today's: only what today's profile N has here goes aside, the rest stays
+        slots = [s for s in doc["aside"] if isinstance(s, str) and (s == "" or s.isdigit())]
+        for slot in slots:
+            for p in slot_paths(slot):
+                if os.path.lexists(p):
+                    dest = os.path.join(aside, os.path.relpath(p, DATA))
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    shutil.move(p, dest)
+        shutil.rmtree(src)
+        log(f"set aside the phone and watch data of {', '.join(f'profile {s}' if s else 'the first profile' for s in slots)}, another "
+            f"profile than the restored backup's with the same number, in {aside}")
+        return aside
     for n in RESTORED + ("watch.db-wal", "watch.db-shm"):
         if os.path.lexists(os.path.join(DATA, n)):
             shutil.move(os.path.join(DATA, n), os.path.join(aside, n))

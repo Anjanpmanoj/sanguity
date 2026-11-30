@@ -8,7 +8,8 @@ Prints key=value lines for $GITHUB_OUTPUT:
              install templates
   image      the image jobs (docker, release-image, upgrade): what goes into the image or the compose files, so
              not documentation, the templates, tests or tools
-  templates  the templates job: the install templates, the compose files and the image's docker/ folder
+  templates  the templates job: the install templates and what deploy/check.py checks them against (TEMPLATE_INPUTS:
+             the compose files, docker/, server/*.py, CHANGELOG.md, and the docs that name commands to run)
 
 --all (a push to main, a release, a change to CI itself) says true to everything. A path that matches no rule
 counts as code, so anything new is tested until a rule says otherwise.
@@ -19,7 +20,10 @@ DOCS = ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_
         "docs/*", ".github/ISSUE_TEMPLATE/*", ".github/pull_request_template.md", ".github/FUNDING.yml"]
 CI = [".github/workflows/*", ".github/scripts/*"]   # CI itself: everything runs
 TEMPLATES = ["deploy/*"]
-TEMPLATE_INPUTS = ["compose.yaml", "compose.release.yaml", "docker/*"]   # what the templates are checked against
+# what deploy/check.py reads besides the templates (#1195): the compose files and docker/, the settings and the files
+# the server opens (server/*.py), the version (CHANGELOG.md's newest), and the commands the docs tell you to run
+TEMPLATE_INPUTS = ["compose.yaml", "compose.release.yaml", "docker/*", ".env.example", "nginx.conf", "server/*.py",
+                   "CHANGELOG.md", "README.md", "CONTRIBUTING.md", "SECURITY.md", "docs/*"]
 NOT_IN_IMAGE = ["tests/*", "tools/*", "deploy/*", ".github/dependabot.yml", ".gitignore", ".gitattributes"]
 IMAGE_TESTS = ["tests/docker_smoke.py", "tests/url_base_smoke.py",   # what the image jobs run against the image
                "tests/test_ocr.py", "tests/fixtures/ocr/*"]   # (#1178: its RealTesseract, in the image)
@@ -37,7 +41,7 @@ def classify(paths, everything=False):
     return {
         "app": any(not matches(p, TEMPLATES) for p in code),
         "image": any(not matches(p, NOT_IN_IMAGE) or matches(p, IMAGE_TESTS) for p in code),
-        "templates": any(matches(p, TEMPLATES + TEMPLATE_INPUTS) for p in code),
+        "templates": any(matches(p, TEMPLATES + TEMPLATE_INPUTS) for p in paths),   # documentation among them
     }
 
 

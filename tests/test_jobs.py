@@ -7,7 +7,7 @@ Uploads go through server/uploads.py (#19), as the import page's do. Fictional d
 
   python3 tests/test_jobs.py
 """
-import contextlib, io, json, os, shutil, sys, tempfile, threading, time, types, unittest
+import contextlib, io, json, os, shutil, sys, tempfile, threading, time, unittest
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -36,46 +36,12 @@ PW = {"robin": "harbour lantern pebble crow", "kim": "seventeen quiet orange kit
 
 
 # ---------------------------------------------------------------- stand-in importers, alongside the real ones
+# in job_fakes.py, which the child process an upload is read in imports too (sandbox.PRELOAD)
 
-GATE = threading.Event()
-
-
-def _data(title="Fictional visit", file=None):
-    d = {"events": [{"id": 1, "t": "2025-04-01T10:00:00", "k": "visit", "title": title}], "details": {}, "labs": [], "costs": []}
-    if file:
-        d["details"]["1"] = {"type": "file", "url": file}
-    return d
-
-
-def _note_title(files):
-    """Named after the note, so two uploads with different notes aren't duplicates of each other."""
-    path = files.get("notes/visit.txt")
-    if not path:
-        return "Visit with a note"
-    with open(path, encoding="utf-8") as f:
-        return "Visit: " + f.read()[:60]
-
-
-def _marker(name):
-    return lambda files: 1.0 if f"{name}.txt" in files else 0.0
-
-
-def _slow(files):
-    GATE.wait(20)
-    return {"data": _data("Slow visit"), "warnings": []}
-
-
-def _boom(files):
-    raise RuntimeError("an importer bug, halfway through")
-
-
-FAKES = [types.SimpleNamespace(NAME="slow", LABEL="Slow test format", detect=_marker("slow"), parse=_slow),
-         types.SimpleNamespace(NAME="boom", LABEL="Broken test format", detect=_marker("boom"), parse=_boom),
-         types.SimpleNamespace(NAME="badshape", LABEL="Bad shape test format", detect=_marker("badshape"),
-                               parse=lambda files: {"data": {"events": [{"id": 1, "t": "2025-01-01"}], "details": {}, "labs": [], "costs": []}}),
-         types.SimpleNamespace(NAME="withdoc", LABEL="Document test format", detect=_marker("withdoc"),
-                               parse=lambda files: {"data": _data(_note_title(files), "notes/visit.txt"), "warnings": ["one warning"]})]
-_real_importers = reg.importers
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import job_fakes   # noqa: E402
+from job_fakes import GATE   # noqa: E402
+from server import sandbox   # noqa: E402
 
 
 def client():
@@ -94,8 +60,10 @@ def count(pid):
 class Jobs(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.patch = mock.patch.object(reg, "importers", lambda: reg.accept(list(_real_importers()) + FAKES))
+        cls.patch = mock.patch.object(reg, "importers", job_fakes.importers)
         cls.patch.start()
+        cls.preload = mock.patch.object(sandbox, "PRELOAD", [(os.path.dirname(os.path.abspath(__file__)), "job_fakes")])
+        cls.preload.start()
         cls.ctx = client().__enter__()   # lifespan: database, key, the worker
         db = dbm.connect()
         uids = {n: accounts.create(db, n, password=pw)[0] for n, pw in PW.items()}
@@ -109,6 +77,7 @@ class Jobs(unittest.TestCase):
     def tearDownClass(cls):
         cls.ctx.__exit__(None, None, None)
         cls.patch.stop()
+        cls.preload.stop()
         GATE.set()
 
     @staticmethod
@@ -531,6 +500,203 @@ class Jobs(unittest.TestCase):
             GATE.set()
         self.assertEqual(self.wait(jid)["state"], "done")
         self.assertEqual(self.wait(second)["state"], "done")
+
+    def test_crafted_files_are_read_apart_from_the_server(self):
+        """(#1186) an upload is read in a child process (server.sandbox): while each file the reviews crafted is read,
+        the server answers another client's /api/healthz within a second of its last answer, and a file that needs
+        more memory or time than the child may take is refused in plain words, the server going on. Each of these held
+        the server, or ran it out of memory, when it was read in the server's own process."""
+        import struct, zlib
+        ccda_head, ccda_foot = b'<ClinicalDocument xmlns="urn:hl7-org:v3">', b"</ClinicalDocument>"
+
+        def padded(data, ratio=190):   # raw deflate, padded with empty blocks to pass the zip-bomb rule
+            c, out, size, i = zlib.compressobj(9, zlib.DEFLATED, -15), [], 0, 0
+            while size < len(data) // ratio:
+                out.append(c.compress(data[i:i + 1]) + c.flush(zlib.Z_SYNC_FLUSH))
+                size, i = size + len(out[-1]), i + 1
+            return b"".join(out) + c.compress(data[i:]) + c.flush()
+
+        def one_member_zip(name, data):
+            stream, fn, crc = padded(data), name.encode(), zlib.crc32(data)
+            local = struct.pack("<4sHHHHHIIIHH", b"PK\x03\x04", 20, 0, 8, 0, 0x21, crc, len(stream), len(data), len(fn), 0) + fn + stream
+            central = struct.pack("<4sHHHHHHIIIHHHHHII", b"PK\x01\x02", 20, 20, 0, 8, 0, 0x21, crc, len(stream), len(data),
+                                  len(fn), 0, 0, 0, 0, 0, 0) + fn
+            return local + central + struct.pack("<4sHHHHIIH", b"PK\x05\x06", 0, 0, 1, 1, len(central), len(local), 0)
+
+        mychart = os.path.join(ROOT, "tests", "fixtures", "importers", "epic-mychart", "willowbrook-export")
+        export = {}
+        for d, _, names in os.walk(mychart):
+            for n in names:
+                with open(os.path.join(d, n), "rb") as f:
+                    export[os.path.relpath(os.path.join(d, n), mychart).replace(os.sep, "/")] = f.read()
+        results = "test-results/willowbrook_test_results_raw.json"
+        data = {"events": [{"id": 1, "t": "2025-03-01", "k": "rx", "title": "Fictional fill", "sub": "1" * 40_000}],
+                "details": {}, "labs": [], "costs": []}
+        emoji = '{"resourceType": "Bundle", "x": "\U0001f600' + "a" * 40_000_000 + '"}'
+        files = [   # (what, upload, the job's state, its message or None)
+            ("MyChart's test results of 16 MB of lists", {**export, results: export[results].rstrip()[:-1] + b', "pad": [' + b"[]," * 5_600_000 + b"[]]}"},
+             "failed", "would take more of the server's memory to read than a health record does"),
+            ("a C-CDA of 32 MB of lines", {"summary.xml": ccda_head + b"xy\n" * 11_000_000 + ccda_foot}, "failed",
+             "would take more of the server's memory to read than a health summary does"),
+            ("a MyChart visit record of 16 MB of bare tags, padded inside its zip",
+             {**export, "visit-records/records.zip": one_member_zip("visit0.xml", ccda_head + b"<a/>xy" * 2_780_000 + ccda_foot)},
+             "done", None),
+            ("a FHIR bundle of one long string with an emoji", {"bundle.json": emoji + "a" * 32_000_000}, "failed",
+             "would take more of the server's memory to read than a health record does"),
+            ("a Sanguity export whose fill's sub is 40,000 digits", {"data.json": json.dumps(data)}, "done", None),
+            ("a pattern that holds the interpreter for seconds", {"hog.txt": "x"}, "done", None),
+        ]
+        slow, stop = [], threading.Event()
+
+        def poll():   # the time from one answer to the next, sleep and all: a thread that sleeps while the server's
+            c = client()   # interpreter is held wakes only once it's free, and its next request is answered quickly
+            last = time.time()
+            while not stop.is_set():
+                r = c.get("/api/healthz")
+                now = time.time()
+                if r.status_code != 204 or now - last > 1:
+                    slow.append((r.status_code, round(now - last, 2)))
+                last = now
+                time.sleep(0.05)
+
+        poller = threading.Thread(target=poll, daemon=True)
+        poller.start()
+        try:
+            for what, up, state, message in files:
+                with self.subTest(what):
+                    j = self.wait(self.start(self.upload(up)), timeout=120)
+                    self.assertEqual(j["state"], state, j["message"])
+                    if message:
+                        self.assertIn(message, j["message"])
+                    if what.startswith("a Sanguity"):   # the records put together with it, as each page asks
+                        t = time.time()
+                        self.assertEqual(self.robin.get(f"/api/profiles/{self.pid}/data").status_code, 200)
+                        self.assertLess(time.time() - t, 2)
+            # over the child's limits: refused, saying so
+            refused = "This file needs more time or memory to read than this server allows. Nothing was saved."
+            with mock.patch.object(sandbox, "MEMORY", 300 * 1024 ** 2):   # within the JSON's bound, past the child's
+                j = self.wait(self.start(self.upload({"bundle.json": emoji})), timeout=120)
+            self.assertEqual((j["state"], j["message"]), ("failed", refused))
+            with mock.patch.object(sandbox, "SECONDS", 1):
+                t = time.time()
+                j = self.wait(self.start(self.upload({"hog.txt": "x"})), timeout=60)
+            self.assertEqual((j["state"], j["message"]), ("failed", refused))
+            self.assertLess(time.time() - t, 2.5)
+        finally:
+            stop.set()
+            poller.join(10)
+        self.assertEqual(slow, [], "/api/healthz was slow or failed while these were read")
+
+    def test_long_text_and_what_the_child_sends_back_are_bounded(self):
+        """(#1186) the child bounds the parse, and what it sends back is read whole here, in the server: a Sanguity
+        export whose visit's sub was 100 million letters after an escaped emoji (a 552 KB zip) took the server up by
+        1.1 GB as it came back. Now a text over MAX_TEXT is refused in the child, and so is anything it would send
+        back of more than MAX_RESULT, 64 MB pickled."""
+        sub = "\U0001f600" + "a" * (2 * 1024 ** 2)
+        data = {"events": [{"id": 1, "t": "2025-03-01", "k": "visit", "title": "Fictional visit", "sub": sub}],
+                "details": {}, "labs": [], "costs": []}
+        body = json.dumps(data)
+        self.assertIn("\\ud83d", body)
+        j = self.wait(self.start(self.upload({"data.json": body})), timeout=60)
+        self.assertEqual(j["state"], "failed")
+        self.assertIn(f"holds a text longer than {reg.MAX_TEXT:,} characters", j["message"])
+        self.assertLessEqual(sandbox.MAX_RESULT, 64 * 1024 ** 2)
+        self.assertEqual(len(sandbox.run("job_fakes:big", 1000)), 1000)
+        with self.assertRaises(sandbox.Refused):
+            sandbox.run("job_fakes:big", 80 * 1024 ** 2)
+
+    def test_an_export_with_a_thousand_ecgs_reaches_its_preview(self):
+        """(#1186) each 30-second ECG recording (15,360 samples, as Apple writes them) is about 132 KB of the child's
+        pickled result: an export with some 485 of them (an ECG a day for 16 months) was past MAX_RESULT and refused,
+        "Nothing was saved". Now each recording's samples come back on their own, packed, and are put back as they
+        were: 1,200 recordings reach the preview, every sample with them."""
+        from datetime import datetime, timedelta
+        fx = os.path.join(ROOT, "tests", "fixtures", "importers", "apple-health", "ecg", "apple_health_export")
+        with open(os.path.join(fx, "export.xml"), "rb") as f:
+            files = {"apple_health_export/export.xml": f.read()}
+        with open(os.path.join(fx, "electrocardiograms", "ecg_2026-09-12.csv"), encoding="utf-8") as f:
+            csv = f.read()
+        at, n = datetime(2023, 1, 1, 8, 15, 4), 1200
+        self.assertIn("Recorded Date,2026-09-12 08:15:04 -0400", csv)
+        for i in range(n):
+            t = at + timedelta(hours=18 * i)
+            files[f"apple_health_export/electrocardiograms/ecg_{t:%Y-%m-%d}_{i}.csv"] = csv.replace(
+                "Recorded Date,2026-09-12 08:15:04 -0400", f"Recorded Date,{t:%Y-%m-%d %H:%M:%S} -0400")
+        samples = [ln for ln in csv.split("\n\n", 1)[1].split("\n") if ln.strip()]
+        self.assertEqual(len(samples), 15360)
+        jid = self.start(self.upload(files))
+        del files
+        j = self.wait(jid, timeout=240, confirm=False)
+        self.assertEqual((j["state"], j.get("message")), ("preview", None))
+        self.assertEqual(j["counts"]["ecgs"], n)
+        from server import ecg
+        with jobs.preview_lock(jid):
+            held = json.loads(crypto.read_file(jobs.preview_path(self.pid, jid)))
+        waves = held["watch"]["ecg_waves"]
+        self.assertEqual(len(waves), n)
+        want = [ecg._compact(float(v)) for v in samples]
+        self.assertTrue(all(isinstance(w, str) for w in waves.values()), "kept packed (#1186)")
+        self.assertEqual([k for k, w in waves.items() if ecg.waveform(w)["samples"] != want], [])
+        del held, waves
+        self.assertEqual(self.robin.post(f"/api/profiles/{self.pid}/jobs/{jid}/discard", headers=H).status_code, 200)
+
+    def test_what_the_child_started_goes_with_it(self):
+        """(#1186) a child past its time is killed with whatever it started: pdf_labs' reader, whose own time limit
+        died with the child, ran on as an orphan for as long as pypdf took."""
+        pidfile = os.path.join(TMP, "started.pid")
+        with self.assertRaises(sandbox.Refused):
+            sandbox.run("job_fakes:starts", pidfile, seconds=2)
+        with open(pidfile) as f:
+            pid = int(f.read())
+        end = time.time() + 5
+        while True:
+            try:
+                with open(f"/proc/{pid}/stat") as f:
+                    gone = f.read().rsplit(")", 1)[1].split()[0] in ("Z", "X")
+            except (FileNotFoundError, ProcessLookupError):   # (gone between the open and the read: ESRCH, as CI's run had it)
+                gone = True
+            if gone or time.time() > end:
+                break
+            time.sleep(0.05)
+        self.assertTrue(gone, "the process the child started is still running")
+
+    def test_an_importers_error_is_logged_where_it_happened(self):
+        """(#1186) an importer that fails in the child is logged where it failed, its file and function, as when it ran
+        in the server, and still without its message; the person is told the details are in the app's log."""
+        out = io.StringIO()
+        h = logging.StreamHandler(out)
+        h.addFilter(main.QuietTracebacks())   # as main's own handler has
+        jobs.log.addHandler(h)
+        self.addCleanup(jobs.log.removeHandler, h)
+        was, jobs.log.propagate = jobs.log.propagate, False   # only here, not on the test's own output too
+        self.addCleanup(setattr, jobs.log, "propagate", was)
+        self.addCleanup(jobs.log.setLevel, jobs.log.level)
+        jobs.log.setLevel(logging.ERROR)
+        j = self.wait(self.start(self.upload({"boom.txt": "x"})))
+        self.assertEqual(j["state"], "failed")
+        self.assertIn("The details are in the app's log.", j["message"])
+        text = out.getvalue()
+        self.assertIn("job_fakes.py", text)
+        self.assertIn("in _boom", text)
+        self.assertIn("builtins.RuntimeError", text)
+        self.assertNotIn("boom.txt", text)   # the message, which quotes the file's name
+
+    def test_a_busy_server_still_reads(self):
+        """(#1186) with more than 1,024 files and sockets open in the server (anyone who can reach it can hold that
+        many connections), an upload is still read: select() refused the pipe's descriptor past 1,023."""
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        if hard != resource.RLIM_INFINITY and hard < 1200:
+            self.skipTest("this system allows too few open files")
+        if soft != resource.RLIM_INFINITY and soft < 1200:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (min(4096, hard) if hard != resource.RLIM_INFINITY else 4096, hard))
+            self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, (soft, hard))
+        held = [open(os.devnull) for _ in range(1100)]
+        try:
+            self.assertEqual(len(sandbox.run("job_fakes:big", 10)), 10)
+        finally:
+            for f in held:
+                f.close()
 
     def test_z_interrupted_jobs_fail_at_start_up(self):   # last: it restarts the app
         db = dbm.connect()

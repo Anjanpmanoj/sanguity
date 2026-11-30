@@ -65,6 +65,7 @@ services:
       - ./server:/app/server:ro
       - ./lab-aliases.json:/app/lab-aliases.json:ro   # lab names for the importers (server/importers/common.py)
       - ./condition-presets.json:/app/condition-presets.json:ro   # Profile → Dashboard's presets by condition (server/presets.py, #186)
+      - ./lab-test-pages.json:/app/lab-test-pages.json:ro   # "What is this test?" links (server/lab_pages.py, #163, #1195)
       - ./demo/generate.py:/app/demo/generate.py:ro   # Add a demo profile (server/demo.py, #1101)
       - ./auth:/run/secrets/sanguity:ro   # data_key: the encryption key, kept apart from the data and its backups
       - ${DATA_DIR:-./data}:/data
@@ -73,7 +74,7 @@ services:
       - ${WATCH_DIR:-./watch-data}/public:/srv/watch:ro
       - ${WATCH_DIR:-./watch-data}/keys:/srv/watch-keys   # the app writes the receiver's per-profile secrets here
       - ${WATCH_DIR:-./watch-data}:/srv/watch-store:ro   # read-only: backups take its databases and uploads (#227)
-      - ./www:/srv/www:ro   # only for documents of older installs kept in www/files*/ (see sources.json "files")
+      - ./www:/srv/www:ro   # the page's growth tables (server/growth.py, #1195), and documents of older installs kept in www/files*/ (sources.json "files")
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/healthz',timeout=3)"]
       interval: 60s

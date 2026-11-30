@@ -4,7 +4,8 @@
    came in. DATA.requests lists them, each with its dates worked out by the server (due, due_first, due_ext, rule_words)
    and its import ({id, at, records}) when linked. Facts only: "Sent Mar 3 · response due by Apr 2 (US HIPAA, 30 days)",
    "Extended to May 2", "Past the date you set"; never a verdict, never legal advice. Open ones are a line each on the
-   Overview's Follow-ups card (rqCardRows); Add → Records request (#records-request) starts one; an import's result
+   Overview's Follow-ups card (rqCardRows), received or closed ones under its Done (rqDoneRows, #1201), and every one
+   in the palette (palette.js); Add → Records request (#records-request) starts one; an import's result
    on the Sources page links it (#link-import-<id>). Plain script, loaded by index.html after followups.js. */
 "use strict";
 const RQ_HOW = [["", "Not said"], ["portal", "Patient portal"], ["email", "Email"], ["fax", "Fax"], ["post", "Post"], ["in person", "In person"]];
@@ -25,14 +26,16 @@ function rqLeft(r) {
 }
 /* "Sent Mar 3 · response due by Apr 2 (US HIPAA, 30 days)" */
 const rqSays = r => `Sent ${rqD(r.sent)} · response due by ${rqD(r.due_first)} (${r.rule_words})`;
-/* the Overview's lines (followups.js fuCard): one per open request */
-function rqCardRows() {
-  return rqAll().filter(rqIsOpen).sort((a, b) => a.due.localeCompare(b.due)).map(r =>
-    el("div", {class: "ov-row", "data-rq": r.id, ...pressable(ev => openFrom(ev.currentTarget, () => openRequest(r.id)))},
-      el("span", {class: "n", text: `Records request to ${r.to}`}),
-      el("span", {class: "r"}, ...keepDates(`due by ${rqD(r.due)} · ${rqLeft(r)}`)),
-      el("span", {class: "s", text: `Sent ${rqD(r.sent)}${r.extended && r.due_ext ? ` · extended to ${rqD(r.due_ext)}` : ""}`})));
-}
+/* the Overview's lines (followups.js fuCard): one per open request, the soonest due first; and (rqDoneRows) one per
+   request received or closed, the latest sent first, under the card's Done (#1201: off the card, one could never be
+   opened again) */
+const rqRow = r => el("div", {class: "ov-row", "data-rq": r.id, ...pressable(ev => openFrom(ev.currentTarget, () => openRequest(r.id)))},
+  el("span", {class: "n", text: `Records request to ${r.to}`}),
+  el("span", {class: "r"}, ...keepDates(rqIsOpen(r) ? `due by ${rqD(r.due)} · ${rqLeft(r)}`
+    : `${rqWord(RQ_STATUS, r.status).toLowerCase()}${r.received ? " " + rqD(r.received) : ""}`)),
+  el("span", {class: "s", text: `Sent ${rqD(r.sent)}${r.extended && r.due_ext ? ` · extended to ${rqD(r.due_ext)}` : ""}`}));
+function rqCardRows() { return rqAll().filter(rqIsOpen).sort((a, b) => a.due.localeCompare(b.due)).map(rqRow); }
+function rqDoneRows() { return rqAll().filter(r => !rqIsOpen(r)).sort((a, b) => b.sent.localeCompare(a.sent) || b.id - a.id).map(rqRow); }
 const rqSource = r => r.import && DATA.imports?.[r.import.id];
 const rqSourceName = r => { const s = rqSource(r); return s ? s.name || s.label : "an import"; };
 
@@ -51,7 +54,7 @@ function openRequest(id) {
     drawerFacts([["Rule you picked", r.rule_words], ["Extension", r.extended && r.due_ext ? `Extended to ${rqD(r.due_ext)}` : r.due_ext ? `Not used (to ${rqD(r.due_ext)})` : "None"],
       ["Sent by", rqWord(RQ_HOW, r.how) === "Not said" ? "" : rqWord(RQ_HOW, r.how)], ["Records wanted", wanted + (r.kinds ? ` · ${r.kinds}` : "")],
       ["Format", rqWord(RQ_FORMATS, r.format)], ["Imported from", r.import ? rqSourceName(r) : ""],
-      ["In the calendar feed", rqIsOpen(r) ? (r.show ? `As “Records request to ${r.to}: response due”` : "As “Sanguity records request”") : "Not listed"],
+      ["In the calendar feed", rqIsOpen(r) ? wordsFeed(r, `Records request to ${r.to}: response due`, "Sanguity records request") : "Not listed"],
       ["Note", r.note], ["Added by", r.by || ""]]),
     el("div", {class: "btns"}, el("button", {class: "btn", type: "button", text: "The letter", onclick: () => rqLetterView(r)}),
       btn("Edit", () => rqForm(r)), btn(r.import ? "Change the import" : "Link an import", () => rqLinkView(r)), btn("Remove", () => rqRemove(r))),
@@ -63,7 +66,7 @@ async function rqRemove(r) {
   if (!j) return;
   closeDrawer();
   const t = toast(`Removed the records request to ${r.to}.`, {action: "Undo", onAction: async () => {
-    const back = await ownSend("POST", "requests", j.removed);
+    const back = await ownSend("POST", "requests", {...j.removed, show: wordsMine(j.removed)});   // (#1194) only one's own choice
     if (back) { openRequest(back.id); announce("The records request is back."); }
   }});
   requestAnimationFrame(() => { if (t.node?.isConnected) t.node.querySelector(".sg-toast-acts button")?.focus(); });
@@ -144,7 +147,8 @@ function rqForm(r) {
   const date = v => el("input", {type: "date", value: v || ""});
   const num = v => el("input", {type: "number", min: 0, max: 365, step: 1, inputmode: "numeric", value: v ?? ""});
   const f = r || {rule: "hipaa", status: "waiting", how: "", format: "any", sent: zToday(), name: PROFILE.name};
-  const show = el("input", {type: "checkbox", id: id("show"), checked: f.show || null}), ext = el("input", {type: "checkbox", id: id("ext"), checked: f.extended || null});
+  const [shows, ...showRows] = wordsBox(r, id("show"), "Show who it went to in my calendar", "Sanguity records request");
+  const ext = el("input", {type: "checkbox", id: id("ext"), checked: f.extended || null});
   const own = el("div", {class: "jwhen"}, row("days", "Days to respond", num(f.days)), row("ext_days", "Extension, in days (optional)", num(f.ext_days || "")));
   const form = el("form", {class: "jform", novalidate: true},
     row("to", "Sent to", Object.assign(text(f.to, 200), {required: true, placeholder: "Riverside Clinic, medical records"})),
@@ -155,8 +159,7 @@ function rqForm(r) {
     el("div", {class: "jwhen"}, row("from", "Records from (optional)", date(f.from)), row("until", "Records until (optional)", date(f.until))),
     row("kinds", "Kinds of records (optional)", text(f.kinds, 300)), row("format", "Format wanted", pick(RQ_FORMATS, f.format)),
     row("name", "Your name, for the letter", text(f.name, 200)), row("note", "Note (optional)", el("textarea", {rows: 3, maxlength: 2000, text: f.note || ""})),
-    el("div", {class: "btns"}, el("label", {class: "toggle"}, show, "Show who it went to in my calendar")),
-    el("p", {class: "hint", text: "Calendar apps keep the feed on their servers, so unless you tick this, the response date says only “Sanguity records request” there."}),
+    ...showRows,
     el("div", {class: "btns"}, el("button", {class: "btn primary needs-server", type: "submit", text: r ? "Save" : "Add request"}),
       el("button", {class: "btn", type: "button", text: "Cancel", onclick: () => r ? openRequest(r.id) : closeDrawer()})), msg);
   const shown = () => { own.hidden = inp.rule.value !== "other"; };
@@ -169,7 +172,7 @@ function rqForm(r) {
     if (v("rule") === "other" && !(+v("days") >= 1)) return bad("Give the number of days of your own rule.", inp.days);
     const out = {to: v("to"), sent: v("sent") || null, how: v("how"), rule: v("rule"), status: v("status"), received: v("received") || null,
       extended: ext.checked, from: v("from") || null, until: v("until") || null, kinds: v("kinds"), format: v("format"), name: v("name"),
-      note: inp.note.value.trim(), show: show.checked, ...(v("rule") === "other" ? {days: +v("days"), ext_days: +v("ext_days") || 0} : {})};
+      note: inp.note.value.trim(), ...shows(), ...(v("rule") === "other" ? {days: +v("days"), ext_days: +v("ext_days") || 0} : {})};
     const j = await ownSend(r ? "PUT" : "POST", r ? `requests/${r.id}` : "requests", out, msg);
     if (!j) return;
     openRequest(j.id);

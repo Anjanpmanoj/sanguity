@@ -2,7 +2,8 @@
 """Setup for the Docker install. Runs as the one-shot "setup" service before the app starts.
 
   docker compose up -d --build                   every start: secrets and folders, then the built data
-  docker compose run --rm setup rebuild          rebuild the data after adding new exports
+  docker compose run --rm setup                  rebuild the data after adding new exports (what follows `setup`
+                                                 replaces its command: the whole of it, as for new-key, or nothing)
 
 Data: with a sources.json next to compose.yaml, the records are built from your exports (RECORDS_DIR) into
 DATA_DIR/build; the app loads that build into the first profile (and again after each rebuild). Without one, the
@@ -159,8 +160,10 @@ if __name__ == "__main__":
     elif cmd == "new-key":   # rotation: a new first key; the app re-encrypts with it when it next starts
         crypto.add_key(os.environ["SANGUITY_KEY_FILE"])
         own(os.environ["SANGUITY_KEY_FILE"])
-        print("Added a new encryption key to auth/data_key (the first line). Restart the app (docker compose restart\n"
-              "app): it re-encrypts everything with the new key as it starts. After that the old key's line can go.")
+        print("Added a new encryption key to auth/data_key (the first line). Restart the app and the watch receiver\n"
+              "(docker compose restart app receiver): each re-encrypts its files with the new key as it starts. Once\n"
+              "docker compose logs app receiver shows both have started, the old key's line can go (backups made\n"
+              "before still need it).")
     elif cmd == "rebuild":
         secrets_and_dirs()
         build_data()

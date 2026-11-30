@@ -45,7 +45,7 @@ _NOT_VISIT = re.compile(r"""^\s*(?:
 )\s*$""", re.I | re.X)
 
 # A procedure code's description as a visit's title (Epic writes "PR " before it), and a plain name for it
-_BILLING = re.compile(r"^\s*(?:PR\s+|\d{5}\s+)?(?P<d>[A-Z0-9/&,\-\s().]{6,})$")
+_BILLING = re.compile(r"^\s*+(?:PR\s++|\d{5}\s++)?(?P<d>[A-Z0-9/&,\-\s().]{6,})$")
 _PLAIN = [   # (pattern in the description, plain name); first match wins
     (r"SYNCHRONOUS\s+AUDIO[\s-]*VIDEO|VIDEO\s+V", "Video visit"),
     (r"SYNCHRONOUS\s+AUDIO[\s-]*ONLY|TELEPHONE\s+(?:E/M|EVAL|ASSESSMENT)|PHONE\s+E/M|PHYS/QHP\s+TELEPHONE", "Phone visit"),
@@ -66,7 +66,12 @@ _BILLING_WORDS = re.compile(r"\b(?:E/M|MDM|MIN(?:UTES)?|EST(?:ABLISHED)?|SYNCHRO
 # Appointment reminders, whichever kind of message a source made them
 _REMINDER = re.compile(r"^\s*(?:upcoming\s+)?appointment\s+(?:reminder|scheduled|confirmation|confirmed|"
                        r"cancel(?:l?ed|lation)|reschedul(?:ed|ing)|request(?:ed)?)\b|^\s*reminder:?\s+.*appointment", re.I)
-_TITLE_DATE = re.compile(r"\s+(?:for|on)\s+(\d{1,2})/(\d{1,2})/(\d{2}|\d{4})\s*$", re.I)
+_TITLE_DATE = re.compile(r"(?<!\s)\s+(?:for|on)\s+(\d{1,2})/(\d{1,2})/(\d{2}|\d{4})\s*$", re.I)
+# (#1186) A title longer than this is no billing description, chart activity or reminder, and tidy() leaves it as it
+# is without matching it: a visit titled 50,000 spaces and "a" held the whole server 5 s each time its profile's
+# records were put together (_BILLING tried the spaces both as its start and as its description). The patterns above
+# take each run of spaces once (\s*+, a run of them tried only from its start) as well.
+MAX_TITLE = 300
 
 VISIT_NOTE = "Recorded by the portal as an encounter in the chart; it wasn't a visit."
 
@@ -102,7 +107,7 @@ def tidy(events, details):
         if not isinstance(e, dict):
             continue
         k, title = e.get("k"), e.get("title")
-        if not isinstance(title, str):
+        if not isinstance(title, str) or len(title) > MAX_TITLE:
             continue
         new_k, new_title, billed = k, title, None
         if k == "visit":

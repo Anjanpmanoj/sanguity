@@ -206,8 +206,8 @@ def said(u):
     if re.fullmatch(r"cel", u.strip(), re.I | _A):
         return "°C"
     u = re.sub(r"\[deg([FC])\]", lambda m: "°" + m.group(1).upper(), u, flags=re.I | _A)
-    u = re.sub(r"\[([^\]_]+)(?:_[^\]]*)?\]", r"\1", u)
-    u = re.sub(r"\{([^}]*)\}", lambda m: m.group(1).replace("_", " "), u)
+    u = re.sub(r"\[([^\[\]_]+)(?:_[^\[\]]*)?\]", r"\1", u)   # (#1186) none of them holds an opening one:
+    u = re.sub(r"\{([^{}]*)\}", lambda m: m.group(1).replace("_", " "), u)   # linear in a run of "[" or "{"
     u = re.sub(r"(?<![A-Za-z\d.])(?:x\s*)?10\s*(?:\*|\^|e)\s*(-?\d+)", lambda m: "10" + m.group(1).translate(_SUP), u, flags=re.I | _A)
     u = re.sub(r"(?<![A-Za-z])u(?=(?:g|mol|L|l|IU|U|eq|m)\b)", "µ", u, flags=_A)
     return re.sub(r"(?<![A-Za-z])([cm]?m)([23])(?!\d)", lambda m: m.group(1) + m.group(2).translate(_SUP), u, flags=_A)

@@ -110,6 +110,29 @@ class Rules(unittest.TestCase):
         self.assertIsNone(emergency.blood_from_labs({"labs": [{"name": "Antibody screen", "txt": [["2020-01-01", "Negative"]]},
                                                               {"name": "Hemoglobin", "loinc": "718-7", "pts": [["2020-01-01", 13, 12, 16, "", "13"]]}]}))
 
+    def test_blood_type_wordings(self):   # #1192: never a blood type the result doesn't say
+        said = {"O Rh-positive": "O+", "O Rh positive": "O+", "O POS": "O+", "O+": "O+", "O +": "O+", "O Pos": "O+",
+                "O POSITIVE": "O+", "O +ve": "O+", "A Rh-positive": "A+", "A RhD positive": "A+", "A Rh(D)+": "A+",
+                "Blood group O Rh(D) positive (finding)": "O+", "ABO: B  Rh: POS": "B+", "B RHPOS": "B+",
+                "A NEG": "A-", "A neg": "A-", "AB Rh(D) negative": "AB-", "A Rh-negative": "A-", "B Rh-": "B-",
+                "AB-": "AB-", "AB \u2212": "AB-", "O -ve": "O-", "Group A, Rh(D) Negative": "A-", "O Rh negative": "O-"}
+        unsure = ("O POS, antibody screen NEG", "A POSITIVE -", "O Rh-positive / Rh-negative", "A or B, Rh positive",
+                  "Rh positive", "See note", "Pending", "A1B negative")
+        for code in ("882-1", ""):
+            for words, typ in said.items():
+                got = emergency.blood_from_labs({"labs": [{"name": "Blood type", "loinc": code, "txt": [["2026-03-04", words]]}]})
+                self.assertEqual((got["type"], got["said"]), (typ, person.BLOOD_TYPES[typ]), words)
+            for words in unsure:
+                got = emergency.blood_from_labs({"labs": [{"name": "Blood type", "loinc": code, "txt": [["2026-03-04", words]]}]})
+                self.assertEqual((got["type"], got["said"]), (None, f"{words} (as reported)"), words)
+        for rh, typ in (("Rh-positive", "B+"), ("Negative", "B-"), ("POS", "B+"), ("Rh(D) neg", "B-")):
+            got = emergency.blood_from_labs({"labs": [{"name": "ABO group", "loinc": "883-9", "txt": [["2026-03-04", "B"]]},
+                                                      {"name": "Rh type", "loinc": "10331-7", "txt": [["2026-03-04", rh]]}]})
+            self.assertEqual(got["type"], typ, rh)
+        got = emergency.blood_from_labs({"labs": [{"name": "ABO group", "loinc": "883-9", "txt": [["2026-03-04", "B"]]},
+                                                  {"name": "Rh type", "loinc": "10331-7", "txt": [["2026-03-04", "POS, then NEG"]]}]})
+        self.assertEqual((got["type"], got["said"]), (None, "B, Rh POS, then NEG (as reported)"), "Rh both ways: not guessed")
+
     def test_allergies(self):
         allergies, nka = emergency._allergies(DATA)
         self.assertEqual([(a["name"], a["reactions"], a["severity"]) for a in allergies], [("Penicillin", ["Hives", "Wheezing"], "Severe")],
@@ -148,6 +171,33 @@ class Rules(unittest.TestCase):
             for f, size, x, y, t in re.findall(rb"BT /(F[12]) ([\d.]+) Tf [\d. ]+ rg ([\d.-]+) ([\d.-]+) Td \((.*?)\) Tj ET", zlib.decompress(m)):
                 out.append((n, float(x), float(y), float(size), f == b"F2", t.decode("cp1252")))
         return out
+
+    def test_characters_the_pdf_has_no_glyph_for(self):   # #1192
+        """A character outside the fonts' Windows-1252 is printed as what it says (⅓ "1/3", never "13"; μg "µg", never
+        "?g"; ≠ "!=", never "="), or "?" when nothing says it; and the editor is told each one printed otherwise."""
+        from server import pdfdoc
+        for text, printed in (("Prednisone 5 mg: ⅓ tablet each morning", "Prednisone 5 mg: 1/3 tablet each morning"),
+                              ("Warfarin: ⅔ of a 5 mg tablet", "Warfarin: 2/3 of a 5 mg tablet"), ("2⅛ tablets", "2 1/8 tablets"),
+                              ("⅐ ⅑ ⅒ ⅕ ⅖ ⅗ ⅘ ⅙ ⅚ ⅜ ⅝ ⅞", "1/7 1/9 1/10 1/5 2/5 3/5 4/5 1/6 5/6 3/8 5/8 7/8"),
+                              ("Levothyroxine 50 μg daily", "Levothyroxine 50 µg daily"), ("10 ㎍, 5 ㎕", "10 µg, 5 µl"),
+                              ("INR ≠ 3", "INR != 3"), ("a ≮ b ≯ c", "a ? b ? c"), ("½ ¼ ¾ µ ≤ ≥ °", "½ ¼ ¾ µ <= >= °"),
+                              ("10⁹/L", "10^9/L"), ("Łukasz", "?ukasz"),
+                              ("1⁄3 tablet", "1/3 tablet"), ("5 1⁄3", "5 1/3")):
+            self.assertEqual(pdfdoc.plain(text), printed, text)
+        self.assertEqual(pdfdoc.changed("1⁄3 tablet, ⅓ tablet"), [], "a typed fraction slash prints as a slash, as ⅓ does: nothing to say")
+        card = ecard.check({"name": "Łukasz Example", "sections": {
+            "alerts": {"lines": ["INR ≠ 3: call the clinic"]}, "medications": {"lines": ["Prednisone 5 mg: ⅓ tablet each morning",
+                                                                                         "Levothyroxine 50 μg daily"]},
+            "conditions": {"print": False, "lock": True, "lines": ["Lock screen only: ≮"]}}})
+        v = emergency.view(card, "Robin")
+        self.assertEqual(v["pdfChanged"], [{"char": "Ł", "prints": "?"}, {"char": "≠", "prints": "!="}],
+                         "said in the editor: what the printed card shows otherwise (not what says the same, nor a line not printed)")
+        for form in ("page", "wallet"):
+            drawn = re.sub(r"\\([0-7]{3})", lambda m: bytes([int(m[1], 8)]).decode("cp1252"),
+                           " ".join(r[5] for r in self._drawn(emergency.render_pdf(v, "letter", form))))
+            for words in ("1/3 tablet each morning", "50 µg daily", "INR != 3"):
+                self.assertIn(words, drawn, form)
+            self.assertNotIn(" 13 tablet", drawn)
 
     def test_headings_and_lines_kept_together_at_a_fold(self):   # #1174
         """Cards whose sections land at each place by a wallet card's folds and a full page's end (every count of lines
@@ -408,7 +458,7 @@ class Api(unittest.TestCase):
         self.assertEqual(test_qr.read_qr([[int(b) for b in r] for r in mods]).decode(), q["text"], "the code holds the card's text")
         self.assertLessEqual(len(mods), 17 + 4 * 23)
         for form in ("page", "wallet"):
-            ops = zlib.decompress(re.search(rb"stream\n(.*?)\nendstream", self.pdf(form=form, qr=mods).content, re.S).group(1))
+            ops = zlib.decompress(re.search(rb"stream\n(.*?)\nendstream", self.pdf(form=form, qr=mods, qrText=q["text"]).content, re.S).group(1))
             runs = sum(len(re.findall("1+", r)) for r in mods)
             self.assertEqual(ops.count(b" re f"), runs, "each run of dark modules drawn")
             self.assertIn(b"(Scan with a", ops)
@@ -463,6 +513,44 @@ class Api(unittest.TestCase):
                 robin.delete(self.url(f"/insurance/{p['id']}"), headers=H)
         self.assertEqual(self.said(self.get(), "insurance"), [])
 
+
+    def test_9_changed_since(self):   # #1192
+        """A page sends the version it read: a save or a PDF from a card since changed elsewhere is refused (409), the
+        newer card kept; a PDF's QR code is drawn only when it encodes the saved card's text."""
+        put = lambda who, card, **kw: self.c[who].put(self.url("/emergency"), json={"card": card, **kw}, headers=H)   # noqa: E731
+        laptop = self.get("lee")
+        phone = self.get("robin")
+        self.assertEqual(laptop["version"], phone["version"])
+        card = phone["card"]
+        card["sections"]["alerts"]["lines"].append({"text": "Added on the phone: on warfarin"})
+        card["qr"] = {"on": True, "lock": False}
+        r = put("robin", card, was=phone["version"])
+        self.assertEqual(r.status_code, 200, r.text)
+        newer = r.json()
+        self.assertNotEqual(newer["version"], laptop["version"])
+        old = laptop["card"]
+        old["sections"]["contacts"]["lines"].append({"text": "Sam Example (Spouse): +1 555 0100"})
+        for was in (laptop["version"], "nonsense"):
+            r = put("lee", old, was=was)
+            self.assertEqual(r.status_code, 409, was)
+            self.assertIn("changed since this page read it", r.json()["detail"])
+        self.assertEqual(self.get()["card"], newer["card"], "the newer card kept")
+        self.assertIn("Added on the phone: on warfarin", [x["text"] for x in self.get()["card"]["sections"]["alerts"]["lines"]])
+
+        text = newer["view"]["qr"]["text"]
+        mods = test_qr.qr_js("qrCode(DATA, {most: 23}).modules.map(r => r.join(''))", text)
+        self.pdf(qr=mods, qrText=text, was=newer["version"])
+        stale = newer["card"]
+        stale["sections"]["alerts"]["lines"] = [{"text": "NEW: irradiated blood products only"}]
+        now = put("robin", stale, was=newer["version"]).json()
+        pdf = lambda **body: self.c["kim"].post(self.url("/emergency/pdf"), json=body, headers=H).status_code   # noqa: E731
+        self.assertEqual(pdf(qr=mods, qrText=text), 409, "a code of the card as it was: not drawn beside the card as it is")
+        self.assertEqual(pdf(qr=mods), 409, "a code whose text isn't said: not drawn")
+        self.assertEqual(pdf(was=newer["version"]), 409, "a page that read an older card")
+        mods = test_qr.qr_js("qrCode(DATA, {most: 23}).modules.map(r => r.join(''))", now["view"]["qr"]["text"])
+        self.pdf(qr=mods, qrText=now["view"]["qr"]["text"], was=now["version"])
+        r = put("lee", self.get()["card"], was=now["version"])
+        self.assertEqual(r.status_code, 200, "read again, saved")
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

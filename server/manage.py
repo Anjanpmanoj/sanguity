@@ -22,7 +22,9 @@
   disable-2fa USERNAME                   turn off someone's two-factor sign-in, authenticator app and passkeys (lost
                                          phone and recovery codes); signs them out everywhere
   reencrypt                              with the app stopped, after adding a key (setup new-key): re-encrypt everything
-                                         with it, so the old key can be removed (starting the app does this too)
+                                         the app keeps with it (starting the app does this too); the watch receiver
+                                         re-encrypts its own files when it restarts, and the old key can be removed
+                                         only after both (it says whether the receiver's still need it)
   verify ARCHIVE                         check a backup is complete and undamaged
   check ARCHIVE                          restore a backup into a temporary folder beside it, compare it with what it
                                          says it holds, then delete the copy (the Admin page's Check a backup); safe
@@ -131,6 +133,23 @@ def _say_server_files(got):
         print("Couldn't be written here, so they aren't back: " + ", ".join(got["failed"]) + ". Restore them by hand.")
 
 
+def _say_reencrypted(left):
+    """(#1189) What reencrypt says of the older keys: the watch receiver's files are re-encrypted only by the receiver
+    as it starts, so an older key can't go while any of them (left: atrest.receiver_on_older_keys) still needs it."""
+    then = (" Backups made before, and what a restore set aside (before-restore-<time>/ folders, the receiver's too), "
+            "still need the older keys: keep a copy of them as long as you keep those.")
+    restart = ("restart the receiver (docker compose restart receiver) with every line still in the key file: it "
+               "re-encrypts its files as it starts. Remove an older line only once its log shows it has started.")
+    if left:
+        return (f"Keep the older keys for now: {left} of the watch receiver's files (its database, uploads and summaries) "
+                f"are still encrypted with one, and it can't start without it. To re-encrypt them, {restart}" + then)
+    if left is None:
+        return ("The watch receiver's files can't be seen from here (SANGUITY_WATCH_STORE isn't set), so whether they "
+                f"still need an older key can't be told. If you run the receiver, first {restart} Then older keys can be "
+                "removed from the key file." + then)
+    return "Older keys can now be removed from the key file." + then
+
+
 def _say_access(a, created, aside):
     """What a restore did with who may get in (#917, backup._ready), in words."""
     ended = a.get("sessions", 0)
@@ -158,6 +177,13 @@ def _say_access(a, created, aside):
               f"python -m server.manage share {pid} USERNAME owner.")
     for pid, name in a.get("gone") or ():
         print(f"Profile {pid} ({name}) was made after the backup and isn't in it: its records are in {aside}.")
+    for pid, then, now in a.get("other") or ():   # (#1189) the same number, another profile
+        print(f"Profile {pid} in the backup ({then}) isn't today's profile {pid} ({now}): it is another profile with the "
+              f"same number (made on another copy of this install, or a number given again by an older version). "
+              f"{now}'s members, share links, calendar feeds, notifications, phone upload secret, cycle tracking and "
+              f"connected sources weren't given to {then}, and {now}'s records are in {aside}. {then} is back with "
+              "nobody given access to it: an admin gives it an owner under Settings → Install → Accounts (Profiles "
+              f"without an owner), or with python -m server.manage share {pid} USERNAME owner.")
 
 
 WHERE = {"environment": "set by the container", "install": "saved in the app", "file": "changed on the page, applied at start",
@@ -349,7 +375,21 @@ def _backup_command(cmd, args):
             if m.get("server"):
                 _say_server_files(m["server"])
             w = m.get("watch_restored")   # the receiver's data (#227)
-            if w and w["staged"]:
+            a = m.get("watch_aside")   # (#1189) none in the backup, but today's profile N's is another's
+            if a:
+                which = ", ".join(f"profile {s}" if s else "the first profile" for s in a["slots"])
+                kept = ("This backup has no phone and watch data (made by an older version, or there was none): the watch "
+                        f"receiver's data was left as it is, but for what it keeps for today's {which}, another profile "
+                        "than the backup's with the same number, which the backup's would read once it has a phone set up.")
+                if a["staged"]:
+                    print(kept + " Restart the receiver too (docker compose restart receiver; the all-in-one container: "
+                          "restart it): when it starts it moves that to before-restore-<time>/ in its folder.")
+                else:
+                    print(kept + f" The receiver's keys folder ({os.path.dirname(config.WATCH_KEYS)}) can't be written "
+                          "here, so it can't be asked to set that aside: with the receiver stopped, move WATCH_DIR/profiles/N "
+                          "and WATCH_DIR/public/profiles/N aside for each (for the first profile: WATCH_DIR's watch.db and "
+                          "raw/, and public/daily.json, public/ecg/ and public/cycle.json), then start the receiver.")
+            elif w and w["staged"]:
                 print(f"The phone and watch data is waiting for the watch receiver in {w['folder']}. Restart the receiver "
                       "too (docker compose restart receiver; the all-in-one container: restart it): when it starts it "
                       "puts the data back, and moves what it has now to before-restore-<time>/ in its folder.")
@@ -502,8 +542,13 @@ def _command(db, argv):
             sys.exit("The app is running: restart it instead (docker compose restart app), which re-encrypts as it starts.")
         atrest.check_key(db)
         done = atrest.seal_everything(db)
+        # (#1189) the receiver's secrets file, written again from the database with the newest key, as the app's start
+        # does: never read (it may be sealed with a key the key file no longer has)
+        from . import watch_keys
+        watch_keys.publish(db)
         print(f"Re-encrypted {done['files']} files and {done['fields']} database fields with the newest key "
-              f"({crypto.current_key_id().hex()}). Older keys can now be removed from the key file.")
+              f"({crypto.current_key_id().hex()}).")
+        print(_say_reencrypted(atrest.receiver_on_older_keys()))
     elif cmd == "config" and args:
         _config(db, args)
     elif cmd == "oidc-only" and args == ["off"]:   # (#1109) the way back in when the sign-in provider keeps everyone out

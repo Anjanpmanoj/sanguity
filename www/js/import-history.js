@@ -106,7 +106,7 @@
       : [emptyState("Nothing has been imported into this profile yet: each upload, record typed in and portal pull is listed here, with a way to undo it.",
           r.can_undo ? {href: "#upload", text: "Upload files"} : null, {tag: "li", cls: ""})]));   // #199
     highlight(true);
-    rules(pid, mine, r.can_undo);
+    await rules(pid, mine, r.can_undo);
   }
 
   async function rules(pid, mine, canEdit) {
@@ -120,9 +120,14 @@
     $("#kindRuleList").replaceChildren(...list.map(x => {
       const v = x.value || {}, n = x.ids.length;
       const del = el("button", {class: "btn small", type: "button", text: "Remove", "data-rule": x.id, onclick: async () => {
+        const at = [...$("#kindRuleList").children].indexOf(del.closest("li"));
         del.disabled = true;
-        try { await call(`profiles/${pid}/edits/${x.id}`, "DELETE"); say("Rule removed, with the changes made with it."); load(); }
-        catch (err) { del.disabled = false; say("Couldn't remove the rule: " + err.message, true); }
+        try { await call(`profiles/${pid}/edits/${x.id}`, "DELETE"); say("Rule removed, with the changes made with it."); }
+        catch (err) { del.disabled = false; say("Couldn't remove the rule: " + err.message, true); return; }
+        // the list drawn again without it: focus on the next rule's Remove, else the one before's, else the list's
+        // heading, or the history's once none is left (#1204: it fell to the page with the button)
+        await load();
+        focusNear([...$("#kindRuleList").children], Math.max(at, 0), "button", $("#kindRules").hidden ? $("#historyTitle") : $("#kindRules h3"));
       }});
       return el("li", {}, el("span", {},
         `${CATEGORY[v.from] || v.from} titled “${v.title}”${v.label ? " from " + v.label : ""} go to ${CATEGORY[v.k] || v.k}`,

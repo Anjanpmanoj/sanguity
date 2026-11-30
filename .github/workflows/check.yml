@@ -58,7 +58,7 @@ jobs:
           python-version: "3.12"
 
       - name: Python files compile
-        run: python -m py_compile build.py docker/setup.py demo/generate.py watch/receiver.py tests/browser_check.py tests/test_api.py tests/test_first_run.py tests/test_uploads.py tests/test_jobs.py tests/test_manual.py tests/test_preview.py tests/test_import_history.py tests/test_edits.py tests/test_recategorize.py tests/test_crossmatch.py tests/test_journal.py tests/test_milestones.py tests/test_lab_mapping.py tests/test_watch_store.py tests/docker_smoke.py tests/url_base_smoke.py tests/test_importer*.py server/*.py server/importers/*.py server/importers/pdf_layouts/*.py tests/test_fakefhir.py tests/test_connections.py tests/fakefhir/*.py tests/test_settings.py tests/test_shl.py tests/shl_server.py tests/test_outside.py tests/netguard.py tests/whole_records.py tests/test_calendar.py tests/test_summary.py tests/test_share_links.py tests/test_security_refresh.py tests/test_host_check.py tests/test_general_host.py docker/allinone.py deploy/check.py .github/scripts/changelog.py tests/test_directory.py server/directory/*.py tools/build_directory.py tests/test_pwa.py tests/test_units.py tests/test_ranges.py tests/ranges_matrix.py tools/make_icons.py tools/make_wordmark.py tools/make_social_preview.py tools/site_screenshots.py tools/screenshots.py .github/scripts/changes.py tests/test_ci_changes.py tests/test_medications.py tests/test_costs.py tests/test_backups.py tests/test_performance.py tools/anonymise.py tests/test_anonymise.py tests/test_glucose.py tests/test_person.py tests/test_receiver_vitals.py tests/test_cycle.py tests/test_ecg.py tests/test_receiver_activity.py tests/test_growth.py tools/growth_tables.py tests/test_fhir_export.py tests/fhir_schema_check.py tools/fhir_schema_subset.py tests/test_med_log.py tests/test_export.py tests/test_condition_presets.py tests/test_lab_test_pages.py tests/test_css_tokens.py tests/test_palette.py tests/test_qr.py tests/test_ids.py tests/test_family.py tests/test_emergency.py tests/test_keydocs.py tests/test_server_settings.py tests/test_insurance.py tests/test_cardcrop.py tests/test_ocr.py tests/fake_tesseract.py tests/test_env_audit.py tests/test_doc_places.py tests/given.py
+        run: python -m py_compile build.py docker/setup.py demo/generate.py watch/receiver.py tests/browser_check.py tests/test_api.py tests/test_first_run.py tests/test_uploads.py tests/test_jobs.py tests/test_manual.py tests/test_preview.py tests/test_import_history.py tests/test_edits.py tests/test_recategorize.py tests/test_crossmatch.py tests/test_journal.py tests/test_milestones.py tests/test_lab_mapping.py tests/test_watch_store.py tests/docker_smoke.py tests/url_base_smoke.py tests/test_importer*.py server/*.py server/importers/*.py server/importers/pdf_layouts/*.py tests/test_fakefhir.py tests/test_connections.py tests/fakefhir/*.py tests/test_settings.py tests/test_shl.py tests/shl_server.py tests/test_outside.py tests/netguard.py tests/whole_records.py tests/test_calendar.py tests/test_summary.py tests/test_share_links.py tests/test_security_refresh.py tests/test_host_check.py tests/test_general_host.py docker/allinone.py deploy/check.py tests/test_deploy_check.py .github/scripts/changelog.py tests/test_directory.py server/directory/*.py tools/build_directory.py tests/test_pwa.py tests/test_units.py tests/test_ranges.py tests/ranges_matrix.py tools/make_icons.py tools/make_wordmark.py tools/make_social_preview.py tools/site_screenshots.py tools/screenshots.py .github/scripts/changes.py tests/test_ci_changes.py tests/test_medications.py tests/test_costs.py tests/test_backups.py tests/test_performance.py tools/anonymise.py tests/test_anonymise.py tests/test_glucose.py tests/test_person.py tests/test_receiver_vitals.py tests/test_cycle.py tests/test_ecg.py tests/test_receiver_activity.py tests/test_growth.py tools/growth_tables.py tests/test_fhir_export.py tests/fhir_schema_check.py tools/fhir_schema_subset.py tests/test_med_log.py tests/test_export.py tests/test_condition_presets.py tests/test_lab_test_pages.py tests/test_css_tokens.py tests/test_palette.py tests/test_qr.py tests/test_ids.py tests/test_family.py tests/test_emergency.py tests/test_keydocs.py tests/test_server_settings.py tests/test_insurance.py tests/test_cardcrop.py tests/test_ocr.py tests/fake_tesseract.py tests/test_env_audit.py tests/test_doc_places.py tests/given.py
 
       - name: Which jobs a pull request runs (docs only, templates only, tests only, CI itself)
         run: python tests/test_ci_changes.py
@@ -481,6 +481,9 @@ jobs:
       - name: Templates match compose.release.yaml, and the TrueNAS app renders
         run: /usr/bin/python3 -I deploy/check.py --truenas-lib /tmp/truenas-apps/library
 
+      - name: (#1195) The version check as release.yml runs it, a prerelease tag's included
+        run: /usr/bin/python3 -I tests/test_deploy_check.py
+
       - name: docker compose accepts the CasaOS app (the AppStore's validator runs this too)
         run: AppID=sanguity PUID=1000 PGID=1000 TZ=UTC docker compose -f deploy/casaos/Sanguity/docker-compose.yml config --quiet
 
@@ -515,11 +518,13 @@ jobs:
           docker run --rm sanguity-release:ci python3 -c "
           import os
           need = ['/app/docker/setup.py', '/app/docker/allinone.py', '/app/receiver.py', '/app/build.py', '/app/lab-aliases.json', '/app/condition-presets.json', '/app/lab-test-pages.json',
-                  '/app/demo/generate.py', '/usr/share/nginx/html/index.html', '/etc/sanguity/nginx.d/default.conf']
+                  '/app/demo/generate.py', '/usr/share/nginx/html/index.html', '/usr/share/nginx/html/js/growth-lms.json', '/etc/sanguity/nginx.d/default.conf']
           never = ['/app/auth', '/app/data', '/app/sources.json', '/usr/share/nginx/html/data.json']
           assert all(os.path.isfile(f) for f in need), [f for f in need if not os.path.isfile(f)]
           assert not any(os.path.exists(f) for f in never), [f for f in never if os.path.exists(f)]
-          assert os.environ['SANGUITY_IMAGE_VERSION'] == 'ci'"
+          assert os.environ['SANGUITY_IMAGE_VERSION'] == 'ci'
+          from server import growth   # (#1195) the server finds the growth tables in the image: nginx's copy, no /app/www
+          assert growth.tables() and growth.PATH == '/usr/share/nginx/html/js/growth-lms.json', growth.PATH"
           docker run --rm sanguity-release:ci python3 -m server.ocr check   # (#1129) its Tesseract and English
           docker run --rm --user 1000:1000 --read-only --tmpfs /tmp --add-host app:127.0.0.1 sanguity-release:ci nginx -t -e stderr
 
@@ -644,6 +649,12 @@ jobs:
     if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # previous: the release before this commit. first: v0.1.0, from before the settings file (#1158), which every
+        # run upgraded from until 0.2.0-rc.1 was tagged: its .env is taken in once, and its older schema is migrated
+        from: [previous, first]
     env:
       COMPOSE_PROJECT_NAME: sanguity-upgrade
       BEFORE_RELEASES: 268e364eb313fd768d044f9d2a20dbee6e51e471   # the parent of #103: records in data.json, schema 9
@@ -655,6 +666,7 @@ jobs:
       - name: The previous release's code beside this one, and one set of folders for both
         run: |
           prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^ 2>/dev/null || echo "$BEFORE_RELEASES")
+          if [ "${{ matrix.from }}" = first ]; then prev=v0.1.0; fi
           echo "Upgrading from $prev: $(git log -1 --format='%h %s' "$prev")"
           git worktree add --detach "$RUNNER_TEMP/previous" "$prev"
           d="$RUNNER_TEMP/install"
@@ -680,7 +692,8 @@ jobs:
 
       - name: This commit, started on the same folders (the database is migrated as the app starts), with settings in .env
         run: |
-          # (#1158) settings an older install kept in .env: taken into the app once on this first start
+          # (#1158) settings an older install kept in .env: taken into the app once on this first start. After a release
+          # that keeps its settings in the app already (0.2.0-rc.1 on), the same lines are a change: ignored, and said
           printf 'SESSION_DAYS=20\nSHL_TIMEOUT=30\n' > .env
           docker compose up -d --build
           for i in $(seq 1 90); do curl -fsS -o /dev/null http://127.0.0.1:8730/api/healthz && break; sleep 2; done
@@ -708,6 +721,17 @@ jobs:
       - name: .env's settings taken in once, then a change to them ignored with a warning (#1158)
         run: |
           shown() { docker compose exec -T app python3 -m server.manage config show | tr -d '\r'; }
+          if [ -f "$RUNNER_TEMP/previous/server/server_settings.py" ]; then
+            # the previous release keeps its settings in the app: it took the environment in at its own first start, so
+            # .env's two lines, written for this start, are a change to them: each ignored with a warning, none taken in
+            shown | grep -E '^SESSION_DAYS .* 30 +the default$' || { echo ".env's SESSION_DAYS was taken in a second time"; shown; exit 1; }
+            for v in SESSION_DAYS SHL_TIMEOUT; do
+              docker compose logs app | grep -q "$v is set in the environment, but the settings file is where it" \
+                || { echo "no warning for $v set in .env"; exit 1; }
+            done
+            if docker compose logs app | grep -q 'Took these settings from the environment'; then echo "the environment was taken in a second time"; exit 1; fi
+            exit 0
+          fi
           shown | grep -E '^SESSION_DAYS .* 20 +saved in the app$' || { echo "SESSION_DAYS wasn't taken in"; shown; exit 1; }
           shown | grep -E '^SHL_TIMEOUT +30 +changed on the page' || { echo "SHL_TIMEOUT wasn't taken in"; shown; exit 1; }
           docker compose logs app | grep -q 'Took these settings from the environment' || { echo "the copy wasn't said"; exit 1; }

@@ -16,6 +16,7 @@ Standard library only. Documents that declare a DOCTYPE or ENTITY are refused be
 """
 import collections
 import hashlib
+import io
 import re
 import xml.etree.ElementTree as ET
 from datetime import date
@@ -30,6 +31,18 @@ H = "{urn:hl7-org:v3}"
 XSI_TYPE = "{http://www.w3.org/2001/XMLSchema-instance}type"
 HEAD_BYTES = 8192            # detect() reads at most this much of each file
 MAX_BYTES = 200 * 1024 ** 2  # one C-CDA larger than this is not a health summary
+# (#1186) nor one with more tags than this: about 100 MB of C-CDA as portals write it (35 to 50 bytes a tag), and a
+# tree of a few hundred MB at most, where 40 MB of "<a/>" (from a 40 KB zip) was a tree of 1 GB
+MAX_TAGS = 3_000_000
+# (#1186) and none whose tree would take more of the server's memory than this, counted as it's built: an element
+# about 100 bytes, its attributes about 300 and 64 more each, and each piece of text or tail the parser hands over
+# (a line at a time) 80 and its length (a 20 MB C-CDA as portals write it is a tree of 180 MB, estimated 185: about
+# 35 MB of it is read). The tags alone didn't bound it: 3,000,000 with an attribute each were 1.2 GB, from a 1 KB
+# upload whose zip inside was padded to pass the zip-bomb rule, nor elements and attributes alone: 32 MB of lines
+# of text were 768 MB
+MAX_TREE = 320 * 1024 ** 2
+HEADER_ELEMENTS = 20_000     # a document's header holds a few hundred elements (header_org) ...
+HEADER_TREE = 32 * 1024 ** 2  # ... and a few hundred KB of tree
 
 # section templateIds (C-CDA R1.1 / R2.1 roots; the ".1" "entries required" and the plain variant) and LOINC codes
 SECTIONS = {
@@ -106,6 +119,18 @@ DECL = re.compile(rb"<!\s*(DOCTYPE|ENTITY)", re.I)
 DECL16 = re.compile(r"<!\s*(DOCTYPE|ENTITY)", re.I)
 
 
+def _refuse(rel, raw):
+    """ValueError, in plain language, for what load_bytes won't parse: too large, a DOCTYPE or entity declaration."""
+    if len(raw) > MAX_BYTES:
+        raise ValueError(f"{rel} is larger than {MAX_BYTES // 1024 ** 2} MB, too large for a health summary.")
+    if DECL.search(raw) or (raw[:2] in (b"\xff\xfe", b"\xfe\xff") and DECL16.search(raw.decode("utf-16", "ignore"))):
+        raise ValueError(f"{rel} contains a DOCTYPE or ENTITY declaration. Health summaries never need one, "
+                         "and it can be used to attack the server, so the file was not read.")
+    if raw.count(b"<") > MAX_TAGS:
+        raise ValueError(f"{rel} holds more than {MAX_TAGS:,} tags, far more than a health summary does, so it was not "
+                         "read.")
+
+
 def _load(rel, path):
     """Parse one file, refusing anything that declares a DOCTYPE or entities. Raises ValueError in plain language."""
     with open(path, "rb") as f:
@@ -113,22 +138,98 @@ def _load(rel, path):
     return load_bytes(rel, raw)
 
 
+def _cost(attrs):
+    """MAX_TREE's estimate of what an element with these attributes takes."""
+    return 100 + (300 + 64 * len(attrs) if attrs else 0)
+
+
+def _text_cost(text):
+    """... and a piece of its text or tail, as the parser hands it over (a line at a time): its string, at 1 or up to
+    4 bytes a character."""
+    return 80 + len(text) * (1 if text.isascii() else 4)
+
+
+class _Budget(ET.TreeBuilder):
+    """ElementTree's tree builder, refusing a tree that would take more than MAX_TREE bytes, by MAX_TREE's estimate:
+    its elements, their attributes and their text."""
+
+    def __init__(self, rel):
+        super().__init__()
+        self.rel, self.left = rel, MAX_TREE
+
+    def _spend(self, n):
+        self.left -= n
+        if self.left < 0:
+            raise ValueError(f"{self.rel} would take more of the server's memory to read than a health summary does "
+                             f"(over {MAX_TREE // 1024 ** 2} MB), so it was not read.")
+
+    def start(self, tag, attrs):
+        self._spend(_cost(attrs))
+        return super().start(tag, attrs)
+
+    def data(self, text):
+        self._spend(_text_cost(text))
+        return super().data(text)
+
+
+class _Header(_Budget):
+    """_Budget for a document's header alone (header_org): stops at its body's first component, or after
+    HEADER_ELEMENTS elements, which no header holds, keeping what it read in .root; held to HEADER_TREE."""
+
+    class Stop(Exception):
+        pass
+
+    def __init__(self):
+        super().__init__("")
+        self.root, self.depth, self.n, self.left = None, 0, 0, HEADER_TREE
+
+    def start(self, tag, attrs):
+        self.depth, self.n = self.depth + 1, self.n + 1
+        if self.n > HEADER_ELEMENTS or (self.depth == 2 and tag == H + "component"):
+            raise self.Stop
+        el = super().start(tag, attrs)
+        self.root = el if self.root is None else self.root
+        return el
+
+    def end(self, tag):
+        self.depth -= 1
+        return super().end(tag)
+
+
 def load_bytes(rel, raw):
     """_load for a document already read into memory (a member of a zip, say): the same refusals, in the same words.
     `rel` names it in messages; pass at most MAX_BYTES + 1 bytes."""
-    if len(raw) > MAX_BYTES:
-        raise ValueError(f"{rel} is larger than {MAX_BYTES // 1024 ** 2} MB, too large for a health summary.")
-    if DECL.search(raw) or (raw[:2] in (b"\xff\xfe", b"\xfe\xff") and DECL16.search(raw.decode("utf-16", "ignore"))):
-        raise ValueError(f"{rel} contains a DOCTYPE or ENTITY declaration. Health summaries never need one, "
-                         "and it can be used to attack the server, so the file was not read.")
+    _refuse(rel, raw)
     try:
-        root = ET.fromstring(raw)
+        parser = ET.XMLParser(target=_Budget(rel))
+        parser.feed(raw)
+        root = parser.close()
     except ET.ParseError as e:
         raise ValueError(f"{rel} is not well-formed XML ({e}). The file may be cut short or damaged; "
                          "try downloading it from the portal again.") from None
     if root.tag != H + "ClinicalDocument":
         raise ValueError(f"{rel} is XML but not an HL7 C-CDA ClinicalDocument.")
     return root
+
+
+def header_org(raw):
+    """The organisation a document says it's from (Doc.org), read from its header alone: parsed only up to its body's
+    first component, and at most HEADER_ELEMENTS elements of it, held to HEADER_TREE (its text too), so a large
+    document costs little memory for it (#1186). "" when it names none or can't be read."""
+    try:
+        _refuse("", raw)
+        target = _Header()
+        parser = ET.XMLParser(target=target)
+        try:
+            for i in range(0, len(raw), 1 << 16):
+                parser.feed(raw[i:i + (1 << 16)])
+            parser.close()
+        except _Header.Stop:
+            pass
+        root = target.root
+        return org_of(root) if root is not None and root.tag == H + "ClinicalDocument" else ""
+    except (ValueError, ET.ParseError):
+        return ""
 
 
 # ------------------------------------------------------------------ small helpers
@@ -187,16 +288,21 @@ def _clean(x):
     return int(x) if isinstance(x, float) and x.is_integer() and abs(x) < 1e15 else x
 
 
+def org_of(root):
+    """The organisation a document is from: its custodian, else its author's."""
+    org = _f(root, "h:custodian/h:assignedCustodian/h:representedCustodianOrganization/h:name")
+    if org is None:
+        org = _f(root, "h:author/h:assignedAuthor/h:representedOrganization/h:name")
+    return _txt(org)
+
+
 class Doc:
     """One parsed C-CDA: its narrative ID index (for <reference value="#id"/>) and where it came from."""
 
     def __init__(self, rel, root):
         self.rel, self.root = rel, root
         self.ids = {el.get("ID"): el for el in root.iter() if el.get("ID")}
-        org = _f(root, "h:custodian/h:assignedCustodian/h:representedCustodianOrganization/h:name")
-        if org is None:
-            org = _f(root, "h:author/h:assignedAuthor/h:representedOrganization/h:name")
-        self.org = _txt(org)
+        self.org = org_of(root)
         self.src = self.org or "C-CDA"
 
     def ref(self, el):
@@ -720,18 +826,23 @@ def parse(files):
     if not picked:
         raise ValueError("No C-CDA document was found. Upload the XML health summary from your patient portal "
                          "(often called \"Download my record\" or a CCD).")
-    out, docs, errors = _Out(), [], []
-    for rel, path in picked:
-        try:
-            docs.append(Doc(rel, _load(rel, path)))
-        except ValueError as e:
-            if len(picked) == 1:
-                raise
-            errors.append(str(e))
-    if not docs:
-        raise ValueError("None of the C-CDA documents could be read. " + " ".join(errors))
-    out.warnings += errors
-    for doc in docs:
+    out, read, errors = _Out(), 0, []
+
+    def docs():   # each parsed as it's reached and let go once it's been read (#1186: every tree was kept)
+        nonlocal read
+        for rel, path in picked:
+            try:
+                doc = Doc(rel, _load(rel, path))
+            except ValueError as e:
+                if len(picked) == 1:
+                    raise
+                errors.append(str(e))
+                continue
+            read += 1
+            yield doc
+            del doc
+
+    for doc in docs():
         had = (len(out.events), len(out.problems))
         _visits(doc, out)
         _results(doc, out)
@@ -748,6 +859,10 @@ def parse(files):
         for x in out.events[had[0]:] + out.problems[had[1]:] + out.family[fam:]:
             if doc.org and x.get("k") != "lab" and str(x.get("key") or "").startswith("ccda:") and ":h:" not in x["key"]:
                 x["ver"] = {"source": doc.org}
+        del doc   # before the next is parsed
+    if not read:
+        raise ValueError("None of the C-CDA documents could be read. " + " ".join(errors))
+    out.warnings[:0] = errors
     series = []
     for name, s in out.labs.items():
         pts = sorted(s["pts"], key=lambda p: p[0])
@@ -755,7 +870,7 @@ def parse(files):
         series.append({"name": name, "unit": s["unit"], "panel": votes.most_common(1)[0][0] if votes else "",
                        **({"loinc": s["loinc"]} if s["loinc"] else {}),
                        **({"key": _Out.series_key(s)} if _Out.series_key(s) else {}), "n": len(pts), "pts": pts,
-                       "txt": sorted(s["txt"])[-50:]})
+                       "txt": common.text_results(s["txt"])})
     # one code in several units: every one of those series adds "|<unit as reported>" (loinc:2345-7|mg/dL, ...|mmol/L)
     groups = collections.defaultdict(list)
     for s in series:

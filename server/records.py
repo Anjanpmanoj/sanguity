@@ -598,15 +598,20 @@ def labitems_of(db, pid, import_ids):
     return out
 
 
+EXPORT_FORMAT = "sanguity"   # an export (or data.json) uploaded on the import page (importers/sanguity.py)
+
+
 def keyless(db, pid, fmt):
     """Events and series without a source key that imports of format fmt brought: ([event body], [series body
     with its pts]). For the duplicate check's fallback (same importer, date, kind and content); importers give keys
-    nowadays, so these are few."""
+    nowadays, so these are few. (#1190) For an export uploaded (fmt "sanguity"), those of every import: an export holds
+    the records of every source of the profile it came from (the setup build's, "sanguity-data", have no keys)."""
+    every = fmt == EXPORT_FORMAT
     events = [_dec(r["body"]) for r in db.execute("""SELECT e.body FROM events e JOIN imports i ON i.id = e.import_id
-                                                     WHERE e.profile_id=? AND i.format=? AND e.key_hash=''""", (pid, fmt))]
+                                                     WHERE e.profile_id=? AND (? OR i.format=?) AND e.key_hash=''""", (pid, every, fmt))]
     series = []
     for r in db.execute("""SELECT s.id, s.body FROM series s JOIN imports i ON i.id = s.import_id
-                           WHERE s.profile_id=? AND i.format=? AND s.key_hash=''""", (pid, fmt)):
+                           WHERE s.profile_id=? AND (? OR i.format=?) AND s.key_hash=''""", (pid, every, fmt)):
         pts = [_dec(p["body"]) for p in db.execute("SELECT body FROM results WHERE series_id=?", (r["id"],))]
         series.append({**(_dec(r["body"]) or {}), "pts": pts})
     return events, series
@@ -748,7 +753,9 @@ def _assemble(db, pid, raw=False):
     out["imports"] = {str(r["id"]): _source(r) for r in imps}
     events, details = [], {}
     for r in db.execute("SELECT id, import_id, body, detail, cost, cost_seq FROM events WHERE profile_id=? ORDER BY id", (pid,)):
-        events.append({"id": r["id"], **{k: v for k, v in _dec(r["body"]).items() if raw or k != VER}, "imp": r["import_id"]})
+        body = _dec(r["body"])
+        events.append({"id": r["id"], **{k: v for k, v in body.items() if raw or k != VER}, "imp": r["import_id"],
+                       **({} if raw else {edits.IDENT: edits.keys_of(body)})})   # (#1190) found by these, whatever changes it
         if r["detail"] is not None:
             details[str(r["id"])] = _dec(r["detail"])
         if r["cost"] is not None:
@@ -765,6 +772,7 @@ def _assemble(db, pid, raw=False):
     labs = [{**_dec(r["body"]), "imp": r["import_id"], "pts": pts.get(r["id"], []), **({"name": shown[r["id"]]} if r["id"] in shown else {})}
             for r in db.execute("SELECT id, import_id, body FROM series WHERE profile_id=? ORDER BY id", (pid,))]
     if raw:   # #589: the rows as stored, for an export to load again exactly
+        oop.stamp(out, pay_imps)   # (#1190) each payment with the import it came from, so an export's are still compared
         out = {**out, "events": events, "details": details, "labs": labs, "costs": costs}
     else:
         _panels(labs)   # (#994) a series whose report gave no panel: its name's from another report, else lab-aliases.json's
@@ -781,6 +789,8 @@ def _assemble(db, pid, raw=False):
         crossmatch.unlisted(out, hidden)   # their results, on no lab day (#950)
         _row_series(out)   # each result row's series, for the drawer to read its flag from (#782)
         out = oop.annotate(db, pid, out, pay_imps)   # out-of-pocket: sources, HSA/FSA, matched to claims, counted once (#55)
+        for e in out.get("events") or []:
+            e.pop(edits.IDENT, None)       # (#1190) the keys as imported, kept only for what finds events by key
     if (entries := journal.listing(db, pid)):   # only when there are some, like edits
         out["journal"] = entries
     if raw:   # (#1091) the profile's own medications and changes to the records', as kept

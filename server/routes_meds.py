@@ -133,10 +133,16 @@ class Dose(BaseModel):
     amount: Optional[float] = None   # how much (#1095): from its scheduled time's, or typed
     unit: Optional[str] = None
     asneeded: bool = False         # logged As needed: never one of the schedule's doses
+    day: Optional[str] = None      # (#1206) logged from today's list: the day it was drawn for, which t's day must be
+
+
+NEW_DAY = "It's a new day since today's doses were shown: they're shown again, and nothing was logged."
 
 
 def _dose(db, pid, s, body, keep_med=None):
     today = settings.local_now(db, s["id"]).date() + timedelta(days=1)   # a day's grace: the browser's zone may be ahead
+    if body.day is not None and body.day != body.t[:10]:   # (#1206) a day's list tapped after that day ended
+        raise HTTPException(409, NEW_DAY)
     try:
         return med_log.check(db, pid, body.med, body.t, body.status, body.note, body.slot, today, keep_med,
                              {"amount": body.amount, "unit": body.unit}, body.asneeded)
@@ -207,6 +213,7 @@ class MedFields(BaseModel):
     note: Optional[str] = None
     reason: Optional[str] = None               # why it stopped, in the person's words (#1161)
     key: Optional[str] = None                  # an own entry's, its removal undone (POST); the records' (PUT .../listed)
+    again: Optional[list] = None               # (#1191) an own entry's times started again, its removal undone (POST)
 
 
 class Taking(BaseModel):
@@ -234,7 +241,7 @@ def _entry_reply(db, pid, reply, status=200):
 
 def _fields(body, own):
     try:
-        return medications.check(body.model_dump(exclude={"key"}), own)
+        return medications.check(body.model_dump(exclude={"key", "again"}), own)
     except medications.EntryError as x:
         raise HTTPException(400, str(x))
 
@@ -257,8 +264,9 @@ def add_own(pid: int, body: MedFields, request: Request, s=Depends(user), db=Dep
     need(db, s, pid, "editor")
     f = _fields(body, True)
     try:
+        again = medications.check_again(body.again) if body.key is not None else []   # (#1191) Undo brings them back
         with dbm.transaction(db):
-            eid = medications.add_own(db, pid, s, f, body.key)
+            eid = medications.add_own(db, pid, s, f, body.key, again)
             activity.log(db, "medication", s, pid, medications.log_detail("own.back" if body.key else "own.add"), _client_ip(request))
     except medications.EntryError as x:
         raise HTTPException(400, str(x))

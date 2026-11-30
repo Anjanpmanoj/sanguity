@@ -1082,6 +1082,186 @@ class Backups(unittest.TestCase):
             accounts.remove(db, db.execute("SELECT id FROM users WHERE username=?", (n,)).fetchone()[0])
         db.close()
 
+    def test_13b_another_profile_with_the_same_number(self):   # #1189
+        """Today's access is kept for the same profile, not the same number: where today's profile N is another one
+        (made on another copy of this install from the same backup, or a number given again before schema version 39),
+        its members, share links, calendar feeds, notifications and phone secret don't go to the backup's profile N,
+        which comes back with nobody's access; the restore names both. A profile both have keeps today's access."""
+        robin = self.uids["robin"]
+        db = dbm.connect()
+        mom = prof.create_profile(db, "Mom (fictional)", owner_id=robin)
+        db.close()
+        r = self.robin.post(f"/api/profiles/{mom}/journal", json={"kind": "note", "t": "2026-04-03",
+                                                                  "note": "Mom's private note (fictional)"}, headers=H)
+        self.assertEqual(r.status_code, 201)
+        path = backup.create(os.path.join(TMP, "backups-1189"))
+        db = dbm.connect()
+        sitter = accounts.create(db, "sitter", password="the sitter's fictional passphrase, long")[0]
+        db.close()
+
+        def kid(con):   # today's profile number mom is Kid, another copy's, shared with the sitter
+            con.execute("PRAGMA foreign_keys=ON")
+            created = con.execute("SELECT created FROM profiles WHERE id=?", (mom,)).fetchone()[0]
+            con.execute("DELETE FROM profiles WHERE id=?", (mom,))
+            con.execute("INSERT INTO profiles(id, name, created) VALUES(?, 'Kid (fictional)', ?)", (mom, created + 7))
+            con.executemany("INSERT INTO memberships(user_id, profile_id, role) VALUES(?, ?, ?)",
+                            ((robin, mom, "owner"), (sitter, mom, "viewer")))
+            con.execute("INSERT INTO share_links(profile_id, created_by, created_name, token_hash, scope, created, expires) "
+                        "VALUES(?, ?, 'robin', 'kid-link-1189', '{}', 0, 9999999999)", (mom, robin))
+            con.execute("INSERT INTO calendar_feeds(profile_id, user_id, token_hash, created) VALUES(?, ?, 'kid-feed-1189', 0)",
+                        (mom, sitter))
+            con.execute("INSERT INTO notify_optins(user_id, profile_id, kind, created) VALUES(?, ?, 'visit', 0)", (sitter, mom))
+            con.execute("INSERT INTO settings(key, profile_id, sealed, changed) VALUES('_watch.receiver', ?, ?, 0)",
+                        (mom, crypto.enc(json.dumps({"secret": "kid's", "slot": str(mom), "created": 0, "by": robin}))))
+        said, con = self.restore_into(os.path.join(TMP, "restored-1189"), path, today=True, change=kid)
+        self.assertEqual(con.execute("SELECT name FROM profiles WHERE id=?", (mom,)).fetchone(), ("Mom (fictional)",))
+        for t in ("memberships", "share_links", "calendar_feeds", "notify_optins"):
+            self.assertEqual(con.execute(f"SELECT COUNT(*) FROM {t} WHERE profile_id=?", (mom,)).fetchone()[0], 0,
+                             f"Kid's {t} aren't given to Mom")
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM settings WHERE key='_watch.receiver' AND profile_id=?",
+                                     (mom,)).fetchone()[0], 0, "nor Kid's phone secret")
+        self.assertEqual(con.execute("SELECT role FROM memberships WHERE profile_id=? AND user_id=?", (self.pid, robin)).fetchone(),
+                         ("owner",), "a profile both have keeps today's access")
+        self.assertIn(f"Profile {mom} in the backup (Mom (fictional)) isn't today's profile {mom} (Kid (fictional))", said)
+        self.assertIn("Kid (fictional)'s members, share links, calendar feeds", said)
+        self.assertIn("Mom (fictional) is back with nobody given access to it", said)
+        self.assertNotIn(f"Profile {mom} (Mom (fictional)) was deleted after", said)
+        self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
+        db = dbm.connect()
+        prof.delete_profile(db, mom)
+        accounts.remove(db, sitter)
+        db.close()
+
+    def test_13bb_the_receivers_data_of_another_profile_with_the_same_number(self):   # #1189
+        """A backup with no phone and watch data leaves the receiver's as it is, but not today's profile N's where the
+        backup's profile N is another: the restore asks the receiver to set that slot aside as it starts (it moves it to
+        before-restore-<time>/), so the backup's profile doesn't read today's one's steps once it has a phone; the
+        other slots stay. With the receiver's keys folder not writable here, the restore says how to do it by hand."""
+        robin = self.uids["robin"]
+        db = dbm.connect()
+        mom = prof.create_profile(db, "Mom (fictional)", owner_id=robin)
+        db.close()
+        empty = os.path.join(TMP, "store-1189-none")   # a receiver with nothing kept: a backup with no phone data
+        os.makedirs(empty)
+        with mock.patch.object(config, "WATCH_STORE", empty):
+            path = backup.create(os.path.join(TMP, "backups-1189-slot"))
+        self.assertFalse([n for n in backup.verify(path)["files"] if n.startswith("watch/")])
+        full = os.path.join(TMP, "store-1189-full")   # and one with phone data, made then too
+        os.makedirs(full)
+        with open(os.path.join(full, "watch.db"), "wb") as f:
+            f.write(crypto.seal(b"the first profile's (fictional)"))
+        with mock.patch.object(config, "WATCH_STORE", full):
+            wpath = backup.create(os.path.join(TMP, "backups-1189-slot-full"))
+        self.assertIn("watch/watch.db", backup.verify(wpath)["files"])
+
+        def kid(con):   # today's profile number mom is Kid, with a phone of its own
+            con.execute("PRAGMA foreign_keys=ON")
+            created = con.execute("SELECT created FROM profiles WHERE id=?", (mom,)).fetchone()[0]
+            con.execute("DELETE FROM profiles WHERE id=?", (mom,))
+            con.execute("INSERT INTO profiles(id, name, created) VALUES(?, 'Kid (fictional)', ?)", (mom, created + 7))
+            con.execute("INSERT INTO memberships(user_id, profile_id, role) VALUES(?, ?, 'owner')", (robin, mom))
+            con.execute("INSERT INTO settings(key, profile_id, sealed, changed) VALUES('_watch.receiver', ?, ?, 0)",
+                        (mom, crypto.enc(json.dumps({"secret": "kid's", "slot": str(mom), "created": 0, "by": robin}))))
+        where = os.path.join(TMP, "watch-1189-slot")   # the receiver's folder, as compose's WATCH_DIR
+        keys = os.path.join(where, "keys", "receiver-secrets.json")
+        os.makedirs(os.path.dirname(keys))
+        with mock.patch.object(config, "WATCH_KEYS", keys):
+            said, _ = self.restore_into(os.path.join(TMP, "restored-1189-slot"), path, today=True, change=kid)
+        self.assertIn(f"but for what it keeps for today's profile {mom}, another profile than the backup's", said)
+        self.assertIn("when it starts it moves that to before-restore-<time>/", said)
+        with open(os.path.join(where, "keys", "restore", "restore.json")) as f:
+            self.assertEqual(json.load(f)["aside"], [str(mom)])
+        # the same backup restored again before the receiver starts (today's database is the backup's now), once
+        # failing part-way and once done: the receiver is still asked to set Kid's slot aside
+        real_replace = os.replace
+
+        def replacing(src, dst):   # the backup's database can't be put in place
+            if src.endswith(".restoring.db"):
+                raise OSError(5, "Input/output error")
+            return real_replace(src, dst)
+        with mock.patch.object(config, "WATCH_KEYS", keys), mock.patch.object(backup.os, "replace", side_effect=replacing), \
+                self.assertRaises(SystemExit):
+            self.restore_into(os.path.join(TMP, "restored-1189-slot-failed"), path, today=True)
+        with open(os.path.join(where, "keys", "restore", "restore.json")) as f:
+            self.assertEqual(json.load(f)["aside"], [str(mom)], "a restore that failed leaves the earlier request")
+        with mock.patch.object(config, "WATCH_KEYS", keys):
+            said, _ = self.restore_into(os.path.join(TMP, "restored-1189-slot-again"), path, today=True)
+        self.assertIn(f"but for what it keeps for today's profile {mom}, another profile than the backup's", said)
+        with open(os.path.join(where, "keys", "restore", "restore.json")) as f:
+            self.assertEqual(json.load(f)["aside"], [str(mom)], "a second restore carries the request over")
+        self.assertNotIn("restore.old", os.listdir(os.path.join(where, "keys")))
+
+        saved = (rx.DATA, rx.KEYS_FILE)
+        self.addCleanup(lambda: setattr(rx, "DATA", saved[0]) or setattr(rx, "KEYS_FILE", saved[1]))
+        rx.DATA, rx.KEYS_FILE = where, keys
+        for slot in ("", str(mom)):   # what the receiver keeps: the first profile's, and Kid's
+            for p in (os.path.join(rx.slot_dir(slot), "watch.db"), rx.summary_file(slot)):
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                crypto.write_file(p, b"Kid's 4321 steps (fictional)" if slot else b"the first profile's (fictional)")
+        aside = rx.apply_restore()   # as the receiver starts
+        self.assertTrue(aside and os.path.basename(aside).startswith("before-restore-"))
+        self.assertFalse(os.path.lexists(rx.slot_dir(str(mom))), "Kid's data isn't left for Mom")
+        self.assertFalse(os.path.lexists(rx.summary_file(str(mom))))
+        self.assertTrue(os.path.isfile(os.path.join(aside, "profiles", str(mom), "watch.db")), "it's set aside, not deleted")
+        self.assertTrue(os.path.isfile(os.path.join(rx.slot_dir(""), "watch.db")), "the rest stays as it is")
+        self.assertTrue(os.path.isfile(rx.summary_file("")))
+        self.assertFalse(os.path.exists(rx.restore_dir()))
+        # the backup with phone data restored first (it replaces all the receiver keeps, Kid's slot among it), then the
+        # one without before the receiver starts: Kid's slot is still asked to be set aside; and so through
+        # without, with, without
+        stage = os.path.join(where, "keys", "restore", "restore.json")
+        for n, (backup_path, change) in enumerate([(wpath, kid), (path, None), (wpath, None), (path, None)]):
+            with mock.patch.object(config, "WATCH_KEYS", keys):
+                self.restore_into(os.path.join(TMP, f"restored-1189-slot-order-{n}"), backup_path, today=True, change=change)
+            with open(stage) as f:
+                doc = json.load(f)
+            self.assertEqual(doc.get("other" if backup_path == wpath else "aside"), [str(mom)], f"restore {n + 1} of 4")
+        shutil.rmtree(os.path.dirname(stage))
+
+        with mock.patch.object(config, "WATCH_KEYS", os.path.join(TMP, "no-keys-1189", "receiver-secrets.json")):
+            said, _ = self.restore_into(os.path.join(TMP, "restored-1189-slot-b"), path, today=True, change=kid)
+        self.assertIn("can't be asked to set that aside: with the receiver stopped, move WATCH_DIR/profiles/N", said)
+        db = dbm.connect()
+        prof.delete_profile(db, mom)
+        db.close()
+
+    def test_13c_a_restore_keeps_the_visit_summary_drafts(self):   # #1189
+        """Each person's questions draft for the next visit (#219) is a record: the backup's, for everyone who may still
+        see the profile, as their journal is. Today's access replacing the backup's (memberships deleted and copied
+        back, which fires summary_drafts_unshared) no longer deletes them all; one whose access ended since goes with it,
+        as removing a member takes theirs. Every trigger on an access table is one the restore knows."""
+        pws = {"vic": "vic's fictional passphrase, long enough", "lou": "lou's fictional passphrase, long enough"}
+        db = dbm.connect()
+        uid = {n: accounts.create(db, n, password=pw)[0] for n, pw in pws.items()}
+        db.close()
+        pid = self.pid
+        for n in pws:
+            self.assertEqual(self.robin.put(f"/api/profiles/{pid}/members", json={"username": n, "role": "viewer"}, headers=H).status_code, 200)
+        people = {"robin": self.robin}
+        for n, pw in pws.items():
+            people[n] = client()
+            self.assertEqual(people[n].post("/api/login", json={"username": n, "password": pw}, headers=H).status_code, 200)
+        ask = lambda n, t: self.assertEqual(people[n].put(f"/api/profiles/{pid}/summary/questions", json={"text": t},   # noqa: E731
+                                                          headers=H).status_code, 200)
+        for n in people:
+            ask(n, f"{n}'s questions, backed up (fictional)")
+        path = backup.create(os.path.join(TMP, "backups-1189-drafts"))
+        ask("robin", "robin's questions, written since (fictional)")
+        self.assertEqual(self.robin.delete(f"/api/profiles/{pid}/members/{uid['lou']}", headers=H).status_code, 200)
+
+        said, con = self.restore_into(os.path.join(TMP, "restored-1189-drafts"), path, today=True)
+        drafts = {u: json.loads(crypto.dec(s)) for u, s in con.execute("SELECT user_id, sealed FROM summary_drafts WHERE profile_id=?", (pid,))}
+        self.assertEqual(drafts, {self.uids["robin"]: "robin's questions, backed up (fictional)",
+                                  uid["vic"]: "vic's questions, backed up (fictional)"})
+        known = {r[0]: r[1] for r in con.execute("SELECT name, tbl_name FROM sqlite_master WHERE type='trigger'")}
+        on_access = {n for n, t in known.items() if t in backup.ACCESS_TABLES}
+        self.assertEqual(on_access, set(backup.WITH_ACCESS_TRIGGERS), "a trigger on an access table deletes rows the restore must set aside")
+        db = dbm.connect()
+        for n in pws:
+            accounts.remove(db, uid[n])
+        db.execute("DELETE FROM summary_drafts WHERE profile_id=?", (pid,))
+        db.close()
+
     def test_14_a_restore_keeps_todays_connected_sources(self):
         """A connected source's sign-in is access too (#917): a restore takes the connections and the vendors' apps as
         they are now. One disconnected since stays so, its refresh token not brought back and what it read (its store)
@@ -1970,6 +2150,67 @@ class Backups(unittest.TestCase):
         self.assertTrue(os.path.isdir(others))
         shutil.rmtree(others)
         os.remove(os.path.join(FOLDER, name))
+
+
+    def test_zz_reencrypt_and_the_receivers_files(self):   # #1189; last: it rotates the key
+        """server.manage reencrypt writes the receiver's secrets file again (the app's; never read), and says
+        an older key can go only once nothing the receiver keeps needs it: while its files are on an older key (only the
+        receiver re-encrypts them, as it starts) it says to keep it and restart the receiver; with the receiver's
+        folder out of sight it says it can't tell."""
+        where = os.path.join(TMP, "watch-1189")   # a receiver's folder of its own, as compose's WATCH_DIR
+        keys = os.path.join(where, "keys", "receiver-secrets.json")
+        os.makedirs(os.path.dirname(keys))
+        patched = mock.patch.multiple(config, WATCH_STORE=where, WATCH_KEYS=keys)
+        patched.start()
+        self.addCleanup(patched.stop)
+        saved = (rx.DATA, rx.KEYS_FILE)
+        self.addCleanup(lambda: setattr(rx, "DATA", saved[0]) or setattr(rx, "KEYS_FILE", saved[1]))
+        rx.DATA, rx.KEYS_FILE = where, keys
+        store = rx.Store("")   # the receiver's files, sealed with today's key
+        store.save()
+        store.write_summary()
+        os.makedirs(os.path.dirname(rx.cycle_file("")), exist_ok=True)
+        crypto.write_file(rx.cycle_file(""), b'{"periods":[]}')   # cycle tracking on: the receiver's cycle.json too
+        lone = rx.cycle_file("97")   # one asked to forget a slot with no uploads: its cycle.json alone, no profiles/97/
+        self.assertFalse(os.path.lexists(rx.slot_dir("97")))
+        os.makedirs(os.path.dirname(lone), exist_ok=True)
+        self.addCleanup(shutil.rmtree, os.path.dirname(lone), True)
+        crypto.write_file(lone, b'{"periods":[],"forget":true}')
+        # a secrets file sealed with a key the key file hasn't (one kept from another install's first start, put back
+        # by a restore): the app never reads it, it writes it again from the database, so it stops neither its start
+        # nor reencrypt
+        with open(keys, "wb") as f:
+            f.write(crypto.MAGIC + b"\xde\xad\xbe\xef" + os.urandom(40))
+        db = dbm.connect()
+        try:
+            atrest.seal_everything(db)   # as the app's start does, before watch_keys.publish
+        finally:
+            db.close()
+        crypto.add_key(config.KEY_FILE)
+        crypto.keyring.reset()
+
+        def reencrypt():
+            out = io.StringIO()
+            with mock.patch.object(backup, "_app_is_running", return_value=False), contextlib.redirect_stdout(out):
+                manage.run(["reencrypt"])
+            return out.getvalue()
+        said = reencrypt()
+        with open(keys, "rb") as f:
+            self.assertFalse(crypto.needs_resealing(f.read(8)), "the receiver's secrets file is the app's to write again")
+        self.assertIn("profiles", json.loads(crypto.read_file(keys)))
+        self.assertNotIn("can now be removed", said)
+        self.assertRegex(said, r"Keep the older keys for now: [1-9]\d* of the watch receiver's files")
+        self.assertIn("docker compose restart receiver", said)
+        with mock.patch.object(config, "WATCH_STORE", ""):
+            said = reencrypt()
+        self.assertIn("can't be seen from here", said)
+        self.assertIn("If you run the receiver, first restart the receiver", said)
+        self.assertGreater(rx.migrate(), 0)   # what the receiver does as it starts
+        self.assertEqual(atrest.receiver_on_older_keys(), 0, "a restart of the receiver re-encrypts all it keeps")
+        with open(lone, "rb") as f:
+            self.assertFalse(crypto.needs_resealing(f.read(8)), "a slot's cycle.json with no profiles/ folder too")
+        said = reencrypt()
+        self.assertIn("Older keys can now be removed from the key file. Backups made before, and what a restore set aside", said)
 
 
 def tiny_png():

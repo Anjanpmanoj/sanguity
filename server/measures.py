@@ -606,17 +606,18 @@ def targets_block(c, keep, most):
 
 
 def _doses(c):
-    """[(local wall time, medication, status, note, where from)] of the medication log (#235): typed in (records'
-    "doses") and the phone's (the watch summary's "med_doses"), oldest first. A typed one is shown only while its
-    medication is among those the page shows (#1093): not one hidden by hand, nor your own entry deleted; the phone's,
-    found by name, not one hidden. The log keeps them all (and Export everything)."""
+    """[(local wall time, medication, status, note, where from, medication's key)] of the medication log (#235): typed
+    in (records' "doses") and the phone's (the watch summary's "med_doses"), oldest first. A typed one is shown only while
+    its medication is among those the page shows (#1093): not one hidden by hand, nor your own entry deleted; the phone's,
+    found by name, not one hidden. The log keeps them all (and Export everything). The key is the one its schedule and
+    counts go by (#1200): a typed dose's own "med" (your own "own:...", a renamed one's), the phone's by its name."""
     shown = {m.get("key") for m in c.data.get("medications") or [] if isinstance(m, dict)}
     named = medications.hidden_test(c.data)
     out = [(d["t"], d.get("name") or d.get("med") or "", d.get("status"), str(d.get("note") or "")[:1000],
-            "Typed in" + (f", {med_reminders.said(d)}" if med_reminders.said(d) else ""))   # its amount, as the phone's (#1095)
+            "Typed in" + (f", {med_reminders.said(d)}" if med_reminders.said(d) else ""), d["med"])   # its amount, as the phone's (#1095)
            for d in c.data.get("doses") or [] if isinstance(d, dict) and _day(d.get("t")) and d.get("status") in med_log.STATUSES
            and d.get("med") in shown]
-    out += [(d["t"], d["name"], d["status"], "", f"{d['app']}" + (f", {d['dose']}" if d["dose"] else ""))
+    out += [(d["t"], d["name"], d["status"], "", f"{d['app']}" + (f", {d['dose']}" if d["dose"] else ""), medications.med_key(d["name"]))
             for d in med_log.phone_doses(c.watch, c.tz) if not named(d["name"])]
     return sorted(out, key=lambda x: x[0])
 
@@ -645,14 +646,16 @@ def medlog(c, keep, most):
     rows = [d for d in _doses(c) if keep(d[0][:10])]
     lead, by = [], {}
     for d in rows:
-        by.setdefault(medications.med_key(d[1]), []).append(d)
-    for key, ds in sorted(by.items(), key=lambda kv: kv[1][-1][1].lower()):
+        by.setdefault(d[5], []).append(d)   # by the dose's medication, not the name it was logged under (#1200)
+    names = {m.get("key"): m.get("name") for m in c.data.get("medications") or [] if isinstance(m, dict)}
+    named = {key: str(names.get(key) or ds[-1][1]) for key, ds in by.items()}   # as the page names it now
+    for key, ds in sorted(by.items(), key=lambda kv: named[kv[0]].lower()):
         n = _scheduled(c, key, keep)
-        lead.append(f"{ds[-1][1]}: " + (med_log.said_scheduled(n) if n and (n["scheduled"] or n["other"]) else med_log.said(med_log.counts([{"status": d[2]} for d in ds]))))
+        lead.append(f"{named[key]}: " +(med_log.said_scheduled(n) if n and (n["scheduled"] or n["other"]) else med_log.said(med_log.counts([{"status": d[2]} for d in ds]))))
     rows = rows[::-1]   # newest first
     return _block([("Date and time", "time", 110), ("Medication", "text", 150), ("What happened", "text", 80), ("Note", "text", 150),
                    ("From", "text", None)],
-                  [[t, name[:200], med_log.LABEL.get(st, st), note, src] for t, name, st, note, src in rows], lead,
+                  [[t, name[:200], med_log.LABEL.get(st, st), note, src] for t, name, st, note, src, _ in rows], lead,
                   "As logged, typed in or in Apple Health's Medications: what the person said happened, nothing more.",
                   "No doses logged in this period.", most, of="doses")
 

@@ -645,6 +645,30 @@ class Journal(unittest.TestCase):
         finally:
             db.close()
 
+    def test_an_entry_with_photos_doesnt_become_a_mood(self):
+        """#1201: Edit, Mood, Save sent the entry as a mood with no photos, and the server's attach() deleted its photos,
+        their files, and the spot whose only photo it was, with no word ("Saved."). A mood has no photos, so an entry
+        that has some isn't made one: refused, saying why, with its photos and spot kept; once its photos are removed
+        (each said "deleted once the entry is saved") it can be."""
+        sent = self.photo(JPEG)
+        jid = self.add(kind="note", t="2026-04-03", note="Fictional look", photos=[{"id": sent["id"], "alt": "", "spot": "Left forearm mole"}])["id"]
+        r = self.robin.put(self.url(f"/{jid}"), json={"kind": "mood", "t": "2026-04-03", "mood": 5, "energy": None, "note": "Fictional look"}, headers=H)
+        self.assertEqual(r.status_code, 400, r.text)
+        self.assertIn("photo", r.json()["detail"])
+        e = next(x for x in self.robin.get(self.url()).json()["entries"] if x["id"] == jid)
+        self.assertEqual((e["kind"], [p["id"] for p in e["photos"]], e["photos"][0]["spot"]["name"]), ("note", [sent["id"]], "Left forearm mole"))
+        self.assertEqual(self.robin.get(self.url(f"/photos/{sent['id']}")).status_code, 200, "its file kept")
+        db = dbm.connect()
+        try:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM journal_spots WHERE profile_id=?", (self.pid,)).fetchone()[0], 1, "and its spot")
+        finally:
+            db.close()
+        # its photo removed first (the page says it's deleted once saved): then it's a mood
+        self.assertEqual(self.robin.put(self.url(f"/{jid}"), json={"kind": "note", "t": "2026-04-03", "note": "Fictional look", "photos": []}, headers=H).status_code, 200)
+        r = self.robin.put(self.url(f"/{jid}"), json={"kind": "mood", "t": "2026-04-03", "mood": 5, "energy": None, "note": "Fictional look"}, headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["journal"][0]["kind"], "mood")
+
     def test_spots(self):   # #1139: one spot over time
         def entry(t, spot, note=""):
             sent = self.photo(JPEG)
@@ -711,6 +735,53 @@ class Journal(unittest.TestCase):
         acts = [e["detail"].get("action") for e in log]
         self.assertTrue({"spot.rename", "spot.merge", "spot.untag"} <= set(acts), acts)
         self.assertNotIn("forearm", json.dumps(log))
+
+    def test_a_page_read_before_never_deletes_a_photo_added_since(self):   # #1206
+        """A change carries the entry's version as the page read it (was); one from a page read before a photo was added,
+        a spot named or the words changed elsewhere is refused (409) and deletes nothing, photo, file or spot"""
+        a = self.photo(JPEG)["id"]
+        jid = self.add(kind="symptom", t="2026-11-20T09:00", title="Rash", severity=3, note="left forearm",
+                       photos=[{"id": a, "alt": "day 1"}])["id"]
+        entry = lambda: {e["id"]: e for e in self.robin.get(self.url()).json()["entries"]}[jid]
+        stale = entry()   # read by both pages here
+        self.assertRegex(stale["rev"], r"^[0-9a-f]{20}$")
+        self.assertEqual(stale["rev"], {e["id"]: e for e in self.data()["journal"]}[jid]["rev"], "the records list it too")
+        form = lambda e, **kw: {"kind": e["kind"], "t": e["t"], "title": e["title"], "severity": e["severity"], "note": e["note"],
+                                "photos": [{"id": p["id"], "alt": p["alt"], **({"spot": p["spot"]["name"]} if p.get("spot") else {})}
+                                           for p in e.get("photos", [])], "was": e["rev"], **kw}
+        b = self.photo(PNG)["id"]
+        body = form(stale)
+        body["photos"].append({"id": b, "alt": "day 3", "spot": "Left forearm mole"})
+        r = self.robin.put(self.url(f"/{jid}"), json=body, headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        fresh = r.json()["journal"][0]
+        self.assertNotEqual(fresh["rev"], stale["rev"], "a photo added is another version")
+        # the other page, read before, changes the note only
+        r = self.lee.put(self.url(f"/{jid}"), json=form(stale, note="left forearm, itchy"), headers=H)
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertIn("changed since this page read it", r.json()["detail"])
+        self.assertEqual(self.robin.get(f"/api/profiles/{self.pid}/journal/photos/{b}").status_code, 200, "the new photo kept")
+        now = entry()
+        self.assertEqual(([p["id"] for p in now["photos"]], now["note"], now["photos"][1]["spot"]["name"]),
+                         ([a, b], "left forearm", "Left forearm mole"))
+        db = dbm.connect()
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM journal_spots WHERE profile_id=?", (self.pid,)).fetchone()[0], 1)
+        files = os.listdir(os.path.join(config.DATA_DIR, "profiles", str(self.pid), "journal"))
+        db.close()
+        self.assertEqual(len([f for f in files if f.endswith(".img")]), 2)
+        # read again, the same change saves; a spot renamed elsewhere since is another version too
+        r = self.lee.put(self.url(f"/{jid}"), json=form(now, note="left forearm, itchy"), headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        read = r.json()["journal"][0]
+        sid = read["photos"][1]["spot"]["id"]
+        self.assertEqual(self.robin.put(f"/api/profiles/{self.pid}/journal/spots/{sid}", json={"name": "Mole, left forearm"}, headers=H).status_code, 200)
+        self.assertEqual(self.lee.put(self.url(f"/{jid}"), json=form(read, note="x"), headers=H).status_code, 409)
+        self.assertEqual(entry()["photos"][1]["spot"]["name"], "Mole, left forearm", "not named back by a stale page")
+        # a mood's change too
+        mid = self.add(kind="mood", t="2026-11-21", mood=5)["id"]
+        mood = {e["id"]: e for e in self.robin.get(self.url()).json()["entries"]}[mid]
+        self.assertEqual(self.robin.put(self.url(f"/{mid}"), json={"kind": "mood", "t": "2026-11-21", "mood": 6, "was": mood["rev"]}, headers=H).status_code, 200)
+        self.assertEqual(self.lee.put(self.url(f"/{mid}"), json={"kind": "mood", "t": "2026-11-21", "mood": 2, "was": mood["rev"]}, headers=H).status_code, 409)
 
     def test_spots_in_export(self):   # #1139: carried by name, tagged again when the export is loaded
         sent = [self.photo(JPEG)["id"] for _ in range(3)]

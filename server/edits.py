@@ -94,9 +94,18 @@ def day_key(kind, day, title):
     return DAY + _h(kind, str(day or "")[:10], title)
 
 
+IDENT = "_keys"   # (#1190) an assembled event's keys as imported, given before anything changes it (records._assemble), never served
+
+
 def keys_of(e):
     """The keys an event answers to, as it was imported (before any edit): its source key, or its content keys. Its
-    kind and title as imported, before encounters.tidy() changed them ("orig")."""
+    kind and title as imported, before encounters.tidy() changed them ("orig"). (#1190) An event of the records as
+    they're put together answers by the keys it had as stored (IDENT), so what finds it by key (its corrections, a
+    key-document mark, a claim's HSA/FSA tag or a bill's link) still does once a correction renamed it, re-dated it
+    or moved it to another kind."""
+    ident = e.get(IDENT)
+    if isinstance(ident, list) and ident:
+        return list(ident)
     k = e.get("key")
     if isinstance(k, str) and k.strip():
         return [k]
@@ -108,6 +117,23 @@ def keys_of(e):
 def key_of(e):
     """The key an edit made in the app stores for this event."""
     return keys_of(e)[0]
+
+
+def marked_keys(e):
+    """The keys a mark of the profile's finds event e by (Costs' HSA/FSA tags and links, key documents): keys_of's,
+    and for an event with no source key its content key as shown, which Costs' marks were made under before #1190."""
+    keys = keys_of(e)
+    if not (isinstance(e.get("key"), str) and e["key"].strip()):
+        shown = content_key(e.get("k"), e.get("t"), e.get("title"))
+        if shown not in keys:
+            keys.append(shown)
+    return keys
+
+
+def event_key(db, pid, eid):
+    """key_of the profile's event eid as stored (as imported): what a mark of it is kept under. Raises EditError when
+    the profile has no such event."""
+    return key_of(_event(db, pid, eid))
 
 
 def _rows_held(d):
@@ -177,14 +203,29 @@ def _parse(t):
         return None
 
 
+def _span(start, end):
+    """end - start, or None. (#1190) One with a UTC offset and one without (a FHIR stay with no discharge time, its end
+    the day's 23:59; a date-only end) are taken as they read, both offsets left off, rather than failing."""
+    if not (start and end):
+        return None
+    if (start.tzinfo is None) != (end.tzinfo is None):
+        start, end = start.replace(tzinfo=None), end.replace(tzinfo=None)
+    return end - start
+
+
 def _moved(e, t):
-    """The event at a new start time, its end (if any) as far after it as before."""
-    start, end = _parse(e.get("t")), _parse(e.get("end")) if e.get("end") else None
+    """The event at a new start time, its end (if any) as far after it as before; an end that can't be worked out
+    from its start is left as it was. Never raises for what an import stored (#1190)."""
+    span, new = _span(_parse(e.get("t")), _parse(e.get("end")) if e.get("end") else None), _parse(t)
+    end = e.get("end")
+    if end and span is not None and new:
+        try:
+            end = (new.replace(tzinfo=None) + span).isoformat(timespec="seconds")
+        except OverflowError:
+            pass
     e["t"] = t
     if e.get("end"):
-        new = _parse(t)
-        if start and end and new:
-            e["end"] = (new.replace(tzinfo=None) + (end - start)).isoformat(timespec="seconds")
+        e["end"] = end
 
 
 def _was(e):
@@ -226,24 +267,22 @@ def apply(db, pid, data):
         return [e for e in out if held & holds(e.get("k"), details.get(str(e["id"])), lambda i: details.get(str(i)))]
 
     kind_set, rules = set(), []   # kind_set: events moved on their own, which a rule leaves alone
-    for r in sorted(rows, key=lambda r: (r["action"] == "merge", r["id"])):
-        value = _dec(r["value"]) or {}
-        if r["action"] == RULE:
-            rules.append((r, value))
-            continue
+
+    def one(r, value):   # an edit applied; one that fails on what it finds is listed as not applied (#1190)
+        nonlocal moved
         hits = found(crypto.dec(r["target_key"]), _held(value))
         a = r["action"]
         if a == "merge":
             others = found(crypto.dec(r["other_key"] or ""), _held(value, "other_holds"))
             if not hits or not others or hits[0] is others[0] or not mergeable(hits[0].get("k"), others[0].get("k")):
                 listed.append(entry(r, value, hits[:1], False))   # (#1023) one of kinds that can't be one: not applied
-                continue
+                return
             first, second = hits[0], others[0]
             _merge(first, second, details)
             days.add(str(first["id"]))
             folded[second["id"]] = first["id"]
             listed.append({**entry(r, value, [first], True), "ids": [first["id"]], "other": _was(second)})
-            continue
+            return
         for e in hits:
             if a == "hide":
                 hidden.add(e["id"])
@@ -264,6 +303,16 @@ def apply(db, pid, data):
                 if value.get("title"):
                     e["title"] = value["title"]
         listed.append(entry(r, value, hits, bool(hits)))
+
+    for r in sorted(rows, key=lambda r: (r["action"] == "merge", r["id"])):
+        value = _dec(r["value"]) or {}
+        if r["action"] == RULE:
+            rules.append((r, value))
+            continue
+        try:
+            one(r, value)
+        except (TypeError, ValueError, KeyError, AttributeError, OverflowError):
+            listed.append(entry(r, value, [], False))
 
     sources = {str(i): source_of(x) for i, x in (data.get("imports") or {}).items() if isinstance(x, dict)}
     for r, value in rules:   # after the entries' own edits, so they match what the page shows
@@ -505,6 +554,10 @@ def add(db, pid, uid, action, event_id, title=None, t=None, other_id=None, k=Non
         if not _TIME.match(t) or not _parse(t):
             raise EditError("Give the date as YYYY-MM-DD, with a time (THH:MM) if you know it.")
         value["t"] = (t + "T00:00:00" if len(t) == 10 else t + ":00" if len(t) == 16 else t)
+        try:   # (#1190) as apply() will move it: an edit it can't apply is never saved
+            _moved(dict(e), value["t"])
+        except (TypeError, ValueError, OverflowError):
+            raise EditError("This entry's date can't be changed to that.") from None
     elif action == "not_stay" and e.get("k") != "stay":
         raise EditError("Only a hospital stay can be marked as not one.")
     elif action == "merge":

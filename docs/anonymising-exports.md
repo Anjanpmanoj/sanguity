@@ -36,7 +36,12 @@ Look these over before you share the copy:
   - 6 piece(s) of free text were kept, cleaned of the names, numbers and dates the tool recognised. Read them:
     names it didn't recognise are still there. For example:
     test-results/..._test_results_raw.json: details.a1.results[0].orderMetadata.associatedDiagnoses[0]
+It can't find these, wherever they are, so look for them yourself:
+  - names, places, employers and events it didn't recognise as such, in any text the copy keeps
+  ...
 ```
+
+The report names what the tool knew it couldn't clean; it can't name what it missed. Read the copy as well.
 
 | Option | What it does |
 |---|---|
@@ -54,11 +59,13 @@ Look these over before you share the copy:
 | **Names of clinics, hospitals, labs, insurers** | Their own words are made up and the kind of place kept: "Valley Reference Laboratory" becomes something like "Larchcliff Reference Laboratory". |
 | **Identifiers**: record, member, claim, order and account numbers, SSNs, NPIs, resource ids | Made-up ones of the same shape (digits for digits, letters for letters, a short prefix such as `MRN` or `PX-` kept), the same wherever the original appears, so links between records still work. NPIs keep a valid check digit. Codes of fewer than four letters and digits (`e1`, `a2`) are kept: they number things within the export. |
 | **Addresses, phone numbers, email addresses** | Made-up ones. State and country stay. |
-| **Dates** | All moved back by the same random number of whole weeks (between six months and three years, the same for the whole run), so their order, the days between them, the weekday and the time of day stay right. Dates in every spelling it knows move: `2026-03-02`, `20260302083000-0500`, `03/02/2026`, `02.03.2026`, `Mar 2, 2026`, `2 March 2026`, `March 2026`, `March 2`. |
-| **Birth dates** | 1 January of the (moved) year. The same birth date written elsewhere becomes the same. |
-| **Notes and messages**: message bodies and subjects, letters, comments, clinical notes, narrative paragraphs in C-CDA, impressions and conclusions | "Text removed." (HTML keeps its tags). Text files and web pages in the export (`.txt`, `.html`) are replaced the same way, except a `.txt` that holds a table, which is read as one. |
-| **Documents**: PDFs, pictures, scans; documents embedded as base64 | A placeholder of the same type: a one-page PDF saying "Document removed by anonymise.py", a one-pixel image. Other document types (Word, TIFF, HEIC...) become empty files. The file names stay (cleaned), so the records that link to them still do. |
+| **Dates** | All moved back by the same random number of whole weeks (between six months and three years, the same for the whole run), so their order, the days between them, the weekday and the time of day stay right. Dates in every spelling it knows move, in the records, in free text and in file and folder names: `2026-03-02`, `20260302083000-0500`, `03/02/2026`, `02.03.2026`, both ends of `03/02/2026-12/31/2026`, `Mar 2, 2026`, `2 March 2026`, `02/Mar/2026`, `March 2026`, `Mar-2026`, `March 2`, `2 March`, `2026_03_02`, `03_02_2026`, `Mar_02_2026`, `Mar/02/2026`, `2026-Mar-02`, `2Mar2026`, `labs-03-02-2026`, `My_Chart-03-02-2026`, `Visit-Summary-03.02.2026`, `scan-02.Mar.2026`, `labs-20260302a`, `report.2026-03-02`, `Report_20260302.pdf`, and a date held as a JSON number under a date's key (`"date": 20260302`). Unix times (`1772409600`, in seconds or milliseconds) move too: under any key in JSON but a size, an amount, a value or a code, and in a list as its first item (`[time, value]`), with any later number in the list within about 400 days of it (`[start, end]`, a run of sample times). A DICOM study's or series' UID, which often holds the day it was made, is replaced. |
+| **Birth dates** | 1 January of the (moved) year. The same birth date written elsewhere becomes the same. A birth date held as a Unix time (seconds or milliseconds) under a key that names it (`dob`, `birthDate`, `birthTime`, `birth`, `birthTs`, `birthMs`) is too, except one within about 115 days of 1 January 1970 in seconds, or from 29 November 1969 to 21 January 1970 in milliseconds (which reads as seconds), which is kept as it is. A placeholder outside 1880 to 2100 (.NET's empty date, 0001-01-01) is kept. |
+| **Notes and messages**: message bodies and subjects, letters, comments, clinical notes, narrative paragraphs in C-CDA, impressions and conclusions | "Text removed." A note that holds markup (HTML or XML) keeps none of it: the attributes, comments and pictures inside its tags hold as much as its text, so only a note that is one element keeps that element (a FHIR narrative is still `<div xmlns="http://www.w3.org/1999/xhtml">Text removed.</div>`). Text files and web pages in the export (`.txt`, `.html`) are replaced the same way, except a `.txt` that holds a table, which is read as one. |
+| **Documents**: PDFs, pictures, scans; documents embedded as base64, XML ones too (a C-CDA attached to a FHIR DocumentReference); pictures inside a page or a field (`data:` addresses) | A placeholder of the same type: a one-page PDF saying "Document removed by anonymise.py", a one-pixel image, an XML file that says the same. An embedded XML document isn't cleaned like a C-CDA file in the export: it is replaced whole. A `data:` address becomes an empty one (`data:,`). Other document types (Word, TIFF, HEIC...) become empty files. The file names stay (cleaned), so the records that link to them still do. |
 | **Workout routes** (`.gpx` and other location tracks) | Left out: they show where you live and go. |
+| **Accounts and IP addresses**: who wrote or changed an entry (`by`, `changed_by`, `actor`), an `ip` field, an IPv4 address in text | Made-up account names, the same everywhere (and in free text once found), and made-up addresses from the ranges kept for documentation (`192.0.2.x`, `2001:db8::`). |
+| **Sanguity's own export** | Its activity log (`activity.json`: who opened the profile, when and from where) is left out. Times an entry was written or changed (`at`, `changed`) move with the dates; member and group numbers on insurance plans (even short ones, `482915`, `ABC-12-345`) and the policyholder are replaced; the emergency card's name is a person's and its typed lines are notes. |
 | **Comments inside XML files** | Left out. |
 | **File and folder names** | Changed the same way as the contents, so a path in a record still points to its file. |
 
@@ -85,16 +92,40 @@ like the organisation's name it says where you get care, so it is replaced too, 
 
 Be clear about the limits: they are why the checklist below matters.
 
+**What it doesn't promise.** It doesn't promise that nobody can tell the copy is yours: it replaces what it
+recognises, where it looks, and nothing else. It doesn't promise that every date is hidden (the shift can be
+undone, below), that free text it keeps is clean, or that a file in a format it doesn't know, or a part of a file
+it can't read, holds nothing of yours: the report lists those, and what it left out, and you check the rest.
+
 - **Free text is the weak spot.** A name mentioned only in passing ("my sister Ana drove me home", "saw Kim at the
   front desk") isn't recognised, nor is a place, an employer, a school or a rare event. That is why notes are
   replaced by default. Text it keeps (table cells in a C-CDA, short descriptions, and everything with
-  `--keep-notes`) is listed in the report: read each one.
+  `--keep-notes`) is listed in the report: read each one. With `--keep-notes`, a note in HTML or XML loses its
+  comments and pictures, but its tags and attributes (a `title`, a `<meta>`, a link's address) are only cleaned like
+  free text; the report names those notes.
 - **Numbers without a label.** Numbers of seven digits or more, and anything shaped like an SSN, a phone number or
   a code of letters and four or more digits, are replaced; so is a number after "MRN", "ID", "Member", "Account" and
   the like. A bare four- to six-digit number in a sentence is kept, unless the same number appears as an
   identifier somewhere else in the export.
+- **IPv6 addresses** in free text are kept (one in a field named `ip` or the like is replaced).
 - **Dates it can't read**: "the 3rd", "last Tuesday", "two weeks ago", a year on its own ("since 2010" in a
-  sentence). Dates that look like dates but aren't real ones (31 April) are kept and counted in the report.
+  sentence), month names in other languages ("23. Juni 1978", "14 septembre"), a date run into other digits, a date
+  right after a number and a hyphen (the end of `3/2-3/9/2026`, `Labs_v2-03-02-2026`), six digits
+  with no separators (`Statement_030226.csv`), a year and month in digits alone (`2026-03`, `202603`) or after a slash (`Mar/2026`), a date
+  held as a number under a key that doesn't say it is a date (`"x": 20260302`), a two-digit year after a dot or a
+  hyphen (`02.03.26`, `03-02-26`: as often a dose or a page range), a month and day in lower case (`mar 2`, like
+  "may 5"), and a day and month with no year in text other than a day, a space and a month written as a month
+  (`2 Mar` and `2nd March` move; `2/Mar`, `2-Mar`, `2 mar`, `2 MAR` and `2 May` are kept, as they are as often a
+  dose, a result or "may" in instructions; a field that holds only `2-Mar`, as Excel shows a date typed without a
+  year, moves, and `2_Mar` there is counted in the report), a Unix time in a JSON list that doesn't start with
+  one (`["deep", start, end]`) or used as a key, and a later number in a JSON list that is a time more than about
+  400 days from the list's first.
+  Dates that look like dates but aren't real ones (31 April) are kept and counted in the report.
+- **The shift hides exact dates from a casual reader only.** There are 131 possible shifts, all whole weeks, and
+  weekdays and the gaps between dates are kept, so the dates are still near the real ones (the copy's newest date
+  is some months before the day it was made). One real date left anywhere beside its moved twin (a date it couldn't
+  read, a date you know from the issue itself) gives the shift away, and with it every date in the copy, a birth
+  date only to its year. Search the copy for the dates you know.
 - **Ages** stay about right, since birth dates are kept to the year. An age over 89, or any age stated in a note,
   can still narrow down who you are.
 - **The records themselves.** A rare diagnosis, an unusual treatment, exact times of day, or the values in a long
@@ -108,16 +139,18 @@ Be clear about the limits: they are why the checklist below matters.
 
 ## Before you share: check the copy
 
-1. **Read the report**, and open every file it lists under "Look these over".
-2. **Search the copy** for what points to you: your surname and first name, family members' names, your date of
+1. **Read the report**, and open every file it lists under "Look these over" and everything it says it can't find.
+2. **Read the copy itself**, a file of each kind at least, and every note or description it kept: the report lists
+   what the tool knew it couldn't clean, not what it missed.
+3. **Search the copy** for what points to you: your surname and first name, family members' names, your date of
    birth written several ways (`1980-04-02`, `04/02/1980`, `19800402`, `April 2, 1980`), your street and town,
    phone number, email, and your record and member numbers. On macOS or Linux, unzip the copy and run
    `grep -ri "surname" MyChart-anonymised/`; on Windows, `findstr /s /i "surname" *` in its folder. Search a zip
    inside the copy too (Epic puts its visit records in one).
-3. **Look at the file and folder names.**
-4. **Keep it small.** Delete files the issue doesn't need: a few records of each kind (a lab panel, a visit, a
+4. **Look at the file and folder names.**
+5. **Keep it small.** Delete files the issue doesn't need: a few records of each kind (a lab panel, a visit, a
    claim, a document) show the format as well as years of them do.
-5. **If you're not sure it's clean, don't attach it.** Describe the files instead, as the
+6. **If you're not sure it's clean, don't attach it.** Describe the files instead, as the
    [issue form](https://github.com/sanguity/sanguity/issues/new?template=portal-export.yml) asks, and a
    maintainer will say what they need.
 

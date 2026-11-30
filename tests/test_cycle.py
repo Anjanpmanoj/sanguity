@@ -818,6 +818,183 @@ class App(unittest.TestCase):
         for up in (off_up, on_up, again):
             self.assertFalse([w for w in HK_CYCLE + HK_NEVER if w in stored(up)["apple_health_export/export.xml"].lower()])
 
+    def test_9d2_a_tag_that_never_ends_is_left_as_it_came_in_bounded_memory(self):   # #1186
+        """without() runs in the server's own process, as an upload is finished. An export.xml crafted with a <Record>
+        start tag whose attribute never ends (or a record left out that never closes) kept all of it unwritten, with
+        expat's buffer beside it: a zip of 1.4 MB took the server's memory up by 770 MB. Now it's refused past a few
+        MB, with the file left as it came: fed a gigabyte of each, a process allowed 400 MB peaks under 150."""
+        import subprocess
+        code = r"""
+import resource, sys
+sys.path.insert(0, sys.argv[1])
+from server.importers import apple_health
+resource.setrlimit(resource.RLIMIT_AS, (400 * 1024 ** 2, 400 * 1024 ** 2))
+def pieces(head, filler):
+    yield head
+    for _ in range(1024):
+        yield filler
+for head, filler in ((b'<HealthData><Record type="HKCategoryTypeIdentifierSexualActivity" value="', b"a" * (1 << 20)),
+                     (b'<HealthData><Record type="HKCategoryTypeIdentifierSexualActivity">', b"<M k='v'/>" * 104858)):
+    try:
+        apple_health.without(pieces(head, filler), lambda b: None, {"hkcategorytypeidentifiersexualactivity"})
+    except MemoryError:
+        print("memory"); continue
+    except ValueError as e:
+        print("refused"); continue
+    print("read")
+print(next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.startswith("VmHWM")))   # this program's, not its parent's
+"""
+        r = subprocess.run([sys.executable, "-I", "-c", code, ROOT], capture_output=True, text=True, timeout=300)
+        *said, peak = r.stdout.split() or ["?", "0"]
+        self.assertEqual(said, ["refused", "refused"], r.stderr[-2000:])
+        self.assertLess(int(peak), 150, "MB at its peak")
+
+    def test_9d3_the_rewrite_runs_in_a_child_bounded_in_memory_and_time(self):   # #1186
+        """An upload's export.xml is written again (strip_uploads) in a child process (server.sandbox), with its
+        memory and time limit, not in the server's: an 88 KB zip of '<a>' opened and never closed took the server up
+        by 810 MB (expat keeps each open element), and a DOCTYPE giving <Record> 400,000 default attributes held an
+        upload's finish, and every other upload's behind it, for 33 s per 500 records. Each is left as it came."""
+        import time
+        from unittest import mock
+        from server import sandbox
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Lee (fictional)", owner_id=self.uid["robin"])
+        finally:
+            db.close()
+        c = self.c["robin"]
+        self.addCleanup(self._drop_uploads, pid)
+
+        def finish(body):
+            up = c.post(f"/api/profiles/{pid}/uploads", headers=H).json()["id"]
+            self.assertEqual(c.put(f"/api/profiles/{pid}/uploads/{up}/files", params={"path": "apple_health_export/export.xml"},
+                                   content=body, headers={**H, "Content-Type": "application/octet-stream"}).status_code, 200)
+            t = time.monotonic()
+            self.assertEqual(c.post(f"/api/profiles/{pid}/uploads/{up}/finish", headers=H).status_code, 200)
+            took = time.monotonic() - t
+            d = dbm.connect()
+            try:
+                (got,) = [crypto.read_file(p) for u, rel, p in uploads.stored_files(d, pid) if u == up]
+            finally:
+                d.close()
+            self.assertEqual(got, body, "left as it came")
+            return took
+
+        def rss():
+            return next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.startswith("VmRSS"))
+        from server import uploads
+        rec = b'<Record type="HKCategoryTypeIdentifierSexualActivity"/>\n'
+        dtd = b"<!DOCTYPE HealthData [\n<!ATTLIST Record\n" + b"".join(b' a%d CDATA "x"\n' % i for i in range(100_000)) + b">\n]>\n"
+        with mock.patch.object(sandbox, "SECONDS", 2):
+            took = finish(b'<?xml version="1.0"?>\n<!-- <HealthData -->\n' + dtd + b"<HealthData>\n" + rec * 1000 + b"</HealthData>\n")
+        self.assertLess(took, 8, "s: the rewrite stopped at its time limit")
+        before = rss()
+        with mock.patch.object(sandbox, "MEMORY", 400 * 1024 ** 2):
+            finish(b'<?xml version="1.0"?>\n<HealthData>' + b"<a>" * (16 * 1024 ** 2 // 3))
+        self.assertLess(rss() - before, 300, "MB the server grew by")
+
+    def test_9d4_a_rewrite_holds_only_its_own_profiles_uploads(self):   # #1186
+        """An upload's export.xml crafted to take the rewrite's whole time (a DOCTYPE giving <Record> 100,000 default
+        attributes) held every other account's upload's finish behind it, as there was one lock for all: another
+        profile's ordinary export finishes at once meanwhile."""
+        import threading, time
+        from unittest import mock
+        from server import sandbox
+        db = dbm.connect()
+        try:
+            mine = prof.create_profile(db, "Lee (fictional)", owner_id=self.uid["robin"])
+            theirs = prof.create_profile(db, "Kim (fictional)", owner_id=self.uid["kim"])
+        finally:
+            db.close()
+        self.addCleanup(self._drop_uploads, mine, theirs)
+
+        def finish(c, pid, body, took):
+            up = c.post(f"/api/profiles/{pid}/uploads", headers=H).json()["id"]
+            self.assertEqual(c.put(f"/api/profiles/{pid}/uploads/{up}/files", params={"path": "apple_health_export/export.xml"},
+                                   content=body, headers={**H, "Content-Type": "application/octet-stream"}).status_code, 200)
+            t = time.monotonic()
+            took.append(c.post(f"/api/profiles/{pid}/uploads/{up}/finish", headers=H).status_code)
+            took.append(time.monotonic() - t)
+        rec = b'<Record type="HKCategoryTypeIdentifierSexualActivity"/>\n'
+        dtd = b"<!DOCTYPE HealthData [\n<!ATTLIST Record\n" + b"".join(b' a%d CDATA "x"\n' % i for i in range(100_000)) + b">\n]>\n"
+        crafted, plain = [], []
+        with mock.patch.object(sandbox, "SECONDS", 12):   # (20,000 records: past the limit on any machine)
+            t = threading.Thread(target=finish, args=(self.c["robin"], mine, b'<?xml version="1.0"?>\n<!-- <HealthData -->\n' + dtd + b"<HealthData>\n" + rec * 20000 + b"</HealthData>\n", crafted))
+            t.start()
+            time.sleep(3)   # (its child started)
+            finish(self.c["kim"], theirs, b'<?xml version="1.0"?>\n<HealthData>\n' + rec * 50 + b"</HealthData>\n", plain)
+            t.join()
+        self.assertEqual((crafted[0], plain[0]), (200, 200))
+        self.assertGreaterEqual(crafted[1], 11, "s: the crafted one ran to its time limit")
+        self.assertLess(plain[1], 4, "s: the other profile's didn't wait for it")
+
+    def test_9d5_one_account_runs_one_rewrite_at_a_time(self):   # #1186
+        """With a lock per profile, an account with three profiles ran three rewrite children at once, each up to its
+        memory and time limit: an account's rewrites now run one after another, however many profiles it has, while
+        another account's ordinary finish still answers at once."""
+        import threading, time
+        from unittest import mock
+        from server import sandbox
+        db = dbm.connect()
+        try:
+            mine = [prof.create_profile(db, f"Lee {i} (fictional)", owner_id=self.uid["robin"]) for i in range(3)]
+            theirs = prof.create_profile(db, "Kim 2 (fictional)", owner_id=self.uid["kim"])
+        finally:
+            db.close()
+        self.addCleanup(self._drop_uploads, *mine, theirs)
+
+        def finish(c, pid, body, took):
+            up = c.post(f"/api/profiles/{pid}/uploads", headers=H).json()["id"]
+            self.assertEqual(c.put(f"/api/profiles/{pid}/uploads/{up}/files", params={"path": "apple_health_export/export.xml"},
+                                   content=body, headers={**H, "Content-Type": "application/octet-stream"}).status_code, 200)
+            t = time.monotonic()
+            took.append(c.post(f"/api/profiles/{pid}/uploads/{up}/finish", headers=H).status_code)
+            took.append(time.monotonic() - t)
+        rec = b'<Record type="HKCategoryTypeIdentifierSexualActivity"/>\n'
+        dtd = b"<!DOCTYPE HealthData [\n<!ATTLIST Record\n" + b"".join(b' a%d CDATA "x"\n' % i for i in range(100_000)) + b">\n]>\n"
+        body = b'<?xml version="1.0"?>\n<!-- <HealthData -->\n' + dtd + b"<HealthData>\n" + rec * 20000 + b"</HealthData>\n"
+        crafted, plain = [[], [], []], []
+        with mock.patch.object(sandbox, "SECONDS", 4):
+            ts = [threading.Thread(target=finish, args=(self.c["robin"], pid, body, took)) for pid, took in zip(mine, crafted)]
+            for t in ts:
+                t.start()
+            time.sleep(3)   # (the first child started)
+            finish(self.c["kim"], theirs, b'<?xml version="1.0"?>\n<HealthData>\n' + rec * 50 + b"</HealthData>\n", plain)
+            for t in ts:
+                t.join()
+        self.assertEqual([c[0] for c in crafted] + plain[:1], [200] * 4)
+        self.assertGreaterEqual(max(c[1] for c in crafted), 11, "s: the third waited for the other two, at 4 s each")
+        self.assertLess(plain[1], 4, "s: another account's didn't wait for them")
+
+    def test_9d6_a_copy_the_child_cant_write_is_said_not_passed_over(self):   # #1186 with #1205
+        """The rewrite runs in the child (#1186), and a copy it can't write there (no room, a folder it can't write
+        to) came back as a ValueError, which strip_uploads passes over as a file it can't read: the export kept the
+        records it mustn't, unsaid. It's RewriteFailed (an OSError) now, NotRewritten names the child's type, and the
+        file is as it came."""
+        if os.geteuid() == 0:
+            self.skipTest("root writes any folder")
+        from server import uploads
+        body = b'<?xml version="1.0"?>\n<HealthData>\n <Record type="HKCategoryTypeIdentifierSexualActivity"/>\n</HealthData>\n'
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Ari (fictional)", owner_id=self.uid["robin"])
+            up = uploads.create(db, pid, self.uid["robin"])
+            uploads.add_file(db, pid, up, "apple_health_export/export.xml", io.BytesIO(body))
+            uploads.finish(db, pid, up, unzip=False)
+            where = uploads.folder(pid, up)
+            os.chmod(where, 0o500)
+            try:
+                with self.assertRaises(cycle_tracking.NotRewritten) as caught:
+                    cycle_tracking.strip_uploads(db, pid, up)
+            finally:
+                os.chmod(where, 0o700)
+            self.assertEqual(caught.exception.failed, ["PermissionError"])
+            (got,) = [crypto.read_file(p) for u, rel, p in uploads.stored_files(db, pid) if u == up]
+            self.assertEqual(got, body, "as it came")
+            self.assertEqual(cycle_tracking.strip_uploads(db, pid, up), 1, "written again once it can be")
+        finally:
+            db.close()
+
     def test_9e_an_older_versions_uploads_are_written_so_once_at_start(self):   # #555
         """An upload an older version kept as it came (before #555, or brought back by a backup made by one) held its
         sexual activity, and its cycle records whatever tracking was, until tracking was turned off: nothing wrote it
@@ -833,6 +1010,10 @@ class App(unittest.TestCase):
             off, on = (prof.create_profile(db, f"{n} (fictional)", owner_id=self.uid["robin"]) for n in ("Wren", "Yara"))
             with dbm.transaction(db):
                 cycle_tracking.turn(db, on, True, self.uid["robin"])
+            v = cycle_tracking.setting(db, on)   # (turned on a little before the uploads: not in their second, #1205)
+            v["since"] -= 10
+            with dbm.transaction(db):
+                cycle_tracking._store(db, on, v, self.uid["robin"])
 
             def old(pid):   # as an older version kept it: finished, never written again
                 up = uploads.create(db, pid, self.uid["robin"])
@@ -864,6 +1045,517 @@ class App(unittest.TestCase):
             self.assertTrue("cycle_tracking.strip_old(db)" in inspect.getsource(main.lifespan), "run at each start")
         finally:
             db.close()
+
+
+    def _drop_uploads(self, *pids):
+        """Remove the profiles' uploads: the crafted exports of 9d3-9d5, each left as it came, would otherwise be read
+        again by a later test's strip_old (9e: every ready upload, #1205) at the child's full time limit, 10 minutes."""
+        from server import uploads
+        db = dbm.connect()
+        try:
+            for pid in pids:
+                for (up,) in db.execute("SELECT id FROM uploads WHERE profile_id=? AND state='ready'", (pid,)).fetchall():
+                    uploads.discard(db, pid, up)
+        finally:
+            db.close()
+
+    def _upload(self, pid, files, zipped=False):
+        """Upload files as the page does (zipped: as one zip, unpacked as it's finished); the upload's id."""
+        c = self.c["robin"]
+        if zipped:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                for rel, body in files.items():
+                    z.writestr(rel, body)
+            files = {"export.zip": buf.getvalue()}
+        up = c.post(f"/api/profiles/{pid}/uploads", headers=H).json()["id"]
+        for rel, body in files.items():
+            self.assertEqual(c.put(f"/api/profiles/{pid}/uploads/{up}/files", params={"path": rel}, content=body,
+                                   headers={**H, "Content-Type": "application/octet-stream"}).status_code, 200)
+        r = c.post(f"/api/profiles/{pid}/uploads/{up}/finish", headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        return up
+
+    def _kept(self, pid, up=None):
+        """{(upload id, relpath): the sealed file's plaintext} of the profile's ready uploads (or up's alone)."""
+        from server import uploads
+        d = dbm.connect()
+        try:
+            return {(u, rel): crypto.read_file(p) for u, rel, p in uploads.stored_files(d, pid) if up in (None, u)}
+        finally:
+            d.close()
+
+    def test_9f_an_uploaded_export_whatever_its_file_is_called(self):   # #1205
+        """An Apple Health export whose file isn't named export.xml (an iPhone in another language names it so, as
+        "eksport.xml"; or one renamed "export (1).xml") was imported, as the importer reads any .xml with <HealthData
+        in its head, but never written again: its upload kept every sexual activity and cycle record with tracking off,
+        after it was turned off, and in Export everything. Now it's written again as an export.xml is."""
+        with open(os.path.join(ROOT, "tests", "fixtures", "apple_health", "apple_health_export", "export.xml"), "rb") as f:
+            src = f.read()
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Siv (fictional)", owner_id=self.uid["robin"])
+        finally:
+            db.close()
+        url = f"/api/profiles/{pid}/cycle"
+
+        def holds(xml):
+            return [w.decode() for w in HK_CYCLE + HK_NEVER if w in xml.lower()]
+        never = self._upload(pid, {"apple_health_export/eksport.xml": src}, zipped=True)   # tracking never on
+        renamed = self._upload(pid, {"Export (1).XML": src})
+        for up in (never, renamed):
+            (xml,) = self._kept(pid, up).values()
+            self.assertEqual(holds(xml), [], "off: written again without them, whatever it's called")
+            self.assertIn(b"HKQuantityTypeIdentifierStepCount", xml, "the rest as it was")
+        self.assertEqual(self.c["robin"].put(url, json={"on": True}, headers=H).status_code, 200)
+        on_up = self._upload(pid, {"apple_health_export/exportar.xml": src}, zipped=True)
+        (xml,) = self._kept(pid, on_up).values()
+        self.assertEqual(holds(xml), [w.decode() for w in HK_CYCLE], "on: its cycle records kept, sexual activity not")
+        self.assertEqual(self.c["robin"].put(url, json={"on": False}, headers=H).status_code, 200)
+        self.assertEqual([holds(x) for x in self._kept(pid).values()], [[]] * 3, "turned off: written again")
+        z = zipfile.ZipFile(io.BytesIO(self.c["robin"].get(f"/api/profiles/{pid}/export").content))
+        self.assertEqual([n for n in z.namelist() if holds(z.read(n))], [], "nor in Export everything")
+
+
+    def test_9g_an_export_unticked_leaves_out_an_uploaded_exports_cycle_records(self):   # #1205
+        """With tracking on, an uploaded Apple Health export keeps its cycle records (#555), and Export everything put
+        each upload's files in uploads/ as they're kept: with "Include the cycle records too" left unticked, the zip had
+        no cycle/cycle.json and its README said nothing, but the export.xml in it held every one. Now an Apple Health
+        export is handed out without them unless the box is ticked; with it ticked, as it's kept."""
+        with open(os.path.join(ROOT, "tests", "fixtures", "apple_health", "apple_health_export", "export.xml"), "rb") as f:
+            src = f.read()
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Tove (fictional)", owner_id=self.uid["robin"])
+            db.execute("INSERT INTO memberships(user_id, profile_id, role) VALUES(?, ?, 'editor')", (self.uid["lee"], pid))
+        finally:
+            db.close()
+        self.assertEqual(self.c["robin"].put(f"/api/profiles/{pid}/cycle", json={"on": True}, headers=H).status_code, 200)
+        up = self._upload(pid, {"apple_health_export/export.xml": src, "renamed.xml": src, "notes.txt": b"menstrualflow"})
+        self.assertIn(HK_CYCLE[0], self._kept(pid, up)[(up, "apple_health_export/export.xml")].lower(), "kept while on")
+
+        def holds(xml):
+            return [w.decode() for w in HK_CYCLE + HK_NEVER if w in xml.lower()]
+        for who in ("robin", "lee"):
+            r = self.c[who].get(f"/api/profiles/{pid}/export")
+            self.assertEqual(r.status_code, 200)
+            z = zipfile.ZipFile(io.BytesIO(r.content))
+            self.assertNotIn("cycle/cycle.json", z.namelist())
+            got = {n: z.read(n) for n in z.namelist() if n.startswith(f"uploads/{up}/")}
+            for rel in ("apple_health_export/export.xml", "renamed.xml"):
+                xml = got[f"uploads/{up}/{rel}"]
+                self.assertEqual(holds(xml), [], f"unticked: {rel} without them")
+                self.assertIn(b"HKQuantityTypeIdentifierStepCount", xml, "the rest as it's kept")
+                self.assertTrue(xml.rstrip().endswith(b"</HealthData>"), "whole")
+            self.assertEqual(got[f"uploads/{up}/notes.txt"], b"menstrualflow", "not an Apple Health export: as it's kept")
+            self.assertIn("without its cycle records", z.read("README.txt").decode(), "and the README says so")
+        z = zipfile.ZipFile(io.BytesIO(self.c["lee"].get(f"/api/profiles/{pid}/export?cycle=1").content))
+        self.assertEqual(holds(z.read(f"uploads/{up}/apple_health_export/export.xml")), [w.decode() for w in HK_CYCLE],
+                         "ticked: as it's kept, sexual activity never")
+        self.assertNotIn("without its cycle records", z.read("README.txt").decode())
+        # cut where it stops being readable: what's handed out holds none of them either way
+        broken = src.replace(b"</HealthData>", b"<Record type=\"HKCategoryTypeIdentifierMenstrualFlow\" value=\"1\"></HealthData>")
+        sealed = os.path.join(TMP, "handed-out.xml")
+        crypto.write_file(sealed, broken)
+        out = b"".join(cycle_tracking.handed_out("x/export.xml", sealed, False))
+        self.assertEqual(holds(out), [])
+        crypto.write_file(sealed, b"<Notes/>")
+        self.assertEqual(b"".join(cycle_tracking.handed_out("a.xml", sealed, False)), b"<Notes/>")
+        # an uploaded export of Sanguity's keeps its cycle/cycle.json while tracking is on (#918): handed out only ticked
+        spans = b'{"spans": [{"from": "2026-10-01", "kind": "menstrual_flow"}]}'
+        exp = self._upload(pid, {"exp/README.txt": b"Sanguity export: Tove\n", "exp/data.json": b"{}",
+                                 "exp/cycle/cycle.json": spans, "other/cycle/cycle.json": b"{}"})
+        self.assertEqual(self._kept(pid, exp)[(exp, "exp/cycle/cycle.json")], spans, "kept while on (#918)")
+        for who in ("robin", "lee"):
+            z = zipfile.ZipFile(io.BytesIO(self.c[who].get(f"/api/profiles/{pid}/export").content))
+            self.assertNotIn(f"uploads/{exp}/exp/cycle/cycle.json", z.namelist(), "unticked: left out")
+            self.assertIn(f"uploads/{exp}/exp/README.txt", z.namelist(), "the rest of it as it's kept")
+            self.assertIn(f"uploads/{exp}/other/cycle/cycle.json", z.namelist(), "not an export of Sanguity's: as it's kept")
+            self.assertIn("nor an uploaded Sanguity export's cycle/cycle.json", z.read("README.txt").decode(), "and said")
+        z = zipfile.ZipFile(io.BytesIO(self.c["robin"].get(f"/api/profiles/{pid}/export?cycle=1").content))
+        self.assertEqual(z.read(f"uploads/{exp}/exp/cycle/cycle.json"), spans, "ticked: as it's kept")
+
+
+    def test_9g2_an_export_reads_an_uploaded_export_in_a_child(self):   # #1186 with #1205
+        """Export everything hands an uploaded Apple Health export out without its cycle records (#1205), which read
+        it with expat in the server's own process: the '<a>' opened and never closed that #1186 took out of the
+        server for the rewrite (expat keeps each open element, 55 times the file) took it up by 220 MB for a 4 MB
+        upload each time its profile was exported. It's read in a child process now, as the rewrite is: cut where the
+        child is refused, the server as it was; an export left unread stops its child."""
+        import time
+        from unittest import mock
+        from server import sandbox, uploads
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Uma (fictional)", owner_id=self.uid["robin"])
+        finally:
+            db.close()
+        self.addCleanup(self._drop_uploads, pid)
+        c = self.c["robin"]
+
+        def rss():
+            return next(int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.startswith("VmRSS"))
+        body = b'<?xml version="1.0"?>\n<HealthData>' + b"<a>" * (8 * 1024 ** 2 // 3)
+        from server.importers import apple_health
+        here = AssertionError("an uploaded export read in the server's own process")   # (the child has its own)
+        with mock.patch.object(sandbox, "MEMORY", 400 * 1024 ** 2), mock.patch.object(apple_health, "stripped", side_effect=here):
+            up = self._upload(pid, {"apple_health_export/export.xml": body})
+            self.assertEqual(self._kept(pid, up)[(up, "apple_health_export/export.xml")], body, "left as it came")
+            before = rss()
+            r = c.get(f"/api/profiles/{pid}/export")
+            self.assertEqual(r.status_code, 200)
+            self.assertLess(rss() - before, 150, "MB the server grew by")
+            got = zipfile.ZipFile(io.BytesIO(r.content)).read(f"uploads/{up}/apple_health_export/export.xml")
+            self.assertTrue(body.startswith(got) and len(got) < len(body), "cut where the child was refused")
+        # an export nobody reads to its end: the child goes, and the account's next one isn't kept waiting
+        slow = b'<?xml version="1.0"?>\n<HealthData>\n' + b' <Record type="HKQuantityTypeIdentifierStepCount" value="1"/>\n' * 400_000 + b"</HealthData>\n"
+        up2 = self._upload(pid, {"apple_health_export/export.xml": slow})
+        db = dbm.connect()
+        try:
+            path = next(p for u, rel, p in uploads.stored_files(db, pid) if u == up2)
+        finally:
+            db.close()
+        lock = uploads.account_handouts(self.uid["robin"])
+        pieces = cycle_tracking.handed_out("apple_health_export/export.xml", path, False, lock)
+        self.assertTrue(next(pieces).startswith(b"<?xml"))
+        pieces.close()
+        t = time.monotonic()
+        self.assertTrue(lock.acquire(timeout=20), "the child was stopped once nobody read it")
+        lock.release()
+        self.assertLess(time.monotonic() - t, 20)
+        whole = b"".join(cycle_tracking.handed_out("apple_health_export/export.xml", path, False, lock))
+        self.assertEqual(whole, slow, "nothing to leave out: handed out as it's kept")
+
+    def test_9g3_a_hand_out_read_slowly_is_whole_and_holds_up_no_upload(self):   # #1186 with #1205
+        """The hand-out's child (9g2) had the sandbox's 600 s, wall-clock, while its download was read (the child is
+        paced by it): a 2 GB export.xml fetched over a slow uplink was cut with no word said. Its time grows with the
+        file now (uploads.HANDING_RATE), a crafted one still cut by its own. And it held account_rewrites, which an
+        upload's finish takes: a download paused held up the account's uploads. It has a lock of its own now."""
+        import itertools, threading, time
+        from unittest import mock
+        from server import sandbox, uploads
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Uli (fictional)", owner_id=self.uid["robin"])
+        finally:
+            db.close()
+        self.addCleanup(self._drop_uploads, pid)
+        slow = b'<?xml version="1.0"?>\n<HealthData>\n' + b' <Record type="HKQuantityTypeIdentifierStepCount" value="1"/>\n' * 400_000 + b"</HealthData>\n"
+        up = self._upload(pid, {"apple_health_export/export.xml": slow})
+        db = dbm.connect()
+        try:
+            path = next(p for u, rel, p in uploads.stored_files(db, pid) if u == up)
+        finally:
+            db.close()
+        rel = "apple_health_export/export.xml"
+        # SECONDS of 1, and this file's allowance about 30 s: a read that takes 3 s is whole
+        with mock.patch.object(sandbox, "SECONDS", 1), \
+                mock.patch.object(uploads, "HANDING_RATE", max(1, os.path.getsize(path) // 30)):
+            whole = b"".join(cycle_tracking.handed_out(rel, path, False))
+            self.assertEqual(whole, slow, "read straight through: whole")
+            pieces = cycle_tracking.handed_out(rel, path, False)
+            first = next(pieces)
+            time.sleep(3)   # the reader pauses, past SECONDS
+            self.assertEqual(first + b"".join(pieces), whole, "read with a pause: every byte, not cut")
+            # a child that never ends its work (it hands a small file out again and again) is cut by its allowance
+            small = os.path.join(TMP, "handed-small.xml")
+            crypto.write_file(small, b"<HealthData/>" * 64)
+            t, n = time.monotonic(), 0
+            with self.assertRaises(ValueError):
+                for piece in uploads.handed_on(small, "itertools:cycle"):
+                    n += len(piece)
+            self.assertLess(time.monotonic() - t, 120, "cut by its allowance (about SECONDS), not left to run")
+            self.assertGreater(n, 0)
+        # a hand-out open and unread holds its own lock, not the one an upload's finish takes
+        uid = self.uid["robin"]
+        db = dbm.connect()
+        try:
+            p = export.plan(db, pid)
+        finally:
+            db.close()
+        out = export.stream(p, "robin", uid=uid)
+        self.addCleanup(out.close)
+        for _ in out:
+            if uploads.account_handouts(uid).locked():
+                break
+        self.assertTrue(uploads.account_handouts(uid).locked(), "the hand-out holds account_handouts")
+        rewrites = uploads.account_rewrites(uid)
+        self.assertTrue(rewrites.acquire(blocking=False), "an upload's finish isn't kept waiting by the download")
+        rewrites.release()
+        done = []
+        th = threading.Thread(target=lambda: done.append(self._upload(pid, {"notes.txt": b"meanwhile"})), daemon=True)
+        th.start()
+        th.join(60)
+        self.assertTrue(done, "an upload finished while the export's download waited")
+        out.close()
+        self.assertTrue(uploads.account_handouts(uid).acquire(timeout=20), "closed: its child stopped, the lock free")
+        uploads.account_handouts(uid).release()
+
+    def test_9h_turning_it_off_carried_on_after_a_stop_or_a_failure(self):   # #1205
+        """Turning tracking off committed, then rewrote the uploads (drop_imported) with nothing noted: a stop in the
+        seconds that takes (an export.xml is often gigabytes) left them holding every cycle record, the receiver's part
+        done, the page saying deleted, and no start did it again; and a rewrite that failed (no room for the copy) was
+        passed over, the PUT answering 200. Now the deletion is noted owed in the transaction that asks for it, isn't
+        done (nor its setting forgotten) until all of it is, the page says so, and each start does it again; an upload
+        finished while its rewrite fails isn't kept."""
+        import errno, inspect
+        from server import uploads
+        with open(os.path.join(ROOT, "tests", "fixtures", "apple_health", "apple_health_export", "export.xml"), "rb") as f:
+            src = f.read()
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Una (fictional)", owner_id=self.uid["robin"])
+        finally:
+            db.close()
+        c, url = self.c["robin"], f"/api/profiles/{pid}/cycle"
+
+        def holds(up):
+            (xml,) = self._kept(pid, up).values()
+            return [w.decode() for w in HK_CYCLE if w in xml.lower()]
+        receiver_done = {}   # the receiver's part, done: cycle.json says the latest deletion's token
+        real_read, real_rewrite = cycle_tracking.read, uploads.rewrite
+
+        def no_room(*a, **k):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        try:
+            cycle_tracking.read = lambda db, p: ({"purged": cycle_tracking.setting(db, p).get("purge"), "purged_at": "2026-11-29T18:00:00"}
+                                                 if receiver_done.get(p) else real_read(db, p))
+            self.assertEqual(c.put(url, json={"on": True}, headers=H).status_code, 200)
+            up = self._upload(pid, {"apple_health_export/export.xml": src})
+            self.assertEqual(holds(up), [w.decode() for w in HK_CYCLE])
+            # (a) a stop right after turning it off committed, before the uploads were written again
+            db = dbm.connect()
+            try:
+                with dbm.transaction(db):
+                    cycle_tracking.turn(db, pid, False, self.uid["robin"])
+            finally:
+                db.close()
+            receiver_done[pid] = True
+            st = c.get(url).json()
+            self.assertEqual((st["on"], st["deletion"]["done"], st["deletion"]["uploads_left"]), (False, None, True),
+                             "not done while the app's own part is left")
+            db = dbm.connect()
+            try:
+                self.assertEqual(cycle_tracking.forget_done(db, pid), 0, "nor its setting forgotten")
+                self.assertTrue(cycle_tracking.setting(db, pid).get("purge"))
+                self.assertEqual(holds(up), [w.decode() for w in HK_CYCLE])
+                self.assertEqual(cycle_tracking.restored(db), 1, "the next start does it")
+                self.assertEqual(holds(up), [])
+                self.assertFalse(cycle_tracking.owed(db, pid))
+                self.assertEqual(cycle_tracking.restored(db), 0, "once")
+            finally:
+                db.close()
+            self.assertTrue("cycle_tracking.restored(db)" in inspect.getsource(main.lifespan), "run at each start")
+            st = c.get(url).json()
+            self.assertEqual((st["deletion"]["uploads_left"], bool(st["deletion"]["done"])), (False, True))
+            # (b) no room for the copy: said, not passed over, and done at a later start
+            receiver_done[pid] = False
+            self.assertEqual(c.put(url, json={"on": True}, headers=H).status_code, 200)
+            up2 = self._upload(pid, {"apple_health_export/export.xml": src})
+            uploads.rewrite = no_room
+            r = c.put(url, json={"on": False}, headers=H)
+            self.assertEqual(r.status_code, 200)
+            receiver_done[pid] = True
+            self.assertEqual((r.json()["deletion"]["done"], r.json()["deletion"]["uploads_left"]), (None, True), "said")
+            self.assertEqual(c.get(url).json()["deletion"]["uploads_left"], True)
+            self.assertEqual(holds(up2), [w.decode() for w in HK_CYCLE], "(as it was: no room)")
+            db = dbm.connect()
+            try:
+                self.assertEqual(cycle_tracking.restored(db), 0, "a start while there's still no room: still owed")
+                self.assertTrue(cycle_tracking.owed(db, pid))
+                # an upload finished meanwhile can't be written without them: not kept, and said
+                before = {r[0] for r in db.execute("SELECT id FROM uploads WHERE profile_id=? AND state='ready'", (pid,))}
+            finally:
+                db.close()
+            new = c.post(f"/api/profiles/{pid}/uploads", headers=H).json()["id"]
+            c.put(f"/api/profiles/{pid}/uploads/{new}/files", params={"path": "export.xml"}, content=src,
+                  headers={**H, "Content-Type": "application/octet-stream"})
+            r = c.post(f"/api/profiles/{pid}/uploads/{new}/finish", headers=H)
+            self.assertEqual(r.status_code, 507, r.text)
+            self.assertIn("wasn't kept", r.json()["detail"])
+            db = dbm.connect()
+            try:
+                self.assertEqual({r[0] for r in db.execute("SELECT id FROM uploads WHERE profile_id=? AND state='ready'", (pid,))}, before)
+                # an older version's upload read at start: not passed over, the mark left where it was
+                dbm.meta_set(db, cycle_tracking.STRIPPED, f"{up2}:{up2 - 1}")
+                cycle_tracking.strip_old(db)
+                self.assertEqual(dbm.meta_get(db, cycle_tracking.STRIPPED), f"{up2}:{up2 - 1}", "tried again at the next start")
+                uploads.rewrite = real_rewrite   # room again
+                cycle_tracking.strip_old(db)
+                self.assertEqual(dbm.meta_get(db, cycle_tracking.STRIPPED), f"{up2}:{up2}")
+                self.assertEqual(cycle_tracking.restored(db), 1)
+                self.assertEqual(holds(up2), [])
+                self.assertFalse(cycle_tracking.owed(db, pid))
+                self.assertEqual(cycle_tracking.forget_done(db, pid), 1, "done: its setting goes (#935)")
+                self.assertIsNone(dbm.meta_get(db, cycle_tracking.OWED), "nor any note left saying which profiles")
+            finally:
+                db.close()
+        finally:
+            cycle_tracking.read, uploads.rewrite = real_read, real_rewrite
+
+
+    def test_9i_an_older_versions_uploads_read_again_at_the_first_start_with_1205(self):   # #1205
+        """#555's first start (strip_old) read only files named export.xml, and passed over one whose rewrite failed,
+        then marked every upload read: an Apple Health export called otherwise ("eksport.xml", "export (1).xml") kept
+        its sexual activity and cycle records, and a turn-off's rewrite that failed left its cycle records, at every
+        later start. Now the first start with #1205 reads every upload once again, by each profile's tracking."""
+        from server import uploads
+        with open(os.path.join(ROOT, "tests", "fixtures", "apple_health", "apple_health_export", "export.xml"), "rb") as f:
+            src = f.read()
+        db = dbm.connect()
+        try:
+            off, on, was, deleted, again, late, tie, tie_del = (
+                prof.create_profile(db, f"{n} (fictional)", owner_id=self.uid["robin"])
+                for n in ("Ada", "Bea", "Cai", "Dag", "Eir", "Fen", "Gry", "Hal"))
+
+            def back(pid, by=10):   # (the setting's times a little earlier: an upload made after them, not in the same second)
+                v = cycle_tracking.setting(db, pid)
+                v.update({k: v[k] - by for k in ("since", "purge_at") if k in v})
+                with dbm.transaction(db):
+                    cycle_tracking._store(db, pid, v, self.uid["robin"])
+            with dbm.transaction(db):
+                for pid in (on, deleted, again):
+                    cycle_tracking.turn(db, pid, True, self.uid["robin"])
+            back(on)
+            back(deleted, 20)
+
+            def old(pid, rel):   # as an older version kept it
+                up = uploads.create(db, pid, self.uid["robin"])
+                uploads.add_file(db, pid, up, rel, io.BytesIO(src))
+                uploads.finish(db, pid, up)
+                return pid, up
+
+            def holds(pid_up):
+                pid, up = pid_up
+                xml = next(crypto.read_file(p) for u, rel, p in uploads.stored_files(db, pid) if u == up).lower()
+                return [w in xml for w in (HK_CYCLE[0], HK_NEVER[0])]
+            renamed_off = old(off, "apple_health_export/eksport.xml")
+            renamed_on = old(on, "export (1).xml")
+            left = old(was, "apple_health_export/export.xml")   # a turn-off whose rewrite #555 passed over
+            # tracking on at the update, but the upload made before a deletion #555 said was done (another file name)
+            del_on = old(deleted, "apple_health_export/eksport.xml")
+            # made while tracking was on, turned off (#555's rewrite passed over it), then on again before the update
+            off_on = old(again, "apple_health_export/eksport.xml")
+            # made while tracking was off, turned on later (#555's rewrite at the turn-on passed over it): only "since" guards
+            off_then = old(late, "apple_health_export/eksport.xml")
+            # turned on, or a deletion asked, in the very second of the upload: can't be told apart, so it holds none
+            same_on = old(tie, "apple_health_export/eksport.xml")
+            same_del = old(tie_del, "apple_health_export/eksport.xml")
+            with dbm.transaction(db):
+                cycle_tracking.turn(db, was, True, self.uid["robin"])
+                cycle_tracking.turn(db, was, False, self.uid["robin"])
+                cycle_tracking.delete_all(db, deleted, self.uid["robin"])
+                cycle_tracking.turn(db, again, False, self.uid["robin"])
+                # (the turn-off's deletion done, its row gone as forget_done leaves it: the turn-on's row has no purge_at)
+                db.execute("DELETE FROM settings WHERE key=? AND profile_id=? AND user_id IS NULL",
+                           (cycle_tracking.KEY, again))
+                cycle_tracking.turn(db, again, True, self.uid["robin"])
+                cycle_tracking.turn(db, late, True, self.uid["robin"])
+                cycle_tracking.turn(db, tie, True, self.uid["robin"])
+                cycle_tracking.turn(db, tie_del, True, self.uid["robin"])
+                cycle_tracking.delete_all(db, tie_del, self.uid["robin"])
+                cycle_tracking._set_owed(db, {})   # (as #555 left it: nothing owed)
+            for pid in (deleted, again, late):   # (the deletion and turn-on after the upload, not in its second)
+                v = cycle_tracking.setting(db, pid)
+                v.update({k: v[k] + 10 for k in ("since", "purge_at") if k in v})
+                with dbm.transaction(db):
+                    cycle_tracking._store(db, pid, v, self.uid["robin"])
+            for pid_up, keys in ((same_on, ("since",)), (same_del, ("purge_at",))):   # (the upload's own second)
+                pid, up = pid_up
+                created = db.execute("SELECT created FROM uploads WHERE id=?", (up,)).fetchone()["created"]
+                v = cycle_tracking.setting(db, pid)
+                v["since"] = created - 10
+                v.update({k: created for k in keys})
+                with dbm.transaction(db):
+                    cycle_tracking._store(db, pid, v, self.uid["robin"])
+            self.assertTrue(all(cycle_tracking.is_on(db, p) for p in (deleted, again, late, tie, tie_del)))
+            self.assertNotIn("purge_at", cycle_tracking.setting(db, again))
+            self.assertNotIn("purge_at", cycle_tracking.setting(db, late))
+            # as #555's first start left the meta row: every upload read
+            top = same_del[1]
+            dbm.meta_set(db, cycle_tracking.STRIPPED, None)
+            dbm.meta_set(db, "uploads_health_stripped", f"{top}:{top}")
+            self.assertGreater(cycle_tracking.strip_old(db), 0)
+            self.assertEqual([holds(x) for x in (renamed_off, renamed_on, left, del_on, off_on, off_then, same_on,
+                                                    same_del)],
+                             [[False, False], [True, False], [False, False], [False, False], [False, False],
+                              [False, False], [False, False], [False, False]])
+            self.assertEqual(dbm.meta_get(db, cycle_tracking.STRIPPED), f"{top}:{top}")
+            self.assertIsNone(dbm.meta_get(db, "uploads_health_stripped"), "#555's row gone")
+            self.assertEqual(cycle_tracking.strip_old(db), 0, "once")
+        finally:
+            db.close()
+
+    def test_9j_a_deletions_retry_leaves_what_came_after_it(self):   # #1205
+        """A deletion the app owed (a stop, or no room for the copy) was done again at a start as a fresh one, as of
+        then: tracking on again meanwhile, an Apple Health export uploaded and imported since lost its cycle records,
+        its upload written again and the import's own deleted. Now the retry does only what there was when it was
+        asked."""
+        from server import uploads
+        with open(os.path.join(ROOT, "tests", "fixtures", "apple_health", "apple_health_export", "export.xml"), "rb") as f:
+            src = f.read()
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Dag (fictional)", owner_id=self.uid["robin"])
+        finally:
+            db.close()
+
+        def holds(up):
+            (xml,) = self._kept(pid, up).values()
+            return any(w in xml.lower() for w in HK_CYCLE)
+        self.assertEqual(self.c["robin"].put(f"/api/profiles/{pid}/cycle", json={"on": True}, headers=H).status_code, 200)
+        before = self._upload(pid, {"apple_health_export/export.xml": src})
+        d = cycle_tracking.imported_dir(pid)
+        os.makedirs(d, exist_ok=True)
+        db = dbm.connect()
+        try:
+            imp_to = db.execute("SELECT COALESCE(MAX(id), 0) FROM imports WHERE profile_id=?", (pid,)).fetchone()[0]
+            crypto.write_file(os.path.join(d, f"{imp_to}.json"), b"[]")
+            with dbm.transaction(db):   # everything deleted, and a stop before the app's part was done
+                cycle_tracking.delete_all(db, pid, self.uid["robin"])
+            self.assertTrue(cycle_tracking.owed(db, pid))
+        finally:
+            db.close()
+        after = self._upload(pid, {"apple_health_export/export.xml": src})   # still on: kept with them
+        crypto.write_file(os.path.join(d, f"{imp_to + 1}.json"), b"[]")   # an import's own, since
+        self.assertTrue(holds(before) and holds(after))
+        db = dbm.connect()
+        try:
+            self.assertEqual(cycle_tracking.restored(db), 1)
+            self.assertFalse(holds(before), "what there was when it was asked: deleted")
+            self.assertTrue(holds(after), "uploaded since: left")
+            self.assertEqual(sorted(os.listdir(d)), [f"{imp_to + 1}.json"], "imported since: left")
+            self.assertFalse(cycle_tracking.owed(db, pid))
+        finally:
+            db.close()
+
+    def test_9k_only_an_apple_health_export_is_written_again(self):   # #1205
+        """Every .xml of an upload went through uploads.rewrite, which reads the manifest each time: finishing an
+        upload of thousands of a portal's .xml files took minutes. Now the manifest is read once, and only an .xml with
+        <HealthData in its head is written again."""
+        from server import uploads
+        with open(os.path.join(ROOT, "tests", "fixtures", "apple_health", "apple_health_export", "export.xml"), "rb") as f:
+            src = f.read()
+        db = dbm.connect()
+        try:
+            pid = prof.create_profile(db, "Eir (fictional)", owner_id=self.uid["robin"])
+        finally:
+            db.close()
+        real, calls = uploads.rewrite, []
+
+        def counted(*a, **k):
+            calls.append(a[3])
+            return real(*a, **k)
+        files = {f"ccda/doc{i}.xml": b"<ClinicalDocument>menstrualflow</ClinicalDocument>" for i in range(40)}
+        try:
+            uploads.rewrite = counted
+            up = self._upload(pid, {**files, "apple_health_export/eksport.xml": src}, zipped=True)
+        finally:
+            uploads.rewrite = real
+        self.assertEqual(calls, ["apple_health_export/eksport.xml"], "the Apple Health export alone")
+        kept = self._kept(pid, up)
+        self.assertFalse(any(w in kept[(up, "apple_health_export/eksport.xml")].lower() for w in HK_CYCLE))
+        self.assertEqual(kept[(up, "ccda/doc0.xml")], files["ccda/doc0.xml"], "the rest as it came")
 
 
 def watch_store_own(pid):

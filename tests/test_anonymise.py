@@ -8,7 +8,7 @@ inputs it must refuse, and the pieces (dates, free text, identifiers) on their o
 
   python tests/test_anonymise.py
 """
-import ast, io, json, os, re, shutil, stat, subprocess, sys, tempfile, unittest, zipfile
+import ast, base64, io, json, os, re, shutil, stat, subprocess, sys, tempfile, unittest, zipfile
 from datetime import date, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -324,6 +324,513 @@ class Options(unittest.TestCase):
         self.assertEqual(reg.run(reg.files_in(dst), name="apple-health")["warnings"], [])
 
 
+def b64(s):
+    return base64.b64encode(s.encode("utf-8")).decode("ascii")
+
+
+def unpacked(root):
+    """Every file's text under root, zips unpacked, and every base64 run in it decoded too: what a reader of the copy
+    can get at, not only what a search of it finds."""
+    out = []
+    for _, t in texts(root):
+        out.append(t)
+        for m in re.finditer(r"[A-Za-z0-9+/]{16,}={0,2}", t):
+            try:
+                out.append(base64.b64decode(m.group(), validate=True).decode("utf-8"))
+            except ValueError:
+                pass
+    return "\n".join(out)
+
+
+# A fictional patient whose details hide where the tool didn't look (#1203): the adversarial fixtures below.
+WHO = {"surname": "Pomfrey", "given": "Thaddeus", "mrn": "00736152", "ssn": "612-44-9031", "dob": "19810317",
+       "dob_us": "3/17/1981", "email": "thad.pomfrey@mail.example", "email2": "tpomfrey81@mail.example",
+       "phone": "5035550188", "doctor": "Wolstenholme"}
+
+
+class Markup(unittest.TestCase):
+    """Notes and attached documents that hold HTML or XML keep nothing inside their tags (#1203, 1)."""
+
+    HTML = ('<html><head><meta name="patient" content="Thaddeus R Pomfrey"><title>Visit note</title></head><body>'
+            '<!-- printed for POMFREY,THADDEUS R MRN 00736152 -->'
+            '<div data-mrn="00736152" title="DOB 3/17/1981"><p>Seen today for follow-up.</p>'
+            '<a href="mailto:thad.pomfrey@mail.example">mail</a> <a href="tel:+15035550188">call</a>'
+            '<img alt="Wolstenholme signature" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAE"></div>'
+            '</body></html>')
+    CCD = ('<?xml version="1.0"?><ClinicalDocument xmlns="urn:hl7-org:v3"><effectiveTime value="20261128093012-0800"/>'
+           '<recordTarget><patientRole><id root="1.2.840.114350.1.13.77.2.7.5.737384.14" extension="00736152"/>'
+           '<id root="2.16.840.1.113883.4.1" extension="612-44-9031"/><telecom value="tel:+1-503-555-0188"/><patient>'
+           '<name><given>Thaddeus</given><family>Pomfrey</family></name><birthTime value="19810317"/></patient>'
+           '</patientRole></recordTarget></ClinicalDocument>')
+    PLAIN = "On Sep 14, 2026 Thaddeus Pomfrey <tpomfrey81@mail.example> wrote:\n> see you then"
+    BARE = "<p>Your glucose was <60 on 9/14. Thaddeus, please call Dr. Wolstenholme at 503-555-0188.</p>"
+
+    def setUp(self):
+        self.work = tempfile.mkdtemp(prefix="anonymise-test-")
+        self.addCleanup(shutil.rmtree, self.work, True)
+        self.src = os.path.join(self.work, "fhir")
+        os.makedirs(os.path.join(self.src, "letters"))
+
+        def att(ct, body):
+            return {"attachment": {"contentType": ct, "data": b64(body)}}
+        bundle = {"resourceType": "Bundle", "type": "searchset", "entry": [
+            {"resource": {"resourceType": "Patient", "id": "pt1", "birthDate": "1981-03-17",
+                          "identifier": [{"system": "urn:oid:1.2.3", "value": "00736152"}],
+                          "name": [{"family": "Pomfrey", "given": ["Thaddeus"]}],
+                          "telecom": [{"system": "phone", "value": "503-555-0188"}]}},
+            {"resource": {"resourceType": "Observation", "id": "o1", "status": "final", "code": {"text": "Glucose"},
+                          "category": [{"coding": [{"code": "laboratory"}]}], "subject": {"reference": "Patient/pt1"},
+                          "effectiveDateTime": "2026-09-14T10:15:00-07:00",
+                          "valueQuantity": {"value": 58, "unit": "mg/dL"}}},
+            {"resource": {"resourceType": "DocumentReference", "id": "d1", "status": "current",
+                          "subject": {"reference": "Patient/pt1"}, "date": "2026-09-14T18:02:11Z",
+                          "content": [att("text/html", self.HTML), att("application/xml", self.CCD),
+                                      att("text/xml; charset=utf-8", self.CCD), att("text/plain", self.PLAIN)]}},
+            {"resource": {"resourceType": "DiagnosticReport", "id": "r1", "status": "final", "code": {"text": "Glucose"},
+                          "subject": {"reference": "Patient/pt1"}, "effectiveDateTime": "2026-09-14",
+                          "presentedForm": [{"contentType": "text/html", "data": b64(self.BARE)}],
+                          "text": {"status": "generated", "div": '<div xmlns="http://www.w3.org/1999/xhtml" '
+                                   'title="Thaddeus Pomfrey MRN 00736152"><!-- DOB 3/17/1981 -->Seen for glucose '
+                                   'follow up today in clinic.</div>'}}}]}
+        with open(os.path.join(self.src, "patient-everything.json"), "w", encoding="utf-8") as f:
+            json.dump(bundle, f, indent=1)
+        with open(os.path.join(self.src, "letters", "letter.html"), "w", encoding="utf-8") as f:
+            f.write(self.HTML)
+
+    def assert_clean(self, text):
+        for k, v in WHO.items():
+            self.assertNotIn(v, text, f"the {k} is still in the copy")
+        self.assertIsNone(re.search(r"(?i)pomfrey|thaddeus|wolstenholme|00736152", text))
+        self.assertNotIn("iVBORw0KGgo", text, "an inline picture is still in the copy")
+        self.assertNotIn("<!--", text)
+
+    def test_notes_with_markup_keep_nothing_inside_their_tags(self):
+        dst = os.path.join(self.work, "out")
+        rep = run(self.src, dst)
+        self.assert_clean(unpacked(dst))
+        self.assertEqual(reg.match(reg.files_in(dst))["importer"].NAME, "fhir")
+        with open(os.path.join(dst, "patient-everything.json"), encoding="utf-8") as f:
+            copy = {e["resource"]["resourceType"]: e["resource"] for e in json.load(f)["entry"]}
+        self.assertEqual(copy["DiagnosticReport"]["text"]["div"],
+                         '<div xmlns="http://www.w3.org/1999/xhtml">Text removed.</div>', "a FHIR narrative is still a div")
+        bodies = [base64.b64decode(c["attachment"]["data"]).decode() for c in copy["DocumentReference"]["content"]]
+        self.assertEqual(bodies[0], "<html>Text removed.</html>")
+        self.assertIn("Document removed by anonymise.py", bodies[1], "an XML document is replaced as a document")
+        self.assertIn("Document removed by anonymise.py", bodies[2])
+        self.assertEqual(bodies[3], "Text removed.")
+        self.assertEqual(rep["changed"]["documents replaced"], 2)
+        with open(os.path.join(dst, "letters", "letter.html"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "<html>Text removed.</html>")
+
+    def test_kept_notes_lose_comments_and_pictures_and_are_listed(self):
+        dst = os.path.join(self.work, "out")
+        rep = run(self.src, dst, notes="scrub")
+        text = unpacked(dst)
+        self.assertNotIn("iVBORw0KGgo", text)
+        self.assertNotIn("<!--", text)
+        for v in ("00736152", "612-44-9031", "19810317", "thad.pomfrey@mail.example", "Pomfrey"):
+            self.assertNotIn(v, text)
+        said = rep["_report"].text(dst)
+        self.assertIn("hold markup (HTML or XML)", said)
+        self.assertIn("letter.html", said.split("hold markup")[1])
+
+    def test_a_data_address_in_a_url_field_and_links_in_xml(self):
+        html = '<html><!-- POMFREY,THADDEUS MRN 00736152 --><p title="DOB 3/17/1981">Mr. Pomfrey</p></html>'
+        bundle = {"resourceType": "Bundle", "type": "collection", "entry": [
+            {"resource": {"resourceType": "Patient", "id": "p1", "name": [{"family": "Pomfrey", "given": ["Thaddeus"]}],
+                          "birthDate": "1981-03-17", "photo": [{"contentType": "image/png",
+                                                                "url": "data:image/png;base64," + b64("A FACE")}]}},
+            {"resource": {"resourceType": "DocumentReference", "id": "d1", "status": "current", "content": [
+                {"attachment": {"contentType": "text/html", "url": "data:text/html;base64," + b64(html)}}]}}]}
+        src = os.path.join(self.work, "two")
+        os.makedirs(src)
+        with open(os.path.join(src, "bundle.json"), "w", encoding="utf-8") as f:
+            json.dump(bundle, f)
+        with open(os.path.join(src, "ccd.xml"), "w", encoding="utf-8") as f:
+            f.write('<?xml version="1.0"?><ClinicalDocument xmlns="urn:hl7-org:v3"><recordTarget><patientRole>'
+                    '<patient><name><given>Thaddeus</given><family>Pomfrey</family></name></patient></patientRole>'
+                    '</recordTarget><component><section><text><linkHtml href="mailto:thad.pomfrey@mail.example">'
+                    'mail</linkHtml><linkHtml href="https://portal.example/v?mrn=00736152&amp;dob=1981-03-17">v'
+                    '</linkHtml><content ID="n1">x</content><linkHtml href="#n1">see</linkHtml></text></section>'
+                    '</component></ClinicalDocument>')
+        for notes in ("replace", "scrub"):
+            dst = os.path.join(self.work, "out-" + notes)
+            run(src, dst, notes=notes)
+            with open(os.path.join(dst, "bundle.json"), encoding="utf-8") as f:
+                copy = json.load(f)["entry"]
+            self.assertEqual(copy[0]["resource"]["photo"][0]["url"], "data:,")
+            self.assertEqual(copy[1]["resource"]["content"][0]["attachment"]["url"], "data:,")
+            with open(os.path.join(dst, "ccd.xml"), encoding="utf-8") as f:
+                xml = f.read()
+            for v in ("thad.pomfrey", "00736152", "1981-03-17"):
+                self.assertNotIn(v, xml)
+            self.assertIn('href="#n1"', xml, "a link inside the document is kept")
+
+
+class DateShift(unittest.TestCase):
+    """No real date is left beside its moved twin, where the shift could be read off the copy (#1203, 2): file names,
+    Unix times under any key, dates before a full stop or joined by underscores, birth dates under keys of their own."""
+
+    def setUp(self):
+        self.work = tempfile.mkdtemp(prefix="anonymise-test-")
+        self.addCleanup(shutil.rmtree, self.work, True)
+
+    def write(self, rel, text):
+        p = os.path.join(self.work, "in", *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_file_names_and_times_move_with_the_records(self):
+        self.write("Bank4471_Activity_20261128.CSV", "Posting Date,Description,Amount\n11/03/2026,PHARMACY,-12.50\n")
+        self.write("CCD_20261128.xml", '<?xml version="1.0"?><?generator made="2026-11-28T09:30:12"?>'
+                   '<Export><made>2026-11-28</made></Export>')
+        for n in ("labs_11_28_2026.csv", "Summary_28Nov2026.csv", "report.2026-11-28.csv", "labs.11.28.2026.csv",
+                  "lab-results-11-28-2026.csv", "Visit-Summary-Nov-28-2026.csv", "labs-28-Nov-2026.csv",
+                  "scan-2026-11-28T093012.csv", "report-2026-11-28a.csv"):
+            self.write("more/" + n, "Date,Test,Value\n11/28/2026,Glucose,98\n")
+        self.write("Summary_Nov_28_2026/notes_2026_11_28.json", json.dumps({
+            "t": "2026-11-10T08:15", "at": 1794298512, "changed": 1794300000.5, "ts": "1794298512",
+            "lastSeen": 1794298512000, "createdOn": 1794298512, "size": 1794298512, "value": 1794298512,
+            "note": "Seen 20260914. Next on Sep_14_2026. Filed under 00736152, call 5035550188."}))
+        dst = os.path.join(self.work, "out")
+        rep = run(os.path.join(self.work, "in"), dst, notes="scrub")
+        off = rep["offset_days"]
+        moved = lambda y, m, d: date(y, m, d) + timedelta(days=off)
+        names = sorted(os.path.relpath(os.path.join(d, n), dst) for d, _, ns in os.walk(dst) for n in ns)
+        self.assertIn(f"Bank4471_Activity_{moved(2026, 11, 28):%Y%m%d}.CSV", names)
+        self.assertIn(f"CCD_{moved(2026, 11, 28):%Y%m%d}.xml", names)
+        nov28 = moved(2026, 11, 28)
+        folder = f"Summary_{nov28:%b}_{nov28:%d}_{nov28:%Y}"
+        self.assertIn(os.path.join(folder, f"notes_{nov28:%Y_%m_%d}.json"), names)
+        m, d, y, b = f"{nov28:%m}", f"{nov28:%d}", f"{nov28:%Y}", f"{nov28:%b}"
+        for n in (f"labs_{m}_{d}_{y}.csv", f"Summary_{d}{b}{y}.csv", f"report.{y}-{m}-{d}.csv", f"labs.{m}.{d}.{y}.csv",
+                  f"lab-results-{m}-{d}-{y}.csv", f"Visit-Summary-{b}-{d}-{y}.csv", f"labs-{d}-{b}-{y}.csv"):
+            self.assertIn(os.path.join("more", n), names)
+        self.assertIn(os.path.join("more", f"report-{y}-{m}-{d}a.csv"), names)
+        self.assertTrue(any(n.startswith(os.path.join("more", f"scan-{y}-{m}-{d}T")) for n in names), names)
+        for n in names:   # a date that runs on into a letter moves too, and its year spoils no other date
+            self.assertNotIn("11-28", n)
+        text = "\n".join(t for _, t in texts(dst))
+        for real in ("20261128", "2026-11-28", "Nov_28_2026", "2026_11_28", "20260914", "Sep_14_2026", "00736152",
+                     "5035550188", "11_28", "11-28", "11.28", "28Nov", "Nov-28", "28-Nov"):
+            self.assertNotIn(real, text)
+        with open(os.path.join(dst, folder, f"notes_{nov28:%Y_%m_%d}.json"), encoding="utf-8") as f:
+            j = json.load(f)
+        s = off * 86400
+        self.assertEqual(j["t"], f"{moved(2026, 11, 10)}T08:15")
+        self.assertEqual((j["at"], j["changed"], j["ts"]), (1794298512 + s, 1794300000.5 + s, str(1794298512 + s)))
+        self.assertEqual((j["lastSeen"], j["createdOn"]), (1794298512000 + s * 1000, 1794298512 + s),
+                         "a time under any key moves, so t - at can't give the shift")
+        self.assertEqual((j["size"], j["value"]), (1794298512, 1794298512), "a size or a value isn't a time")
+        self.assertIn(f"Seen {moved(2026, 9, 14):%Y%m%d}.", j["note"])
+
+    def test_numbers_that_are_dates_and_numbers_that_are_not(self):
+        an = A.Anonymiser(seed=SEED)
+        an.finish_collecting()
+        out = an.json_doc({"claims": [{"date": 20261128, "amount": 310.0}], "snomed": 1119302008, "code": 1119302008,
+                           "coding": [{"code": 1200000000}], "labs": [{"unit": "IU/mL",
+                                                                       "pts": [["2026-11-28", 1200000000]]}],
+                           "pts": [[1794298512, 1200000000]], "sleep": [[1794298512, 1794327312, "deep"]],
+                           "samples": [1794298512000, 1794298572000, 1794298632000], "hr": [[1794298512, 98]]})
+        moved = date(2026, 11, 28) + an.offset
+        self.assertEqual(out["claims"][0]["date"], int(f"{moved:%Y%m%d}"), "a date held as a number moves")
+        self.assertEqual((out["snomed"], out["code"], out["coding"][0]["code"]), (1119302008,) * 2 + (1200000000,),
+                         "a code isn't a time")
+        self.assertEqual(out["labs"][0]["pts"][0], [str(moved), 1200000000], "a value beside its time isn't one")
+        self.assertEqual(out["pts"][0], [1794298512 + an.offset.days * 86400, 1200000000])
+        s = an.offset.days * 86400
+        self.assertEqual(out["sleep"][0], [1794298512 + s, 1794327312 + s, "deep"], "an end moves with its start")
+        self.assertEqual(out["samples"], [t + s * 1000 for t in (1794298512000, 1794298572000, 1794298632000)],
+                         "a run of times moves together")
+        self.assertEqual(out["hr"][0], [1794298512 + s, 98])
+
+    def test_birth_dates_under_keys_of_their_own(self):
+        self.write("member.json", json.dumps({"patientDob": "1981-03-17", "member_dob": "03/17/1981",
+                                              "visit": "2026-09-14", "dob": 19810317, "birthDate": 19810317}))
+        self.write("card.xml", '<?xml version="1.0"?><Card><Holder dob="1981-03-17"/><PatientDOB>1981-03-17'
+                   '</PatientDOB><Seen>2026-09-14</Seen></Card>')
+        self.write("people.csv", "Name,Patient_DOB,Visit Date\nX,1981-03-17,2026-09-14\n")
+        # fields named for a birth that hold no date are cleaned as text; a FHIR XML birthDate kept to the year
+        self.write("person.xml", '<?xml version="1.0"?><Record><Person birthPlace="Pomfrey farm, call 503-555-0142" '
+                   'dobSource="MRN 00918273, call 503-555-0142"><PlaceOfBirth>phone 503-555-0142</PlaceOfBirth>'
+                   '<BirthCertificateNumber>00918273</BirthCertificateNumber></Person>'
+                   '<Person dobNote="DOB 3/17/1981 MRN 00918273 per Dr. Featherstonehaugh"/></Record>')
+        self.write("patient.xml", '<?xml version="1.0"?><Patient xmlns="http://hl7.org/fhir"><id value="p1"/>'
+                   '<birthDate value="1981-03-17"/></Patient>')
+        dst = os.path.join(self.work, "out")
+        rep = run(os.path.join(self.work, "in"), dst)
+        text = "\n".join(t for _, t in texts(dst))
+        for v in ("00918273", "503-555-0142", "Featherstonehaugh"):
+            self.assertNotIn(v, text)
+        self.assertNotIn("1981", text)
+        self.assertNotIn("03-17", text)
+        self.assertNotIn("03/17", text)
+        y = (date(1981, 3, 17) + timedelta(days=rep["offset_days"])).year
+        self.assertEqual(text.count(f"{y}-01-01"), 5)
+        self.assertEqual(text.count(f"01/01/{y}"), 1)
+        self.assertEqual(text.count(f'":{y}0101'), 2, "a birth date held as a number is kept to the year")
+        an = A.Anonymiser(seed=SEED)
+        an.finish_collecting()
+        odd = an.json_doc({"birthDate": "19781399", "dob": 19781399})   # no such month: no crash, and nothing kept
+        self.assertNotIn("1399", json.dumps(odd))
+        self.assertEqual(text.count(f"DOB 1/01/{y} MRN "), 1, "a birth date beside other words is kept to the year too")
+
+    def test_a_birth_date_held_as_a_unix_time_is_kept_to_the_year(self):
+        an = A.Anonymiser(seed=SEED)
+        doc = {"dob": 267408000000, "birthTime": 267408000, "dateOfBirth": 267408000000, "dobF": 19780623.0,
+               "dobs": [267408000], "birthYear": 1978, "birthWeight": 3400, "seen": "2026-11-28"}
+        an.json_doc(doc)
+        an.finish_collecting()
+        out = an.json_doc(doc)
+        y = (date(1978, 6, 23) + an.offset).year
+        s = (date(y, 1, 1) - date(1970, 1, 1)).days * 86400
+        self.assertEqual([out["dob"], out["birthTime"], out["dateOfBirth"], out["dobs"]], [s * 1000, s, s * 1000, [s]])
+        self.assertEqual(out["dobF"], float(f"{y}0101"))
+        self.assertEqual([out["birthYear"], out["birthWeight"]], [1978, 3400], "not a day")
+        self.assertEqual(an.text("born 1978-06-23"), f"born {y}-01-01", "the same day in text, kept to the year")
+        for born in (date(1967, 5, 5), date(1971, 6, 23), date(1950, 2, 1), date(1970, 2, 10)):   # milliseconds below 10^11 too
+            ms = (born - date(1970, 1, 1)).days * 86400000
+            an = A.Anonymiser(seed=SEED)
+            doc = {"dob": ms, "birth": ms, "birthTs": ms // 1000, "birthMs": ms, "seen": "2026-11-28"}
+            an.json_doc(doc)
+            an.finish_collecting()
+            out = an.json_doc(doc)
+            s = (date((born + an.offset).year, 1, 1) - date(1970, 1, 1)).days * 86400
+            ts = s if born.year != 1970 else ms // 1000   # in seconds within 115 days of 1970: kept, as the guide says
+            self.assertEqual([out["dob"], out["birth"], out["birthTs"], out["birthMs"]], [s * 1000, s * 1000, ts, s * 1000],
+                             born)
+        an = A.Anonymiser(seed=SEED)   # .NET's empty date (0001-01-01), in ms or seconds: a placeholder, no crash
+        doc = {"dob": -62135596800000, "dateOfBirth": -62135596800, "birthTime": 10 ** 13 * 9, "seen": "2026-11-28"}
+        an.json_doc(doc)
+        an.finish_collecting()
+        self.assertEqual(an.json_doc(doc), {**doc, "seen": str(date(2026, 11, 28) + an.offset)})
+
+    def test_a_day_and_month_alone_in_a_date_column_moves_or_is_named(self):
+        cells = ["28-Nov", "27-Nov", "2-Dec", "28 nov", "28/Nov", "3 MAY", "28_Nov"]
+        self.write("excel.csv", "Date,Seen\n" + "".join(f"{c},11/28/2026\n" for c in cells))
+        rep = run(os.path.join(self.work, "in"), os.path.join(self.work, "out"))
+        with open(os.path.join(self.work, "out", "excel.csv"), encoding="utf-8") as f:
+            got = [line.split(",")[0] for line in f.read().splitlines()[1:]]
+        kept = [c for c, g in zip(cells, got) if c == g]
+        self.assertEqual(rep["unreadable_dates"].get("excel.csv", 0), len(kept), (got, rep["unreadable_dates"]))
+        self.assertEqual(kept, ["28_Nov"], got)
+
+    def test_a_value_it_cannot_clean_is_left_out_and_the_run_finishes(self):
+        self.write("a.json", json.dumps({"seen": "2026-11-28", "phone": 5035550142, "note2": "x"}))
+        self.write("b.json", json.dumps({"seen": "2026-11-28"}))
+        real = A.Anonymiser.phone
+        A.Anonymiser.phone = lambda self, x: 1 / 0
+        try:
+            rep = run(os.path.join(self.work, "in"), os.path.join(self.work, "out"))
+        finally:
+            A.Anonymiser.phone = real
+        with open(os.path.join(self.work, "out", "a.json")) as f:
+            out = json.load(f)
+        self.assertIsNone(out["phone"])
+        self.assertTrue(os.path.exists(os.path.join(self.work, "out", "b.json")))
+        self.assertEqual(rep["uncleaned"], {"a.json": 1})
+
+    def test_odd_json_shapes_are_left_out_and_the_run_finishes(self):
+        self.write("doc.json", json.dumps({"resourceType": "DocumentReference", "date": "2026-11-28", "content": [
+            {"attachment": {"contentType": "application/pdf", "url": "Binary/abc123", "data": None, "size": 2048}}]}))
+        self.write("a.json", '{"seen": "2026-11-28", "photo": {"contentType": 5, "data": "AAAA"}, '
+                             '"samples": [1e999, 1' + "0" * 400 + ']}')
+        self.write("b.json", json.dumps({"seen": "2026-11-29"}))
+        rep = run(os.path.join(self.work, "in"), os.path.join(self.work, "out"))
+        with open(os.path.join(self.work, "out", "a.json")) as f:
+            self.assertIsNone(json.load(f)["samples"])
+        for name in ("doc.json", "b.json"):
+            self.assertTrue(os.path.exists(os.path.join(self.work, "out", name)), name)
+        self.assertEqual(rep["uncleaned"], {"a.json": 1})
+
+    def test_free_text_under_a_birth_key_is_listed_as_kept(self):
+        long = "Born at 38 weeks at Tillamook General after my sister drove us from the cannery"
+        self.write("p.json", json.dumps({"seen": "2026-11-28", "birthHistory": long, "birthNote": "On 6/23/1978 " + long}))
+        self.write("r.xml", f'<?xml version="1.0"?><Record><BirthHistory>{long}</BirthHistory>'
+                   f'<DobNote>On 6/23/1978 {long}</DobNote><Seen>2026-11-28</Seen></Record>')
+        self.write("people.csv", f"Name,Birth Notes,Visit Date,DOB\nX,{long},11/28/2026,6/23/1978 {long}\n")
+        rep = run(os.path.join(self.work, "in"), os.path.join(self.work, "out"))
+        kept = {f"{r}: {w}" for r, w in rep["kept_text"]}
+        for w in ("p.json: birthHistory", "p.json: birthNote", "r.xml: Record/BirthHistory", "r.xml: Record/DobNote",
+                  "people.csv: line 2, column Birth Notes", "people.csv: line 2, column DOB"):
+            self.assertIn(w, kept, "everything kept is in the report's list")
+
+    def test_a_day_first_birth_column_beside_words(self):
+        self.write("people.csv", "Name,DOB,Visit\nA,23/06/1978,28/11/2026\nB,06/07/1981 (twin),27/11/2026\n")
+        self.write("labs.csv", "Date,Test,Value\n" + "".join(f"11/{d}/2026,Glucose,98\n" for d in range(13, 29)))
+        dst = os.path.join(self.work, "out")
+        rep = run(os.path.join(self.work, "in"), dst)
+        with open(os.path.join(dst, "people.csv"), encoding="utf-8") as f:
+            out = f.read()
+        y = (date(1981, 7, 6) + timedelta(days=rep["offset_days"])).year
+        self.assertIn(f"01/01/{y} (twin)", out, "the column's own day-first order, words or not")
+
+    def test_a_dicom_uid_is_replaced(self):
+        an = A.Anonymiser(seed=SEED)
+        uid = "1.2.840.113619.2.55.3.781.20261002.468"
+        doc = {"resourceType": "ImagingStudy", "id": "i1", "uid": "urn:oid:" + uid, "series": [{"uid": uid}]}
+        an.json_doc(doc)
+        an.finish_collecting()
+        out = an.json_doc(doc)
+        self.assertNotIn("20261002", json.dumps(out))
+        self.assertTrue(out["uid"].startswith("urn:oid:2.25."))
+        self.assertEqual(out["uid"], "urn:oid:" + out["series"][0]["uid"], "the same UID, the same made-up one")
+
+    def test_report_and_guide_say_what_the_shift_hides(self):
+        an = A.Anonymiser(seed=SEED)
+        an.finish_collecting()
+        an.dates("2026-01-05")
+        said = an.report.text("out")
+        self.assertIn("date it missed, left beside a moved one", said)
+        with open(os.path.join(ROOT, "docs", "anonymising-exports.md"), encoding="utf-8") as f:
+            guide = f.read()
+        self.assertIn("hides exact dates from a casual reader only", guide)
+
+    def test_report_and_guide_claim_no_more_than_it_does(self):
+        """Even a run that flagged nothing lists what no run can find, and the guide says to read the copy."""
+        an = A.Anonymiser(seed=SEED)
+        an.finish_collecting()
+        an.dates("2026-01-05")
+        said = an.report.text("out")
+        self.assertIn("every date it read moved back", said)
+        self.assertIn("It can't find these, wherever they are, so look for them yourself:", said)
+        for kind in ("didn't recognise", "dates it can't read", "web addresses", "rare diagnoses", "couldn't read"):
+            self.assertIn(kind, said)
+        with open(os.path.join(ROOT, "docs", "anonymising-exports.md"), encoding="utf-8") as f:
+            guide = f.read()
+        self.assertIn("**Read the copy itself**", guide)
+        self.assertIn("a date\n  held as a number under a key that doesn't say it is a date", guide)
+
+
+class OwnExport(unittest.TestCase):
+    """Sanguity's own Export everything keeps no account names, addresses, real times or short member IDs, and the
+    activity log is left out (#1203, 3)."""
+
+    SECRETS = ["tpomfrey", "philippa", "203.0.113.77", "2001:db8::8a2e:370:7334", "198.51.100.23", "482915",
+               "ABC-12-345", "774411", "55-1207", "Marlowe", "Pomfrey", "Bartholomew", "Wainscott", "1794298512",
+               "1981-03-17", "Hawthornbank", "971-555-0177", "918273645", "541-88-2207", "Hortensia", "Thistlewood",
+               "Zebulon", "Quackenbush", "Snodgrass", "Wibblethorpe", "marlowe", "Ward"]
+
+    def setUp(self):
+        self.work = tempfile.mkdtemp(prefix="anonymise-test-")
+        self.addCleanup(shutil.rmtree, self.work, True)
+        src = os.path.join(FIX, "sanguity", "export")
+        with open(os.path.join(src, "data.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        who = {"by": "tpomfrey", "at": 1794298512, "changed": 1794300000, "changed_by": "philippa"}
+        data["journal"] = [{"id": 1, "kind": "symptom", "t": "2026-11-10T08:15", "title": "Nausea", "severity": 6,
+                            "note": "After dinner.", "med": None, **who}]
+        plan = {"kind": "dental", "order": "", "relation": "spouse", "start": "", "end": "", "rxbin": "", "rxpcn": "",
+                "rxgroup": "", "payer": "", "website": "", "years": [], "payers": [], "card": [], "phones": [],
+                "front": None, "back": None, **who}
+        # a relative's and a request's names that appear nowhere else
+        data["familyEntries"] = [{"id": 1, "key": "own:c10656deb0f57374", "own": True, "relation": "Mother",
+                                  "name": "Hortensia Thistlewood", "conditions": [{"name": "Breast cancer"}],
+                                  "note": "", **who}]
+        data["requests"] = [{"id": 1, "to": "Wibblethorpe Memorial Hospital", "how": "fax", "status": "waiting",
+                             "sent": "2026-11-05", "name": "Zebulon Quackenbush (maiden name Snodgrass)", "note": "",
+                             **who}]
+        data["insurance"] = [{**plan, "holder": "Philippa marlowe", "name": "Pemberley Dental", "member": "482915",
+                              "group": "55-1207"},
+                             {**plan, "kind": "medical", "holder": "Mary Ward", "name": "Marblehead Mutual",
+                              "member": "ABC-12-345", "group": "774411"}]
+        card = {"name": "Thaddeus Bartholomew Pomfrey", "details": {"dob": "1981-03-17", "hospital": "Lakeside General"},
+                "sections": {"contacts": {"lines": [{"text": "Cordelia Wainscott (sister) 503-555-0171", "from": ""}]},
+                             "details": {"lines": [{"text": "4417 Hawthornbank Lane, Portland OR 97214", "from": ""}]},
+                             "insurance": {"lines": [{"text": "971-555-0177", "from": ""},
+                                                     {"text": "918273645 / 541-88-2207", "from": ""}]}}}
+        activity = [{"at": 1794298512, "actor": "tpomfrey", "action": "journal", "detail": {"kind": "symptom"},
+                     "ip": "203.0.113.77"},
+                    {"at": 1794298600, "actor": "philippa", "action": "view", "detail": {}, "ip": "2001:db8::8a2e:370:7334"}]
+        self.src = os.path.join(self.work, "sanguity-pomfrey-20261128.zip")
+        with zipfile.ZipFile(self.src, "w") as z:
+            z.writestr("data.json", json.dumps(data, separators=(",", ":")))
+            z.writestr("settings.json", json.dumps({"_format": "sanguity-settings/2", "emergency": {"card": card}},
+                                                   indent=1))
+            z.writestr("activity.json", json.dumps(activity, indent=1))
+            z.writestr("README.txt", "Sanguity export: Thaddeus\nExported 2026-11-28 09:30 by tpomfrey.\n")
+            z.write(os.path.join(src, "documents", "3", "report.pdf"), "documents/3/report.pdf")
+        # what else a log or a list of its own might hold: an address in a note kept, an outside one in a field
+        self.extra = {"seen": [{"ip": "198.51.100.23", "who": "tpomfrey", "note": "from 203.0.113.77"}]}
+
+    def test_the_copy_keeps_no_accounts_addresses_or_real_times(self):
+        dst = os.path.join(self.work, "out.zip")
+        rep = run(self.src, dst)
+        with zipfile.ZipFile(dst) as z:
+            names = z.namelist()
+            text = "\n".join(z.read(n).decode("utf-8", "replace") for n in names)
+            data = json.loads(z.read("data.json"))
+        self.assertNotIn("activity.json", names, "the activity log is left out")
+        self.assertTrue(any(rel == "activity.json" and "activity log" in why for rel, why in rep["left_out"]))
+        for s in self.SECRETS:
+            self.assertNotIn(s, text, f"{s!r} is still in the copy")
+        j = data["journal"][0]
+        off = rep["offset_days"]
+        self.assertEqual(j["t"], f"{date(2026, 11, 10) + timedelta(days=off)}T08:15")
+        self.assertEqual(j["at"] - 1794298512, off * 86400, "at moves with t: their difference isn't the shift")
+        self.assertEqual(j["by"], data["insurance"][0]["by"], "the same account, the same made-up name")
+        self.assertNotIn("settings.json", rep["unknown_format"])
+        files = {n: os.path.join(self.work, "x", n) for n in names}
+        with zipfile.ZipFile(dst) as z:
+            z.extractall(os.path.join(self.work, "x"))
+        self.assertEqual(reg.match(files)["importer"].NAME, "sanguity")
+        out = reg.run(files, name="sanguity")
+        self.assertEqual(len(out["data"]["journal"]), 1)
+        self.assertEqual(len(out["data"]["insurance"]), 2)
+        self.assertEqual(data["familyEntries"][0]["conditions"][0]["name"], "Breast cancer", "a condition isn't a name")
+        self.assertIn("(maiden name ", data["requests"][0]["name"])
+
+    def test_notes_with_no_latin_letter_are_cleaned(self):
+        """A note of numbers alone or in another script is replaced, or with --keep-notes cleaned, never kept."""
+        src = os.path.join(self.work, "own")
+        os.makedirs(src)
+        with open(os.path.join(src, "numbers.txt"), "w", encoding="utf-8") as f:
+            f.write("503-555-0142\n00918273\n6/23/1978\n541-88-2207\n2026-11-28 09:30\n")
+        with open(os.path.join(src, "journal.json"), "w", encoding="utf-8") as f:
+            json.dump({"journal": [{"t": "2026-11-11T08:15", "note": "Иван отвёз меня в клинику 28.11.2026"},
+                                   {"t": "2026-11-12T08:15", "note": "503-555-0142"}]}, f, ensure_ascii=False)
+        for notes in ("replace", "scrub"):
+            dst = os.path.join(self.work, "out-" + notes)
+            run(src, dst, notes=notes)
+            text = "\n".join(t for _, t in texts(dst))
+            for v in ("503-555-0142", "00918273", "6/23/1978", "541-88-2207", "2026-11-28", "28.11.2026"):
+                self.assertNotIn(v, text, f"{v!r} is still in the copy ({notes})")
+
+    def test_addresses_and_accounts_anywhere(self):
+        an = A.Anonymiser(seed=SEED)
+        an.json_doc(self.extra)
+        an.json_doc({"by": "tpomfrey"})
+        an.finish_collecting()
+        out = json.dumps(an.json_doc(self.extra))
+        for s in ("198.51.100.23", "203.0.113.77", "tpomfrey"):
+            self.assertNotIn(s, out)
+        self.assertNotIn("203.0.113.77", an.text("signed in from 203.0.113.77."))
+        self.assertEqual(an.ip("127.0.0.1"), "127.0.0.1")
+        self.assertEqual(an.ip("203.0.113.77, 10.1.2.3"), ", ".join(an.ip(x) for x in ("203.0.113.77", "10.1.2.3")))
+        an = A.Anonymiser(seed=SEED)   # an account named for a month, before a number
+        an.json_doc({"journal": [{"by": "june"}, {"by": "tpomfrey"}]})
+        an.finish_collecting()
+        said = an.text("dose logged by june 5 mg, tpomfrey agreed")
+        self.assertNotIn("june", said)
+        self.assertIn(" 5 mg, ", said)
+        an = A.Anonymiser(seed=SEED)   # and after one, and a code of a month and a year
+        an.json_doc({"journal": [{"by": "june"}, {"by": "april"}, {"by": "april-1990"}], "claimNumber": "SEP-2026-0042",
+                     "seen": "2026-11-28"})
+        an.finish_collecting()
+        for t in ("dose 5 june agreed", "note 12 april said ok", "seen 3-june", "see 3/june and 2.april", "by april-1990"):
+            said = an.text(t)
+            self.assertNotIn("june", said)
+            self.assertNotIn("april", said)
+            self.assertNotIn("may-", said)
+        self.assertIn(" 5 ", an.text("dose 5 june agreed"))
+        self.assertEqual(an.text("ref SEP-2026-0042 paid"), f"ref {an.ident('SEP-2026-0042')} paid")
+        for t, serial in (("DEC-2025-00917", "00917"), ("MAY-2026-123456", "123456"), ("28 Nov-0042", "0042")):
+            self.assertNotIn(serial, an.text(t), t)
+        self.assertTrue(A.Run._known_json([{"resourceType": "Patient"}]))
+        self.assertFalse(A.Run._known_json([{"at": 1, "who": "x"}]), "any list isn't a format it knows")
+
+
 class Refusals(unittest.TestCase):
     """Formats it can't clean and unsafe input are refused, and nothing is written."""
 
@@ -491,6 +998,12 @@ class Pieces(unittest.TestCase):
         self.an.finish_collecting()
         n = self.moved(2025, 2, 5)
         self.assertEqual(self.an.text("05/02/2025"), f"{n:%d/%m/%Y}")
+        an = A.Anonymiser(seed=SEED)   # a birth date read before the export's order is known
+        doc = {"dob": "06/07/1981", "seen": ["23/11/2026", "24/11/2026", "25/11/2026"]}
+        an.json_doc(doc)
+        an.finish_collecting()
+        y = (date(1981, 7, 6) + an.offset).year
+        self.assertEqual(an.json_doc(doc)["dob"], f"01/01/{y}", "kept to the year in a day-first export too")
 
     def test_free_text(self):
         note = ("Dr. Jane Smith (Lakeside Clinic) called Pat Smith, RN on 555-123-4567 about MRN 00123456 and "
@@ -503,6 +1016,7 @@ class Pieces(unittest.TestCase):
             self.assertIn(s, out)
         self.assertNotIn("Smith", again, "a surname found once is replaced everywhere")
         self.assertEqual(out, self.an.text(note), "the same text gives the same result")
+        self.assertNotIn("john@", self.an.text("11/28/2026-john@example.com"), "an address straight after a date")
 
     def test_identifiers(self):
         self.an.finish_collecting()
@@ -523,6 +1037,94 @@ class Pieces(unittest.TestCase):
         digits = [int(c) for c in "80840" + npi]
         total = sum(d if i % 2 == 0 else (d * 2 - 9 if d * 2 > 9 else d * 2) for i, d in enumerate(reversed(digits)))
         self.assertEqual(total % 10, 0, "a made-up NPI still has a valid check digit")
+
+    def test_a_date_inside_a_code_moves_with_its_twins(self):
+        texts_ = ("Attached lab-2026-11-28T09:30:00Z, report-2026-11-28a and export-2026-11-28T09-30-12",
+                  "Visit summary 2026-11-28", "labs-2026-11-28v2")
+        out = self.done(*texts_)
+        n = self.moved(2026, 11, 28)
+        for o in out:
+            self.assertNotIn("11-28", o)
+        self.assertEqual(out[1], f"Visit summary {n}")
+        self.assertIn(f"report-{n}a", out[0])
+        self.assertIn(f"lab-{n}T09:30:00Z", out[0])
+
+    def test_more_spellings_of_a_date_move(self):
+        texts_ = ("Visit-Summary-11.28.2026.csv", "scan-2026.11.28.csv", "Export-11_28_2026.csv", "Befund-28.11.2026.csv",
+                  "lab-results-11-28-2026_2.csv", "labs-20261128a.csv", "Nov-2026", "statement-Nov-2026.csv",
+                  "28/Nov/2026", "28.Nov.2026", "seen 28 Nov", "28th November", "anchor 2026-11-28",
+                  "EOB Nov 2026-1.pdf", "Statement Nov 2026_2.pdf", "28 Nov-2 Dec 2026")
+        out = self.done(*texts_)
+        n = self.moved(2026, 11, 28)
+        for t, o in zip(texts_, out):
+            self.assertNotEqual(t, o, "moves with the plain date beside it")
+        self.assertEqual(out[1], f"scan-{n:%Y.%m.%d}.csv")
+        self.assertEqual(out[2], f"Export-{n:%m_%d_%Y}.csv")
+        self.assertEqual(out[0], f"Visit-Summary-{n:%m.%d.%Y}.csv")
+        self.assertEqual(out[3], f"Befund-{n:%d.%m.%Y}.csv")
+        self.assertEqual(out[4], f"lab-results-{n:%m-%d-%Y}_2.csv")
+        self.assertEqual(out[5], f"labs-{n:%Y%m%d}a.csv")
+        self.assertEqual(out[8], f"{n.day:02d}/{n:%b}/{n.year}")
+        self.assertNotIn("28 Nov", out[10])
+        self.assertNotIn("November", out[11])
+        my = self.an.text("Nov 2026")   # a month and year moves as one
+        self.assertEqual(out[13:15], [f"EOB {my}-1.pdf", f"Statement {my}_2.pdf"])
+        self.assertNotIn("Dec 2026", out[15])
+        for t in ("v1.2.3", "pg 12-13-14", "BP 120/80", "2 may", "28/Nov", "1-2-3-2026", "tablet 2-3-26",
+                  "DISSOLVE 1 TAB X 3 MAY CAUSE HEADACHE", "TAKE 1-2 MAY REPEAT IN 2 HOURS", "Qty: 30\nMay refill",
+                  "Refills: 2\nMay substitute", "VA 20/20 OCT normal", "WBC 5 DEC from prior", "seen 5 May"):
+            self.assertEqual(self.an.text(t), t, "not a date")
+        n5 = self.moved(2026, 5, 5)
+        self.assertEqual(self.an.text("seen 5th May"), f"seen {n5.day}{'th' if 10 <= n5.day <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n5.day % 10, 'th')} {n5:%B}")
+        self.assertNotEqual(self.an.date_value("28 NOV"), "28 NOV", "a whole field that is a day and month moves")
+
+    def test_a_date_after_a_hyphen_or_with_a_month_name_between_moves(self):
+        texts_ = ("My_Chart-11-28-2026.csv", "lab_results-11.28.2026.csv", "Scan (1)-11.28.2026.csv",
+                  "Café-28.11.2026.pdf", "11/28/2026-12/31/2026", "Nov/28/2026", "Nov.28.2026", "2026-Nov-28",
+                  "2026/Nov/28", "scan-28.Nov.2026.pdf", "anchor 2026-11-28", "DOS:11/28/2026", "11/28/26-11/28/26",
+                  "Labs 28-Nov-2026.10.30.pdf")
+        out = self.done(*texts_)
+        n, e = self.moved(2026, 11, 28), self.moved(2026, 12, 31)
+        self.assertEqual(out[:5], [f"My_Chart-{n:%m-%d-%Y}.csv", f"lab_results-{n:%m.%d.%Y}.csv",
+                                   f"Scan (1)-{n:%m.%d.%Y}.csv", f"Café-{n:%d.%m.%Y}.pdf", f"{n:%m/%d/%Y}-{e:%m/%d/%Y}"])
+        self.assertEqual(out[5:10], [f"{n:%b}/{n.day:02d}/{n.year}", f"{n:%b}.{n.day:02d}.{n.year}",
+                                     f"{n.year}-{n:%b}-{n.day:02d}", f"{n.year}/{n:%b}/{n.day:02d}",
+                                     f"scan-{n.day:02d}.{n:%b}.{n.year}.pdf"])
+        self.assertEqual(out[11:14], [f"DOS:{n:%m/%d/%Y}", f"{n:%m/%d/%y}-{n:%m/%d/%y}",
+                                      f"Labs {n.day:02d}-{n:%b}-{n.year}.10.30.pdf"], "after a label, a range's end, a day and month")
+
+    def test_a_long_run_of_letters_and_digits_is_cleaned_in_linear_time(self):
+        import time
+        self.an.finish_collecting()
+        long = "a" + "0123456789abcdef" * 12500   # 200,000 hex characters: a waveform or a hash list in one field
+        t = time.perf_counter()
+        self.an.text(long)
+        self.assertLess(time.perf_counter() - t, 1.5)
+        for run_ in ("q" + "f" * 120000, "q" + "a." * 60000):   # no "@": the email rule starts only at a run's start
+            t = time.perf_counter()
+            self.an.json_doc({"x": run_})
+            self.assertLess(time.perf_counter() - t, 1.5, run_[:4])
+        for field in ("28 Nov / " * 100000, "1 Sept, " * 4000 + "(approx)"):   # a long field that looks like dates
+            t = time.perf_counter()
+            self.an.date_value(field)
+            self.assertLess(time.perf_counter() - t, 1.5, field[:8])
+
+    def test_a_year_is_never_an_identifier(self):
+        """A year in a code (Nov-2026, INV-2026-0042) or a resource's id "2026" leaves ISO dates of that year whole."""
+        an = A.Anonymiser(seed=SEED)
+        docs = [{"resourceType": "Observation", "id": "2026", "effectiveDateTime": "2026-11-28",
+                 "code": {"text": "Statement Nov-2026: visit of 2026-11-28, next 2026-12-05"}},
+                {"resourceType": "DocumentReference", "id": "d1", "date": "2026-11-28T09:30:12Z",
+                 "description": "INV-2026-0042: visit of 2026-11-28, ref-2026-A"}]
+        for d in docs:
+            an.json_doc(d)
+        an.finish_collecting()
+        out = json.dumps([an.json_doc(d) for d in docs])
+        n, n2 = date(2026, 11, 28) + an.offset, date(2026, 12, 5) + an.offset
+        self.assertNotIn("11-28", out)
+        self.assertNotIn("12-05", out)
+        self.assertEqual(out.count(str(n)), 4, out)
+        self.assertIn(f"next {n2}", out)
 
     def test_names(self):
         an = self.an

@@ -134,6 +134,83 @@ class Log(unittest.TestCase):
         self.assertEqual(self.c["lee"].put(self.path("/99999"), json={"med": "fictionamide", "t": D(-1) + "T08:00", "status": "taken"},
                                            headers=H).status_code, 404)
 
+    def test_a_create_sent_twice_is_made_once(self):   # #1206: a double tap on Taken
+        """A create carries the page's key (X-Sanguity-Once): the same again from the same sign-in, after it or while it's
+        still being answered, gets the first's reply and makes nothing more; another key, another sign-in, a request
+        without a key, or one refused (not remembered), as before"""
+        import threading, time, unittest.mock
+        from server import once
+        body = {"med": "fictionamide", "t": D(-1) + "T08:05", "status": "taken", "slot": "08:00"}
+        post = lambda key, who="lee", b=body: self.c[who].post(self.path(), json=b, headers={**H, **({"X-Sanguity-Once": key} if key else {})})
+        count = lambda: len(self.c["kim"].get(self.path()).json()["doses"])
+        a, b = post("k1"), post("k1")
+        self.assertEqual((a.status_code, b.status_code), (201, 201), b.text)
+        self.assertEqual((b.json(), b.headers.get("x-sanguity-repeat"), b.headers.get("x-records-rev")),
+                         (a.json(), "1", a.headers.get("x-records-rev")), "the first's reply, its headers too")
+        self.assertEqual(count(), 1)
+        self.assertEqual(post("k1", who="robin").json()["id"] != a.json()["id"], True, "another sign-in's key is its own")
+        post("k2"); post(None); post(None)
+        self.assertEqual(count(), 5)
+        # two at once: the second waits for the first, however slow
+        slow = med_log.add
+        def add(*x, **kw):
+            time.sleep(0.4)
+            return slow(*x, **kw)
+        got = []
+        with unittest.mock.patch.object(med_log, "add", add):
+            ts = [threading.Thread(target=lambda: got.append(post("k3"))) for _ in range(2)]
+            ts[0].start(); time.sleep(0.1); ts[1].start()
+            for t in ts:
+                t.join()
+        self.assertEqual([r.status_code for r in got], [201, 201])
+        self.assertEqual(got[0].json()["id"], got[1].json()["id"])
+        self.assertEqual(count(), 6, "made once")
+        # refused: not remembered, so the same key sent again as it should have been is made
+        bad = {**body, "status": "due"}
+        self.assertEqual(post("k4", b=bad).status_code, 400)
+        self.assertEqual(post("k4").status_code, 201)
+        self.assertEqual(count(), 7)
+        # remembered for a while only, and a replay never outlives it
+        later = time.time() + once.KEEP + 1
+        with unittest.mock.patch.object(once.time, "time", lambda: later):
+            self.assertNotEqual(post("k1").json()["id"], a.json()["id"])
+        self.assertEqual(count(), 8)
+
+    def test_every_create_on_the_closing_checks_list_is_one_the_rule_covers(self):   # #1206
+        """server/once.py remembers the creates answered 201: each the double-post check found doubled answers so"""
+        import importlib
+        routes = {(r.path, m) for mod in ("meds", "costs", "followups", "journal", "family", "requests", "insurance")
+                  for r in importlib.import_module(f"server.routes_{mod}").router.routes if r.status_code == 201 for m in r.methods}
+        for path in ("medications/reminders", "medications/doses", "medications/own", "costs/bills", "followups", "journal",
+                     "family/own", "requests", "insurance"):
+            self.assertIn(("/api/profiles/{pid}/" + path, "POST"), routes, path)
+
+    def test_a_days_list_tapped_after_that_day_logs_nothing(self):   # #1206: Today's doses past midnight
+        """Logged from today's list, a dose says the day the list was drawn for (day): one whose time is on another day
+        (the list drawn before midnight, tapped after) is refused (409) and nothing is logged; on its own day, as before"""
+        before = len(self.c["kim"].get(self.path()).json()["doses"])
+        r = self.c["lee"].post(self.path(), json={"med": "fictionamide", "t": D(0) + "T00:03", "day": D(-1), "status": "taken", "slot": "23:30"}, headers=H)
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertIn("new day", r.json()["detail"])
+        self.assertEqual(len(self.c["kim"].get(self.path()).json()["doses"]), before, "nothing logged")
+        self.log(t=D(-1) + "T23:31", day=D(-1), slot="23:30")
+        self.log(t=D(-1) + "T08:05")   # (without a day: the medication's own Log a dose, any day)
+        self.assertEqual(len(self.c["kim"].get(self.path()).json()["doses"]), before + 2)
+
+    def test_todays_list_logs_the_taps_own_day_and_is_drawn_again_at_a_new_day(self):   # #1206
+        """www/js/medlog.js: the time is the tap's, its day and time from one instant, never the day the list was drawn
+        for and the time now; a tap on a list whose day is over logs nothing and draws it again; the list is drawn
+        again when the person's day changes (a timer, and when the page is shown again)"""
+        src = open(os.path.join(ROOT, "www", "js", "medlog.js"), encoding="utf-8").read()
+        body = src[src.index("function todayDoses("):src.index("function todayDoses(") + 4000]
+        self.assertNotIn("`${today}T${doseHM", body, "the time's day never the list's")
+        self.assertIn("t = `${isoDay(at)}T${doseHM({ts: at})}`", body)
+        self.assertIn("if (t.slice(0, 10) !== today) return doseNewDay();", body)
+        self.assertIn("day: today", body)
+        self.assertIn("DOSE_DAY = today;", body)
+        self.assertRegex(src, r"setInterval\(doseDayCheck, \d+\)")
+        self.assertIn('document.addEventListener("visibilitychange", () => { if (!document.hidden) doseDayCheck(); });', src)
+
     def test_encrypted_and_logged_without_what_it_says(self):
         self.log(note=NOTE)
         db = dbm.connect()
@@ -339,6 +416,24 @@ class Log(unittest.TestCase):
         self.assertNotIn("scheduled", b["lead"][0])
         for word in ("due", "should", "missed", "adherence"):
             self.assertNotIn(word, json.dumps(b).lower())
+
+    def test_summary_groups_by_the_doses_medication(self):
+        """#1200: the summary grouped doses by the grouping key of the name each was logged under, so your own
+        medication's schedule (key "own:...") was never found and a renamed one's new doses made a second line, counted
+        in both. Grouped by the dose's medication, named as the page names it, each dose counted once"""
+        days = ["mo", "tu", "we", "th", "fr", "sa", "su"]
+        data = {"medications": [{"key": "own:abc", "name": "Magnesium"}, {"key": "fictionamide", "name": "Zyloprim"}],
+                "reminders": [{"med": "own:abc", "times": ["07:00", "19:00"], "amounts": [None, None], "days": days,
+                               "from": D(-3), "until": None},
+                              {"med": "fictionamide", "times": ["08:00"], "amounts": [None], "days": days,
+                               "from": D(-3), "until": None}],
+                "doses": [{"med": "own:abc", "name": "Magnesium", "t": D(-2) + "T07:05", "status": "taken"},
+                          {"med": "fictionamide", "name": "Fictionamide 10 mg tablet", "t": D(-2) + "T08:00", "status": "taken"},
+                          {"med": "fictionamide", "name": "Zyloprim", "t": D(-1) + "T08:00", "status": "taken"}]}
+        b = measures.blocks(measures.Ctx({"tz": "UTC"}, data, {}), ["medlog"], lambda d: D(-3) <= d <= D(-1))["medlog"]
+        self.assertEqual(b["lead"], ["Magnesium: 1 of 6 scheduled doses taken", "Zyloprim: 2 of 3 scheduled doses taken"])
+        self.assertEqual(sorted(r[1] for r in b["rows"]), ["Fictionamide 10 mg tablet", "Magnesium", "Zyloprim"],
+                         "each row as it was logged")
 
     def test_summary_counts_in_the_persons_today(self):
         """#1095, seen on CI after midnight: the visit summary counted up to today in the watch summary's zone, a day

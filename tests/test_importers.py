@@ -98,6 +98,53 @@ class Registry(unittest.TestCase):
         o["data"]["upcoming"] = [{"t": "2026-12-01", "key": "x:1"}, {"t": "2026-12-02", "key": ""}]
         self.assertEqual(reg.check(o), ["problems 1: key 'x:p1' is used twice", "upcoming 1: key must be a non-empty string"])
 
+    def test_long_titles_names_and_units(self):
+        """(#1186) a title, a lab series' name or unit over MAX_NAME is refused: a visit titled 50,000 spaces and "a"
+        held the server each time its profile's records were put together."""
+        def out(title="V", name="L", unit="mg/dL"):
+            return {"data": {"events": [{"id": 1, "t": "2026-01-01", "k": "visit", "title": title}], "details": {},
+                             "labs": [{"name": name, "unit": unit, "pts": []}], "costs": []}}
+        at = reg.MAX_NAME
+        self.assertEqual(reg.check(out("V" * at, "L" * at, "u" * at)), [])
+        self.assertEqual(reg.check(out(" " * 50_000 + "a")), [f"event 1: its title is longer than {at:,} characters"])
+        for o in (out(name="L" * (at + 1)), out(unit="u" * (at + 1))):
+            self.assertEqual(reg.check(o), [f"lab series 0: its name or unit is longer than {at:,} characters"])
+
+    def test_long_texts(self):
+        """(#1186) any other text a record holds, at any depth, over MAX_TEXT is refused: a visit's sub of 100 million
+        letters after an escaped emoji took the server's memory up by 1.1 GB as the child sent it back. And json_cost
+        reads such an escape as wide as the character it stands for."""
+        from server.importers import common
+        at = reg.MAX_TEXT
+
+        def out(sub="", body=""):
+            return {"data": {"events": [{"id": 1, "t": "2026-01-01", "k": "visit", "title": "V", "sub": sub}],
+                             "details": {"1": {"type": "letter", "parts": [{"body": body}]}}, "labs": [], "costs": []}}
+        self.assertEqual(reg.check(out("s" * at, "b" * at)), [])
+        self.assertEqual(reg.check(out(sub="s" * (at + 1))), [f"data['events'] holds a text longer than {at:,} characters"])
+        self.assertEqual(reg.check(out(body="b" * (at + 1))), [f"data['details'] holds a text longer than {at:,} characters"])
+        for big in (float("inf"), float("-inf"), float("nan")):   # 1e999 in a file's JSON: written back as Infinity
+            o = out()
+            o["data"]["details"]["1"]["n"] = [{"x": big}]
+            self.assertEqual(reg.check(o), ["data['details'] holds a number too large to keep, or not a number"])
+        deep = []
+        for _ in range(100_000):
+            deep = [deep]
+        o = out()
+        o["data"]["problems"] = [{"name": "P", "x": deep}]
+        self.assertEqual(reg.check(o), [])
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        p = os.path.join(tmp, "data.json")
+        for text, width in (("a", 1), ("\\u00e9", 1), ("\\u0101", 2), ("\\u2603", 2), ("\\ud83d\\ude00", 4), ("\\uD83D\\uDE00", 4),
+                            ("\\u00e9\\u2603", 2), ("\U0001f600", 4)):
+            for pad in (0, (1 << 20) - 3):   # the escape cut in two by the end of json_cost's first piece
+                with self.subTest(text=text, pad=pad):
+                    body = ('"' + "a" * pad + text + "a" * 1000 + '"').encode()
+                    with open(p, "wb") as f:
+                        f.write(body)
+                    self.assertEqual(common.json_cost(p), 2 * width * len(body))
+
     def test_discovery(self):
         names = [m.NAME for m in reg.importers()]
         self.assertIn("sanguity", names)
@@ -119,6 +166,15 @@ class Registry(unittest.TestCase):
                               mod("b", "9lives"), mod("one", "dup"), mod("two", "dup")])
         self.assertEqual([m.NAME for m in got], ["apple-health", "csv"])
         self.assertTrue(any("'dup'" in line and "one" in line and "two" in line for line in logs.output))
+
+
+def typed(x):
+    """x as nested tuples of each value's type and value, in order (a FHIR number's text too), to compare two reads by."""
+    if isinstance(x, dict):
+        return ("dict", tuple((typed(k), typed(v)) for k, v in x.items()))
+    if isinstance(x, (list, tuple, set, frozenset)):
+        return (type(x).__name__, tuple(typed(v) for v in (sorted(x, key=repr) if isinstance(x, (set, frozenset)) else x)))
+    return (type(x).__qualname__, x, getattr(x, "text", None))
 
 
 class Fixtures(unittest.TestCase):
@@ -145,6 +201,105 @@ class Fixtures(unittest.TestCase):
                 if os.path.exists(expected):
                     with open(expected, encoding="utf-8") as f:
                         self.assertEqual(json.loads(json.dumps(out)), json.load(f))
+                # (#1186) read in a child process as a job reads it (server.sandbox): the same records, value for value
+                # and type for type (a FHIR number keeps how it was written), as read here, ECG samples too
+                there = reg.in_child("server.importers:read", None, files, False)
+                for r in (out, there):   # a watch summary's "updated" is when it was read, to the second
+                    (r["data"].get("watch") or {}).pop("updated", None)
+                waves = (there["data"].get("watch") or {}).get("ecg_waves")
+                if waves:   # kept packed from the child: each the same waveform once unpacked
+                    from server import ecg
+                    self.assertTrue(all(isinstance(w, str) for w in waves.values()))
+                    there["data"]["watch"]["ecg_waves"] = {k: ecg.waveform(w) for k, w in waves.items()}
+                self.assertEqual((there["importer"], there["problems"]), (name, []))
+                self.assertEqual(typed(there["data"]), typed(out["data"]))
+                self.assertEqual(there["warnings"], out["warnings"])
+
+
+    def test_ecg_samples_come_back_apart_and_bounded(self):
+        """(#1186) each ECG recording's samples come back from the child on their own (in_child), so an export of
+        many isn't past what one message may be; at most MAX_WAVE_SAMPLES of them in all, past which it's refused."""
+        from unittest import mock
+        from server import ecg, sandbox
+        files = reg.files_in(os.path.join(FIXTURES, "importers", "apple-health", "ecg"))
+        waves = reg.in_child("server.importers:read", None, files, False)["data"]["watch"]["ecg_waves"]
+        self.assertEqual(len(waves), 3)
+        with mock.patch.object(reg, "MAX_WAVE_SAMPLES", 2 * 15360), self.assertRaises(sandbox.Refused):
+            reg.in_child("server.importers:read", None, files, False)
+        packed = sum(len(ecg.packed(w)) for w in waves.values())
+        with mock.patch.object(reg, "MAX_WAVE_BYTES", packed - 1), self.assertRaises(sandbox.Refused):
+            reg.in_child("server.importers:read", None, files, False)
+        with mock.patch.object(reg, "MAX_WAVE_BYTES", packed):
+            self.assertEqual(len(reg.in_child("server.importers:read", None, files, False)["data"]["watch"]["ecg_waves"]), 3)
+
+    def test_ecg_samples_stay_packed_in_the_server(self):
+        """(#1186) the recordings the child sends are kept packed here, not unpacked all at once: 400 recordings
+        (6 million samples, about 290 MB as numbers) raise this process by well under 100 MB."""
+        src = os.path.join(FIXTURES, "importers", "apple-health", "ecg")
+        script = r"""
+import os, resource, shutil, sys, tempfile
+from datetime import datetime, timedelta
+sys.path.insert(0, sys.argv[1])
+from server import ecg, importers as reg
+src, n = sys.argv[2], int(sys.argv[3])
+d = tempfile.mkdtemp()
+shutil.copytree(src, d, dirs_exist_ok=True)
+ecgs = os.path.join(d, "apple_health_export", "electrocardiograms")
+with open(os.path.join(ecgs, "ecg_2026-09-12.csv"), encoding="utf-8") as f:
+    csv = f.read()
+for name in os.listdir(ecgs):
+    os.remove(os.path.join(ecgs, name))
+for i in range(n):   # the same recording at n times of its own
+    t = datetime(2023, 1, 1, 8, 15, 4) + timedelta(hours=18 * i)
+    with open(os.path.join(ecgs, f"ecg_{t:%Y-%m-%d}_{i}.csv"), "w", encoding="utf-8") as f:
+        f.write(csv.replace("Recorded Date,2026-09-12 08:15:04", f"Recorded Date,{t:%Y-%m-%d %H:%M:%S}"))
+files = reg.files_in(d)
+before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+waves = reg.in_child("server.importers:read", None, files, False)["data"]["watch"]["ecg_waves"]
+grew = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
+shutil.rmtree(d)
+assert len(waves) == n, len(waves)
+assert len(ecg.waveform(next(iter(waves.values())))["samples"]) == 15360
+print(grew // 1024)
+"""
+        r = subprocess.run([sys.executable, "-I", "-c", script, ROOT, src, "400"], capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertLess(int(r.stdout.split()[-1]), 100, "MB this process grew by")
+
+    def test_ecg_huge_samples_stay_small(self):
+        """(#1186) a sample written "69294e296" stays a float, not a 301-digit whole number: four recordings of
+        200,000 such samples (a zip of under 2 MB) pack to a few MB and raise this process by well under 100 MB; one
+        that turns infinite in µV ("1e306" mV) is left out, not sent as Infinity."""
+        script = r"""
+import json, os, resource, shutil, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+from server import ecg, importers as reg
+d = tempfile.mkdtemp()
+shutil.copytree(sys.argv[2], d, dirs_exist_ok=True)
+ecgs = os.path.join(d, "apple_health_export", "electrocardiograms")
+for name in os.listdir(ecgs):
+    os.remove(os.path.join(ecgs, name))
+head = "Name,X\nRecorded Date,2023-01-0{} 08:15:04 -0400\nSample Rate,512 hertz\nLead,Lead I\nUnit,µV\n\n"
+for i in range(1, 5):
+    with open(os.path.join(ecgs, f"ecg_2023-01-0{i}.csv"), "w", encoding="utf-8") as f:
+        f.write(head.format(i) + "".join(f"{10000 * i + j}e296\n" for j in range(200_000)))
+files = reg.files_in(d)
+before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+waves = reg.in_child("server.importers:read", None, files, False)["data"]["watch"]["ecg_waves"]
+grew = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
+shutil.rmtree(d)
+assert len(waves) == 4, len(waves)
+packed = sum(len(json.dumps(w)) for w in waves.values())
+assert packed < 20_000_000, packed
+assert all(type(v) is float for v in ecg.waveform(next(iter(waves.values())))["samples"][:10])
+_, w = ecg.from_csv(head.replace("µV", "mV").format(5) + "1e306\n2\n")
+assert w["samples"] == [2000], w["samples"]
+print(grew // 1024)
+"""
+        src = os.path.join(FIXTURES, "importers", "apple-health", "ecg")
+        r = subprocess.run([sys.executable, "-I", "-c", script, ROOT, src], capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertLess(int(r.stdout.split()[-1]), 100, "MB this process grew by")
 
 
 class SanguityImporter(unittest.TestCase):
@@ -415,6 +570,40 @@ class Common(unittest.TestCase):
                             self.assertEqual(got, ", ".join([name] + rest))
                         else:
                             self.assertTrue(got.endswith("…") and name.startswith(got[:-1].rstrip(", ")), got)
+
+
+class JsonBounded(unittest.TestCase):
+    """(#1186) every importer that reads a JSON file whole reads it through common.load_json, so what it would take of
+    the server's memory is estimated first, its text counted: 16 MB of "[]," as MyChart's test results, a Sanguity
+    data.json or an insurer's claims.json took 440 to 490 MB with no bound, and a FHIR bundle of one long string
+    holding an emoji eight times its size, which counting its punctuation alone read as nearly nothing."""
+
+    def test_each_refused_before_it_is_read(self):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import bounded
+        from server.importers import claims_bcbs, claims_uhc, epic_mychart, fhir, sanguity
+        lists = ', "pad": [' + "[]," * 5_600_000 + "[]]}"   # in the file it pads, after what it's recognised by
+        cases = [(epic_mychart, os.path.join("importers", "epic-mychart", "willowbrook-export"),
+                  "test-results/willowbrook_test_results_raw.json", lists),
+                 (sanguity, os.path.join("importers", "sanguity", "export"), "data.json", lists),
+                 (claims_bcbs, os.path.join("importers", "bcbs", "member-export"), "claims.json", lists),
+                 (claims_uhc, os.path.join("importers", "uhc", "member-export"), "claims.json", lists),
+                 (fhir, None, "bundle.json", '{"resourceType": "Bundle", "x": "\U0001f600' + "a" * 70_000_000 + '"}')]
+        for mod, fixture, rel, body in cases:
+            with self.subTest(importer=mod.NAME), tempfile.TemporaryDirectory() as d:
+                if fixture:
+                    shutil.copytree(os.path.join(FIXTURES, fixture), d, dirs_exist_ok=True)
+                path = os.path.join(d, *rel.split("/"))
+                if body is lists:
+                    with open(path, encoding="utf-8-sig") as f:
+                        body = f.read().rstrip()[:-1] + lists
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(body)
+                files = reg.files_in(d)
+                r = bounded.run(mod.parse, files, seconds=60, memory_mb=300)
+                self.assertFalse(r.ok, r)
+                self.assertIn(f"TooLarge: {rel} would take more of the server's memory to read than a health record does",
+                              r.why)
 
 
 class BuildUnchanged(unittest.TestCase):

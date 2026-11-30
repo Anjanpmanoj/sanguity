@@ -8,7 +8,8 @@ groups both by medication and lays each one out as what the records say, in orde
 
   {"name": what it's shown as (the newest listing's title),
    "key": the grouping key (the drug's leading words, before any strength: "tacrolimus" for "Tacrolimus 1 mg
-          capsule" and "TACROLIMUS 0.5MG CAP"),
+          capsule" and "TACROLIMUS 0.5MG CAP"; #1191: "vitamin b12" apart from "vitamin b6", a combination's
+          ingredients each, "amlodipine-benazepril" apart from "amlodipine"; med_key()),
    "rxnorm": [the RxNorm codes its listings carry],
    "spans": [{"from": YYYY-MM-DD, "to": YYYY-MM-DD | null, "open": the records give no end, "stopped": a listing
               says it was stopped (a status like Stopped, Completed or Discontinued, or an end date),
@@ -29,7 +30,8 @@ How listings become spans, as plainly as the records allow:
 
 A rename (edits.py) groups a record as it's shown: under its new name's key it joins a medication of that name, or
 leaves one it shared a key with. What hangs on a medication's key goes with it (#954, follow(), in the rename's own
-transaction): its reminders (med_reminders.py), its doses (med_log.py) and the side effects linked to it by name
+transaction): its reminders (med_reminders.py), its doses (med_log.py), the person's changes to it (med_entries:
+Stopped taking, Edit's, Hide; #1191, hidden or not) and the side effects linked to it by name
 (journal.py) go to the medication its newest record is in now (its newest listing, which names it, else its newest
 fill), and undoing the rename puts back what it moved (back()). A source's rename is the same (#960): a listing or a
 fill its source sends again under another name, updated in place (an upload's, preview.change; a pull's,
@@ -41,14 +43,25 @@ Nothing here judges a dose, a gap or an overlap; the page shows the spans and th
 fills are matched to a medication by the same key and never stretch or start a span. Hidden events (edits.py) are
 left out. records._assemble adds the result as "medications", only when the profile has medication records.
 """
-import json, re
+import json, math, re
 
 MED_KINDS = ("med", "rx")
 STOPPED = {"stopped", "completed", "discontinued", "inactive", "ended", "cancelled", "canceled", "aborted",
            "entered in error", "not taken", "held", "on hold", "suspended"}
-_STRENGTH = re.compile(r"[\d(\[]|\b(?:tab|tabs|tablet|tablets|cap|caps|capsule|capsules|oral|solution|injection|"
-                       r"suspension|cream|ointment|patch|inhaler|er|xr|sr|dr|hcl|hydrochloride|sodium|calcium|"
-                       r"potassium|mg|mcg|ml)\b", re.I)
+_FORM = (r"tab|tabs|tablet|tablets|cap|caps|capsule|capsules|oral|solution|injection|suspension|cream|ointment|patch|"
+         r"inhaler|er|xr|sr|dr|hcl|hydrochloride|sodium|calcium|potassium|mg|mcg|ml")
+_FORM_WORD = re.compile(rf"^(?:{_FORM}|meq|units?|iu|g)$")
+# (#1191) where the name's strength or form begins: a bracket, a number (not one that's part of a name: B12, D3, Q10,
+# Omega-3, 5-fluorouracil), or a form word
+_CUT = re.compile(rf"[(\[]|(?<![a-z\d-])\d(?!\d*-[a-z])|(?<=[a-z]{{2}})\d|\b(?:{_FORM})\b", re.I)
+# a later ingredient of a combination: after " / " or " + ", or a unit joined to it ("5 mg-benazepril 20 mg",
+# "325 MG/oxycodone 5 MG"): only a word with its own strength after it, and not a unit's denominator ("0.09 MG/ACTUAT",
+# "0.025 MG/HR", "50 mcg/dose", "100 mg/5 mL"), which is one medication's
+_DENOM = r"actuat\w*|hr|hrs|hours?|h|doses?|day|kg|puffs?|sprays?|inh\w*|ml|l|g|gm|grams?"
+_AND = re.compile(rf"\s[/+]\s|(?<![a-z])(?:mg|mcg|ml|meq|g|units?|iu|%)\s*[-/]\s*(?=(?!(?:{_DENOM})\b)[a-z][a-z\s-]*\d)", re.I)
+# (a number's word starts at its first digit: tried at each digit of a long run, it read the run again each time)
+_WORD = re.compile(r"(?<!\d)\d+-[a-z][a-z'-]*|[a-z][a-z'-]*\d*")
+_OLD_STRENGTH = re.compile(rf"[\d(\[]|\b(?:{_FORM})\b", re.I)
 
 
 def _day(t):
@@ -56,10 +69,46 @@ def _day(t):
     return t[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", t) else None
 
 
+def _head(text):
+    """The leading words of text before its strength or form, lower case, and where they end: ([word], index). A form
+    word it starts with is one of them (Potassium chloride, Sodium bicarbonate, Oral rehydration salts)."""
+    pos = 0
+    while (m := _CUT.search(text, pos)) is not None:
+        if m.group(0)[0].isalpha() and not _words(text[:m.start()]):
+            pos = m.end()
+            continue
+        return _words(text[:m.start()]), m.start()
+    return _words(text), len(text)
+
+
+def _words(text):
+    return [w if w[-1].isdigit() else w.rstrip("-'") for w in _WORD.findall(text.lower()) if w.strip("-'")]
+
+
 def med_key(name):
-    """The grouping key of a medication name: its leading words, lower case, before any strength or form."""
+    """The grouping key of a medication name: its leading words, lower case, before any strength or form (B12, D3 and
+    the like kept: Vitamin B12 isn't Vitamin B6), and a combination's each ingredient, joined by "-" in order
+    (amlodipine-benazepril for "Amlodipine 5 mg-benazepril 20 mg" and "Amlodipine-benazepril 5-20 mg": not
+    Amlodipine's) (#1191)."""
     name = " ".join(str(name or "").split())
-    m = _STRENGTH.search(name)
+    first, cut = _head(name)
+    if not first:
+        return name.lower()
+    parts = [" ".join(first)]
+    for seg in _AND.split(name[cut:])[1:]:
+        w = _head(seg)[0]
+        if any(not _FORM_WORD.match(x) for x in w):
+            parts.append(" ".join(w))
+    parts = [p for x in parts for p in (x.split("-") if re.fullmatch(r"[a-z]{4,}-[a-z]{4,}", x) else [x])]
+    key = "-".join(sorted(parts)) if len(parts) > 1 else parts[0]
+    return re.sub(r"\b([a-z])-(\d)", r"\1\2", key)
+
+
+def _old_key(name):
+    """The grouping key before #1191, which cut at any digit and keyed a name starting with a form word by the whole
+    of it: what saved marks were kept by then (rekey_old())."""
+    name = " ".join(str(name or "").split())
+    m = _OLD_STRENGTH.search(name)
     head = (name[:m.start()] if m else name).strip(" ,;:-/").lower()
     words = re.findall(r"[a-z][a-z'-]*", head)
     return " ".join(words) or " ".join(name.lower().split())
@@ -81,18 +130,22 @@ def _stopped(status):
     return status.lower() in STOPPED
 
 
+# tried where a run of digits starts, not at each of its digits, and of at most 4 (#1186): int() refuses past 4,300
+SUPPLY = re.compile(r"(?<!\d)(\d{1,4})-day supply")
+
+
 def _supply(d, e):
     for k in ("daysSupply", "supply"):
         v = d.get(k)
-        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < math.inf:   # not 1e999, read as inf
             return v
-        if isinstance(v, str) and v.strip().isdigit():
+        if isinstance(v, str) and (v := v.strip()).isascii() and v.isdigit() and len(v) <= 4:   # not "²", nor 5,000 digits
             return int(v)
-    m = re.search(r"(\d+)-day supply", str(e.get("sub") or ""))
+    m = SUPPLY.search(str(e.get("sub") or ""))
     return int(m.group(1)) if m else None
 
 
-def history(data):
+def history(data, keyed=None):
     """The profile's medications as spans, changes and fills (see above), sorted by name. data: the assembled records."""
     details, groups = data.get("details") or {}, {}
     for e in data.get("events") or []:
@@ -103,7 +156,7 @@ def history(data):
             continue
         d = details.get(str(e.get("id")))
         d = d if isinstance(d, dict) else {}
-        g = groups.setdefault(med_key(title), {"listings": [], "fills": []})
+        g = groups.setdefault((keyed or med_key)(title), {"listings": [], "fills": []})
         if e["k"] == "rx":
             g["fills"].append({"t": day, "id": e.get("id"), "title": title,
                                "pharmacy": _text(d.get("provider") or d.get("pharmacy")) or None, "supply": _supply(d, e)})
@@ -173,16 +226,21 @@ def _lay_out(key, g):
 
 # ---------------------------------------------------------------- what follows a medication through a rename (#954)
 
-def of_records(db, pid):
-    """The profile's medications as its records have them now (records.served: corrections applied). Inside a
-    transaction they're put together afresh (records.assemble), never kept: served() keeps what it puts together by
+def of_records(db, pid, hidden=True):
+    """The profile's medications as its records have them now (records.served: corrections applied), those hidden by
+    hand among them (#1191: what hangs on one follows it through a rename too), unless hidden is False (DATA's). Inside
+    a transaction they're put together afresh (records.assemble), never kept: served() keeps what it puts together by
     the records' revision, and a transaction rolled back gives that revision to the next change, which would be
     served what was rolled back."""
     from . import records
     if db.in_transaction:
-        return (records.assemble(db, pid) or {}).get("medications") or []
-    body = records.served(db, pid)
-    return (json.loads(body).get("medications") or []) if body else []
+        data = records.assemble(db, pid) or {}
+    else:
+        body = records.served(db, pid)
+        data = json.loads(body) if body else {}
+    if not hidden or not data.get("hiddenMeds"):
+        return data.get("medications") or []
+    return with_entries(history(data), [{**r, "hidden": False} for r in listing(db, pid)])[0]
 
 
 def renames(pairs):
@@ -202,9 +260,9 @@ def _newest(m):
 def follow(db, pid, before, gone_only=False):
     """(#954) After a rename (or its undoing, gone_only: only medications no longer there), what hung on each
     medication of before (of_records() then) whose newest record is now in another goes with it to that one: its
-    reminders and doses (by key) and the side effects linked to it (by name, given the other's name). Call inside the
-    transaction that changed the records. -> what it moved, for back(): {"reminders" | "doses": [[id, from key, to
-    key]], "journal": [[id, from name, to name]]}"""
+    reminders, doses and the person's changes to it (#1191, med_entries) by key, and the side effects linked to it (by
+    name, given the other's name). Call inside the transaction that changed the records. -> what it moved, for back():
+    {"reminders" | "doses" | "entries": [[id, from key, to key]], "journal": [[id, from name, to name]]}"""
     after = of_records(db, pid)
     where, now = {}, {m["key"] for m in after}
     for m in after:
@@ -220,7 +278,8 @@ def follow(db, pid, before, gone_only=False):
     return _move(db, pid, to) if to else {}
 
 
-def _move(db, pid, to):
+def _move(db, pid, to, names=True):
+    """What hangs on each key of to goes to to[key]["key"]; names: the side effects linked by name too."""
     from . import crypto, journal, med_log, med_reminders, records
     out = {"reminders": [], "doses": [], "journal": []}
     for table, field, enc in (("med_reminders", "reminders", med_reminders._enc), ("med_doses", "doses", med_log._enc)):
@@ -229,16 +288,67 @@ def _move(db, pid, to):
             if b.get("med") in to:
                 out[field].append([r["id"], b["med"], to[b["med"]]["key"]])
                 db.execute(f"UPDATE {table} SET body=? WHERE id=?", (enc({**b, "med": to[b["med"]]["key"]}), r["id"]))
-    for r in db.execute("SELECT id, body FROM journal WHERE profile_id=?", (pid,)).fetchall():
+    for r in db.execute("SELECT id, body FROM journal WHERE profile_id=?", (pid,)).fetchall() if names else ():
         b = json.loads(crypto.dec(r["body"]))
         k = med_key(b["med"]) if b.get("med") else None
         if k in to and b["med"] != to[k]["name"]:
             out["journal"].append([r["id"], b["med"], to[k]["name"]])
             db.execute("UPDATE journal SET body=? WHERE id=?", (journal._enc({**b, "med": to[k]["name"]}), r["id"]))
+    # (#1191) the person's changes to it (Stopped taking, Started again, Edit's, Hide): with it, unless the one it goes
+    # to has changes of its own, which are kept
+    rows = [(r, b) for r, b in _rows(db, pid) if not b.get("own")]
+    taken = {b.get("key") for _, b in rows if b.get("key") not in to}
+    out["entries"] = []
+    for r, b in rows:
+        k = b.get("key")
+        if k in to and to[k]["key"] not in taken:
+            taken.add(to[k]["key"])
+            out["entries"].append([r["id"], k, to[k]["key"]])
+            db.execute("UPDATE med_entries SET body=? WHERE id=?", (_enc({**b, "key": to[k]["key"]}), r["id"]))
     out = {k: v for k, v in out.items() if v}
     if out:
         records._bump(db, pid)
     return out
+
+
+OLD_KEYS = "med_keys_1191"   # meta: "done" once rekey_old has run (absent: an install from before #1191, or a new one)
+
+
+def rekeyed(data):
+    """(#1191) {a key from before #1191 (_old_key): the key of the medication its newest record is in now}, for the
+    keys no medication of data (records) has now: what a mark saved by one is kept by now."""
+    new = history(data)
+    keys, where = {m["key"] for m in new}, {}
+    for m in new:
+        for i in [i for sp in m["spans"] for i in sp["ids"]] + [f["id"] for f in m["fills"]]:
+            where[i] = m["key"]
+    return {m["key"]: where[_newest(m)] for m in history(data, _old_key)
+            if m["key"] not in keys and where.get(_newest(m)) not in (None, m["key"])}
+
+
+def rekey_old(db):
+    """(#1191) Once, at start-up: what's kept by a medication's key from before #1191 (reminders, doses, the person's
+    changes), keyed as the medication is now (rekeyed(): Vitamin B12 and B6 were one key then). The side effects are
+    linked by name, so they need nothing. Profile by profile; one that fails is left as it is, named in the install
+    log, and the mark kept for the next start. -> how many profiles changed"""
+    from . import db as dbm, records
+    if dbm.meta_get(db, OLD_KEYS) == "done":
+        return 0
+    n, left = 0, False
+    pids = {r[0] for t in ("med_reminders", "med_doses", "med_entries") for r in db.execute(f"SELECT DISTINCT profile_id FROM {t}")}
+    for pid in sorted(pids):
+        try:
+            with dbm.transaction(db):
+                to = rekeyed(records.assemble(db, pid) or {})
+                if to and _move(db, pid, {k: {"key": v} for k, v in to.items()}, names=False):
+                    n += 1
+        except Exception as x:   # noqa: BLE001 - one profile's failure leaves the others keyed
+            left = True
+            print(f"Couldn't key profile {pid}'s medication marks as medications are grouped now ({type(x).__name__}); "
+                  "tried again at the next start.", flush=True)
+    if not left:
+        dbm.meta_set(db, OLD_KEYS, "done")
+    return n
 
 
 def merged(a, b):
@@ -268,6 +378,13 @@ def back(db, pid, moved):
             if b and b.get("med") == t:
                 db.execute(f"UPDATE {table} SET body=? WHERE id=?", (enc({**b, "med": frm}), i))
                 n += 1
+    keys = {b.get("key") for _, b in _rows(db, pid)}
+    for i, frm, t in (moved or {}).get("entries") or []:   # (#1191) unless another change has its key now
+        b = get(db, pid, i)
+        if b and not b.get("own") and b.get("key") == t and frm not in keys:
+            db.execute("UPDATE med_entries SET body=? WHERE id=?", (_enc({**b, "key": frm}), i))
+            keys.add(frm)
+            n += 1
     if n:
         records._bump(db, pid)
     return n
@@ -289,7 +406,9 @@ def back(db, pid, moved):
 # in their own words or none: its stop, reason and status (Stopped) as a change's or an own entry's fields, so it leaves
 # Current and its schedule ends there (med_reminders.ends: Today, the calendar feed, notifications). Started again
 # adds a period after it, "again": [{from, to ("" while taken), reason}], each a span after the medication's own, the
-# history before kept; stopping it again ends the latest. Both are kept by the medication's key, as every change is, so
+# history before kept; stopping it again ends the latest. A stop stays on the listing it was made on (#1191): records
+# that list the medication again after its day are a new time it's taken, and stopping that one adds a period from
+# where it began, ended that day. Both are kept by the medication's key, as every change is, so
 # a later pull or re-import keeps them; Undo puts back the stop, reason, status and again they had (put_taking()).
 # records._assemble adds both (assembled()): an own entry as a medication of one span with "own" (its row), one changed
 # with "change" (its row) and "listed" (what the records say: the fields, and the spans as they were). A change whose
@@ -373,8 +492,7 @@ def listing(db, pid):
     """The profile's own entries and changes, oldest first: {id, key, own, each field it has, hidden?, by, at, changed,
     changed_by} (an export's "medEntries")."""
     return [{"id": r["id"], "key": b.get("key"), "own": bool(b.get("own")), **{k: b[k] for k in FIELDS if k in b},
-             **({"hidden": True} if b.get("hidden") else {}), **({"again": b["again"]} if b.get("again") else {}),
-             "by": r["created_name"], "at": r["created"],
+             **({"hidden": True} if b.get("hidden") else {}), **({"again": b["again"]} if b.get("again") else {}),             "by": r["created_name"], "at": r["created"],
              "changed": r["changed"], "changed_by": r["changed_name"]} for r, b in _rows(db, pid)]
 
 
@@ -405,9 +523,19 @@ def _own_med(row):
             **{k: f[k] for k in ("route", "note") if f[k]}}
 
 
+def _stopped_on(spans, day):
+    """(#1191) The listing a stop was made on: the latest span starting on or before its day (the first when none
+    does), the latest without one."""
+    if not day:
+        return spans[-1]
+    return next((s for s in reversed(spans) if s["from"] <= day), spans[0])
+
+
 def apply(m, row):
     """Medication m (history()'s) with a change (listing()'s row) over it, "change" the row and "listed" what the
-    records say. Its latest listing takes the strength, dose, status, prescriber and stop; its first the start."""
+    records say. Its latest listing takes the strength, dose and prescriber (a pull keeps them); the one it stopped on
+    (#1191: the latest dated on or before the stop day) the stop, status and reason; its first the start. A listing the
+    records date after the stop keeps what they say: prescribed again, a new time it's taken, not stopped on its day."""
     ch = {k: row[k] for k in FIELDS if k in row}
     was = listed(m)
     m["listed"] = {**was, "spans": json.loads(json.dumps(m["spans"]))}
@@ -419,22 +547,24 @@ def apply(m, row):
         spans.append(_span({"start": ch.get("start") or m["start"]}, m["name"]))   # fills alone: a span of its own
     if spans:
         first, last = spans[0], spans[-1]
+        at = _stopped_on(spans, ch.get("stop"))
         if "name" in ch or "strength" in ch:
             last["title"] = " ".join(x for x in (m["name"], ch.get("strength")) if x)
-        for k in ("dose", "status", "prescriber"):
+        for k, span in (("dose", last), ("status", at), ("prescriber", last)):
             if k in ch:
-                last[k] = ch[k] or (None if k == "prescriber" else "")
+                span[k] = ch[k] or (None if k == "prescriber" else "")
         if ch.get("reason"):
-            last["reason"] = ch["reason"]
+            at["reason"] = ch["reason"]
         if ch.get("start"):
             first["from"] = min(ch["start"], first["to"]) if first["to"] else ch["start"]
         stop = ch["stop"] if "stop" in ch else was["stop"]
         if ch.get("stop"):
-            last.update(to=max(ch["stop"], last["from"]), open=False, stopped=True)
+            at.update(to=max(ch["stop"], at["from"]), open=False, stopped=True)
         elif not stop and _stopped(ch.get("status") or ""):
-            last.update(to=last["to"] or last["from"], open=False, stopped=True)
+            at.update(to=at["to"] or at["from"], open=False, stopped=True)
         elif not stop and ("stop" in ch or ch.get("status")):   # its stop taken away, or a status that isn't: taken still
-            last.update(to=None, open=True, stopped=False)
+            nxt = spans[spans.index(at) + 1]["from"] if at is not spans[-1] else None
+            at.update(to=nxt, open=nxt is None, stopped=False)
         m["start"] = min([s["from"] for s in spans] + [f["t"] for f in m.get("fills") or []])
         m["stop"] = last["to"] if last["stopped"] else None
     m.update({k: ch[k] for k in ("route", "note") if ch.get(k)})
@@ -442,17 +572,28 @@ def apply(m, row):
 
 
 def again(m, periods):
-    """(#1161) Medication m with the periods it was started again in after it stopped, each a span after its own (the
-    latest one's title and dose; "again": true; its reason when it stopped again), its stop the latest one's."""
+    """(#1161) Medication m with the periods it was started again in after it stopped, each a span in its place (the
+    title and dose of the span before it; "again": true; its reason when it stopped again), its stop the latest
+    span's. A listing of the records that starts within a period is taken in it (#1191: listed again while it was
+    taken again, or the listing a later stop was made on): it ends where the period ends, and one starting on the
+    period's first day stands for it."""
     spans = m.get("spans") or []
     if not spans or not periods:
         return m
     for a in periods:
-        last, to = spans[-1], a.get("to") or None
-        spans.append({"from": a["from"], "to": to, "open": to is None, "stopped": bool(to), "dose": last.get("dose") or "",
-                      "title": last.get("title") or m.get("name") or "", "status": "Stopped" if to else "",
-                      "prescriber": last.get("prescriber"), "sources": [], "ids": [], "rxnorm": None, "again": True,
-                      **({"reason": a["reason"]} if to and a.get("reason") else {})})
+        to = a.get("to") or None
+        inside = [s for s in spans if not s.get("again") and s["from"] >= a["from"] and (to is None or s["from"] <= to)]
+        for s in inside:
+            if to and (s["to"] is None or s["to"] > to or s is inside[-1]):
+                s.update(to=to, open=False, stopped=True, status="Stopped", **({"reason": a["reason"]} if a.get("reason") else {}))
+        if any(s["from"] == a["from"] for s in inside):
+            continue
+        i = next((i for i, s in enumerate(spans) if s["from"] > a["from"]), len(spans))
+        before = spans[i - 1] if i else spans[0]
+        spans.insert(i, {"from": a["from"], "to": to, "open": to is None, "stopped": bool(to), "dose": before.get("dose") or "",
+                         "title": before.get("title") or m.get("name") or "", "status": "Stopped" if to else "",
+                         "prescriber": before.get("prescriber"), "sources": [], "ids": [], "rxnorm": None, "again": True,
+                         **({"reason": a["reason"]} if to and a.get("reason") else {})})
     m["stop"] = spans[-1]["to"] if spans[-1]["stopped"] else None
     return m
 
@@ -509,16 +650,18 @@ def _drop(db, pid, eid):
     records._bump(db, pid)
 
 
-def add_own(db, pid, who, fields, key=None):
-    """A new own entry (check()'d fields). key: the one it had, its removal undone (when no entry has it now). Call
-    inside a transaction. -> its id"""
+def add_own(db, pid, who, fields, key=None, again=()):
+    """A new own entry (check()'d fields). key: the one it had, its removal undone (when no entry has it now), with
+    again: the times it was started again (check_again()'d, #1191), so it's back as it was. Call inside a transaction.
+    -> its id"""
     import secrets
     if key is not None:
         if not (isinstance(key, str) and _OWN_KEY.match(key)):
             raise EntryError("That isn't an entry of your own to put back.")
         if any(b.get("key") == key for _, b in _rows(db, pid)):
             raise EntryError("That entry is here already.")
-    return _save(db, pid, who, {"key": key or OWN + secrets.token_hex(8), "own": True, **fields})
+    return _save(db, pid, who, {"key": key or OWN + secrets.token_hex(8), "own": True, **fields,
+                                **({"again": list(again)} if key is not None and again else {})})
 
 
 def change_own(db, pid, who, eid, fields):
@@ -634,7 +777,7 @@ def _taking(body):
 
 
 def _med_now(db, pid, key):
-    m = next((x for x in of_records(db, pid) if x.get("key") == key), None)
+    m = next((x for x in of_records(db, pid, hidden=False) if x.get("key") == key), None)
     if m is None:
         raise LookupError(key)
     return m
@@ -679,8 +822,13 @@ def mark_stopped(db, pid, who, key, day, reason=""):
         raise LookupError(key)
     before = _taking(body)
     body = dict(body or {"key": key})
-    if body.get("again"):
+    if body.get("again") and not body["again"][-1]["to"]:
         body["again"] = [*body["again"][:-1], {**body["again"][-1], "to": day, "reason": reason}]
+    elif body.get("stop") or body.get("again"):   # (#1191) stopped before, and the records list it again since: the
+        # time it's taken since then ends, the stop before kept on the listing it was made on
+        if len(body.get("again") or []) >= AGAIN_MAX:
+            raise EntryError("It has been stopped and started again too many times to keep another.")
+        body["again"] = [*(body.get("again") or []), {"from": periods(m)[-1][0], "to": day, "reason": reason}]
     else:
         body.update(stop=day, status="Stopped", reason=reason)
         if not reason and not body.get("own"):

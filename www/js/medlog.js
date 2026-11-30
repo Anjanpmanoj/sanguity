@@ -206,6 +206,7 @@ async function doseSend(path, opts, msg, after) {
   let r, j;
   try { r = await api(`profiles/${PROFILE.id}/medications/doses${path}`, opts); j = await r.json().catch(() => ({})); }
   catch (err) { sayIn(msg, "Couldn't reach the server: " + err.message, true); return; }
+  if (r.status === 409 && after.row) return doseNewDay();   // (#1206) logged on a day's list after it ended
   if (!r.ok) { sayIn(msg, typeof j.detail === "string" ? j.detail : `Couldn't save the dose (${r.status}).`, true); return; }
   storePut("doses", j);
   if (after.med) medAgain(MEDS.find(x => x.key === after.med));
@@ -227,6 +228,18 @@ async function doseSend(path, opts, msg, after) {
    its one button and Taken late and Skipped under its ⋯ (one with doses logged wraps them under its name, as the
    Medications tab's do: .logged, #468); and only that many rows, from the latest scheduled time that has come (the
    first while none has), the number left out in the card's data-more (the Overview links to the rest) */
+/* (#1206) the day today's doses were drawn for: when the person's day changes (their midnight passed with the page
+   open, or it's brought back the next morning) they're drawn again, for the new day; and a tap on a list drawn for a
+   day that's over logs nothing (doseNewDay: drawn again, said) */
+let DOSE_DAY = null;
+function doseNewDay(quiet) {
+  DOSE_DAY = null;
+  storeChanged("medications");
+  if (!quiet) toast("It's a new day: today's doses are shown again, and nothing was logged. Log a dose from the day before on its medication's page.");
+}
+const doseDayCheck = () => { if (DOSE_DAY && zToday() !== DOSE_DAY) doseNewDay(true); };
+setInterval(doseDayCheck, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) doseDayCheck(); });
 const DOSE_NTH = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 function todayDoses({id = "ovDoses", head = el("h3", {text: "Today's medication doses"}), few = 0} = {}) {
   const write = canEdit(), today = zToday();
@@ -236,10 +249,18 @@ function todayDoses({id = "ovDoses", head = el("h3", {text: "Today's medication 
   const msg = el("p", {class: "hint edit-msg", role: "status"});
   // offline (offline.js: the kept copy, read-only) the buttons stay, each saying why it does nothing, as Add's Log a dose does
   const away = typeof OFFLINE !== "undefined" && OFFLINE.on, off = away ? {"aria-disabled": "true", "data-tip": "Needs the server: you're offline"} : {};
-  const now = () => `${today}T${doseHM({ts: Date.now()})}`;
-  // s: the scheduled dose ({at, amount, unit}) or null; row: its row's data-dose-row, where focus goes once it's logged
-  const log = (m, status, s, row, what) => away || doseSend("", {method: "POST", body: JSON.stringify({med: m.key, t: now(), status, slot: s ? s.at : null, note: "",
-    amount: s ? s.amount ?? null : null, unit: s ? s.unit || "" : ""})}, msg, {row, say: `${DOSE_LABEL[status]}: ${what}`});
+  DOSE_DAY = today;
+  // s: the scheduled dose ({at, amount, unit}) or null; row: its row's data-dose-row, where focus goes once it's logged.
+  // (#1206) the time is the tap's, its day and its time read from one instant; a tap on a day's list after that day
+  // ended (the page left open past midnight) logs nothing: the list is drawn again for the new day, and the server
+  // refuses one whose day isn't the list's (day) too
+  const log = (m, status, s, row, what) => {
+    if (away) return;
+    const at = Date.now(), t = `${isoDay(at)}T${doseHM({ts: at})}`;
+    if (t.slice(0, 10) !== today) return doseNewDay();
+    doseSend("", {method: "POST", body: JSON.stringify({med: m.key, t, day: today, status, slot: s ? s.at : null, note: "",
+      amount: s ? s.amount ?? null : null, unit: s ? s.unit || "" : ""})}, msg, {row, say: `${DOSE_LABEL[status]}: ${what}`});
+  };
   const btn = (st, t, m, s, row, what) => el("button", {class: "btn small", type: "button", text: t, "aria-label": `${t}: ${what}`, ...off, onclick: () => log(m, st, s, row, what)});
   const quick = (m, s, row, what) => el("span", {class: "dose-quick", role: "group", "aria-label": `Log ${what}`},
     ...(few ? [btn("taken", "Taken", m, s, row, what), doseMore(what, off, st => log(m, st, s, row, what))] : DOSE_ST.map(([st, t]) => btn(st, t, m, s, row, what))));
@@ -276,7 +297,7 @@ function todayDoses({id = "ovDoses", head = el("h3", {text: "Today's medication 
   rows.sort((a, b) => (a[0] > b[0]) - (a[0] < b[0]));
   let from = 0, n = rows.length;
   if (few && rows.length > few) {
-    const hm = now().slice(11), came = rows.filter(r => r[0].length === 5 && r[0] <= hm).at(-1);
+    const hm = doseHM({ts: Date.now()}), came = rows.filter(r => r[0].length === 5 && r[0] <= hm).at(-1);
     from = Math.min(came ? rows.findIndex(r => r[0] === came[0]) : 0, rows.length - few); n = few;
   }
   return el("div", {class: "card", id, "data-more": rows.length - n || null}, head,

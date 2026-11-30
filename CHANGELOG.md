@@ -205,6 +205,9 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
 - A GitHub release's notes are the app's overview (`docs/release-notes/X.Y.Z.md`) and the upgrade notes, with a link to
   this changelog for every change, checked in CI to fit GitHub's 125,000 characters (#1179). The release is made as a
   draft before the images are pushed, and published after them, so a failure can't leave images without a release.
+- 0.2.0 is the first public beta, and says so in words, not in its version: the GitHub release's title ("Sanguity 0.2.0
+  (beta)"), a "What beta means" in the release notes and the README, and a small "beta" tag beside the version in the
+  footer and on About, all from one setting (`STAGE` in server/general.py) (#1196).
 
 ### Changed
 - The emergency card is your own (#1162): nothing goes on it by itself; its editor suggests from the records (allergies, medications with their dose, conditions, blood type, care team, insurance, key documents) and you add, reword, reorder and remove lines, with critical alerts in bold at the top, a full legal name and personal details, each section placed on the printed card (a full page or a folding wallet card), the lock screen or both, a note when the records have new suggestions, and an optional offline QR code of the card's text.
@@ -1179,7 +1182,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   the bottom sheet (#262). While a record's details load it shows their shape, and a row of the Timeline's list grows
   into the drawer (a View Transition, where the browser has them and motion isn't reduced). Another record still
   opens in it without closing it.
-
 - **One sidebar for Sources, Sharing, Settings, Account and Admin** (#266): the four copies of it are one component
   (`sidebar.js`). Every page's sidebar has its search, which shows the parts of any group that mention what's typed
   or says that none does, with a button to clear it; its groups under labels; the group's title as the page's
@@ -2592,7 +2594,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   out-of-pocket editor its Paid with, Paid the claim and Save, each failing with "You're offline. This needs the
   server." Offline they're off now, a button saying "Needs the server: you're offline" as its tip and a field as its
   title, and a press or a form's submit does nothing.
-
 - **An ⓘ stays open, with focus, when its tab is drawn again, and each is named and worded for its place** (#447): an
   ⓘ drawn by a tab got a new id each time, so on Medications, the Overview, What you paid and the Journal a window
   resized, a phone turned or a dose logged dropped focus to the page and closed the words it had open. Its id now
@@ -4000,7 +4001,6 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   the restore can't write gets a plain message, nothing changed, not a Python traceback. Check a backup's rows table
   says the live data has changed since only when a count differs. The README names every Settings page with its part
   (Settings → Install → Backups, → You → Sign-in and security, → This person → About this person, and so on).
-
 - **A newcomer's first steps: setup and the guide** (#1103): setup says the code is also in `setup-code.txt` in the
   data folder (TrueNAS, or run from source); the guide's first records step says where an export comes from (MyChart,
   Apple Health's Export All Health Data, Blue Button), and shows an upload left at its review again after a reload, as
@@ -4172,8 +4172,209 @@ The first release: an overview of the app is in [docs/release-notes/0.2.0.md](do
   server has restarted. New values are still tried, then kept once healthy. `#gen-restart` and the palette's words
   find each setting in its new place. The README, docs and deploy templates name each place as it is now (and no
   longer say to set in `.env` what's set in the app); a test fails when one names a place that doesn't exist.
+
 ### Removed
 - The old single shared login (`auth/htpasswd`): sign-in is by account.
+
+### Fixed
+- Costs: two payments of the same amount to the same payee a few days apart are counted as one only with evidence
+  they're the same payment (typed in and from a file or records, the same day, or the same reference), paired one to
+  one; otherwise both count, and the payment's editor offers "Same payment" (#1193).
+- Costs: a bill with no claim (self-pay, "no claim yet", or its claim's import undone) leaves the Summary's Not yet
+  paid once its payment is typed in or uploaded, matched to the bill by provider, amount and date (#1193).
+- Saving a journal entry from a page that read it before it was changed elsewhere no longer deletes the photos added since, or takes them off their spots (#1206): the save is refused (409), saying so, with Load it again, which keeps all that was typed (a photo sent from the refused form too) and any photo added since.
+- An emergency contact added, moved or removed on About this person is no longer lost to a change made from a page that read the contacts before (#1206): the change is refused (409), saying so, and the contacts are shown again as saved, a contact being typed kept.
+- A double tap or double click on Save, Taken, Add or Enter pressed again no longer adds the entry twice (#1206: a schedule line, a dose, a bill, an insurance plan, your own medication, a follow-up, a journal entry, a family entry, a records request): the button is held while the change is on its way, on every page, and the server answers a create sent again with the same key, from the same sign-in, with the first one's reply, while the first is unanswered (the same typed again after it is answered is a new one).
+- Today's medication doses no longer log a dose a day early when the list was drawn before the person's midnight and tapped after it (#1206): the time is the tap's, day and time alike; a tap on a list whose day is over logs nothing and says so; and the list is drawn again when the day changes (the page left open, or brought back the next morning).
+- A blood type result is read only when its words say it plainly (#1192): "O Rh-positive" is O positive (it was read as O negative), and a result that says both Rh readings ("O POS, antibody screen NEG") or more than one ABO group is shown as reported, never guessed, under About this person and in the emergency card's suggestions.
+- The PDFs (the emergency card, the visit summary, the tax report) print a character their fonts lack as what it says (#1192): ⅓ is "1/3" (it printed "13"), μg "µg" (it printed "?g"), ㎍ "µg" (it printed "g"), ≠ "!=" (it printed "="), and "?" when nothing says it; the emergency card's editor says, before Download PDF, each character the printed card shows otherwise.
+- The emergency card is no longer saved over by a page that read it before it was changed elsewhere (#1192): Save is refused (409), saying so, with Load the saved card; and Download PDF reads the card again first, so a printed card's QR code is always of the card as it's saved.
+- A restore that keeps today's access no longer deletes every person's visit-summary questions draft: each is the
+  backup's, kept for everyone who may still see the profile (#1189).
+- `server.manage reencrypt` writes the watch receiver's secrets file again with the newest key, as the app's start
+  does, and no longer says older keys can be removed while the receiver's files still need one: it says how many do
+  and to restart the receiver first, whose start re-encrypts its cycle.json too (or that it can't tell, without the
+  receiver's folder); `setup new-key` says to restart the receiver as well (#1189).
+- Fix date on a hospital stay or visit whose start has a UTC offset and whose end has none (a FHIR stay still
+  admitted, a date-only end) no longer makes the profile's records fail to load: the end moves with the start, and an
+  edit that can't be applied is listed as not applied instead (#1190).
+- A Sanguity export uploaded again (or on its own profile's import page) no longer adds its records without source
+  keys (the setup build's, the demo's) a second time: they are found as already there, whatever import brought them (#1190).
+- A lab put under another test (Same test as…) on a profile kept in step with the setup build stays there after the
+  build is loaded again, and its Undo still splits it out (#1190).
+- Every text result of a test is kept from an import, not only its latest 50: older ones are no longer left out of
+  Labs with no word of it, nor counted as new when uploaded again (#1190).
+- A key-document mark stays on its document once the document is renamed, re-dated or moved to Documents, on records
+  without source keys (the setup build's, the demo's); one renamed or moved first can be marked (#1190).
+- A claim's HSA/FSA tag on Costs, a payment said to be for it and a bill lined up with it stay on the claim once it's
+  renamed or its date fixed, on records without source keys (#1190).
+- A payment counted once because it arrived two ways (typed in and in a payments file) is still counted once after
+  Export everything is loaded into a profile: an export says which import each payment came from (#1190).
+- Undo of removing your own medication brings back the times it was started again, so one taken now returns current, not stopped at its first stop (#1191).
+- Stopped taking stays on the day it was made when the records list the medication again later: the new prescription is current and its doses scheduled, not stopped on its own day with the old reason, and stopping it too keeps the first stop (#1191).
+- A medication of the records renamed (by you, or by its source updating it in place) keeps your changes to it, Stopped taking, Started again, Edit's and Hide among them, as it keeps its reminders and doses; undoing the rename puts them back (#1191).
+- Medications whose names differ only after a digit (Vitamin B12 and Vitamin B6), and a drug and its combination product (Amlodipine, Amlodipine-benazepril), are two medications, each current, no longer one with the other as an earlier dose; strengths of a name that starts with a form word (Potassium chloride ER 20 and 10 mEq) are one. Reminders, doses and your changes saved before are keyed as their medication is now, once at start-up and as an export from before is loaded (#1191).
+- Built-in HTTPS serves `/connect/return` (and the old `connect.html`) as nginx does: a connected source's sign-in
+  on an install reached at that listener came back to a "Not Found" (#1188).
+- A profile whose only records are payments (a payments spreadsheet uploaded, or payments typed in) opens again: the
+  records' span counts each payment's day, as it counts a bill's, and a span with no day at all ends today (#1199).
+- A payments spreadsheet with both signs is read by the file as a whole: the sign most amounts have is money paid
+  out and the others refunds (a budgeting app's export with one refund row no longer turns every payment into a
+  refund, nor adds an overlapping export's payments again); a bank's Debit and Credit, a budgeting app's Outflow and
+  Inflow, or a Transaction Type say it row by row. A blank or unknown Transaction Type (POS) goes by the file's
+  signs, a Yes/No Refund column isn't money in, and an HSA's Deposits (contributions) aren't refunds. The review says
+  how it read each file, and reads it the other way with one button (#1199).
+- Costs' tax-year report says the year's figures after a change to the payments or bills (a payment marked as two,
+  a bill saved), not the ones fetched before it, so its line always says what the zip holds (#1199).
+- A profile whose only records are a problem typed in, an upcoming appointment or a relative's family history opens
+  every records tab (it showed nothing, "Invalid time value"): its periods run from a problem's since date, or today,
+  to today, and the Timeline says what would be there instead of an empty chart (#1207).
+- The visit summary's medication log counts each medication's doses against its own schedule, your own and renamed ones too, named as the Medications tab names it, and counts a renamed one's doses once (#1200).
+- A follow-up marked done, or a records request received or closed, no longer drops out of reach: the Overview's
+  Follow-ups card lists them under Done (n), each opening its drawer to read, change, reopen or remove it, and the
+  search palette finds every follow-up and request; open follow-ups past the first four are listed too, where "2 more
+  noted" was words only (#1201).
+- A file holding only family history can be saved: its review counts and lists the relatives ("Mother · Type 2
+  diabetes mellitus") and its button adds them, where it showed nothing and a disabled "Nothing to add"; in a file
+  with other records, the review, the result, Import history and the Undo now say the family history it brings (#1201).
+- An Overview key-lab tile says a change as Labs > Latest and the lab panel do, to the places its results are printed
+  with: PSA 0.018 then 0.021 was "no change" on the tile and "↑ 0.003" on Latest, and 0.012 then 0.018 "↑ 0.01" (#1201).
+- Changing a journal entry with photos to a Mood no longer deletes its photos, and the spot whose only photo it was,
+  with no word: a mood has no photos, so the form says so as Mood is picked and the server keeps the entry as it was;
+  remove its photos and save first, or add the mood as an entry of its own (#1201).
+- The TrueNAS and CasaOS templates name image 0.2.0, the version released, not 0.1.0, which was never published;
+  `deploy/check.py`, which release.yml runs with the tag's version, fails when a template names another (#1195).
+- A child's growth percentiles are in the visit summary and share links on every Docker install again: the server
+  finds the page's growth tables where the released image (nginx's folder) and a checkout install (`/srv/www`) keep
+  them, not only beside `server/` (#1195).
+- On an install from a git checkout, "What is this test?" links show again: compose.yaml mounts `lab-test-pages.json`
+  for the app, where `/api/lab-test-pages` answered 500; `deploy/check.py` checks it mounts every file the server
+  reads that the released image copies (#1195).
+- The README's command for rebuilding the data after adding exports is `docker compose run --rm setup`: `... setup
+  rebuild` asked Docker for a program named `rebuild`. `deploy/check.py` checks every `docker compose run` the docs
+  and messages give runs a program, or the service's own command (#1195).
+- A release is published only once anyone can pull its image: release.yml's last job asks GHCR for an anonymous pull
+  and fails while the package is private; CONTRIBUTING.md's Making a release says it must be public (#1195).
+- The emergency card's editor no longer scrolls sideways on a phone with larger text: each line's box, move and Remove
+  buttons stay on the screen, the buttons under the box at 320 to 412 px (#1197).
+- Settings → Notifications: the topic's address wraps instead of running past a phone's screen, and so does any long
+  address, path or word elsewhere (#1197).
+- Dashboard → Key labs on a phone with larger text: each lab's name keeps its room, its count and ⋯ under it, instead of
+  a letter or two a line (#1197).
+- Placeholder text at 4.5:1 in both themes (it was the browser's grey, 3.49:1 in dark), and a medication schedule's
+  Amount and Unit labelled on the screen, not by their placeholders alone (#1197).
+- Forced colours: a selected option, the records tab shown and a pressed button keep the system's highlight while the
+  pointer is over them (their label was 1.1:1) (#1197).
+- A payment's "These are two payments" leaves focus on the editor's Save, not on the page (#1198).
+- Saving a Labs view leaves focus on the views picker, not on the page; a refused save keeps it in the form, with the name typed (#1198).
+- A records tab or view picked in the command palette from inside another tab (an Overview tile) puts focus on the
+  tab's link in the bar, where it can be seen, not on the page (#1198).
+- Turning off two-factor sign-in says so, with how many other devices it signed out (its reply now counts them), and
+  removing a passkey always says "Removed." (#1198).
+- Where you're signed in: each Sign out is named for its device, its address and when it was last active, and
+  signing one out says which (#1198).
+- Two-factor sign-in's recovery codes, with larger text, go to one column where two don't fit side by side; they
+  overlapped and ran past their box (#1204).
+- First-run setup's "Long enough" goes under the password's hint where it can't fit beside it; with larger text it ran
+  off the card and the page scrolled sideways (#1204).
+- Calendar feed: Done leaves focus on Get a new address, and Turn off my feed and an owner's Turn off in the feeds'
+  list on the next feed's Turn off or Create my calendar feed, not on the page (#1204).
+- Import history's category rules: Remove leaves focus on the next rule's Remove, else the heading once none is left,
+  not on the page (#1204).
+- Removing a passkey with no other device signed in and no calendar feed says "Removed." too, now checked (#1204, fixed
+  with #1198).
+- Costs: removing a plan year or a bill says "Removed the plan year from …" or "Removed the bill from …", and leaves
+  focus on the next bill's Remove or the card's Add button, not only "Saving…" with focus on the heading (#1204).
+
+### Security
+- A restore keeps today's access by profile, not by profile number: where today's profile N is another profile than
+  the backup's (made on another copy of the install, or a number given again by an older version), its members,
+  share links, calendar feeds, notifications and phone secret no longer go to the backup's profile N, which comes
+  back with nobody's access, and the restore names both (profiles carry their own identity, schema version 59, #1189).
+  A backup with no phone and watch data has the receiver set today's profile N's aside as it starts, not left for
+  the backup's profile N to read.
+- A browser two accounts have signed in from counts each account's wrong passwords apart: one person's sign-in
+  there no longer clears the count of guesses at the other's account (#1187).
+- A made-up username at sign-in ("2fa|1", "pw|name", "setup") can no longer hold up an account's code step, its
+  password checks or setup: every throttle key is built in one place, each step under its own name, with what was
+  typed escaped (#1187).
+- A sign-in with the provider passes the fresh check only while its ID token's auth_time is within the fresh-check
+  minutes: Log out, then Sign in with… on a browser the provider still knows no longer counts as having just
+  confirmed it's you (#1187).
+- Returns from the sign-in provider whose state matches nothing are no longer counted by its throttle, and a browser
+  that has signed in here before counts its own failures: made-up returns from behind a shared address can no longer
+  shut everyone at it out, with Sign in with OIDC only on too. Nor are they kept as failed sign-ins, nor a return
+  started in another browser counted: only what reached the provider is. A passkey's answer is counted the same way,
+  and the fresh check's passkey on its own account (#1187).
+- After a provider's sign-in with one factor, a passkey's tap alone keeps the provider's sign-in time: only a passkey
+  that verifies the person, or a code, counts as having just confirmed it's you. A provider sign-in without
+  `auth_time` never counts so, and Sign in with OIDC only goes on only for an admin with a code or a passkey, or once
+  the provider sends `auth_time`; until it does, an admin's last code or passkey can't be removed while it's on (#1187).
+- The gateway takes a host's name in one form for its permits, its blocks, the outbound proxy and the lookup: a name
+  with letters outside plain ASCII (a fullwidth letter or dot, a soft hyphen) is refused, so it can't reach a blocked
+  host or go around the proxy, and a trailing dot is dropped, so the block holds; an IPv4 address written as one number,
+  in hex or in octal is refused, and a public IPv6 address goes through the proxy like any other host (#1188).
+- The old addresses (`account.html`, `admin.html`) no longer send the browser wherever their `#` says: only to
+  the app's own pages and groups, so a link naming the install can't open someone else's page (#1188).
+- nginx's error log no longer writes a calendar feed's token (nor an upload's file name or a sign-in
+  code) to docker's logs when it refuses a request or can't reach the app: those locations keep no error log (#1188).
+- Sign out all other devices and removing a passkey make the person's notification topic new, as a password change
+  does, so a lost phone's ntfy app stops getting "a dose is due for <name>"; the reply and the page say so, to
+  subscribe again (#1194).
+- A follow-up's words or a records request's addressee, set to show in the calendar, show only in the feed of the
+  people who ticked it, each for their own feed, never in another member's (a viewer's Minimal feed included); a
+  save changes only the saver's own choice, one whose chooser can no longer view the profile ends, an owner can end
+  anyone's, and one ticked before is its author's while nobody else has changed it since (#1194).
+- An uploaded Apple Health export whose file isn't named export.xml (an iPhone in another language's, or a renamed one) is written again without sexual activity, and its cycle records while tracking is off, as an export.xml is, and one an older version kept is written so once at the first start after updating; only an .xml that is an Apple Health export is read through, so an upload of thousands of a portal's .xml files finishes quickly (#1205).
+- Export everything with "Include the cycle records too" left unticked hands out each uploaded Apple Health export without its cycle records and basal body temperature, and an uploaded Sanguity export without its cycle/cycle.json, and its README says so: an upload kept while tracking is on held them (#1205).
+- Turning cycle tracking off, or deleting what's kept, is carried on at the next start when a stop cut short its rewrite of the uploaded Apple Health exports, and a rewrite that fails (no room for the copy) is no longer passed over: the deletion isn't done until it is, the card says so and each start tries again; an upload whose rewrite fails isn't kept; done again at a start, it leaves alone what was uploaded or imported after it was asked (#1205).
+- A page left open no longer keeps showing the records once its sign-in has ended, whether idle sign-out ended it or
+  the sign-in's own length did (12 hours, 30 days with a second factor; so with idle sign-out off too): it clears what
+  it shows and goes to the sign-in page, and a page in use stays signed in. With something written there and not
+  saved, nothing is thrown away: the records and the form go out of sight, the text kept, and the page asks to sign in
+  again in another tab, then shows the form again to save it (or leaves without saving, if asked to). Someone else
+  signing in in the same browser doesn't bring the page back for them (#1202).
+- A few kilobytes of crafted spreadsheet, FHIR or MyChart text no longer stop the whole server while an import reads
+  them: every pattern the importers match text with runs in time linear in it (a spreadsheet's Date, Time and value
+  cells, a FHIR narrative and references, HTML tags, a unit's brackets, a lab report's lines), as do the FHIR export's
+  for a fill's supply and quantity and the medications list's, which reads it each time a profile's records are put
+  together, and a test times each one on crafted text (#1186).
+- A record titled with a long run of spaces no longer stops the whole server each time its profile's records are put
+  together: a title over 300 characters isn't matched as a billing description, chart activity or reminder, those
+  patterns are linear, and an import whose title, lab name or unit is over 4,096 characters is refused (#1186).
+- A 288-byte Apple Health export no longer takes gigabytes of the server's memory: a step, distance or active energy
+  record spanning more than 8 days is skipped, and the import's warnings say how many, instead of being split into
+  each of its days (one from the year 1 to 9998 was 3.6 million) (#1186).
+- A zip inside an uploaded zip (a MyChart export's visit records) is held to the same zip-bomb rule as the zip that
+  was sent, at most 512 MB of it is read, and its visit records, like a C-CDA upload's documents, are read one at a
+  time, each of at most 3,000,000 tags: a 40 KB export took 1 GB of the server's memory (#1186). What is read is
+  bounded too, however it was packed: a visit record at most 16 MB, a C-CDA's tree (CareSpace's CCD's too) refused
+  as it's built past about 320 MB, its text counted with its tags, a visit record's health system read from its
+  header's first 20,000 elements, and an upload's JSON (FHIR, CareSpace, MyChart, Sanguity's own, an insurer's
+  claims) refused before it's read when it would take more than about 512 MB, its text counted too (#1186).
+- An upload is read in a process of its own, not the server's: one crafted to take a long time or a great deal of
+  memory takes that process's, the server goes on answering everyone, and a file that needs more than 1.5 GB or 10
+  minutes is refused, saying "This file needs more time or memory to read than this server allows" (#1186). A
+  connected source's pull is read the same way, and so is an Apple Health export written again as it's uploaded
+  (without what isn't kept), which is left as it came when it needs more: an 88 KB zip took the server up by
+  810 MB, and a 1 MB one held every upload's finish for half a minute. Export everything's copy of one without its
+  cycle records is written there too, and cut where that process is refused (a 4 MB file took the server's peak
+  from 144 to 314 MB on each export); its time grows with the file (10 minutes and a second for each 100 KB), as it
+  runs while the download is read, and at most one such process and one rewrite run per account, so a slow download
+  never holds up that account's uploads. A tag or a record left out that runs past
+  8 MB is refused there too (a 1.4 MB zip took 770 MB).
+  What that process sends back is bounded too: an import holding any text over a million characters is refused,
+  as is one whose records come to more than 64 MB (an ECG recording's samples aside: each comes back on its own,
+  packed, and is kept packed in the server, so an export with thousands of recordings is read), and a JSON file's escaped characters are counted as
+  wide as they are (a 552 KB zip took the server up by 1.1 GB). An export written again holds only other uploads
+  to its own profile while it's written, not every account's.
+  A PDF's reader is stopped with the process that started it, rather than reading on without its 30-second limit.
+- A pharmacy fill whose supply was written as thousands of digits no longer makes its profile's records and FHIR
+  export fail until the import is undone: a supply of more than 4 digits isn't read (#1186). Nor does a number
+  written 1e999, which was kept as infinity: an import holding one is refused (#1186).
+- `tools/anonymise.py` keeps nothing inside the tags of a note or attached document that holds HTML or XML (#1203): attributes, comments and inline pictures went into the copy as they were (a record number, a birth date, an email in a link), and an XML document attached as base64 (a C-CDA in a FHIR bundle) is now replaced as a document; with `--keep-notes` such notes lose their comments and pictures and the report names them. A `data:` address in a field named `url` (a FHIR photo or attachment) is emptied too, and an XML link (`href`) is cleaned; a note with no Latin letter (numbers alone, Cyrillic, Greek, CJK) is no longer copied as it is.
+- `tools/anonymise.py` moves every date the same way, so its shift can't be read off the copy (#1203): dates in file and folder names and before a full stop (`Activity_20261128.csv`, "seen 20260914."), dates joined by underscores (`Nov_28_2026`, `2026_11_28`, `11_28_2026`), `28Nov2026`, dates after a full stop or inside a hyphenated name (`report.2026-11-28`, `lab-results-11-28-2026`), a date held as a JSON number under a date's key, Unix times under any key (an activity's `at` beside its moved day), a processing instruction's date and a DICOM UID; birth dates under keys of their own (`patientDob`, an XML `dob=`, a FHIR XML `birthDate`) are kept to the year while such fields with no date in them are cleaned as text, codes and values are no longer taken for Unix times, and numbers of seven digits or more before a full stop or comma are replaced. A date that runs on into a letter (`scan-2026-11-28T093012`, `report-2026-11-28a`) moves too, a year is never taken for an identifier at the head of a date, a birth field that holds a date and other words is cleaned as text, a birth date held as a JSON number (`19780623` or a Unix time) is kept to the year, later times in a JSON list move with the first, and more spellings move (`Visit-Summary-11.28.2026.csv`, `labs-20261128a`, `statement-Nov-2026`, `28/Nov/2026`, `28 Nov`). The guide says the shift hides exact dates from a casual reader only, and every report lists what no run can find, for you to look for in the copy.
+- `tools/anonymise.py` leaves the activity log out of a copy of Sanguity's own Export everything and replaces the export's account names (`by`, `changed_by`, `actor`), IP addresses, short member and group numbers, policyholders and the names of relatives and of records requests (every word of a name field, lowercase ones too), moves the times entries were written (`at`, `changed`), and reads the emergency card's name and lines in settings.json (#1203); a JSON list is no longer taken for a format it knows, and the guide says plainly what the tool doesn't promise.
 
 ### Upgrade notes
 

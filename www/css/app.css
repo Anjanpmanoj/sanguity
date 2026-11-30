@@ -80,7 +80,7 @@ svg.qr{display:block;width:min(100%,200px);height:auto;color-scheme:light;color:
 @media (max-width:640px),(pointer:coarse){ :is(.btn,.iconbtn),.btn:is(.small,.large){min-height:44px} .btn.quiet[aria-label]:is(*,.small):has(>svg.icon:only-child){min-width:44px} }
 @media (forced-colors:active){
   .btn:is(.primary,.danger){border-color:ButtonText}   /* a filled button keeps its edge (#202) */
-  :is(.btn,.iconbtn)[aria-pressed="true"]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight;box-shadow:none}
+  :is(.btn,.iconbtn)[aria-pressed="true"]:is(*,:hover){forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight;box-shadow:none}
 }
 /* ---- a field (#259): every text field, number, date, search box, select and textarea, the same look on every page:
    the raised surface, the field's edge (3:1 against what it's on, #202; red while it's invalid), the small corner and
@@ -176,10 +176,11 @@ button.toggle,label.toggle{--tone:var(--accent);position:relative;display:inline
   button.toggle,label.toggle{padding:0 var(--sp-3)}
 }
 @media (max-width:640px),(pointer:coarse){ .seg>button,.seg>label,.seg.view-seg>button{min-height:42px} button.toggle,label.toggle,.chip{min-height:44px} }
-@media (forced-colors:active){   /* selected or shown: the system's highlight, kept as is (no text backplate over it) */
+@media (forced-colors:active){   /* selected or shown: the system's highlight, kept as is (no text backplate over it), under the pointer too
+  (:is(*,:hover) as strong as the :hover rules above: their own ink on Highlight was 1.1:1, #1197) */
   .seg{background:CanvasText;border-color:CanvasText}
   .seg>button,.seg>label{background:Canvas;color:CanvasText}
-  .seg>[aria-pressed="true"],.seg>[aria-checked="true"],.seg>label:has(>input:checked){forced-color-adjust:none;background:Highlight;color:HighlightText;box-shadow:none}
+  .seg>:is([aria-pressed="true"],[aria-checked="true"]):is(*,:hover),.seg>label:has(>input:checked){forced-color-adjust:none;background:Highlight;color:HighlightText;box-shadow:none}
   button.toggle,label.toggle{background:Canvas;color:CanvasText;border:1px dashed CanvasText}
   .toggle[aria-pressed="true"],.toggle:has(>input:checked){forced-color-adjust:none;background:Highlight;color:HighlightText;border:1px solid Highlight}
   .toggle::before{color:inherit}
@@ -283,7 +284,7 @@ button.tile{cursor:pointer}
 .copy-val-name{display:block;font-size:var(--fs-2);color:var(--muted)}
 .copy-val-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2)}
 .copy-val-row>.btn{margin:0}
-.copy-val code{min-width:0;background:color-mix(in srgb,var(--ink) 5%,var(--raised));padding:1px var(--sp-1);border-radius:var(--r-sm);user-select:all;overflow-wrap:anywhere}
+.copy-val-row code{min-width:0;background:color-mix(in srgb,var(--ink) 5%,var(--raised));padding:1px var(--sp-1);border-radius:var(--r-sm);user-select:all}   /* the row's, a name over it or not (Notifications' topic, #1197) */
 /* ---- the danger zone (#287, dangerZone() in util.js): what can't be undone (deleting a profile, removing an account)
    in one red-edged box of its own, last, apart from the settings: a setting row, its title in red; opened, what goes,
    what to do first, and the name to type before its red button works. */
@@ -428,7 +429,7 @@ header .meta{color:var(--muted);font-size:var(--fs-2)}
   cursor:pointer;color:var(--ink2);font:inherit;font-weight:var(--fw-medium);text-decoration:none;white-space:nowrap}
 .tabs>a:hover,.tab-more:hover{color:var(--ink)}
 .tabs>[aria-current="page"],.tab-more.tab-cur{background:var(--raised);color:var(--ink);box-shadow:var(--shadow-1)}   /* More naming the tab shown (#395) */
-@media (forced-colors:active){ .tabs>[aria-current="page"],.tab-more.tab-cur{forced-color-adjust:none;background:Highlight;color:HighlightText;box-shadow:none} .tab-cur>.menu-caret{color:inherit} }   /* (here: a components rule loses to the one above, #415) */
+@media (forced-colors:active){ .tabs>[aria-current="page"]:is(*,:hover),.tab-more.tab-cur{forced-color-adjust:none;background:Highlight;color:HighlightText;box-shadow:none} .tab-cur>.menu-caret{color:inherit} }   /* (here: a components rule loses to the one above, #415) */
 @media (max-width:640px),(pointer:coarse){ .tabs>a,.tab-more{min-height:44px} }   /* the button's sizes (#258) */
 .spacer{flex:1}
 /* the account pages' sidebar: groups, one at a time (sidebar.js, #266), in a 1280 px shell */
@@ -1014,7 +1015,7 @@ dialog.ins-desk:not([open]){display:none}
 .acct .msg:empty{display:none}
 .acct .msg.bad{color:var(--crit)}
 .acct .msg code{background:var(--hover);padding:1px var(--sp-1);border-radius:var(--r-sm);user-select:all}
-.acct .tag{display:inline-block;margin-left:var(--sp-2);font-size:var(--fs-1);font-weight:var(--fw-semibold);color:var(--ink2);background:var(--hover);border-radius:var(--r-pill);padding:1px var(--sp-2);vertical-align:1px;outline:1px solid transparent;outline-offset:-1px}
+.acct .tag,.tag.stage{display:inline-block;margin-left:var(--sp-2);font-size:var(--fs-1);font-weight:var(--fw-semibold);color:var(--ink2);background:var(--hover);border-radius:var(--r-pill);padding:1px var(--sp-2);vertical-align:1px;outline:1px solid transparent;outline-offset:-1px}
 .acct .tag.env{margin-left:0}   /* (#1119) after a space, so a tag wrapped under its name starts at its left edge */
 .acct .muted{color:var(--muted);font-size:var(--fs-2)}
 .acct .tbl{width:100%;border-collapse:collapse;font-size:var(--fs-3);margin-top:var(--sp-2)}
@@ -1051,7 +1052,7 @@ dialog.ins-desk:not([open]){display:none}
 .acct .tf-setup{display:flex;gap:var(--sp-2) var(--sp-4);align-items:flex-start;flex-wrap:wrap;margin:0 0 var(--sp-2)}   /* its QR code (qr.js, #495), the key beside it */
 .acct .tf-setup>.qr-fig{margin:0}
 .acct .tf-key{font-size:var(--fs-4);letter-spacing:.04em;word-break:break-all}
-.acct .tf-codes{columns:2;font:var(--fs-4)/1.7 var(--font-mono);background:var(--hover);padding:var(--sp-2) var(--sp-4);border-radius:var(--r-sm);user-select:all;max-width:340px}
+.acct .tf-codes{columns:2 10ch;font:var(--fs-4)/1.7 var(--font-mono);background:var(--hover);padding:var(--sp-2) var(--sp-4);border-radius:var(--r-sm);user-select:all;max-width:340px}   /* one column where two codes don't fit side by side (#1204: with larger text they overlapped) */
 .acct #users label.check{margin:var(--sp-1) 0 var(--sp-2)}
 @media (max-width:640px){
   main.acct{padding:var(--sp-3) var(--sp-4)}
@@ -1266,8 +1267,8 @@ dialog.ins-desk:not([open]){display:none}
 @media (max-width:600px){
   .sets .set-top h1{font-size:var(--fs-5)}
   .sets .set-order.has-more{padding-left:0}
-  .sets .set-order.has-more li:not(.muted){flex-wrap:nowrap;gap:var(--sp-2)}
-  .sets .set-order.has-more .set-name{flex:1 1 auto}
+  .sets .set-order.has-more li:not(.muted){gap:var(--sp-2)}
+  .sets .set-order.has-more .set-name{flex:1 1 0;min-width:min(6em,100%)}   /* one line as usual; with larger text the name keeps 6 em, its count and ⋯ under it (#1197: 28 px, a letter a line) */
   .sets .set-order.has-more .set-count{white-space:nowrap}
   .sets .set-order.has-more .set-acts{display:none}
   .sets .set-order.has-more .set-more{display:block}
@@ -1544,7 +1545,7 @@ dialog.ins-desk:not([open]){display:none}
 .ec-sec>legend{font-weight:var(--fw-semibold);padding:0 var(--sp-1)}
 .ec-place,.ec-pick,.ec-lines>li,.ec-addrow,.ec-sugs li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-3)}
 .ec-moves{display:inline-flex;gap:var(--sp-1);margin-left:auto}
-.ec-lines,.ec-sugs ul{list-style:none;margin:0 0 var(--sp-2);padding:0;display:grid;gap:var(--sp-1)}
+.ec-lines,.ec-sugs ul{list-style:none;margin:0 0 var(--sp-2);padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-1)}   /* a row no wider than the list: its box's 12rem then wraps its buttons under it, not past the screen (#1197) */
 .ec-lines input,.ec-addrow input,.ec-name input{flex:1 1 12rem;min-width:0;max-width:100%}
 .ec-sugs li>span:first-child{flex:1 1 12rem;min-width:0;overflow-wrap:anywhere}
 .ec-dets{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr));gap:var(--sp-2);margin:0 0 var(--sp-2)}
@@ -2259,7 +2260,8 @@ span.pw{display:block}   /* in a label, the field a block of its own (#492) */
 .auth .note{margin:var(--sp-4) 0 0;font-size:var(--fs-3);color:var(--muted)}   /* what to do next, at the size of the labels (#255) */
 .auth .note.first{margin-top:0}
 .auth .note.tight{margin-top:var(--sp-2)}   /* under the field it's about */
-.auth .note:has(.pw-count){display:flex;justify-content:space-between;gap:var(--sp-3)}
+.auth .note:has(.pw-count){display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 var(--sp-3)}   /* the count under the hint where it can't fit beside it (#1204) */
+.pw-hint{flex:1 1 8em}   /* (the hint's whole width isn't what decides that. A class, not :has(.pw-count)>:first-child: that :has() was tried on every first child's parent, on every page, and made each chart label measured slow, a phone's Body and activity 4x) */
 .pw-count{flex:none;font-variant-numeric:tabular-nums}
 .pw-count.ok{color:var(--good-text);font-weight:var(--fw-medium)}
 .auth .opt{font-weight:var(--fw-regular);color:var(--muted)}

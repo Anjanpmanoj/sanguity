@@ -654,6 +654,36 @@ def charted(db, pid):
     return out
 
 
+def follow_rebuild(db, pid, old_imports, iid):
+    """(#1190) After a rebuild of the setup build (profiles.import_dataset, origin "build"), inside its transaction,
+    before old_imports (the build's before) are dropped: a re-file of one of their series follows to the series of new
+    import iid that is the same lab (its importer, its name as reported, its unit and code), as the build's corrections
+    follow its events (edits.follow_rebuild), so a lab put under another test stays there and its change's Undo still
+    stops it. Returns how many changes moved."""
+    olds = set(old_imports or ())
+    if not olds:
+        return 0
+    ident = lambda fmt, b: (fmt, norm(_reported(b)), str(b.get("unit") or ""), series_loinc(b))   # noqa: E731
+    new, was = collections.defaultdict(list), {}
+    for sid, i, fmt, b in _series(db, pid):
+        if i == iid:
+            new[ident(fmt, b)].append(sid)
+        elif i in olds:
+            was[sid] = ident(fmt, b)
+    moved = 0
+    for r in db.execute("SELECT id, value FROM labmap_changes WHERE profile_id=? AND series>0", (pid,)).fetchall():
+        v = json.loads(crypto.dec(r["value"]))
+        have, out = v.get("series") or {}, {}
+        for sid, name in have.items():
+            to = new.get(was.get(int(sid)))
+            out.update({str(x): name for x in to} if to else {sid: name})
+        if out != have:
+            db.execute("UPDATE labmap_changes SET series=?, value=? WHERE id=?",
+                       (len(out), crypto.enc(json.dumps({**v, "series": out}, ensure_ascii=False)), r["id"]))
+            moved += 1
+    return moved
+
+
 def _series(db, pid):
     """The profile's saved series: [(series id, import id, its importer, its body)]."""
     out = []

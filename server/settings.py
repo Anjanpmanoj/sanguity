@@ -516,7 +516,8 @@ define("security.sessionHours", "security", "…without one (hours)", 12,
        "without a second factor lasts as long as one with (the days above), as before Sanguity had this limit.")
 define("security.idleMinutes", "security", "Sign out when unused for (minutes)", 0, idle_minutes, scope="install",
        private=False, kind="number", env="SESSION_IDLE_MINUTES",
-       help=f"0 is off. Otherwise from {IDLE_LEAST} to 1440 (a day): a sign-in left unused that long ends.")
+       help=f"0 is off. Otherwise from {IDLE_LEAST} to 1440 (a day): a sign-in left unused that long ends, and its open pages leave. "
+            "Reading a document inside its frame, without touching the page around it, counts as unused.")
 PROFILE_MAKERS = {"everyone": "Everyone signed in", "admins": "Admins only"}
 define("security.profiles", "security", "Who may create profiles", "everyone", one_of(PROFILE_MAKERS, "Who may create profiles"),
        scope="install", private=False, kind="choice",

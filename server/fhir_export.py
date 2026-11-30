@@ -56,7 +56,7 @@ Written as it's sent, a resource at a time, like Export everything (export.py).
 """
 import collections, datetime, html, json, math, os, re, urllib.parse, uuid, zipfile
 
-from . import crypto, ecg, edits, export, profiles as prof, settings
+from . import crypto, ecg, edits, export, medications, profiles as prof, settings
 from .importers import common
 
 # what can be ticked, in the order the page lists them (www/js/sharing.js asks for them: GET .../export/fhir)
@@ -232,10 +232,15 @@ def _num(v):
     return common.number_text(v) if isinstance(v, str) else None
 
 
+# the number and the spaces after it taken whole: tried shorter, a number or a run of spaces before a newline was
+# quadratic, which a pharmacy fill's quantity held each FHIR export to (#1186)
+_AMOUNT = re.compile(rf"\s*+((?>{common.NUMBER}))\s*+(.*)")
+
+
 def _amount(text):
     """(number, the rest) of a medicine's quantity or a vaccine's amount as given ("30 tablets", "0.5 mL"), its number
     by common.number_text (#870); None where it doesn't start with one."""
-    m = re.fullmatch(rf"\s*({common.NUMBER})\s*(.*)", str(text or ""))
+    m = _AMOUNT.fullmatch(str(text or ""))
     n = common.number_text(m[1]) if m else None
     return None if n is None else (n, m[2])
 
@@ -757,13 +762,22 @@ def _med_said(s):
             "end": s.get("to") if s.get("stopped") else None, "reason": s.get("reason") if s.get("stopped") else None}
 
 
+def _med_moved(m):
+    """(#1191) The listed spans of a changed medication m whose listings take what the span says: the latest, and each
+    one your change made differ from what the records say (m["listed"]'s spans, by their records)."""
+    spans = [x for x in m.get("spans") or [] if x.get("ids")]
+    was = {tuple(x["ids"]): x for x in (m.get("listed") or {}).get("spans") or [] if x.get("ids")}
+    return [x for x in spans[:-1] if was.get(tuple(x["ids"])) != x] + spans[-1:]
+
+
 def _meds(b, data):
     details = data.get("details") or {}
     costs = {c.get("id") for c in data.get("costs") or [] if isinstance(c, dict)}
-    # (#1091) the listings of a medication you changed say what its latest listed span says now (#1161: stopped by you, its
-    # status and end); your own medications, and the times one was started again, follow
-    changed = {i: s for m in data.get("medications") or [] if m.get("change")
-               for s in [x for x in m.get("spans") or [] if x.get("ids")][-1:] for i in s["ids"]}
+    # (#1091) the listings of a medication you changed say what their spans say now (#1161: stopped by you, its status
+    # and end): its latest listed span, and each other one your change moved (#1191: a stop stays on the listing it was
+    # made on); one it left as the records say keeps its own end and status. Your own medications, and the times one was
+    # started again, follow
+    changed = {i: s for m in data.get("medications") or [] if m.get("change") for s in _med_moved(m) for i in s["ids"]}
     for e in data.get("events") or []:
         d = details.get(str(e.get("id")))
         d = d if isinstance(d, dict) else {}
@@ -792,7 +806,7 @@ def _meds(b, data):
         elif e.get("k") == "rx" and d.get("type") != "claim" and e.get("id") not in costs:   # a fill; a claim's fill is its EOB
             supply = _num(d.get("daysSupply"))
             if supply is None:
-                m = re.search(r"(\d+)-day supply", e.get("sub") or "")
+                m = medications.SUPPLY.search(e.get("sub") or "")
                 supply = int(m[1]) if m else None
             qm = _amount(d.get("quantity"))
             contained, auth = [], []

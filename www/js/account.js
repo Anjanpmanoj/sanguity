@@ -36,6 +36,12 @@ const feedsEnd = n => `${n === 1 ? "Your calendar feed is" : `Your ${n} calendar
   `you can make ${n === 1 ? "a new one" : "new ones"} under Sharing, Calendar feed.`;
 const feedsGone = n => n ? ` ${n === 1 ? "Your calendar feed is" : `Your ${n} calendar feeds are`} turned off too: make ` +
   `${n === 1 ? "a new one" : "new ones"} under Sharing, Calendar feed.` : "";
+/* (#1194) the notification topic made new with them, said, with where to subscribe again; its card shows the new one */
+const topicGone = renewed => {
+  if (!renewed) return "";
+  if (typeof loadNotify === "function") loadNotify();
+  return " Your notifications go to a new topic too: subscribe to it again under Notifications.";
+};
 function pwFeeds() {   // the line beside Change password, while there are some: its form's and button's description (#962)
   const n = ME.calendar_feeds || 0;
   $("#pwFeeds").textContent = n ? `Changing it signs out your other devices and turns off ${feedsWord(n)}, ${feedsWhy(n)}. ` +
@@ -58,7 +64,7 @@ $("#pwForm").onsubmit = async ev => {
     $("#pwForm").reset();
     if (ME.user.must_change_pw) { location.replace("./"); return; }
     pwSay("Password changed." + (r.signed_out_elsewhere ? ` Signed out ${r.signed_out_elsewhere} other device${r.signed_out_elsewhere > 1 ? "s" : ""}.` : "") +
-      feedsGone(r.calendar_feeds));   // (#597)
+      feedsGone(r.calendar_feeds) + topicGone(r.notify_topic));   // (#597)
     ME.calendar_feeds = 0; pwFeeds();
     loadSessions();
   } catch (e) { pwSay(e.message, true); }
@@ -67,6 +73,7 @@ $("#pwForm").onsubmit = async ev => {
 /* ---------------------------------------------------------------- sessions */
 /* how long a sign-in lasts, as the admins set it (#1001: Accounts and sign-in → Sign-in rules, which tells it again on a change), read-only */
 const sessLasts = () => { $("#sessLasts").textContent = signInLasts(ME.session, "You stay signed in on a device until you log out") + " This server's admins set it."; };
+const sessName = s => device(s.agent) + (s.ip ? " at " + s.ip : "");   // a signed-in device, as its row shows it
 async function loadSessions() {
   const list = await call("sessions");
   sessLasts();
@@ -76,10 +83,12 @@ async function loadSessions() {
       el("td", {}, device(s.agent), s.current ? el("span", {class: "tag", text: "this device"}) : null),
       // each time kept with its AM or PM (keepDates, util.js; #515: "8:37 / AM" at 320 px)
       el("td", {text: s.ip || "–"}), el("td", {}, keepDates(when(s.created))), el("td", {}, keepDates(when(s.last_seen))),
+      // each named for its device (#1198: every row's was "Sign out" alone), and its going said
       el("td", {}, s.current ? null : el("button", {class: "btn small", type: "button", text: "Sign out",
+        "aria-label": `Sign out ${sessName(s)}, last active ${when(s.last_seen)}`,
         onclick: async () => {
           const at = list.indexOf(s);
-          try { await call("sessions/" + s.id, "DELETE"); await loadSessions(); }
+          try { await call("sessions/" + s.id, "DELETE"); await loadSessions(); say("#sessMsg", `Signed out ${sessName(s)}.`); }
           catch (e) {   // signed out elsewhere (#524: its row stayed, "No such session." above the page's top): where it was
             if (e.status !== 404) { say("#sessMsg", e.message, true); return; }
             await loadSessions(); say("#sessMsg", "");
@@ -99,7 +108,7 @@ $("#sessOthers").onclick = async () => {
   try {
     const r = await call("sessions/revoke-others", "POST");
     // the calendar feeds that went with them (#590), said, with where to make a new one
-    say("#sessMsg", `Signed out ${r.revoked} device${r.revoked === 1 ? "" : "s"}.` + feedsGone(r.calendar_feeds));
+    say("#sessMsg", `Signed out ${r.revoked} device${r.revoked === 1 ? "" : "s"}.` + feedsGone(r.calendar_feeds) + topicGone(r.notify_topic));
     if (r.calendar_feeds) { ME.calendar_feeds = 0; pwFeeds(); }
     await loadSessions(); sessFocus();
   }
@@ -153,7 +162,9 @@ async function loadTwoFactor(focus = false) {
       try {
         const r = await proved(() => call("me/2fa/off", "POST", {password: pw.value}), $("#twofa"));
         if (r.must_change_pw) { location.replace(location.pathname + location.search + "#password"); location.reload(); return; }
-        loadTwoFactor(true); loadPasskeys(); loadSessions();
+        await Promise.all([loadTwoFactor(true), loadPasskeys(), loadSessions()]);
+        // said, with the devices it signed out (#1198: nothing was), once the card is drawn again (which clears its line)
+        say("#tfMsg", "Two-factor sign-in is off." + (r.signed_out_elsewhere ? ` Signed out ${plural(r.signed_out_elsewhere, "other device")}.` : ""));
       } catch (e) { say("#tfMsg", e.message, true); } }},
       pwOff() ? null : pwField(pw).box, el("button", {class: "btn small", type: "submit", text: "Turn off"})));   // with Show (#492)
   if (focus) tfFocus($("#twofa h2"));
@@ -278,9 +289,10 @@ function pkList(st) {
                 const r = await proved(() => call("me/passkeys/" + k.id, "DELETE", {password: pw.value}), $("#passkeys"));
                 if (r.must_change_pw) { location.replace(location.pathname + location.search + "#password"); location.reload(); return; }
                 await Promise.all([loadPasskeys(), loadSessions()]);
-                if (r.signed_out_elsewhere || r.calendar_feeds)   // and the calendar feeds that went with it (#597)
-                  say("#pkMsg", "Removed." + (r.signed_out_elsewhere ? ` Signed out ${r.signed_out_elsewhere} other device${r.signed_out_elsewhere === 1 ? "" : "s"}.` : "") +
-                    feedsGone(r.calendar_feeds));
+                // said whatever else went with it (#1198: with no other device signed in and no feed, nothing was), and
+                // the calendar feeds and notification topic that did (#597, #1194)
+                say("#pkMsg", "Removed." + (r.signed_out_elsewhere ? ` Signed out ${plural(r.signed_out_elsewhere, "other device")}.` : "") +
+                  feedsGone(r.calendar_feeds) + topicGone(r.notify_topic));
                 if (r.calendar_feeds) { ME.calendar_feeds = 0; pwFeeds(); }
               } catch (e) { e.status === 404 ? pkGone(at, e.message) : say("#pkMsg", e.message, true); return; }
               pkFocus(at); }})));

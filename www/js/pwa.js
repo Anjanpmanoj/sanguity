@@ -159,12 +159,16 @@ const SgLogout = (() => {
    a storage event, and a message on the channel online or not, #432; or this one shown again, asleep when it was
    said), goes there at once, so no tab keeps the sign-in alive or shows what it had loaded. What it had typed goes,
    as the sign-out was asked for, after this tab was asked about it */
+const SG_SIGNED_IN = !/\/(login|setup|share)\.html$/.test(location.pathname);   // a page of a sign-in (not a share link's)
+/* a page whose sign-in has ended (Log out elsewhere, idle sign-out): what it shows goes at once, then the sign-in page */
+function sgSignedOut() {
+  try { sgLeaving = true; } catch (e) {}   // (util.js's: the page's "Leave site?" guards stand aside)
+  try { document.body.replaceChildren(); } catch (e) {}
+  location.replace(new URL("login.html", SgOffline.base));
+}
 (function signedOutElsewhere() {
-  if (/\/(login|setup|share)\.html$/.test(location.pathname)) return;
-  const leave = () => {
-    try { sgLeaving = true; } catch (e) {}   // (util.js's: the page's "Leave site?" guards stand aside)
-    location.replace(new URL("login.html", SgOffline.base));
-  };
+  if (!SG_SIGNED_IN) return;
+  const leave = sgSignedOut;
   const go = () => { if (SgLogout.due()) leave(); };
   if (SgLogout.ch) SgLogout.ch.addEventListener("message", ({data}) => {
     if (!data) return;
@@ -178,6 +182,156 @@ const SgLogout = (() => {
   addEventListener("storage", e => { if (e.key === SgLogout.KEY || e.key === null) go(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) go(); });
   addEventListener("pageshow", e => { if (e.persisted) go(); });
+})();
+
+/* (#1202) The page itself leaves once its sign-in has ended. The server ends a sign-in at its own length (12 hours, 30
+   days) and, with idle sign-out on (Sign-in rules → "Sign out when unused for"), once it's been left unused that long;
+   a page left open (Labs on a shared computer) kept showing what it had loaded. Each page of a sign-in hears from
+   /api/me (whoever asks it, through util.js api()) when the server will end it, session_left being by the server's
+   clock (a device's may be off). Once that time has passed, timer or tab shown again, the page covers what it shows and
+   asks the server in the background (not use, #1063), at most 10 s: signed out, or no answer (no connection, a server
+   down or hanging), it clears what it shows and goes to the sign-in page (whose page the service worker keeps; with
+   something written and not saved, it stays out of sight and asks to sign in again instead, ended() below); only a
+   200 for the account the page was loaded for (another tab of the sign-in used it) shows the page again, scrolled and
+   focused as it was; one for someone else signed in in this browser since is as a 401. Its own requests the server has counted already, so
+   they aren't told again; the person's keys, clicks, touches, wheel and a click into a document's frame are told as
+   they happen (one /api/me, which is use), at most once in near() and at once near the end, one not answered told
+   again. These asks go past
+   offline.js and offline-page.js (the fetch from before they wrap it), as one that fails mid-session says nothing of
+   the page's load. Reading inside a document's frame isn't seen (its events stay in it): Sign-in rules' help says so. */
+const SgIdle = (() => {
+  if (!SG_SIGNED_IN) return null;
+  const quiet = window.fetch.bind(window);
+  let end = 0, idle = 0, timer = 0, later = 0, told = 0, owed = false, asking = false, place = null, kept = null, who = 0;
+  const near = () => idle ? Math.min(60000, idle / 4) : 60000;   // (as often as main.py _session notes use, at most)
+  function heard(j) {
+    if (!j || j.offline) return;   // (offline.js answering from the copy: nothing heard from the server)
+    if (other(j)) return ended(true);
+    who ||= j.user && j.user.id;   // (the account the page was loaded for)
+    idle = ((j.session && j.session.idle_minutes) || 0) * 60000;
+    end = typeof j.session_left === "number" ? Date.now() + j.session_left * 1000 : 0;
+    plan();
+  }
+  function plan() {
+    clearTimeout(timer);
+    // (an hour at most: setTimeout's own limit is under a sign-in's longest)
+    if (end) timer = setTimeout(check, Math.min(3600000, Math.max(0, end - Date.now() + 1000)));
+  }
+  // someone else's sign-in in this browser now (the cookie theirs): this page's isn't good again, whatever it says
+  const other = j => !!(who && j && j.user && j.user.id !== who);
+  function check() {
+    if (asking) return;
+    if (kept) return ask(true);   // (shown again, the question up: signed in again elsewhere, perhaps)
+    if (!end) return;
+    if (Date.now() < end) return plan();
+    cover();   // out of sight before the answer: what it shows may be signed out
+    ask(true);
+  }
+  // hiding the page tears its layout down: where it was scrolled to and what had focus are kept, and put back with it
+  function cover() {
+    if (kept) return;   // (out of sight already, ended() below: only its question shown)
+    const root = document.documentElement;
+    if (!root.hidden) place = {at: document.activeElement, x: scrollX, y: scrollY};
+    root.hidden = true;
+  }
+  function uncover() {
+    document.documentElement.hidden = false;
+    if (kept) {
+      kept.box.close(); kept.box.remove(); kept = null;
+      for (const n of document.querySelectorAll("body > [data-sg-ended]")) { n.removeAttribute("data-sg-ended"); n.hidden = false; }
+    }
+    if (!place) return;
+    const {at, x, y} = place;
+    place = null;
+    scrollTo(x, y);
+    if (at && at.isConnected && at !== document.body) at.focus({preventScroll: true});
+  }
+  async function ask(bg) {
+    asking = true;
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 10000);
+    let r = null, j = null;
+    try {
+      r = await quiet("api/me", {cache: "no-store", credentials: "same-origin", signal: stop.signal, headers: bg ? {"X-Sanguity-Background": "1"} : {}});
+      j = r.ok ? await r.json() : null;
+    } catch (e) {}
+    clearTimeout(t);
+    asking = false;
+    if (r && r.status === 401 || bg && !j || other(j)) return ended(other(j));
+    if (j) { uncover(); heard(j); }
+    // a tell not answered: the end known before stands, its check planned again (the end may have passed while it was
+    // asked, the check then waiting on it), and the use told again later
+    else { owed = true; plan(); }
+    if (owed) use();
+  }
+  /* The sign-in ended (or no answer): with nothing unsaved, the sign-in page. With something written and not saved (the
+     page's "Leave site?" guards, as logOut asks them, or what was typed into a dialog that's open: a journal entry, a
+     dose's note), it isn't thrown away: what the page shows stays out of sight, the form with it and its text, and the
+     page asks to sign in again in another tab; once the server says the sign-in is good again, the page is back as it
+     was, to save it. Or it leaves without saving, said so */
+  const typed = new WeakSet();
+  addEventListener("input", e => { if (e.isTrusted) typed.add(e.target); }, true);
+  function unsaved() {
+    const e = new Event("beforeunload", {cancelable: true});
+    dispatchEvent(e);
+    return e.defaultPrevented || [...document.querySelectorAll("dialog[open] :is(input, textarea)")].some(f => typed.has(f) && f.value.trim());
+  }
+  function ended(elsewhere) {
+    if (!kept && !unsaved()) return sgSignedOut();
+    if (!document.documentElement.hidden) place ||= {at: document.activeElement, x: scrollX, y: scrollY};   // (a tell's 401)
+    document.documentElement.hidden = false;   // (its parts hidden instead, the question beside them)
+    if (kept) {
+      if (!kept.box.open) openDialog(kept.box);
+      return kept.say(elsewhere ? "Someone else is signed in in this browser now: sign in again as yourself in another tab first."
+        : "Still not signed in: sign in again in another tab first.");
+    }
+    for (const n of document.body.children) if (!n.hidden) { n.hidden = true; n.setAttribute("data-sg-ended", ""); }
+    const msg = el("p", {id: "sgEndedS", role: "status"}), say = t => { msg.textContent = t; };
+    const go = el("a", {href: "login.html", target: "_blank", rel: "noopener", text: "sign in again in a new tab"});
+    const box = el("dialog", {class: "sg-ask", role: "alertdialog", "aria-labelledby": "sgEndedT", "aria-describedby": "sgEndedM"},
+      el("form", {method: "dialog"},
+        el("h2", {id: "sgEndedT", text: "Your sign-in has ended"}),
+        el("div", {class: "sg-ask-msg", id: "sgEndedM"},
+          el("p", {}, "What you wrote on this page and haven't saved is kept, out of sight with the rest of the page. To save it, ", go,
+            ", then come back here."),
+          msg),
+        el("div", {class: "sg-ask-acts"},
+          el("button", {class: "btn danger", type: "button", text: "Leave without saving", onclick: sgSignedOut}),
+          el("button", {class: "btn primary", type: "button", text: "I've signed in again", onclick: () => { if (!asking) { say("Checking…"); ask(true); } }}))));
+    box.addEventListener("cancel", e => e.preventDefault());   // (Escape: the page stays out of sight)
+    // (Chromium lets Escape, or Android's Back, close it after a few prevented: put back, the page has nothing else)
+    box.addEventListener("close", () => { if (kept && kept.box === box) { openDialog(box); go.focus(); } });
+    document.body.append(box);
+    kept = {box, say};
+    openDialog(box);
+    go.focus();
+  }
+  function tell() {
+    clearTimeout(later); later = 0;
+    if (asking) { owed = true; return; }   // (told once that ask is answered)
+    owed = false; told = Date.now(); ask(false);
+  }
+  function use() {
+    if (!end || !idle || kept) return;   // (idle sign-out off: use doesn't move the end)
+    if (asking) { owed = true; return; }
+    if (Date.now() >= end) return check();
+    // near the end, at once (a few seconds apart, should the server not answer)
+    const wait = told + (end - Date.now() <= near() ? 5000 : near()) - Date.now();
+    if (wait <= 0) return tell();
+    owed = true;
+    clearTimeout(later);
+    later = setTimeout(tell, wait);   // (one trailing tell for what came in between)
+  }
+  apiHeard.push((path, opts, r) => {
+    if (path !== "me") return;
+    if (!(opts.headers && opts.headers["X-Sanguity-Background"])) told = Date.now();   // (the page's load: use, as a tell is)
+    r.then(x => x.ok ? x.clone().json() : null).then(heard).catch(() => {});
+  });
+  for (const t of ["pointerdown", "keydown", "wheel", "touchstart"]) addEventListener(t, use, {capture: true, passive: true});
+  // focus moved into a document's frame (a click in it: what's done inside isn't heard here)
+  addEventListener("blur", () => setTimeout(() => { if (document.activeElement instanceof HTMLIFrameElement) use(); }));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+  addEventListener("pageshow", e => { if (e.persisted) check(); });
+  return {check};
 })();
 
 /* the browser's bar in the app's colours, light or dark, following the page's own theme switch too */

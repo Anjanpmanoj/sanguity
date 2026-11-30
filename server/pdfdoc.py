@@ -2,7 +2,7 @@
 
 Enough for a printed page of text, tables and sparklines: US Letter pages, the two standard Helvetica fonts (every
 PDF reader has them, so nothing is embedded), text in Windows-1252 (WinAnsiEncoding; other characters are put as
-their closest plain letter, or "?"), lines, filled rectangles and shapes, polylines and dots, in grey or a colour, each page's
+their plain form, ⅓ as 1/3, or "?" when none says the same, and changed() lists those a reader would see changed), lines, filled rectangles and shapes, polylines and dots, in grey or a colour, each page's
 drawing compressed with zlib. Text widths come from the fonts' published metrics, so lines can be wrapped and
 columns cut to fit. The output is bytes, built in memory: nothing is written to disk.
 
@@ -51,25 +51,66 @@ def _power(m):
     return "^" + run.translate(str.maketrans(_SUPS, "-0123456789"))
 
 
+# (#1192) characters Windows-1252 lacks whose plain form above, or below, says exactly the same: not worth a word to
+# the person. Any other character not kept is said (changed()), so a card's editor can tell them before it's printed.
+_SAME = set(_PLAIN) - {"▲", "▼", "✓"} | {"μ", "⁄"}
+_PLAIN.update({"μ": "µ", "≠": "!=", "⁄": "/"})   # Greek mu is the micro sign; the fraction slash a slash
+_STRUCK = "\u0338"   # a sign struck through (≮ "not less than"): its plain form would say the sign itself
+
+
+def _char(ch):
+    """One character as the fonts can show it ("" for a control character)."""
+    if ch in _PLAIN:
+        return _PLAIN[ch]
+    if unicodedata.category(ch)[0] == "C":
+        return ""
+    try:
+        ch.encode("cp1252")
+        return ch
+    except UnicodeEncodeError:
+        pass
+    parts = unicodedata.normalize("NFKD", ch)
+    if parts == ch or _STRUCK in parts:
+        return "?"
+    # its compatibility form, each part shown as itself or said in turn (⅓ "1/3", ㎍ "µg"); accents dropped (ā "a")
+    out = "".join(_char(c) for c in parts if unicodedata.category(c) != "Mn")
+    return out or "?"
+
+
+def _fraction(ch):
+    """A precomposed fraction (⅓), not the fraction slash itself: 1⁄3 typed is "1/3", never "1 /3"."""
+    return ch != "⁄" and "⁄" in unicodedata.normalize("NFKD", ch)
+
+
 def plain(text):
-    """text with every character the fonts can show: kept when Windows-1252 has it, else its plain form."""
+    """text with every character the fonts can show: kept when Windows-1252 has it, else its plain form ("?" when
+    there is none that says the same). A fraction such as ⅓ is "1/3", after a space when it follows a digit (5⅓
+    is "5 1/3", never "51/3")."""
     out = []
     for ch in _SUP_RUN.sub(_power, str(text)):
         if ch in "\r\n\t":
             out.append(" ")
             continue
-        if ch in _PLAIN:
-            out.append(_PLAIN[ch])
-            continue
-        if unicodedata.category(ch)[0] == "C":
-            continue
-        try:
-            ch.encode("cp1252")
-            out.append(ch)
-        except UnicodeEncodeError:
-            base = unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode()
-            out.append(base or "?")
+        p = _char(ch)
+        if _fraction(ch) and out and out[-1][-1:].isdigit():
+            p = " " + p
+        out.append(p)
     return "".join(out)
+
+
+def changed(text):
+    """The characters of text the PDF shows otherwise, each once in order: [(character, as the PDF shows it)]. Those
+    said the same way (≤ "<=", ⅓ "1/3", ㎍ "µg", a minus "-", μ "µ", a unit's 10⁹ "10^9") aren't listed: ≠ "!=",
+    ā "a" (its accent dropped) and Ł "?" are."""
+    seen = {}
+    for ch in str(text):
+        if ch in seen or ch in "\r\n\t" or ch in _SAME or ch in _SUPS or unicodedata.category(ch)[0] == "C":
+            continue
+        p, parts = _char(ch), unicodedata.normalize("NFKD", ch)
+        faithful = parts != ch and "?" not in p and not any(unicodedata.category(c) == "Mn" for c in parts)
+        if p != ch and not faithful:   # (a compatibility form shown whole says the same: ⅓ 1/3, ㎍ µg, ﬁ fi)
+            seen[ch] = p
+    return list(seen.items())
 
 
 def width(text, size, bold=False):

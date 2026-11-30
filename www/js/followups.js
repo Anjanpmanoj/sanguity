@@ -2,7 +2,8 @@
    MRI", "repeat bloodwork in 3 months"), each with an optional date, the record it's about and done or not. DATA.followups
    lists them ({id, text, due, said, from, about: {id, title, t}, show, done, by...}). Its words say what was noted, never
    what's due: "You noted: repeat bloodwork by Jun 3", and a date that's gone by "date passed". Open ones are a card on
-   the Overview (fuCard) and in the drawer of the record each is about (fuDrawerPart); owners and editors add one there
+   the Overview (fuCard), done ones under its Done (n), and in the drawer of the record each is about (fuDrawerPart) and
+   the palette (palette.js, #1201); owners and editors add one there
    or from Add → Follow-up (#add-followup), and in its own drawer mark it done, change or remove it. Every change's reply
    carries the records whole, put in place (ownSend). Plain script, loaded by index.html after overview.js; all files
    share one global scope. */
@@ -36,22 +37,31 @@ async function ownSend(method, path, body, msg) {
 }
 const fuById = id => fuAll().find(f => f.id === id);
 const fuOrder = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.id - b.id;
-/* a follow-up as a row: its words, its date and how far off ("in 3 weeks", "date passed"), what it's about */
+/* a follow-up as a row: its words, its date and how far off ("in 3 weeks", "date passed"), or the day it was marked
+   done, and what it's about */
 function fuRow(f) {
+  const when = f.done ? (f.done_at ? `done ${fmtD(f.done_at * 1000)}` : "done") : f.due ? `by ${fmtD(dayTs(f.due))} · ${fuDue(f)}` : "";
   return el("div", {class: "ov-row", "data-fu": f.id, ...pressable(ev => openFrom(ev.currentTarget, () => openFollowup(f.id)))},
-    el("span", {class: "n", text: f.text}), f.due ? el("span", {class: "r"}, ...keepDates(`by ${fmtD(dayTs(f.due))} · ${fuDue(f)}`)) : null,
+    el("span", {class: "n", text: f.text}), when ? el("span", {class: "r"}, ...keepDates(when)) : null,
     f.about ? el("span", {class: "s", text: `From ${f.about.title}${f.about.t ? " · " + fmtD(dayTs(f.about.t)) : ""}`}) : null);
 }
 
 /* the Overview's card (in Today): the open follow-ups, the soonest first, and the open records requests (requests.js)
-   one line each; nothing when there are none */
+   one line each; then under Done (n) the follow-ups marked done, the latest first, and the requests received or
+   closed (#1201: once done, one with no record, or a request received, could never be opened again: read, changed,
+   reopened or removed); nothing when there are none at all */
+let fuDoneOpen = false;   // Done (n) open, kept as the card's drawn again
 function fuCard() {
   const open = fuAll().filter(f => !f.done).sort(fuOrder), reqs = typeof rqCardRows === "function" ? rqCardRows() : [];
-  if (!open.length && !reqs.length) return null;
+  const done = fuAll().filter(f => f.done).sort((a, b) => (b.done_at || 0) - (a.done_at || 0) || b.id - a.id), past = typeof rqDoneRows === "function" ? rqDoneRows() : [];
+  if (!open.length && !reqs.length && !done.length && !past.length) return null;
   const FEW = 4, card = el("div", {class: "card", id: "ovFollowups"}, el("h3", {text: "Follow-ups"}),
-    el("p", {class: "hint", text: reqs.length ? "What you noted to do, and records you asked for" : "What you noted to do"}));
+    el("p", {class: "hint", text: reqs.length || past.length ? "What you noted to do, and records you asked for" : "What you noted to do"}));
   card.append(...open.slice(0, FEW).map(fuRow), ...reqs);
-  if (open.length > FEW) card.append(el("p", {class: "hint mt-2", text: `${open.length - FEW} more noted`}));
+  // the rest, reachable too (#1201: "2 more noted" was words only)
+  if (open.length > FEW) card.append(el("details", {class: "mt-2"}, el("summary", {text: `${open.length - FEW} more noted`}), ...open.slice(FEW).map(fuRow)));
+  if (done.length || past.length) card.append(el("details", {class: "mt-2 fu-done", open: fuDoneOpen || null, ontoggle: ev => { fuDoneOpen = ev.target.open; }},
+    el("summary", {text: `Done (${done.length + past.length})`}), ...done.map(fuRow), ...past));
   if (canEdit()) card.append(el("button", {class: "btn mt-3 needs-server", type: "button", text: "Add a follow-up", onclick: () => fuForm(null)}));
   return card;
 }
@@ -63,6 +73,28 @@ function fuDrawerPart(e) {
   if (canEdit()) out.push(el("div", {class: "btns"}, el("button", {class: "btn needs-server", type: "button", text: "Add a follow-up",
     "data-tip": "Something you were told to do, with a date if you like", onclick: () => fuForm(null, e)})));
   return out;
+}
+
+/* (#1194) Show its words / who it went to: in the calendar feeds of the people who ticked it alone (show_for, one each),
+   never another member's. Each person's box is their own; a save sends only the saver's own choice (none: kept as it
+   was), and an owner may end the others'. For follow-ups and records requests (requests.js) */
+const wordsMine = x => !!x?.show_for?.some(p => p.id === ME?.user?.id);
+const wordsOthers = x => (x?.show_for || []).filter(p => p.id !== ME?.user?.id).map(p => p.name);
+const wordsNames = ns => ns.length < 2 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns.at(-1)}`;
+const wordsFeed = (x, words, generic) => {
+  const mine = wordsMine(x), others = wordsOthers(x);
+  return (mine ? `As “${words}” in your feed` : `As “${generic}”${others.length ? " in yours" : ""}`) +
+    (others.length ? `; its words in ${wordsNames(others)}'s, who chose them` : mine ? `; “${generic}” in other people's` : "");
+};
+function wordsBox(x, id, label, generic) {   // -> [what a save sends of it, its row, its hint, the owner's box for the others'?]
+  const others = wordsOthers(x);
+  const box = el("input", {type: "checkbox", id, checked: wordsMine(x) || null});
+  const keep = others.length && PROFILE?.role === "owner" ? el("input", {type: "checkbox", id: id + "-others", checked: true}) : null;
+  return [() => ({show: box.checked, ...(keep ? {show_others: keep.checked} : {})}),
+    el("div", {class: "btns"}, el("label", {class: "toggle"}, box, label)),
+    el("p", {class: "hint", text: `Calendar apps keep the feed on their servers, so unless you tick this, it says only “${generic}” there. Ticked, it shows in your own feed alone, never in other people's.` +
+      (others.length ? ` ${wordsNames(others)} chose to show it in their own feed${keep ? "" : "; only they or an owner can change that"}.` : "")}),
+    keep && el("div", {class: "btns"}, el("label", {class: "toggle"}, keep, `Keep showing it in ${wordsNames(others)}'s feed, as they chose`))];
 }
 
 /* a follow-up's own drawer */
@@ -77,11 +109,11 @@ function openFollowup(id) {
     ...present(drawerFacts([["Date", f.due ? `${fmtD(dayTs(f.due))} · ${fuDue(f)}` : "None given"],
       ["About", f.about ? `${f.about.title}${f.about.t ? " · " + fmtD(dayTs(f.about.t)) : ""}` : ""],
       ["Done", f.done ? (f.done_at ? fmtD(f.done_at * 1000) : "Yes") : "Not yet"],
-      ["In the calendar feed", !f.due ? "Not listed: it has no date" : f.done ? "Not listed: it's done" : f.show ? `As “${f.text}”` : "As “Sanguity follow-up”"],
+      ["In the calendar feed", !f.due ? "Not listed: it has no date" : f.done ? "Not listed: it's done" : wordsFeed(f, f.text, "Sanguity follow-up")],
       ["Added by", f.by || ""]], "facts")),
     el("div", {class: "btns"}, e ? goBtn("Open the record", () => openEvent(e)) : null,
       canEdit() ? el("button", {class: "btn needs-server", type: "button", text: f.done ? "Mark not done" : "Mark done", onclick: async () => {
-        const j = await ownSend("PUT", `followups/${f.id}`, {...f, done: !f.done});
+        const j = await ownSend("PUT", `followups/${f.id}`, {...f, done: !f.done});   // (#1194) no show: everyone's choice kept
         if (j) { openFollowup(f.id); announce(f.done ? "Marked not done." : "Marked done."); }
       }}) : null,
       canEdit() ? el("button", {class: "btn needs-server", type: "button", text: "Edit", onclick: () => fuForm(f)}) : null,
@@ -94,7 +126,7 @@ async function fuRemove(f) {
   if (!j) return;
   closeDrawer();
   const t = toast(`Removed the follow-up “${f.text}”.`, {action: "Undo", onAction: async () => {
-    const back = await ownSend("POST", "followups", j.removed);
+    const back = await ownSend("POST", "followups", {...j.removed, show: wordsMine(j.removed)});   // (#1194) only one's own choice
     if (back) { openFollowup(back.id); announce("The follow-up is back."); }
   }});
   requestAnimationFrame(() => { if (t.node?.isConnected) t.node.querySelector(".sg-toast-acts button")?.focus(); });
@@ -119,17 +151,15 @@ function fuForm(f, e = null) {
   const onBox = row("Date", due), inBox = el("div", {class: "jwhen"}, row("How many", n), row("Of", unit));
   const shown = () => { onBox.hidden = when.value !== "on"; inBox.hidden = when.value !== "in"; };
   when.onchange = shown; shown();
-  const show = el("input", {type: "checkbox", id: id("show"), checked: f?.show || null});
-  const form = el("form", {class: "jform", novalidate: true}, row("What to do", text), row("When", when), onBox, inBox,
-    el("div", {class: "btns"}, el("label", {class: "toggle"}, show, "Show its words in my calendar")),
-    el("p", {class: "hint", text: "Calendar apps keep the feed on their servers, so unless you tick this, a follow-up with a date says only “Sanguity follow-up” there."}),
+  const [shows, ...showRows] = wordsBox(f, id("show"), "Show its words in my calendar", "Sanguity follow-up");
+  const form = el("form", {class: "jform", novalidate: true}, row("What to do", text), row("When", when), onBox, inBox, ...showRows,
     el("div", {class: "btns"}, el("button", {class: "btn primary needs-server", type: "submit", text: f ? "Save" : "Add follow-up"}),
       el("button", {class: "btn", type: "button", text: "Cancel", onclick: () => f ? openFollowup(f.id) : e ? openEvent(e) : closeDrawer()})), msg);
   form.onsubmit = async ev => {
     ev.preventDefault();
     const bad = (t, x) => { sayIn(msg, t, true); x.focus(); };
     if (!text.value.trim()) return bad("Say what the follow-up is.", text);
-    const out = {text: text.value.trim(), about, show: show.checked, done: f ? f.done : false};
+    const out = {text: text.value.trim(), about, ...shows(), done: f ? f.done : false};
     if (when.value === "on") { if (!due.value) return bad("Give the date.", due); out.due = due.value; }
     if (when.value === "in") {
       const k = +n.value;

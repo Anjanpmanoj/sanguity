@@ -215,12 +215,34 @@ function medAgain(m) {
 // a dose logged elsewhere (the Overview's, beside the panel) while the panel shows this medication: drawn again (#271)
 // (focus stays where it was, outside the panel)
 storeOn("medications", () => { const m = medShown(); if (m) medAgain(m); });
-/* the same grouping as server/medications.med_key: the leading words before any strength or form */
+/* the same grouping as server/medications.med_key (#1191): the leading words before any strength or form (B12, D3
+   kept), and a combination's each ingredient, sorted, joined by "-" */
+const MED_FORM = "tab|tabs|tablet|tablets|cap|caps|capsule|capsules|oral|solution|injection|suspension|cream|ointment|patch|inhaler|er|xr|sr|dr|hcl|hydrochloride|sodium|calcium|potassium|mg|mcg|ml";
+const MED_FORM_WORD = new RegExp(`^(?:${MED_FORM}|meq|units?|iu|g)$`);
+const MED_CUT = new RegExp(`[(\\[]|(?<![a-z\\d-])\\d(?!\\d*-[a-z])|(?<=[a-z]{2})\\d|\\b(?:${MED_FORM})\\b`, "gi");
+const MED_DENOM = "actuat\\w*|hr|hrs|hours?|h|doses?|day|kg|puffs?|sprays?|inh\\w*|ml|l|g|gm|grams?";
+const MED_AND = new RegExp(`\\s[/+]\\s|(?<![a-z])(?:mg|mcg|ml|meq|g|units?|iu|%)\\s*[-/]\\s*(?=(?!(?:${MED_DENOM})\\b)[a-z][a-z\\s-]*\\d)`, "i");
+const medWords = t => (t.toLowerCase().match(/\d+-[a-z][a-z'-]*|[a-z][a-z'-]*\d*/g) || [])
+  .filter(w => w.replace(/^[-']+|[-']+$/g, "")).map(w => /\d$/.test(w) ? w : w.replace(/[-']+$/, ""));
+function medHead(t) {
+  MED_CUT.lastIndex = 0;
+  for (let m; (m = MED_CUT.exec(t));) {
+    if (/[a-z]/i.test(m[0][0]) && !medWords(t.slice(0, m.index)).length) continue;
+    return [medWords(t.slice(0, m.index)), m.index];
+  }
+  return [medWords(t), t.length];
+}
 function medKeyOf(name) {
   name = String(name || "").split(/\s+/).join(" ").trim();
-  const m = /[\d(\[]|\b(?:tab|tabs|tablet|tablets|cap|caps|capsule|capsules|oral|solution|injection|suspension|cream|ointment|patch|inhaler|er|xr|sr|dr|hcl|hydrochloride|sodium|calcium|potassium|mg|mcg|ml)\b/i.exec(name);
-  const head = (m ? name.slice(0, m.index) : name).replace(/^[\s,;:\-/]+|[\s,;:\-/]+$/g, "").toLowerCase();
-  return (head.match(/[a-z][a-z'-]*/g) || []).join(" ") || name.toLowerCase();
+  const [first, cut] = medHead(name);
+  if (!first.length) return name.toLowerCase();
+  let parts = [first.join(" ")];
+  for (const seg of name.slice(cut).split(MED_AND).slice(1)) {
+    const w = medHead(seg)[0];
+    if (w.some(x => !MED_FORM_WORD.test(x))) parts.push(w.join(" "));
+  }
+  parts = parts.flatMap(x => /^[a-z]{4,}-[a-z]{4,}$/.test(x) ? x.split("-") : [x]);
+  return (parts.length > 1 ? [...parts].sort().join("-") : parts[0]).replace(/\b([a-z])-(\d)/g, "$1$2");
 }
 /* in a medication listing's or fill's drawer: its whole history */
 function medHistoryAction(e) {
@@ -334,7 +356,7 @@ function medReminderForm(m, r) {
   const msg = el("p", {class: "hint edit-msg", role: "status"});
   const times = el("div", {class: "mr-times"});
   const field = (t, attrs) => el("input", {type: "text", inputmode: t === "amount" ? "decimal" : "text", size: t === "amount" ? 5 : 9, maxlength: t === "amount" ? 12 : 40,
-    autocomplete: "off", placeholder: t === "amount" ? "Amount" : "Unit", onkeydown: ev => { if (ev.key === "Enter") ev.preventDefault(); }, ...attrs});
+    autocomplete: "off", onkeydown: ev => { if (ev.key === "Enter") ev.preventDefault(); }, ...attrs});
   // each time named, and its id, by its place: one removed, those after it move up (#830: a second "Time 2" after it).
   // The only one's Remove is off, its reason its tip and description (#837: it did nothing, and said nothing)
   const named = () => [...times.children].forEach((row, i, all) => {
@@ -359,7 +381,7 @@ function medReminderForm(m, r) {
       row.remove(); more.hidden = false; named();
       to.querySelector("input").focus();
       sayIn(msg, `Time ${n} removed; ${left} time${left > 1 ? "s" : ""} left.`);
-    }}), el("div", {}, amt, unit));
+    }}), el("div", {}, el("label", {class: "jfield"}, "Amount", amt), el("label", {class: "jfield"}, "Unit", unit)));   // (named on the screen, not by a placeholder alone, #1197)
     times.append(row); more.hidden = times.children.length >= MR_MAX; named();
     return input;
   };
