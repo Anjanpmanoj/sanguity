@@ -11470,6 +11470,11 @@ def main():
                   "saying something, its span to today, its record on the Overview, the Timeline saying what would be there",
                   not errs1207 and seen1207 == want1207, [seen1207, errs1207[:3]])
             js("v => v === null ? localStorage.removeItem('ht-profile') : localStorage.setItem('ht-profile', v)", was841)
+            # away from the last of them, and everything the page asked answered, before they're deleted: on CI's runner
+            # Costs' tax-year preview for the last one was still on its way and answered 404 once its profile was gone
+            page.goto(base + "/?profile=1")
+            page.wait_for_function("typeof booted !== 'undefined' && booted && PROFILE.id === 1", timeout=20000)
+            page.wait_for_load_state("networkidle")
             db = dbm.connect()
             for pid1207 in pids1207:
                 prof841.delete_profile(db, pid1207)
