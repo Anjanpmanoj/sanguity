@@ -3930,6 +3930,10 @@ def idle_page_check(check, browser, base, cookies):
         pg = ctx.new_page()
         pg.route("**/login.html", lambda r: r.fulfill(body="<p>The sign-in page</p>", content_type="text/html"))   # (asking nothing itself)
         asked = []   # (path, background, status)
+        inflight[pg] = set()   # (its requests to the API not yet answered, or failed)
+        pg.on("request", lambda r: inflight[pg].add(r) if "/api/" in r.url else None)
+        pg.on("requestfinished", lambda r: inflight[pg].discard(r))
+        pg.on("requestfailed", lambda r: inflight[pg].discard(r))
         pg.on("response", lambda r: asked.append((r.url.split("/api/")[1], r.request.headers.get("x-sanguity-background"), r.status))
               if "/api/" in r.url else None)
         pg.on("requestfailed", lambda r: asked.append((r.url.split("/api/")[1], r.headers.get("x-sanguity-background"), 0))
@@ -3947,6 +3951,16 @@ def idle_page_check(check, browser, base, cookies):
         pg.clock.run_for(s * 1000)
         pg.wait_for_timeout(60)
 
+    inflight = {}
+
+    def answered(pg):   # every request to the API the page has made answered (or failed), by real time, the clock held:
+        # the last tell of a stretch of use (sent as its clock runs out) is that stretch's, however late a slow runner
+        # answers it, and not the next one's; nor is it cut off by the 10 s its clock would run on meanwhile
+        for _ in range(200):
+            if not inflight[pg]:
+                return
+            pg.wait_for_timeout(50)
+
     def until_gone(pg, th, most=600):   # the seconds on until it went to the sign-in page (None: it stayed)
         for i in range(0, most, 10):
             if pg.url.endswith("/login.html"):
@@ -3961,6 +3975,7 @@ def idle_page_check(check, browser, base, cookies):
         if i % 6 == 0:
             pg.keyboard.press("Shift")
         later(pg, th)
+    answered(pg)   # (the last minute's key told as the 12 minutes end)
     used = mes(asked)
     stayed = [pg.evaluate("location.pathname + location.hash"), ctx.request.get(base + "/api/me", headers={"X-Sanguity-Background": "1"}).status]
     check("Idle sign-out on (5 minutes): a page in use stays signed in for 12 minutes, each use told to the server as it happens, once a minute at most (#1202)",
