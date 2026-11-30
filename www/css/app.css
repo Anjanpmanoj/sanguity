@@ -2261,7 +2261,7 @@ span.pw{display:block}   /* in a label, the field a block of its own (#492) */
 .auth .note.first{margin-top:0}
 .auth .note.tight{margin-top:var(--sp-2)}   /* under the field it's about */
 .auth .note:has(.pw-count){display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 var(--sp-3)}   /* the count under the hint where it can't fit beside it (#1204) */
-.auth .note:has(.pw-count)>:first-child{flex:1 1 8em}   /* (the hint's whole width isn't what decides that) */
+.pw-hint{flex:1 1 8em}   /* (the hint's whole width isn't what decides that. A class, not :has(.pw-count)>:first-child: that :has() was tried on every first child's parent, on every page, and made each chart label measured slow, a phone's Body and activity 4x) */
 .pw-count{flex:none;font-variant-numeric:tabular-nums}
 .pw-count.ok{color:var(--good-text);font-weight:var(--fw-medium)}
 .auth .opt{font-weight:var(--fw-regular);color:var(--muted)}

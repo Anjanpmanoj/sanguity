@@ -361,7 +361,7 @@ function pwField(input, {min = 0, hint = null, name = "password"} = {}) {
     if (ok && !enough && document.activeElement === input) announce(`Long enough: ${len} characters.`);
     enough = ok;
   };
-  hint.replaceChildren(el("span", {text: hint.textContent.replace(/\d+/, () => min)}), n);
+  hint.replaceChildren(el("span", {class: "pw-hint", text: hint.textContent.replace(/\d+/, () => min)}), n);
   input.addEventListener("input", count);
   count();
   return {box, count(m) { if (m) { min = m; hint.firstChild.textContent = hint.firstChild.textContent.replace(/\d+/, m); count(); } }};
