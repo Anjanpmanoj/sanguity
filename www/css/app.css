@@ -55,11 +55,11 @@ svg.qr{display:block;width:min(100%,200px);height:auto;color-scheme:light;color:
 :is(.btn,.iconbtn){display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);min-height:32px;padding:var(--sp-1) var(--sp-3);
   border:1px solid var(--ring);border-radius:var(--r-sm);background:var(--raised);color:var(--ink);font:inherit;font-size:var(--fs-3);
   font-weight:var(--fw-medium);line-height:1.45;text-align:center;text-decoration:none;vertical-align:middle;cursor:pointer}
-.btn{margin:0 var(--sp-2) var(--sp-2) 0}
+.btn{margin:0 var(--sp-2) var(--sp-2) 0;border-radius:var(--r-pill)}   /* round, as the chips are; .iconbtn keeps the small corner */
 .btn.small{min-height:24px;padding:0 var(--sp-2);font-size:var(--fs-2)}
 .btn.large{min-height:40px;padding:var(--sp-2) var(--sp-4)}
 .btn.primary{background:var(--accent-fill);border-color:transparent;color:var(--on-accent)}
-.btn.danger{background:var(--crit-fill);border-color:transparent;color:var(--on-accent)}
+.btn.danger{background:var(--crit-fill);border-color:transparent;color:var(--on-crit)}   /* white on the red in both themes: --on-accent is dark at night, for the ink fill */
 .btn.quiet{background:transparent;border-color:transparent;color:var(--ink2)}
 .btn.quiet[aria-label]:has(>svg.icon:only-child){min-width:32px;padding-inline:0}   /* a quiet button that's only an icon (a chart's ✕, the ✎, a drag grip): square */
 .btn.quiet.small[aria-label]:has(>svg.icon:only-child){min-width:24px}
@@ -70,10 +70,10 @@ svg.qr{display:block;width:min(100%,200px);height:auto;color-scheme:light;color:
 .btn.pick:has(>input:disabled)>input{cursor:default}
 :is(.btn,.iconbtn):not(:disabled):hover{background:var(--hover);color:var(--ink)}
 .btn:is(.primary,.danger):not(:disabled):hover{background:var(--accent-fill);color:var(--on-accent);filter:brightness(.9)}
-.btn.danger:not(:disabled):hover{background:var(--crit-fill)}
+.btn.danger:not(:disabled):hover{background:var(--crit-fill);color:var(--on-crit)}
 :is(.btn,.iconbtn):not(:disabled):active{background:color-mix(in srgb,var(--ink) 12%,var(--raised))}   /* the default's and the quiet's pressed face */
 .btn:is(.primary,.danger):not(:disabled):active{background:var(--accent-fill);color:var(--on-accent);filter:brightness(.8)}   /* a filled one keeps its fill and only darkens, pointed at or not (Space held, #350) */
-.btn.danger:not(:disabled):active{background:var(--crit-fill)}
+.btn.danger:not(:disabled):active{background:var(--crit-fill);color:var(--on-crit)}
 :is(.btn,.iconbtn)[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 15%,var(--raised));border-color:var(--accent);color:var(--ink);
   box-shadow:inset 0 -2px 0 var(--accent)}
 :is(.btn,.iconbtn):disabled,.btn:is(.primary,.danger,.quiet):disabled{background:var(--raised);border-color:var(--ring);color:var(--ink);opacity:.45;cursor:default}
@@ -208,7 +208,10 @@ button.toggle,label.toggle{--tone:var(--accent);position:relative;display:inline
    change lines' and the sparklines', so a label that wraps moves every value in its row down with it and the values
    sit on one line, the sparklines at the foot. The space between rows of tiles is each tile's margin, not the grid's
    gap, which would come between a tile's own rows too. */
-.card{--card-pad:var(--sp-4);background:var(--surface);border:1px solid var(--ring);border-radius:var(--r-lg);padding:var(--card-pad);margin-bottom:var(--sp-5)}   /* --card-pad: for a card whose rows reach its edges (Labs' list) */
+.card{--card-pad:var(--sp-5);background:linear-gradient(180deg,var(--card-lift),transparent 120px),var(--surface);border:1px solid var(--ring);border-radius:var(--r-lg);
+  box-shadow:var(--shadow-card);padding:var(--card-pad);margin-bottom:var(--sp-5)}   /* --card-pad: for a card whose rows reach its edges (Labs' list); --card-lift
+  and --shadow-card are a faint light along its top at night, so it lifts off the near-black page (none in light) */
+main :is(h2,h3),.card h3,.sheet-hd h2{letter-spacing:-.02em}   /* titles in Inter, set a little tight as display sizes are */
 /* every tile grid, one rule (#753): columns --tile wide (the grid's own), never narrower than --tile-em, so fewer as text
    grows ("$173,467" or a date kept whole fits at 200%; at the usual size --tile wins), nor wider than the grid */
 .tiles,.stats{--tile:210px;--tile-em:9.5em;--tile-fill:auto-fill;display:grid;grid-template-columns:repeat(var(--tile-fill),minmax(min(100%,max(var(--tile),var(--tile-em))),1fr));
@@ -222,13 +225,13 @@ button.toggle,label.toggle{--tone:var(--accent);position:relative;display:inline
 .stats.four{grid-template-columns:repeat(auto-fit,minmax(clamp((100% - 3 * var(--sp-3)) / 4 - 1px,(40rem - 100%) * 999,clamp((100% - var(--sp-3)) / 2 - 1px,(18rem - 100%) * 999,100%)),1fr))}   /* Costs' Summary (#1163): four in a
    row where a quarter is wide enough, else two by two, else one under another (320 px, 200% text); never three and one */
 .card :is(.tiles,.stats):last-child{margin-bottom:calc(-1 * var(--sp-3))}   /* the last row's margin is the card's padding */
-:is(.tile,.tile-tq){border:1px solid var(--ring);border-radius:var(--r-lg);background:var(--surface)}
-.tile{display:flex;flex-direction:column;gap:2px;min-width:0;padding:var(--sp-2) var(--sp-3);color:inherit;font:inherit;text-align:left}
+:is(.tile,.tile-tq){border:1px solid var(--ring);border-radius:var(--r-md);background:var(--surface)}
+.tile{display:flex;flex-direction:column;gap:2px;min-width:0;padding:var(--sp-3);color:inherit;font:inherit;text-align:left}
 button.tile{cursor:pointer}
 :is(button.tile,.tile-tq):hover{border-color:var(--axis)}
 .tile .lbl{font-size:var(--fs-2);color:var(--ink2);display:flex;gap:var(--sp-2);align-items:center}
 .tile .lbl .st{margin-left:auto}
-.tile .val{font-size:var(--fs-7);font-weight:var(--fw-semibold);letter-spacing:-.01em;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--sp-1)}   /* the unit under the value where both don't fit (larger text, #722) */
+.tile .val{font-size:var(--fs-7);font-weight:var(--fw-bold);letter-spacing:-.03em;font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--sp-1)}   /* the unit under the value where both don't fit (larger text, #722) */
 .tile .val small{font-size:var(--fs-2);font-weight:var(--fw-medium);color:var(--muted)}
 .tile .orig{font-size:var(--fs-1);color:var(--muted)}   /* the value as reported, beside a converted one (#41) */
 .tile .delta{font-size:var(--fs-2);color:var(--ink2);text-wrap:balance}
@@ -2553,6 +2556,174 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
       filter var(--dur-1) var(--ease-out)}   /* a filled button's shade (#258) */
 }
 .sets .pre-def p{margin:2px 0;font-size:var(--fs-3)}
+
+/* ---- the sidebar (nav.js SIDE): at 1100 px or wider the top bar is a column fixed down the left, the brand's deep
+   wine in both themes: the brand, the profile menu, Search (its word and keys shown), the records tabs one under
+   another with their icons, Manage (the profile's Sources and page, your Settings), then Add and your menu at its
+   foot. The page moves over by its width, and the bar is over none of it (--bar-h 0, nav.js). Its words are 4.5:1 on
+   the wine at least, the muted ones too; its focus ring is the wine's ink, the accent being too dark on it. Its menus
+   are the bar's, in the page's colours (they set their own), opening from their button's left edge, over it where
+   there's no room under (Add and your menu). Narrower, none of this: the top bar, and a phone's tabs at its foot. */
+.side-manage,.bar-search-word,.bar-search-key{display:none}
+@media (min-width:1100px){
+  :root{--side-w:248px}
+  body:has(>header.topbar){padding-left:calc(var(--side-w) + env(safe-area-inset-left,0px))}
+  header.topbar{--side-sel:color-mix(in srgb,var(--side-ink) 12%,transparent);
+    --side-hov:color-mix(in srgb,var(--side-ink) 7%,transparent);--side-line:color-mix(in srgb,var(--side-ink) 18%,transparent);
+    position:fixed;inset:0 auto 0 0;width:calc(var(--side-w) + env(safe-area-inset-left,0px));flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:var(--sp-1);
+    padding:var(--sp-4) var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-left,0px));border:0;background:var(--side);color:var(--side-ink);
+    overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--side-line) transparent;scroll-padding-bottom:120px}   /* (focus clear of its foot) */
+  header.topbar :focus-visible:not(.menu-list *){outline-color:var(--side-ink)}
+  header.topbar .brand-name{padding:var(--sp-1) var(--sp-2) var(--sp-3)}
+  header.topbar .brand-drop{fill:color-mix(in srgb,var(--side-mut) 60%,var(--side-ink))}
+  header.topbar .brand-dot{fill:var(--side)}
+  header.topbar .brand-line{stroke:var(--side)}
+  /* the profile shown, a raised row; its name cut short in it, its role and caret kept */
+  header.topbar .profile-pick>.menu{flex:1 1 auto}
+  header.topbar .profile-btn.menu-btn{width:100%;max-width:none;justify-content:flex-start;min-height:44px;padding:var(--sp-2) var(--sp-3);border:0;
+    border-radius:var(--r-md);background:var(--side-sel);color:var(--side-ink)}
+  header.topbar .profile-name{min-width:0}
+  header.topbar .profile-role{color:var(--side-mut);border-color:var(--side-line)}
+  header.topbar .menu-caret{margin-left:auto;color:var(--side-mut)}
+  /* Search, a field's look (the palette it opens is the field) */
+  header.topbar .bar-search{justify-content:flex-start;gap:var(--sp-2);width:100%;min-height:40px;margin:var(--sp-2) 0 var(--sp-1);padding:var(--sp-2) var(--sp-3);
+    border:1px solid var(--side-line);border-radius:var(--r-md);background:none;color:var(--side-mut);font-weight:var(--fw-regular)}
+  header.topbar .bar-search:hover{background:var(--side-hov);color:var(--side-ink)}
+  .bar-search-word{display:inline}
+  .bar-search-key{display:inline;margin-left:auto;padding:0 var(--sp-1);border:1px solid var(--side-line);border-radius:var(--r-sm);font:var(--fw-medium) var(--fs-1)/1.6 var(--font-ui)}
+  /* the tabs and Manage: rows of an icon and a name, the one shown on a lighter ground; a group's name over each */
+  header.topbar .tabs{flex:none;flex-direction:column;gap:2px;padding:0;background:none;border-radius:0;overflow:visible}
+  header.topbar .tabs::before,.side-hd{margin:var(--sp-3) var(--sp-3) var(--sp-1);color:var(--side-mut);font-size:var(--fs-2);font-weight:var(--fw-medium)}
+  header.topbar .tabs::before{content:"Records" / ""}   /* (the nav's own name already says it) */
+  .side-manage{display:flex;flex-direction:column;gap:2px}
+  .side-manage[hidden]{display:none}
+  header.topbar :is(.tabs>a,.tab-more,.side-manage>a){display:flex;align-items:center;justify-content:flex-start;gap:var(--sp-3);min-height:40px;padding:var(--sp-2) var(--sp-3);
+    border-radius:var(--r-md);color:var(--side-ink);font-weight:var(--fw-medium);text-decoration:none;white-space:normal}
+  header.topbar :is(.tabs>a,.side-manage>a)>.icon,header.topbar .tab-more>.menu-ico{display:inline-block;font-size:var(--fs-5);color:var(--side-mut)}
+  header.topbar :is(.tabs>a,.tab-more,.side-manage>a):hover{background:var(--side-hov);color:var(--side-ink)}
+  header.topbar :is(.tabs>[aria-current="page"],.tab-more.tab-cur,.side-manage>[aria-current="page"]){background:var(--side-sel);color:var(--side-ink);box-shadow:none;font-weight:var(--fw-semibold)}
+  header.topbar :is(.tabs>[aria-current="page"],.side-manage>[aria-current="page"])>.icon{color:var(--side-ink)}
+  @media (forced-colors:active){   /* the one shown in the system's Highlight, as the top bar's is (#415) */
+    header.topbar :is(.tabs>[aria-current="page"],.side-manage>[aria-current="page"]):is(*,:hover){forced-color-adjust:none;background:Highlight;color:HighlightText}
+    header.topbar :is(.tabs>[aria-current="page"],.side-manage>[aria-current="page"])>.icon{color:inherit} }
+  header.topbar .tabs>.menu{flex:none}
+  header.topbar .spacer{flex:1 0 var(--sp-4)}
+  header.topbar #installBtn{width:100%;margin:0}
+  /* Add, the one filled control, and your menu, at the foot under a rule, kept in sight there as a short window scrolls
+     the rest of the sidebar */
+  header.topbar .bar-menus{position:sticky;bottom:0;flex-direction:column;align-items:stretch;gap:var(--sp-1);padding:var(--sp-3) 0;
+    border-top:1px solid var(--side-line);background:var(--side)}
+  header.topbar .bar-menus>.menu{display:flex}
+  header.topbar :is(#addMenuBtn,#userMenuBtn){flex:1;max-width:none;justify-content:flex-start;gap:var(--sp-3);min-height:40px;padding:var(--sp-2) var(--sp-3);border:0;
+    border-radius:var(--r-md);background:none;color:var(--side-ink)}
+  header.topbar #addMenuBtn{background:var(--side-ink);color:var(--side);font-weight:var(--fw-semibold)}
+  header.topbar #addMenuBtn>.menu-caret{color:inherit}
+  header.topbar #addMenuBtn:is(:hover,[aria-expanded="true"]){background:color-mix(in srgb,var(--side-ink) 86%,var(--side))}
+  header.topbar #userMenuBtn:is(:hover,[aria-expanded="true"]),header.topbar .profile-btn[aria-expanded="true"]{background:var(--side-hov)}
+  header.topbar .profile-btn:hover{background:color-mix(in srgb,var(--side-ink) 16%,transparent)}
+  header.topbar #userMenuBtn>.menu-ico{display:inline;color:var(--side-mut)}
+  header.topbar .menu-ico{font-size:var(--fs-5)}
+  header.topbar .menu-list{left:anchor(left);right:auto;min-width:max(210px,anchor-size(width));position-try-fallbacks:flip-block,--menu-edge}
+  /* the page beside it: toasts clear of it, and Settings' own sidebar stuck at the top, no bar over it */
+  body:has(>header.topbar) .sg-toasts{left:calc(var(--sg-bar-l,calc(var(--side-w) + var(--sp-4))) - var(--sp-2))}
+  body:has(>header.topbar) main.sets.with-nav>.set-nav{top:var(--sp-4);max-height:calc(100dvh - 2 * var(--sp-4))}
+}
+/* the page's own layouts for a wide window (1200 px: the visit summary's panes, #288's Sharing form, the emergency card's
+   editor; 1500 px: the page beside the docked drawer, #395) take the room beside the sidebar as the room they had: so
+   from the sidebar's 248 px more */
+@media (min-width:1100px) and (max-width:1447px){
+  body:has(>header.topbar) .sum-panes{display:block}
+  body:has(>header.topbar) .sum-panes:has(#prevBody .sum-notice) #notice{display:block}
+  body:has(>header.topbar) .acct .share-form{max-width:640px;grid-template-columns:minmax(0,1fr)}
+  body:has(>header.topbar) .acct .share-side{position:static}
+  body:has(>header.topbar) .ec-wrap{grid-template-columns:minmax(0,1fr)}
+}
+@media (min-width:1501px) and (max-width:1748px){
+  html.sg-docked body:has(>header.topbar) :is(.layout,.ov-cols){grid-template-columns:minmax(0,1fr)}
+  html.sg-docked body:has(>header.topbar) .series-list{max-height:300px}
+}
+@media (min-width:1100px) and (max-height:780px){   /* a laptop's short window: closer rows, so most of it fits */
+  header.topbar :is(.tabs>a,.tab-more,.side-manage>a,#addMenuBtn,#userMenuBtn,.bar-search){min-height:34px;padding-block:var(--sp-1)}
+  header.topbar .profile-btn.menu-btn{min-height:40px;padding-block:var(--sp-1)}
+  header.topbar .brand-name{padding-bottom:var(--sp-2)}
+  header.topbar .tabs::before,.side-hd{margin-top:var(--sp-2)}
+}
+
+/* ---- the Overview's layout (overview.js renderOverview): the headline, then two columns where there's room, the labs
+   and readings on the left (.ov-main), today and the record on the right (.ov-side). In the page's order today comes
+   first (#274), so one column starts with it; in two, it sits at the top of the right-hand column */
+.ov-hero{display:grid;gap:var(--sp-2);margin:var(--sp-2) 0 var(--sp-5)}
+.ov-find{margin:0;font-family:var(--font-display);font-size:clamp(var(--fs-6),3.1vw,var(--fs-7));line-height:1.1;font-weight:var(--fw-bold);letter-spacing:-.02em;text-wrap:balance;max-width:26ch}
+.ov-next{margin:0;color:var(--ink2);font-size:var(--fs-4)}
+.ov-next b{color:var(--ink);font-weight:var(--fw-semibold)}
+.ov-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:0 var(--sp-5);align-items:start}
+.ov-main{grid-column:1;grid-row:1 / span 2}
+.ov-side-top{grid-column:2;grid-row:1}
+.ov-side-rec{grid-column:2;grid-row:2}
+.ov-grid .ov-today{grid-template-columns:minmax(0,1fr)}
+.ov-grid .ov-side>.ov-h:first-child{margin-top:0}
+@media (max-width:1180px){
+  .ov-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  .ov-main,.ov-side-top,.ov-side-rec{grid-column:1;grid-row:auto}
+  .ov-grid .ov-today{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+}
+/* a card of its own heading (Key labs, Readings, the featured trend): the group's h2 at its top */
+.ov-card>.ov-h:first-child{margin-top:0}
+.ov-card-h{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--sp-2) var(--sp-3)}
+.ov-card-h>h2,.ov-card-h>h3{margin:0;font-size:var(--fs-4)}
+/* the featured trend */
+.ov-feat-find{font-family:var(--font-display);font-size:var(--fs-5);font-weight:var(--fw-semibold);letter-spacing:-.01em;line-height:1.25;margin:var(--sp-3) 0 var(--sp-2);text-wrap:balance}
+.ov-feat-bar{display:flex;justify-content:flex-end;margin-bottom:var(--sp-2)}
+.ov-feat-bar .seg{overflow-x:auto;scrollbar-width:none}
+.ov-feat-bar .seg>button{white-space:nowrap;padding-inline:var(--sp-3)}
+#ovFeatured .ck-solo{margin-top:var(--sp-1)}
+.ov-feat-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-3)}
+.ov-feat-foot .hint{margin:0}
+.ov-feat-pick .chip[aria-pressed="true"]{border-color:var(--c-lab);color:var(--c-lab);background:color-mix(in srgb,var(--c-lab) 10%,transparent)}
+/* key labs as a ledger: a row each, lab | latest | where in its range | 6 months | change. Still a .tile in .tiles
+   (the tests and the tile's own rules find it), laid out as a row */
+.lab-cols,.tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(88px,auto) minmax(80px,1fr) 120px minmax(84px,.8fr);
+  grid-template-areas:"lbl val pos spark delta" "lbl orig pos spark delta";column-gap:var(--sp-4);row-gap:0;align-items:center}
+.lab-cols{font-size:var(--fs-1);color:var(--muted);padding:0 var(--sp-2) var(--sp-2);margin-top:var(--sp-2)}
+.lab-cols>:nth-child(1){grid-area:lbl}.lab-cols>:nth-child(2){grid-area:val;text-align:right}.lab-cols>:nth-child(3){grid-area:pos}
+.lab-cols>:nth-child(4){grid-area:spark}.lab-cols>:nth-child(5){grid-area:delta;text-align:right}
+.tiles.lab-list{display:block;margin:0 0 var(--sp-3)}
+.tiles.lab-list>:is(.tile,.tile-tq){display:block;grid-row:auto;margin:0;border:0;border-top:1px solid var(--ring);border-radius:0;background:none}
+.tiles.lab-list>.tile-tq{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.tiles.lab-list>.tile-tq>.test-page{margin:0 var(--sp-1) 0 0;align-self:center}
+.tiles.lab-list .tile.lab-row{width:100%;padding:var(--sp-2);border-radius:var(--r-sm)}
+.tiles.lab-list .tile.lab-row:hover{background:var(--hover)}
+.tiles.lab-list .lab-row>.lbl{grid-area:lbl;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--sp-2);font-size:var(--fs-3);color:var(--ink);font-weight:var(--fw-medium);margin:0}
+.tiles.lab-list .lab-row>.lbl .st{margin-left:0}
+.lab-ref{flex-basis:100%;font-size:var(--fs-1);color:var(--muted);font-weight:var(--fw-regular)}
+.tiles.lab-list .lab-row>.val{grid-area:val;justify-content:flex-end;font-size:var(--fs-5);font-weight:var(--fw-semibold);margin:0;white-space:nowrap}
+.tiles.lab-list .lab-row:has(.st.hi,.st.lo,.st.flag)>.val{color:var(--crit)}
+.tiles.lab-list .lab-row>.orig{grid-area:orig;text-align:right;margin:0}
+.tiles.lab-list .lab-row>svg.lab-pos{grid-area:pos;display:block;width:100%;height:20px;margin:0;overflow:visible}
+.tiles.lab-list .lab-row>.delta{grid-area:delta;text-align:right;font-size:var(--fs-1);color:var(--muted);margin:0;min-height:0}
+.tiles.lab-list .lab-row>svg:not(.icon,.lab-pos){grid-area:spark;width:120px;height:30px;margin:0}
+.lab-pos-track{fill:var(--grid)}
+.lab-pos-band{fill:var(--range);stroke:color-mix(in srgb,var(--c-lab) 45%,transparent);stroke-width:1.5}
+.lab-pos-dot{fill:var(--c-lab);stroke:var(--surface);stroke-width:2}
+.lab-pos-dot.out{fill:var(--crit)}
+@media (max-width:640px){
+  .lab-cols{display:none}
+  .tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"lbl val" "pos orig" "pos delta" "spark spark";row-gap:var(--sp-1)}
+  .tiles.lab-list .lab-row>svg:not(.icon,.lab-pos){width:100%}
+}
+/* up next: a date badge beside each appointment */
+.ov-row.up-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:2px var(--sp-3);align-items:start}
+.up-row>.up-date{grid-row:span 2;display:grid;justify-items:center;line-height:1.1;padding:var(--sp-1) 0;border-radius:var(--r-md);background:var(--hover)}
+.up-row>.up-date b{font-size:var(--fs-5);font-weight:var(--fw-bold)}.up-row>.up-date small{font-size:var(--fs-1);color:var(--muted);font-weight:var(--fw-medium)}
+.up-row>.n{grid-column:2}.up-row>.r{grid-column:3;margin:0}.up-row>.s{grid-column:2 / -1;flex-basis:auto}
+/* readings: the watch's steps as a calendar */
+.ov-steps-h{font-size:var(--fs-3);font-weight:var(--fw-semibold);margin:var(--sp-4) 0 var(--sp-2)}
+svg.ck-cal{display:block;width:100%}
+svg.ck-cal text{font-size:var(--fs-1);fill:var(--muted)}
+.ov-cal-key{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1);font-size:var(--fs-1);color:var(--muted);margin-top:var(--sp-2)}
+.ov-cal-key i{width:11px;height:11px;border-radius:2px;display:inline-block}
+.ov-cal-key .l0{background:var(--grid)}.ov-cal-key .l1{background:var(--seq3)}.ov-cal-key .l2{background:var(--seq2)}.ov-cal-key .l3{background:var(--seq1)}
+.ov-cal-key .hint{margin:0 0 0 var(--sp-2)}
 }   /* end of @layer pages */
 
 @layer utilities {

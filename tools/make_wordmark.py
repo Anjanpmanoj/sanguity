@@ -25,7 +25,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOGO = os.path.join(ROOT, "docs", "logo")
-FONT = os.path.join(ROOT, "www", "fonts", "source-serif-4-v4.004-wght-latin.woff2")
+FONT = os.path.join(ROOT, "tools", "fonts", "source-serif-4-v4.004-wght-latin.woff2")   # the wordmark's serif, no longer the app's
 WEIGHT = 600
 TRACK = -0.025          # of the size: logo setting, tighter than text
 INK, INK_DARK = "#2b2826", "#ece9e4"

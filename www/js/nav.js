@@ -7,7 +7,8 @@
    one page; "backups late" beside it for an admin: nav.js asks the API itself, #200), Getting started (the first-run
    guide, #199), the light/dark toggle, log out. The items keep the ids the pages
    already use (#importLink, #journalBtn, #settingsLink, #theme, #logout, #who, #profile, #tab-labs), so each page's
-   script sets them up as before; nav.js only builds the bar and its menus (menuWire, below).
+   script sets them up as before; nav.js only builds the bar and its menus (menuWire, below). At 1100 px or wider the
+   bar is a sidebar down the left instead (SIDE, below; app.css), with Manage's links too.
 
    <header class="topbar" data-profile> gets the bar; data-profile says the page fills the profile menu itself
    (SgNav.profiles). Anything already in it (the records page's Install app button) stays, before the menus. */
@@ -103,13 +104,20 @@ const sgNothing = j => j.new === false && !j.stale && !(j.possible || []).length
 /* the top bar's Search (#273): opens the command palette (palette.js wires it, and puts the keys that open it too in
    its tip). An icon, its name said. Hidden with the rest of the bar by lock() */
 function barSearch() {
+  // its word and keys are shown only in the sidebar (SIDE, below), the name staying "Search" (the word it shows)
+  const mac = /Mac|iP(hone|ad|od)/.test(navigator.platform || "");
   return el("button", {class: "iconbtn bar-search", type: "button", id: "barSearch", "aria-label": "Search", "aria-haspopup": "dialog", "data-tip": "Search"},
-    icon(sgIcon("search")));
+    icon(sgIcon("search")), el("span", {class: "bar-search-word", "aria-hidden": "true", text: "Search"}),
+    el("kbd", {class: "bar-search-key", "aria-hidden": "true", text: mac ? "⌘K" : "Ctrl K"}));
 }
 /* ---- phones (#268, #269): at 700 px or narrower the top bar's menus, the records bar's period and the Timeline's
    filters open as sheets from the foot of the screen (openDialog's, util.js: #262), in reach of a thumb, the screen's
    width, swiped down by their grab handle or their heading, or closed with Escape or their ✕. */
 const PHONE = matchMedia("(max-width:700px)");
+/* ---- a wide screen (1100 px or wider): the top bar is a sidebar down the left instead (app.css), every tab in it
+   one under another, so none goes under More; the bar takes no height over the page (--bar-h 0), and Search comes
+   after the profile menu, as it's seen. The width matches app.css's. */
+const SIDE = matchMedia("(min-width:1100px)");
 /* a sheet: its heading and ✕ (the heading a handle to swipe it down by, as its grab bar is), then kids; kept in the page
    (closed) for openDialog(d, {as: "sheet"}). -> the <dialog> */
 function phoneSheet(title, ...kids) {
@@ -258,7 +266,7 @@ const SgNav = (() => {
      to (not while the select is disabled: offline, or a save under way); its pages' and the tabs' addresses */
   function draw() {
     const p = known.find(x => String(x.id) === pick.value);
-    wrap.hidden = tabs.hidden = !p || locked;   // no profile left (#501: after Leave): no records tabs either
+    wrap.hidden = tabs.hidden = sideSrc.hidden = sideProf.hidden = !p || locked;   // no profile left (#501: after Leave): no records tabs either
     sync();   // Add, by your role on it (#401)
     waitingFor(p);   // and what's waiting for you there (#283)
     canEditTabs(p);
@@ -272,7 +280,7 @@ const SgNav = (() => {
     radios.replaceChildren(...(known.length < 2 ? [] : [head("Switch profile"), ...known.map(x => el("button", {class: "menu-item", role: "menuitemradio",
       type: "button", tabindex: "-1", "data-pid": x.id}, icon("check"), x.name, el("span", {class: "menu-note", text: role(x)})))]));
     rSep.hidden = known.length < 2;
-    pageLink.lastChild.textContent = `${possessive(p.name)} profile`;   // (#1166) its page, by its name (util.js)
+    pageLink.lastChild.textContent = sideProf.lastChild.textContent = `${possessive(p.name)} profile`;   // (#1166) its page, by its name (util.js)
     mark();
     for (const a of header.querySelectorAll("a[href]")) carry(a, p.id);
     for (const m of [prof, add, user, more]) for (const a of m.list.querySelectorAll("a[href]")) carry(a, p.id);   // (a sheet's list is out of the bar, #269)
@@ -367,7 +375,7 @@ const SgNav = (() => {
     put(shown);
     squeeze();
     if (PHONE.matches) put(phoneSlots(shown, cur));
-    else {
+    else if (!SIDE.matches) {   // (the sidebar: every tab in its column, the name cut short in its own row)
       for (let n = shown.length - 1; n >= 0 && tight(); n--) {
         const vis = shown.slice(0, n);
         if (cur && n && !vis.includes(cur)) vis[n - 1] = cur;
@@ -471,8 +479,24 @@ const SgNav = (() => {
   if (inst) inst.before(el("span", {class: "spacer"}));
   else header.append(el("span", {class: "spacer"}));
   // in one box, so where the bar wraps on a phone the two go to the next row together, never your menu alone (#319)
-  const menus = el("div", {class: "bar-menus"}, barSearch(), add.wrap, user.wrap);
+  const search = barSearch(), menus = el("div", {class: "bar-menus"}, search, add.wrap, user.wrap);
   header.append(menus);
+  /* the sidebar's Manage (SIDE): the profile's Sources and its page, and your Settings, in sight there as the tabs are;
+     the profile menu and your menu keep theirs. Not below 1100 px (app.css) */
+  const sideLink = (href, ico, text) => el("a", {href, "aria-current": href.split(/[?#]/)[0] === page ? "page" : null},
+    icon(sgIcon(ico)), el("span", {text}));
+  const sideSrc = sideLink("sources.html", "sources", "Sources"), sideProf = sideLink("sharing.html", "sharing", "Profile");
+  const manage = el("nav", {class: "side-manage", "aria-labelledby": "sideManage"}, el("p", {class: "side-hd", id: "sideManage", text: "Manage"}),
+    sideSrc, sideProf, sideLink("settings.html#you", "settings", "Settings"));
+  tabs.after(manage);
+  function sideMode() {   // Search where it's seen, so focus meets it in that order too
+    if (SIDE.matches) { if (search.previousElementSibling !== wrap) wrap.after(search); }
+    else if (search.parentNode !== menus) menus.prepend(search);
+    barH();
+    requestAnimationFrame(fit);
+  }
+  SIDE.addEventListener("change", sideMode);
+  sideMode();
 
   /* light or dark (#410): the account's theme, as Settings → Display has it, shown at once and saved, a toast saying
      so with an Undo (back to what it was, if it's still as set here); a page with it shown draws it again (theme:changed,
@@ -605,7 +629,7 @@ const SgNav = (() => {
     ob.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"]});
     setTimeout(() => ob.disconnect(), wait);
   }
-  for (const m of [prof, add, user, more]) m.list.addEventListener("click", ev => {
+  for (const m of [prof, add, user, more, {list: manage}]) m.list.addEventListener("click", ev => {   // (and the sidebar's Manage)
     const a = ev.target.closest("a[href]");
     if (!a || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
     const u = new URL(a.href), file = u.pathname.split("/").pop() || "index.html", id = decodeURIComponent(u.hash.slice(1));
@@ -661,7 +685,7 @@ const SgNav = (() => {
   /* nothing to go to but Log out (a password to change or a second factor to set up first, account.js) */
   function lock() {
     locked = true;
-    add.wrap.hidden = wrap.hidden = tabs.hidden = $("#barSearch").hidden = true;
+    add.wrap.hidden = wrap.hidden = tabs.hidden = manage.hidden = $("#barSearch").hidden = true;
     for (const x of items(user)) if (x.id !== "logout" && x.id !== "theme") x.hidden = true;
     for (const s of user.list.querySelectorAll(".menu-sep")) s.hidden = true;
     const b = header.querySelector(".brand-link");
@@ -670,8 +694,9 @@ const SgNav = (() => {
   /* the bar's height as --bar-h, so what gets focus is scrolled clear of it (scroll-padding in app.css, #202); and
      the tabs fitted again as the bar's room changes (the window, the profile's name, the fonts arriving), in the
      next frame, not inside the observer's own */
+  function barH() { document.documentElement.style.setProperty("--bar-h", (SIDE.matches ? 0 : header.offsetHeight) + "px"); }   // (the sidebar is over none of it)
   new ResizeObserver(() => {
-    document.documentElement.style.setProperty("--bar-h", header.offsetHeight + "px");
+    barH();
     requestAnimationFrame(fit);
   }).observe(header);
   for (const x of [wrap, menus]) new ResizeObserver(() => requestAnimationFrame(fit)).observe(x);

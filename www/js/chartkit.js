@@ -258,7 +258,9 @@ function ckSparkSpan(vs, lo, hi) {
   const m = (b - a) / 20;   // room for a value at either end
   return [Math.min(a, v0 - m), Math.max(b, v1 + m)];
 }
-function ckSpark(pts, {band = true, r = 3, color = INK, cls = ""} = {}) {
+/* trend: a smoothed series over the same times (the watch's readings, a 14-day average: rolling in health.js), drawn
+   in color over the readings, which go faint; the latest's dot sits on the trend's last point */
+function ckSpark(pts, {band = true, r = 3, color = INK, cls = "", trend = null} = {}) {
   const svg = el("svg:svg", {class: ("spark " + cls).trim(), "aria-hidden": "true"});
   pts = pts.filter(p => Number.isFinite(p[1]));
   if (!pts.length) return svg;
@@ -269,9 +271,12 @@ function ckSpark(pts, {band = true, r = 3, color = INK, cls = ""} = {}) {
   const [d0, d1] = ckSparkSpan(use.map(p => p[1]), los.length ? Math.min(...los) : null, his.length ? Math.max(...his) : null);
   const x = ckScale(line ? pts[0].ts : last.ts - 1, last.ts, 3, 97), y = ckScale(d0, d1, 100, 0), g = [];
   ckBand(g, steps, x, y, 0, 100, 0, 100);
-  if (line) g.push(el("svg:path", {d: pts.map((p, i) => (i ? "L" : "M") + x(p.ts).toFixed(1) + "," + y(p[1]).toFixed(1)).join(""), fill: "none", stroke: MUTED, "stroke-width": 1.5}));
+  const path = ps => ps.map((p, i) => (i ? "L" : "M") + x(p.ts ?? p[0]).toFixed(1) + "," + y(p[1]).toFixed(1)).join("");
+  trend = line && trend && trend.length > 1 ? trend : null;
+  if (line) g.push(el("svg:path", {d: path(pts), fill: "none", stroke: MUTED, "stroke-width": trend ? 1 : 1.5, "stroke-opacity": trend ? .45 : null}));
+  if (trend) g.push(el("svg:path", {class: "spark-trend", d: path(trend), fill: "none", stroke: color, "stroke-width": 2}));
   for (const e of g) e.setAttribute("vector-effect", "non-scaling-stroke");
-  const at = {x: x(last.ts) + "%", y: y(last[1]) + "%"};
+  const at = {x: x(last.ts) + "%", y: y(trend ? trend.at(-1)[1] : last[1]) + "%"};
   svg.append(el("svg:svg", {viewBox: "0 0 100 100", preserveAspectRatio: "none", width: "100%", height: "100%"}, ...g),
     last[4] ? el("svg:svg", {...at, overflow: "visible"}, abnMark(0, 0, last[4], r * 1.15, "spark-abn"))   // ▲ or ▼, not only red (#60)
       : el("svg:circle", {cx: at.x, cy: at.y, r, fill: color}));
@@ -294,7 +299,9 @@ for (const t of ["beforeprint", "afterprint"]) addEventListener(t, () => {
   ckPrint = t === "beforeprint";
   for (const s of document.querySelectorAll("svg.ck-solo.drawn")) { s._w = 0; s._draw(); }
 });
-function ckSolo(pts, {h = 120, print = null, unit = "", label = "", say = () => ""} = {}) {
+/* marks: [[time, name]], milestones named over the plot by ckFlagNames, their rules down through it (the Overview's
+   featured trend); from, to: the time axis's ends, where they aren't the results' own (a period) */
+function ckSolo(pts, {h = 120, print = null, unit = "", label = "", say = () => "", marks = [], from = null, to = null} = {}) {
   const svg = el("svg:svg", {class: "ck-solo", role: "img", "aria-label": label});
   pts = pts.filter(p => Number.isFinite(p[1]));
   const fmt = v => v.toLocaleString("en-US", {maximumFractionDigits: 4});
@@ -303,14 +310,17 @@ function ckSolo(pts, {h = 120, print = null, unit = "", label = "", say = () => 
     if (!w || !pts.length || (w === svg._w && k === svg._k)) return;
     svg._w = w; svg._k = k;
     const ph = ckPrint && print ? print.h : h;
-    const a0 = pts[0].ts, b0 = pts.at(-1).ts, pad = Math.max((b0 - a0) * .03, a0 === b0 ? 15 * DAY : DAY), a = a0 - pad, b = b0 + pad;
+    const a0 = from ?? pts[0].ts, b0 = to ?? pts.at(-1).ts, pad = from != null && to != null ? 0 : Math.max((b0 - a0) * .03, a0 === b0 ? 15 * DAY : DAY), a = a0 - pad, b = b0 + pad;
     const steps = rangeSteps(pts, a, b), vals = pts.map(p => p[1]);
     let lo = Math.min(...vals, ...steps.map(st => st.lo).filter(v => v != null)), hi = Math.max(...vals, ...steps.map(st => st.hi).filter(v => v != null));
     if (lo === hi) { lo -= Math.abs(lo) * .1 || 1; hi += Math.abs(hi) * .1 || 1; }
     const p8 = (hi - lo) * .08; lo -= p8; hi += p8;
     const ticks = niceTicks(lo, hi, ph < 90 ? 3 : 5);
-    const L = Math.max(...ticks.map(v => labelW(fmt(v), ""))) + 10, R = w - 6, T = (unit ? 22 : 8) * k, B = T + ph * k;
-    const x = ckScale(a, b, L, R), y = ckScale(lo, hi, B, T), g = [];
+    const L = Math.max(...ticks.map(v => labelW(fmt(v), ""))) + 10, R = w - 6, x = ckScale(a, b, L, R), g = [];
+    const ms = marks.filter(([t]) => t >= a && t <= b);
+    const T0 = ms.length ? ckFlagNames(g, ms.map(([t, n]) => ({x: x(t), text: n, title: `${n} · ${fmtD(t)}`})), L, R, 2 * k) + 4 * k : 0;
+    const T = T0 + (unit ? 22 : 8) * k, B = T + ph * k, y = ckScale(lo, hi, B, T);
+    for (const [t] of ms) g.push(el("svg:line", {class: "msmark", x1: x(t), x2: x(t), y1: T0 - 2 * k, y2: B}));
     ckGrid(g, y, ticks, L, R, fmt);
     ckUnit(g, unit, T - 10 * k);
     ckBand(g, steps, x, y, L, R, T, B);
@@ -655,6 +665,41 @@ function ckFlagNames(g, items, L, R, top) {
   }
   for (const i of items) g.push(el("svg:path", {class: "msflag-head", d: `M${i.x},${T - 7}L${i.x + 7},${T - 4.5}L${i.x},${T - 2}Z`}));
   return T;
+}
+
+/* ---- a calendar of days (the Overview's year of steps): a week a column from Monday, a day a row, each day's cell in
+   one of the sequential steps by level(v) (0: none, 1 to 3: --seq3 to --seq1), the months named over their first week
+   where there's room, Mon, Wed and Fri beside the rows where they're tall enough. Drawn at its box's width, and again as
+   that changes (ckSoloRO). days: Map of "YYYY-MM-DD" to a value; a..b the times it covers; tip(t, v): a cell's words on
+   hover. Decorative for screen readers (label: what it shows, in words) */
+function ckCalendar(days, a, b, {level, tip, label = ""}) {
+  const svg = el("svg:svg", {class: "ck-cal", role: "img", "aria-label": label});
+  svg._draw = () => {
+    const W = Math.round(svg.getBoundingClientRect().width), K = ckK();
+    if (!W || (W === svg._w && K === svg._k)) return;
+    svg._w = W; svg._k = K;
+    const start = zdate(a); start.setHours(12, 0, 0, 0); start.setDate(start.getDate() - (start.getDay() + 6) % 7);
+    const weeks = Math.ceil((b - start.getTime()) / (7 * DAY)) + 1, L = 30 * K, top = 16 * K;
+    const col = Math.min(16, (W - L) / weeks), gap = col > 8 ? 2.5 : 1, cs = Math.max(1, col - gap), row = Math.max(cs + gap, 6), hh = top + 7 * row;
+    const g = [], months = [], fills = ["var(--grid)", "var(--seq3)", "var(--seq2)", "var(--seq1)"];
+    ["Mon", "", "Wed", "", "Fri", "", ""].forEach((d, i) => d && row >= 10 * K && g.push(el("svg:text", {x: 0, y: top + i * row + row - gap - 2, text: d})));
+    let lastM = -1;
+    for (let wk = 0; wk < weeks; wk++) for (let dd = 0; dd < 7; dd++) {
+      const t = start.getTime() + (wk * 7 + dd) * DAY; if (t < a - DAY / 2 || t > b + DAY / 2) continue;
+      const k = isoDay(t), v = days.get(k), cx = L + wk * col, cy = top + dd * row, m = zdate(t).getMonth();
+      if (dd === 0 && m !== lastM) { lastM = m; months.push({x: cx, text: zdate(t).toLocaleDateString(undefined, {month: "short"})}); }
+      const r = el("svg:rect", {x: cx, y: cy, width: cs, height: row - gap, rx: cs > 6 ? 2.5 : 0, fill: fills[v == null ? 0 : level(v)]});
+      if (v != null) { r.addEventListener("pointermove", ev => showTip(tip(t, v), ev)); r.addEventListener("pointerleave", hideTip); }
+      g.push(r);
+    }
+    const mw = Math.max(0, ...months.map(c => labelW(c.text, ""))) + 8 * K, step = [1, 2, 3, 6, 12].find(s => s * 4.35 * col >= mw) || 12;
+    months.forEach((c, i) => i % step === 0 && c.x + labelW(c.text, "") <= W && g.push(el("svg:text", {x: c.x, y: top - 5 * K, text: c.text})));
+    svg.setAttribute("viewBox", `0 0 ${W} ${hh}`);
+    svg.setAttribute("height", hh);
+    svg.replaceChildren(...g);
+  };
+  ckSoloRO.observe(svg);
+  return svg;
 }
 
 /* ---- labs compared (#297, compare.js): each result placed within its own printed range, 0 at its low limit and 100

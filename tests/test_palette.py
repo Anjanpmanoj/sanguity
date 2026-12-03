@@ -4,7 +4,7 @@
 Reads the --c-* pairs from www/css/tokens.css and the Timeline's kinds, in order, from www/js/util.js (CATS), and holds
 each theme's colours to the data-viz palette checks that can be measured (the same as its validator's, with the same
 thresholds and colour-blindness model, so a palette passing here passes there):
-  lightness band   OKLCH L 0.43-0.77 in light, 0.48-0.67 in dark (on the card: #ffffff, #1a1917)
+  lightness band   OKLCH L 0.43-0.77 in light, 0.48-0.67 in dark (on the card: #ffffff, #121214)
   chroma floor     OKLCH C 0.10 or more: under it a hue reads as grey
   CVD separation   neighbours in the Timeline's order, OKLab distance x100 under protanopia and deuteranopia
                    (Machado, Oliveira and Fernandes 2009, severity 1): 6 at least (8 the target)
@@ -23,11 +23,11 @@ import math, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 read = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
 BAND = {"light": (0.43, 0.77), "dark": (0.48, 0.67)}
-SURFACE = {"light": "#ffffff", "dark": "#1a1917"}
+SURFACE = {"light": "#ffffff", "dark": "#121214"}
 MACHADO = {"protan": [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
            "deutan": [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]]}
 LIGHT_UNDER_3 = {"procedure", "study"}   # aqua and yellow on white: their marks have words beside them
-PAGE = {"light": "#f6f5f1", "dark": "#121110"}
+PAGE = {"light": "#f4f4f5", "dark": "#09090b"}
 ON_A_LAB_CHART = ["lab", "imaging", "procedure", "journal"]
 
 

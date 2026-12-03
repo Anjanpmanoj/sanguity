@@ -107,10 +107,11 @@ function ovUpcoming() {
     .sort((a, b) => a.t.localeCompare(b.t));
   if (!up.length) return null;
   const FEW = 4, at = listOf(up.map(u => u.where));
-  const uc = el("div", {class: "card", id: "ovUpcoming"}, el("h3", {text: "Upcoming"}), at ? el("p", {class: "hint", text: "Scheduled at " + at}) : null);
-  up.slice(0, FEW).forEach((u, i) => uc.append(el("div", {class: "ov-row", "data-up": i, ...pressable(ev => openFrom(ev.currentTarget, () => openUpcoming(u)))},
+  const uc = el("div", {class: "card", id: "ovUpcoming"}, el("h3", {text: "Up next"}), at ? el("p", {class: "hint", text: "Scheduled at " + at}) : null);
+  up.slice(0, FEW).forEach((u, i) => { const d = zdate(dayTs(u.t.slice(0, 10))); uc.append(el("div", {class: "ov-row up-row", "data-up": i, ...pressable(ev => openFrom(ev.currentTarget, () => openUpcoming(u)))},
+    el("span", {class: "up-date", "aria-hidden": "true"}, el("b", {text: d.getDate()}), el("small", {text: d.toLocaleDateString(undefined, {month: "short"})})),
     el("span", {class: "n", text: u.title || "Appointment"}), el("span", {class: "r"}, ...keepDates(`${inDays(u.t.slice(0, 10))} · ${upWhen(u)}`)),
-    [u.who, u.where].some(Boolean) ? el("span", {class: "s", text: [u.who, u.where].filter(Boolean).join(" · ")}) : null)));
+    [u.who, u.where].some(Boolean) ? el("span", {class: "s", text: [u.who, u.where].filter(Boolean).join(" · ")}) : null)); });
   if (up.length > FEW) uc.append(el("p", {class: "hint mt-2", text: `${up.length - FEW} more scheduled through ${fmtD(dayTs(up.at(-1).t.slice(0, 10)))}`}));
   uc.append(el("a", {class: "btn mt-3", href: summaryHref()}, "Prepare a visit summary ", icon("arrow-right")));
   return uc;
@@ -143,10 +144,19 @@ function labTile(s, since, lastDraw) {
   // a nickname's name in the records and "Against a range from settings": the name's and the status's tips, said in
   // the tile's name for screen readers, and the tile's own tip, shown when it has focus (#358)
   const real = nice(n) !== n ? n : null, about = [real, st && st.title].filter(Boolean).join("\n");
-  const tile = el("button", {class: "tile", "data-tip": about || null, onclick: () => goSeries(n)},
+  // the latest's place in its own range (chartkit.js ckPos): the range the middle half of the track, a value past it
+  // toward either end (at the end beyond half a range again); none without a low and a high. Decorative: the value
+  // and its status say it in words
+  const pos = ckPos(last), place = pos == null ? null : 25 + Math.max(-50, Math.min(150, pos)) / 2;
+  const tile = el("button", {class: "tile lab-row", "data-tip": about || null, onclick: () => goSeries(n)},
     el("span", {class: "lbl"}, el("span", {text: nice(n), "data-tip": real}), real ? el("span", {class: "vh", text: ` (${real})`}) : null,
       st ? el("span", {class: "st " + st.cls, "data-tip": st.title}, st.text) : null,
-      st && st.title ? el("span", {class: "vh", text: `, ${st.title.toLowerCase()}`}) : null),
+      st && st.title ? el("span", {class: "vh", text: `, ${st.title.toLowerCase()}`}) : null,
+      last[2] != null && last[3] != null ? el("span", {class: "lab-ref", "aria-hidden": "true", text: `${fmtNum(last[2])}–${fmtNum(last[3])} ${s.unit}`}) : null),
+    // drawn as an SVG, so the dot is placed by an attribute, not a style from the script
+    el("svg:svg", {class: "lab-pos", "aria-hidden": "true"}, ...(place == null ? [] : [el("svg:rect", {class: "lab-pos-track", x: 0, y: 6, width: "100%", height: 8, rx: 4}),
+      el("svg:rect", {class: "lab-pos-band", x: "25%", y: 6, width: "50%", height: 8}),
+      el("svg:circle", {class: "lab-pos-dot" + (st ? " out" : ""), cx: place.toFixed(1) + "%", cy: 10, r: 5})])),
     el("span", {class: "val"}, last[5] || fmtNum(last[1]), el("small", {text: s.unit})),
     ucOrig(s, last) ? el("span", {class: "orig", text: "Reported " + ucOrig(s, last)}) : null,   // #41
     // "as of" (a value older than the latest draw) on a line of its own, with no "·" to start a line (#389, #338); a
@@ -197,13 +207,69 @@ function ovKeyLabs(lastDraw) {
   // one line of hint, the dates; the rest behind its ⓘ (#280, #460)
   const hint = [lastDraw ? `Latest draw ${fmtD(lastDraw)}` : "", since ? `changes since ${fmtD(dayTs(since))}` : ""].filter(Boolean).join(" · ");
   const parts = [ovHead("Key labs", hint ? el("p", {class: "hint"}, keepDates(hint)) : null),
-    aboutWords("Sparklines show the last 6 months.", "A tile opens its lab's full trend on Labs."), flags];
+    aboutWords("Each row: the latest result, where it sits in its reference range (the shaded middle of the track), the change since the result before, and the last 6 months.", "A row opens its lab's full trend on Labs."), flags,
+    el("div", {class: "lab-cols", "aria-hidden": "true"}, ...["Lab", "Latest", "Within its range", "6 months", "Change"].map(t => el("span", {text: t})))];
   for (const g of groups) {
     if (groups.length > 1) parts.push(el("h3", {class: "ov-panel lab-panel", text: g.panel}));
-    parts.push(el("div", {class: "tiles"}, ...g.labs.map(s => labTile(s, since, lastDraw))));
+    parts.push(el("div", {class: "tiles lab-list"}, ...g.labs.map(s => labTile(s, since, lastDraw))));
   }
   parts.push(el("p", {class: "range-note", text: RANGE_NOTE + (RANGES_USED ? RANGE_NOTE_SETTINGS : "")}));
-  return parts;
+  return [el("div", {class: "card ov-card", id: "ovKeyLabs"}, ...parts)];
+}
+
+/* ---- the Overview's headline (#ovHero): the latest draw in one sentence, what's outside its range said first, and the
+   next appointment under it. Words from the records only: what's flagged against the reports' own ranges, never a
+   judgement of it */
+function ovHero(lastDraw) {
+  const drawn = lastDraw ? SERIES.filter(s => !s.watch && s.pts.length && s.pts.at(-1).ts >= lastDraw - 2 * DAY) : [];
+  const out = drawn.filter(s => s.pts.at(-1)[4]).length, day = lastDraw ? fmtD(lastDraw).replace(/, \d{4}$/, "") : "";
+  const find = !drawn.length ? null : out ? `${out} of ${drawn.length} results from the ${day} draw ${out === 1 ? "is" : "are"} outside ${out === 1 ? "its" : "their"} reference range`
+    : `Nothing from the ${day} draw is outside its reference range`;
+  const today = zToday(), up = (DATA.upcoming || []).filter(u => u && typeof u.t === "string" && u.t.slice(0, 10) >= today).sort((a, b) => a.t.localeCompare(b.t));
+  const first = up.filter(u => up.length && u.t.slice(0, 10) === up[0].t.slice(0, 10));
+  const past = MILESTONES.filter(m => m.date <= today).at(-1), months = past ? Math.round((dayTs(today) - dayTs(past.date)) / DAY / 30.44) : 0;
+  const next = present(first.length ? ["Next: ", el("b", {text: listOf(first.map(u => u.title || "Appointment"))}),
+    first[0].who ? ` with ${first[0].who}` : "", `, ${fmtD(dayTs(first[0].t.slice(0, 10))).replace(/, \d{4}$/, "")} (${inDays(first[0].t.slice(0, 10))}).`] : null,
+    past && months >= 1 ? ` ${months} month${months === 1 ? "" : "s"} since ${lcLabel(past.label)}.` : null).flat();
+  if (!find && !next.length) return [];
+  return [el("div", {class: "ov-hero", id: "ovHero"}, find ? el("p", {class: "ov-find", text: find + "."}) : null, next.length ? el("p", {class: "ov-next"}, ...next) : null)];
+}
+
+/* ---- the featured trend (#ovFeatured): one key lab large, picked from the first few with a history, over a period of
+   its own (6 months to all, or since the first milestone), drawn by the chart kit (ckSolo: each result's own range,
+   ▲/▼/◆, the milestones named over it), its finding said above it in words. A way to the lab on Labs under it */
+let ovFeat = null, ovFeatSpan = "2y";
+function ovFeatured() {
+  const keys = keyLabTiles(CFG.overview.keyLabs, SERIES, JSON.stringify(CFG.overview.keyLabs) === JSON.stringify(DEFAULT_SETTINGS.overview.keyLabs));
+  const cands = keys.map(n => SERIES.filter(s => s.name === n && !s.watch && s.pts.length > 2).reduce((a, s) => !a || s.pts.at(-1).ts > a.pts.at(-1).ts ? s : a, null)).filter(Boolean).slice(0, 4);
+  if (!cands.length) return [];
+  if (!cands.some(s => s.name === ovFeat)) ovFeat = cands[0].name;
+  const s = cands.find(c => c.name === ovFeat), end = s.pts.at(-1).ts, pm = primaryMs();
+  const SPANS = [["6m", "6 months", 182], ["1y", "1 year", 365], ["2y", "2 years", 730], ["all", "All", null], ...(pm ? [["ms", "Since " + lcLabel(pm.label), null]] : [])];
+  if (!SPANS.some(([k]) => k === ovFeatSpan)) ovFeatSpan = "2y";
+  const span = SPANS.find(([k]) => k === ovFeatSpan), first = s.pts[0].ts;
+  const from = span[0] === "all" ? first : span[0] === "ms" ? Math.min(dayTs(pm.date) - 14 * DAY, end) : Math.max(first, end - span[2] * DAY);
+  const pts = s.pts.filter(p => p.ts >= from - DAY && Number.isFinite(p[1]));
+  const card = el("div", {class: "card ov-card", id: "ovFeatured"});
+  const draw = () => card.replaceChildren(...ovFeatured()[0].childNodes);
+  const chips = el("div", {class: "chips ov-feat-pick", role: "group", "aria-label": "Lab shown"}, ...cands.map(c =>
+    el("button", {type: "button", class: "chip", "aria-pressed": String(c === s), onclick: () => { ovFeat = c.name; draw(); card.querySelector(`[aria-pressed=true]`)?.focus(); }}, nice(c.name))));
+  const seg = el("div", {class: "seg ov-feat-span", role: "group", "aria-label": "Period shown"}, ...SPANS.map(([k, t]) =>
+    el("button", {type: "button", "aria-pressed": String(k === ovFeatSpan), onclick: () => { ovFeatSpan = k; draw(); card.querySelector(`.ov-feat-span [aria-pressed=true]`)?.focus(); }}, t)));
+  // the finding: the latest outside its range; else since when it's been in it, after how many outside it here; else in it throughout
+  const flagged = pts.filter(p => p[4]), last = s.pts.at(-1), lastOut = flagged.at(-1), back = lastOut && pts.find(p => p.ts > lastOut.ts);
+  const name = nice(s.name), words = last[4] ? `${name} is ${FLAG_OF(last[4]).word} at ${last[5] || fmtNum(last[1])} ${s.unit}, as of ${fmtD(last.ts)}`
+    : back ? `${name} has been within its reference range since ${zdate(back.ts).toLocaleDateString(undefined, {month: "long", year: "numeric"})}, after ${flagged.length} result${flagged.length === 1 ? "" : "s"} outside it in this period`
+    : `${name} stayed within its reference range over this period`;
+  const say = p => `${fmtD(p.ts)}: ${p[5] || fmtNum(p[1])} ${s.unit}${p[4] ? ", " + FLAG_OF(p[4]).word : ""}`;
+  card.append(el("div", {class: "ov-card-h"}, el("h3", {text: "Featured trend"}), chips),
+    el("p", {class: "ov-feat-find", text: words + "."}),
+    el("div", {class: "ov-feat-bar"}, seg),
+    ckSolo(pts, {h: 230, unit: s.unit, label: `${name}, ${pts.length} results: ${words}.`, say, from, to: end + 7 * DAY,
+      marks: MILESTONES.map(m => [dayTs(m.date), m.label])}),
+    el("div", {class: "ov-feat-foot"}, el("span", {class: "hint", text: `${pts.length} results · ${flagged.length} outside the reference range`}),
+      ovGo("labs", `Open ${name} on Labs`, () => goSeries(s.name))));
+  return [card];
 }
 
 /* the watch's and the scale's tiles: the last 7 days against the 4 weeks before, the latest weight against the weight
@@ -237,7 +303,8 @@ function watchTiles() {
       el("span", {class: "lbl", text: label}),
       el("span", {class: "val"}, cur == null ? "–" : fmt(cur), el("small", {text: s.key === "sleep" ? "h / night" : s.key === "steps" ? "/ day" : "bpm"})),
       el("span", {class: "delta", text: cur != null && base != null ? `${chgWords(cur - base, fmt(Math.abs(cur - base)))} vs prior 4 weeks` : "not enough history yet"}),
-      spark(s, s.pts.filter(p => p.ts > now - 30 * DAY), {band: false})));
+      ckSpark(s.pts.filter(p => p.ts > now - 30 * DAY), {band: false, color: "var(--measure)",
+        trend: rolling(s.pts.map(p => [p.ts, p[1]]), 7).filter(([t]) => t > now - 30 * DAY)})));
   }
   return out;
 }
@@ -245,9 +312,23 @@ function watchTiles() {
 function ovReadings() {
   const watch = watchTiles(), home = homeTiles();
   if (!watch.length && !home.length) return [ovHead("Readings"), ovNone("Readings from a watch, a smart scale or taken at home appear here as tiles, each with its latest value.")];
-  return [ovHead("Readings", watch.length ? el("p", {class: "hint", text: "The watch's last 7 days against the 4 weeks before, and the latest weight against your weight at diagnosis."}) : null),
-    watch.length ? aboutWords("Sparklines show the last 30 days for the watch, and the last year for weight.") : null,
-    el("div", {class: "tiles ov-read"}, ...watch, ...home)];
+  return [el("div", {class: "card ov-card", id: "ovReadings"},
+    ovHead("Readings", watch.length ? el("p", {class: "hint", text: "The watch's last 7 days against the 4 weeks before, and the latest weight against your weight at diagnosis."}) : null),
+    watch.length ? aboutWords("Sparklines show the last 30 days for the watch (faint: each day; bold: the 7-day average), and the last year for weight.") : null,
+    el("div", {class: "tiles ov-read"}, ...watch, ...home), ...ovSteps())];
+}
+/* the watch's steps over the last year as a calendar (chartkit.js ckCalendar): a week a column, a day a row, darker
+   for more steps; its days at 8,000 or more said in words over it */
+function ovSteps() {
+  const s = SERIES.find(x => x.key === "steps");
+  if (!s || s.pts.length < 14) return [];
+  const b = s.pts.at(-1).ts, a = b - 364 * DAY, days = new Map(s.pts.filter(p => p.ts > a).map(p => [isoDay(p.ts), p[1]]));
+  const hi = [...days.values()].filter(v => v >= 8000).length, fmt = v => Math.round(v).toLocaleString("en-US");
+  const words = `Steps a day, ${fmtD(a + DAY)} to ${fmtD(b)}: ${hi} of ${days.size} days at 8,000 or more`;
+  return [el("h3", {class: "ov-steps-h", text: words}),
+    ckCalendar(days, a + DAY, b, {level: v => v < 4000 ? 1 : v < 8000 ? 2 : 3, tip: (t, v) => [el("b", {text: fmtD(t)}), el("br"), `${fmt(v)} steps`], label: words + "."}),
+    el("div", {class: "ov-cal-key", "aria-hidden": "true"}, "Fewer", ...[0, 1, 2, 3].map(i => el("i", {class: "l" + i})), "More",
+      el("span", {class: "hint", text: "under 4,000 · 4,000–8,000 · 8,000 or more"}))];
 }
 
 /* a record's row (the Recent list's, the immunizations'): its kind's icon in its lane's colour, as on the Timeline (#354) */
@@ -323,8 +404,7 @@ function ovRecord() {
       ovGo("costs", "Open Costs", () => { if (pm) setPeriod(msKey(pm)); costState.view = "claims"; pickTab("costs"); }));   // the same period, on Claims (#443), as the Overview's other ways to a tab (#440)
     right.push(ovHead(pm ? `Insurance costs since ${lcLabel(pm.label)}` : "Insurance costs"), cc);
   }
-  return el("div", {class: "ov-cols"}, el("div", {}, ovHead("Health record"),
-    ...(left.length ? left : [ovNone("Active problems, allergies, immunizations and family history appear here, as the records list them.")])), el("div", {}, ...right));
+  return [ovHead("Health record"), ...(left.length ? left : [ovNone("Active problems, allergies, immunizations and family history appear here, as the records list them.")]), ...right];
 }
 
 /* nothing imported yet, whatever there is of a journal or a watch (#477: the empty profile's card, #199, is gone once
@@ -347,9 +427,11 @@ function renderOverview() {
   // no lab results yet (#199): what the tiles would show, and where results come from, in place of the key labs
   // (which would otherwise say nothing is outside its range)
   const noLabs = !SERIES.some(s => !s.watch && s.pts.length);
-  box.append(...ovStart(), ...present(...ovToday()));
-  if (noLabs) box.append(ovHead("Key labs"), emptyState("Key lab results appear here as tiles, each with its latest value and whether it's outside its reference range.",
-    canEdit() ? {href: `sources.html?profile=${PROFILE.id}#manual`, text: "Add lab results"} : null));
-  else box.append(...ovKeyLabs(lastDraw));
-  box.append(...present(...ovReadings(), ovRecord()));
+  // the mockup's two columns (#ovGrid): the labs and readings on the left, today and the record on the right. In the
+  // page's order Today comes first, then the labs, then the record (#274), so a phone's one column starts with today
+  const today = el("div", {class: "ov-side ov-side-top"}, ...present(...ovToday()));
+  const main = el("div", {class: "ov-main"}, ...(noLabs ? [el("div", {class: "card ov-card"}, ovHead("Key labs"), emptyState("Key lab results appear here, each with its latest value and whether it's outside its reference range.",
+    canEdit() ? {href: `sources.html?profile=${PROFILE.id}#manual`, text: "Add lab results"} : null))] : [...ovFeatured(), ...ovKeyLabs(lastDraw)]), ...present(...ovReadings()));
+  const record = el("div", {class: "ov-side ov-side-rec"}, ...ovRecord());
+  box.append(...ovStart(), ...(noLabs ? [] : ovHero(lastDraw)), el("div", {class: "ov-grid", id: "ovGrid"}, today, main, record));
 }

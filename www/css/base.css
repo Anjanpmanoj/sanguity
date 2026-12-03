@@ -2,31 +2,22 @@
    how text is laid out (#329). Every page loads it second, after tokens.css (which declares the layers' order) and
    before app.css or its own <style>, so there is one copy of each. app.css's head says what each layer holds. */
 
-/* The fonts (#253): Inter 4 for the interface and Source Serif 4 for titles and headline values, both variable (one
-   file covers every weight) and served from www/fonts/ with their licences (SIL OFL 1.1). Each is Latin, plus Latin
-   Extended in a second file a page fetches only when a character in that range is on it (unicode-range). Inter has
-   its weight axis and no italic: the app's only italics are a few example values on Sources, which the browser
-   slants. Source Serif 4 has its weight axis only (#328): its optical size axis, a cut drawn for each size, made the
-   Latin file 122 KB, for titles that are all 15.5 to 28 px; without it the file is 51 KB. No font is preloaded: on a
-   slow connection a preload shares the bandwidth with the stylesheets and holds up the first paint
-   (docs/performance.md), and the fallbacks below keep the swap from moving the page. The service worker keeps all
-   four for offline use (sw.js).
-   font-display: swap shows text at once in the fallback below and swaps when the font arrives. The fallbacks are the
-   system's Arial and Times New Roman (Liberation Sans and Serif, or Arimo and Tinos, on Linux: the same advance
-   widths), resized to the web fonts' width and given their ascent and descent, so the swap moves next to nothing
-   (#329). */
+/* The font (#253): Inter 4, the one family, for the interface and for titles and headline values too (set heavier
+   and tighter there), variable (one file covers every weight) and served from www/fonts/ with its licence (SIL OFL
+   1.1). Latin, plus Latin Extended in a second file a page fetches only when a character in that range is on it
+   (unicode-range). It has its weight axis and no italic: the app's only italics are a few example values on Sources,
+   which the browser slants. It isn't preloaded: on a slow connection a preload shares the bandwidth with the
+   stylesheets and holds up the first paint (docs/performance.md), and the fallbacks below keep the swap from moving
+   the page. The service worker keeps both files for offline use (sw.js).
+   font-display: swap shows text at once in the fallback below and swaps when the font arrives. The fallback is the
+   system's Arial (Liberation Sans or Arimo on Linux: the same advance widths), resized to Inter's width and given its
+   ascent and descent, so the swap moves next to nothing (#329). */
 @font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;
   src:url("../fonts/inter-v4.001-latin.woff2") format("woff2");
   unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;
   src:url("../fonts/inter-v4.001-latin-ext.woff2") format("woff2");
   unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
-@font-face{font-family:"Source Serif 4";font-style:normal;font-weight:200 900;font-display:swap;
-  src:url("../fonts/source-serif-4-v4.004-wght-latin.woff2") format("woff2");
-  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:"Source Serif 4";font-style:normal;font-weight:200 900;font-display:swap;
-  src:url("../fonts/source-serif-4-v4.004-wght-latin-ext.woff2") format("woff2");
-  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
 /* The fallbacks (#329): one face per weight the app uses, since Inter's 500 is wider than its 400 and its 600 narrower
    than its 700 (the 400 face drawn for 500 was 1 to 2% short). size-adjust is the width of the app's own text in the
    web font over its width in the fallback: every text run on the Overview, Body and activity, Costs, Timeline, Labs,
@@ -35,9 +26,9 @@
    that wrap) and its short ones (labels, headings) disagree, it leans to the long ones. A single run can still be
    1 to 2% off either way (Inter's capitals are narrower than Arial's, its figures wider), so a line that ends within
    a pixel or two of its box can wrap differently. The overrides are the web font's ascent and descent divided by the
-   same ratio, so a line is as tall in either: Inter's are 1984 and 494 of 2048 units, Source Serif 4's 1036 and 335 of
-   1000, and both fonts ask for these (typo) metrics on every system (USE_TYPO_METRICS). Arial and Times New Roman have
-   Liberation's advance widths, so the same values hold on macOS and Windows. A weight between takes the nearest
+   same ratio, so a line is as tall in either: Inter's are 1984 and 494 of 2048 units, and it asks for these (typo)
+   metrics on every system (USE_TYPO_METRICS). Arial has Liberation Sans's advance widths, so the same values hold on
+   macOS and Windows. A weight between takes the nearest
    face. */
 @font-face{font-family:"Inter fallback";font-weight:400;src:local("Arial"),local("ArialMT"),local("Liberation Sans"),local("Arimo");
   size-adjust:106.8%;ascent-override:90.71%;descent-override:22.59%;line-gap-override:0%}
@@ -47,12 +38,15 @@
   size-adjust:101.5%;ascent-override:95.44%;descent-override:23.76%;line-gap-override:0%}
 @font-face{font-family:"Inter fallback";font-weight:700;src:local("Arial Bold"),local("Arial-BoldMT"),local("Liberation Sans Bold"),local("Arimo Bold");
   size-adjust:104.8%;ascent-override:92.44%;descent-override:23.02%;line-gap-override:0%}
-@font-face{font-family:"Source Serif fallback";font-weight:400;src:local("Times New Roman"),local("TimesNewRomanPSMT"),local("Liberation Serif"),local("Tinos");
-  size-adjust:114.4%;ascent-override:90.56%;descent-override:29.28%;line-gap-override:0%}
-@font-face{font-family:"Source Serif fallback";font-weight:600;src:local("Times New Roman Bold"),local("TimesNewRomanPS-BoldMT"),local("Liberation Serif Bold"),local("Tinos Bold");
-  size-adjust:112.7%;ascent-override:91.93%;descent-override:29.72%;line-gap-override:0%}
-@font-face{font-family:"Source Serif fallback";font-weight:700;src:local("Times New Roman Bold"),local("TimesNewRomanPS-BoldMT"),local("Liberation Serif Bold"),local("Tinos Bold");
-  size-adjust:114.5%;ascent-override:90.48%;descent-override:29.26%;line-gap-override:0%}
+/* Figures in the display face (--font-display): a headline value is Inter Bold in tabular figures, whose digits are
+   16% wider than Arial Bold's (the text runs above are mostly letters, which 104.8% matches), so its figures and their
+   punctuation have a face of their own, or a value in the fallback fits on the line where the web font sends its unit
+   under it. A 600 face as the one above, so a semibold title's figures stay as they were. Measured in Chromium on values
+   such as 176.8, 24.0, 120/80 and 6,679 at -.03em: 1.13 to 1.19, the ten digits 1.16. */
+@font-face{font-family:"Inter figures fallback";font-weight:600;src:local("Arial Bold"),local("Arial-BoldMT"),local("Liberation Sans Bold"),local("Arimo Bold");
+  unicode-range:U+0025,U+002B-002F,U+0030-003A,U+2212;size-adjust:101.5%;ascent-override:95.44%;descent-override:23.76%;line-gap-override:0%}
+@font-face{font-family:"Inter figures fallback";font-weight:700;src:local("Arial Bold"),local("Arial-BoldMT"),local("Liberation Sans Bold"),local("Arimo Bold");
+  unicode-range:U+0025,U+002B-002F,U+0030-003A,U+2212;size-adjust:116%;ascent-override:83.51%;descent-override:20.79%;line-gap-override:0%}
 
 @layer reset {
 *{box-sizing:border-box}
@@ -77,6 +71,8 @@
    name in a hint), and an address, a path, a key or a command (code) anywhere, in a row too (#1197: Notifications'
    topic, 349 px at 320 and 670 px with text at 200%; "ntfy.home.example.net," in its hint). Neither moves what fits */
 :where(body){overflow-wrap:break-word}
+/* Inter's single-storey a (cv11), as the refreshed look draws it */
+:where(body){font-feature-settings:"cv11"}
 :where(code){overflow-wrap:anywhere}
 /* a placeholder (an example, or a search box's words): the muted text's 4.5:1 on a field in both themes, not the
    browser's #757575 (3.49:1 on the dark theme's, #1197). A field is still named by a label of its own */

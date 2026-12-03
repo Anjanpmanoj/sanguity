@@ -1435,7 +1435,8 @@ AXE_RUN = """tags => axe.run(document, {runOnly: {type: 'tag', values: tags}, re
 
 CLEAR_OF_BAR_JS = r"""(() => {
   const bar = document.querySelector('header.topbar'); if (!bar) return 0;
-  const b = bar.getBoundingClientRect().bottom; let moved = 0;
+  const hb = bar.getBoundingClientRect(), b = hb.bottom; let moved = 0;
+  if (hb.height >= innerHeight - 1) return 0;   // the sidebar (1100 px and wider): over none of the page
   for (let i = 0; i < 4 && scrollY > 0; i++) {
     const cut = [...document.querySelectorAll('main :is(a[href], button, input, select, textarea, summary, [role=button])')].filter(e => e.checkVisibility())
       .map(e => e.getBoundingClientRect()).filter(r => r.height > 0 && r.top < b && r.bottom > b);
@@ -3596,15 +3597,14 @@ TITLES_JS = r"""() => { const out = [], words = s => ((s || '').toLowerCase().ma
   }
   return out; }"""
 SWAP_FONTS_JS = "() => [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family).filter((f, i, a) => a.indexOf(f) === i).sort()"
-# the fonts the page has fetched (#253, #328), read once the Overview's tiles are drawn (their values are its first text in
-# Source Serif) and Source Serif has been fetched, or 10 s after: on a slow runner the records load well before the
-# tiles ask for it (#380). Polled from here, as the CSP refuses wait_for_function's string
+# the fonts the page has fetched (#253, #328), read once the Overview's tiles are drawn and the fonts are ready, or 10 s
+# after: on a slow runner the records load well before the tiles are drawn (#380). Polled from here, as the CSP refuses
+# wait_for_function's string
 FONTS_FETCHED_JS = r"""async () => {
   const wait = async (ok, ms) => { for (const end = Date.now() + ms; !ok() && Date.now() < end;) await new Promise(r => setTimeout(r, 50)); };
   const fonts = () => performance.getEntriesByType('resource').map(e => new URL(e.name).pathname).filter(p => p.startsWith('/fonts/'));
   await wait(() => document.querySelector('#view-overview .tile .val')?.checkVisibility(), 10000);
   await document.fonts.ready;
-  await wait(() => fonts().some(p => p.startsWith('/fonts/source-serif-')), 10000);
   return fonts().sort();
 }"""
 
@@ -3627,14 +3627,9 @@ def font_swap(browser, state, url, width):
     before, fonts_before = pg.evaluate(SWAP_BOXES_JS), pg.evaluate(SWAP_FONTS_JS)
     pg.evaluate("""() => { window.__swapShift = 0; new PerformanceObserver(l => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__swapShift += e.value; })
       .observe({type: 'layout-shift'}); }""")
-    # Source Serif first and drawn alone for a moment, then Inter: either may arrive first, and a row that fits in
-    # both fonts and in neither may not fit in the serif beside Inter's fallback (#426: a heading pushed its Chart |
-    # Table under it for that frame). Without the order the check caught that only now and then
-    for r in sorted(held, key=lambda r: "/fonts/source-serif-" not in r.request.url):
+    # Inter is the one family since the serif went, so there's no order between two fonts to hold to (#426)
+    for r in held:
         r.continue_()
-        if "/fonts/source-serif-" in r.request.url:
-            pg.evaluate("""async () => { for (let i = 0; i < 100 && ![...document.fonts].some(f => f.family === 'Source Serif 4' && f.status === 'loaded'); i++)
-              await new Promise(r => setTimeout(r, 20)); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }""")
     ctx.unroute("**/fonts/**")
     pg.evaluate("document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))")
     pg.wait_for_timeout(500)
@@ -3653,7 +3648,7 @@ def font_swap(browser, state, url, width):
 SEEN476 = """() => { const a = document.activeElement, r = a.getBoundingClientRect(), hit = document.elementFromPoint(Math.min(innerWidth - 2, r.left + 4), r.top + Math.min(r.height / 2, 8));
     return [a.matches('#paidTable tbody .cell-btn'), a.textContent.trim(), Math.round(r.top), !!hit && (hit === a || a.contains(hit))]; }"""
 ROW473 = """b => { const r = b.closest('tr').getBoundingClientRect(), th = b.closest('table').tHead?.rows[0].cells[0],
-    top = Math.max(0, document.querySelector('header.topbar').getBoundingClientRect().bottom, th?.checkVisibility() ? th.getBoundingClientRect().bottom : 0);
+    hb = document.querySelector('header.topbar').getBoundingClientRect(), top = Math.max(0, hb.height >= innerHeight - 1 ? 0 : hb.bottom, th?.checkVisibility() ? th.getBoundingClientRect().bottom : 0);   /* (the sidebar, 1100 px and wider: over none of it) */
     return [Math.round(r.top - top), Math.round(innerHeight - r.bottom), !!b.closest('table.fold'), document.documentElement.classList.contains('sg-docked')]; }"""
 INK975 = r"""() => { const probe = c => { const s = document.createElement('span'); s.style.forcedColorAdjust = 'none'; s.style.color = c; document.body.append(s);
     const v = getComputedStyle(s).color; s.remove(); return v; };
@@ -5422,7 +5417,7 @@ def main():
         # the fonts (#253): Inter loads from www/fonts/ under the real CSP (default-src 'self' covers font-src; a
         # violation would be in csp_problems), and the page's text is in it, in light and dark. No font is preloaded
         # (#328: on a slow connection a preload took bandwidth from the stylesheets and held up the first paint), and
-        # Source Serif is the weight-only file, the one the Overview's titles and values ask for, read once they've asked (#380)
+        # Inter's Latin file is the only one fetched: titles and values are in Inter too, as the serif went
         fetched = strict.evaluate(FONTS_FETCHED_JS)
         fonts, theme_before = {}, strict.evaluate("document.documentElement.dataset.theme || null")
         for theme in ("light", "dark"):
@@ -5431,9 +5426,9 @@ def main():
               document.fonts.check('14px Inter'), getComputedStyle(document.body).fontFamily.split(',')[0].trim(),
               getComputedStyle(document.documentElement).colorScheme])""")
         preload = strict.evaluate("[...document.querySelectorAll('link[rel=preload]')].map(l => new URL(l.href).pathname)")
-        check("fonts (#253, #328): Inter and Source Serif load from the app itself under the CSP, nothing is preloaded, and the page's text is in Inter, in light and dark",
+        check("fonts (#253, #328): Inter loads from the app itself under the CSP, nothing is preloaded, and the page's text is in Inter, in light and dark",
               all(f == [True, True, "Inter", theme] for theme, f in fonts.items()) and preload == []
-              and fetched == ["/fonts/inter-v4.001-latin.woff2", "/fonts/source-serif-4-v4.004-wght-latin.woff2"], (fonts, preload, fetched))
+              and fetched == ["/fonts/inter-v4.001-latin.woff2"], (fonts, preload, fetched))
         # the swap barely moves anything (#329): each page drawn with the fonts held back is drawn in the fallbacks
         # (base.css), and when the fonts arrive the layout shift is under 0.015 (Web Vitals call under 0.1 good). Tiles and
         # stats, laid out at exact sizes (#338), don't change height at 1400 px or by more than a line at 375 px; cards and
@@ -5446,7 +5441,7 @@ def main():
             for width in swap_widths.get(path, (1400, 375)):
                 changed, boxes, shift, fonts_before, fonts_after = font_swap(browser, state, base + path, width)
                 drawn = (boxes > (1 if path == "/#timeline" else 3) and "Inter fallback" in fonts_before   # the Timeline's two cards at 375 px (#277) and "Inter" not in fonts_before
-                         and "Source Serif 4" not in fonts_before and {"Inter", "Source Serif 4"} <= set(fonts_after))
+                         and "Inter" in fonts_after)
                 # the Timeline's Events card at 375 px: hundreds of rows of free text, mostly below the screen, whose lines
                 # change with the font; what's on screen is the layout shift (#277)
                 worst = max((abs(b - a) for k, (a, b) in changed.items() if not (width < 640 and path == "/#timeline" and " Events (" in k)), default=0)
@@ -6178,7 +6173,7 @@ def main():
               found[0] == "Find in Settings" and "backups" in found[1] and "users" not in found[1] and found[2] and not found[3]
               and empty == ["Nothing in Settings matches “no such thing zq”.", "Search everywhere for “no such thing zq”", "Clear the search"] and back == ["setFind", "", "Backups", True], (found, empty, back))
         # ---- help text (#280, after #176's "More about this"): under a heading, one line of hint at most before what its
-        # card holds (as laid out at 1400 px: the lines its words take, as the tile checks measure them; a disclosure
+        # card holds (as laid out at 1400 px, the sidebar beside it: the lines its words take, as the tile checks measure them; a disclosure
         # counts its summary's line). The rest of a card's background is behind an ⓘ beside its heading, named "About"
         # and the heading (its tip the same), which opens under it from the keyboard and closes with Escape, focus kept on
         # it and put back on it; a card alone in its group has it beside the h1. No disclosure is labelled "More about
@@ -6237,6 +6232,7 @@ def main():
                 shut = strict.evaluate(INFO_KEYS, i["id"])
                 if opened != [True, "true", True] or shut != [False, "false", True]:
                     help_keys.append((where, i["name"], opened, shut))
+        strict.set_viewport_size({"width": 1400 + 248, "height": 900})   # 1400 px of page beside the sidebar (app.css --side-w, 1100 px and wider)
         strict.goto(base + "/")
         for _ in range(100):   # (under the CSP: no wait_for_function, whose string is eval'd)
             if strict.evaluate("typeof booted !== 'undefined' && booted"):
@@ -6259,8 +6255,9 @@ def main():
                 help_here(f"{page_} {g}")
         strict.goto(base + "/guide.html?profile=1")
         help_here("guide")
+        strict.set_viewport_size({"width": 1400, "height": 900})
         check("help text (#280): no disclosure is labelled “More about this”, on any group of any page, any records tab or the guide", help_more == 0, help_more)
-        check("…and no heading has more than one line of hint before its card's content, at 1400 px", help_seen and not help_over, help_over)
+        check("…and no heading has more than one line of hint before its card's content, at 1400 px (beside the sidebar)", help_seen and not help_over, help_over)
         check("…the rest behind an ⓘ beside the heading, named “About” and the heading (or the name it’s given, #460), its tip the same (a card alone: beside the h1)", not help_names, help_names)
         n_info = sum(len(v) for v in help_seen.values())
         check(f"…each ⓘ ({n_info}) opens under it by Enter, focus kept on it, and Escape closes it, focus on it still", n_info >= 30 and not help_keys, help_keys)
@@ -6644,7 +6641,7 @@ def main():
               s.closest('figure').querySelector('figcaption').textContent]; }""")
         check("share links: the new link has a QR code under it that reads back to the link, named, dark on white in light and dark (#284)",
               qr284 and qr284[:2] == ["img", "The share link, as a QR code"] and read_qr(path_modules(qr284[3], qr284[2])).decode() == share_url
-              and qr284[4] == [["rgb(255, 255, 255)", "rgb(26, 25, 21)"]] * 2 and "scan it" in qr284[5], qr284 and qr284[:3] + qr284[4:])
+              and qr284[4] == [["rgb(255, 255, 255)", "rgb(9, 9, 11)"]] * 2 and "scan it" in qr284[5], qr284 and qr284[:3] + qr284[4:])
         rows352 = {}   # #352: Copy beside the link, the field's height, at 1400 and 320 px
         for w in (1400, 320):
             strict.set_viewport_size({"width": w, "height": 900 if w > 400 else 640})
@@ -6872,7 +6869,7 @@ def main():
         hp.emulate_media(media="screen", color_scheme=None)
         check("…printed (in a dark theme too): light ink, the header not sticky, no bar or buttons, the open histories printed with their charts "
               "(#302, the line the light theme's blue), nothing wider than the page",
-              printed["gone"] == ["none"] * 5 and printed["header"] == "static" and printed["ink"] == "rgb(26, 25, 21)" and printed["fits"] and printed["hist"]
+              printed["gone"] == ["none"] * 5 and printed["header"] == "static" and printed["ink"] == "rgb(9, 9, 11)" and printed["fits"] and printed["hist"]
               and printed["line"] == "rgb(42, 120, 214)" and printed["charts"] >= len(l289["tests"]) - 2, printed)
         a289, f289 = [], []
         for width in (1400, 375, 320):
@@ -7349,8 +7346,8 @@ def main():
               "header and the bar scroll away, a chip's section coming in at the top (#491, #498: not sticky under 700 px tall)",
               len(reach491) >= 8 and all(r[1] for r in reach491) and side491["sticky"] == "static" and side491["head"] != "sticky"
               and 0 <= side491["h2"] < 60 and not f491, [reach491, side491, f491[:4]])
-        check("…its title in the pages' title style, as Sharing's: the serif at 22 px, semibold (#491)",
-              h1_491[0] == h1_491[1] and "Serif" in h1_491[0][0] and h1_491[0][1:3] == ["22px", "600"], h1_491)
+        check("…its title in the pages' title style, as Sharing's: the display face (Inter) at 26 px, semibold (#491)",
+              h1_491[0] == h1_491[1] and "Inter" in h1_491[0][0] and h1_491[0][1:3] == ["26px", "600"], h1_491)
         check("…scrolled down the page, the bar never marks a section all out of sight (#491)", not spy491, spy491[:6])
         n491 = int(re.sub(r"\D", "", costs491[2] or "") or 0)
         check("…Costs' claims (more than 40): the latest 20, saying so, and Show all asks for the rest and lists them, the first of them focused (#491, #498)",
@@ -7729,7 +7726,7 @@ def main():
             # Key labs, Readings, the Health record and Recent, in that order at every width; today's doses and the next
             # appointment on the first screen at 1400 and 390 px (under the top bar, above a phone's tab bar)
             OV274 = r"""() => { scrollTo(0, 0); const v = document.getElementById('view-overview'), tabs = document.querySelector('nav.tabs')?.getBoundingClientRect();
-              const low = tabs && tabs.top > innerHeight / 2 ? tabs.top : innerHeight, top = document.querySelector('header.topbar').getBoundingClientRect().bottom;
+              const hb = document.querySelector('header.topbar').getBoundingClientRect(), low = tabs && tabs.top > innerHeight / 2 ? tabs.top : innerHeight, top = hb.height >= innerHeight - 1 ? 0 : hb.bottom;   /* (the sidebar: over none of it) */
               const seen = s => { const e = v.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return b.top >= top - 1 && b.bottom <= low + 1; };
               const ahead = (DATA.upcoming || []).some(u => u && typeof u.t === 'string' && u.t.slice(0, 10) >= zToday());
               return {h2: [...v.querySelectorAll('.ov-h h2')].map(h => h.textContent), doses: seen('#ovDoses h3'), dosesRow: seen('#ovDoses .dose-today'),
@@ -7852,12 +7849,15 @@ def main():
                   and (labs274["rows"] and labs274["say"].endswith(f"({len(labs274['rows'])}):") if labs274["rows"] else labs274["say"].startswith("Nothing outside")), labs274)
             check("…the tiles in the person's own order, grouped by panel when labGroups groups them",
                   labs274["tiles"] == labs274["want"] and labs274["panels"] == labs274["wantPanels"], labs274)
-            # Readings in one row at 1400 px; Recent: clinical records only, the workouts in one line
+            # Readings in one row at 1400 px (of page, beside the sidebar); Recent: clinical records only, the workouts in one line
+            page.set_viewport_size({"width": 1400 + 248, "height": 900})   # (app.css --side-w)
+            settle(200)
             rest274 = js(r"""() => { const v = document.getElementById('view-overview'), read = [...v.querySelectorAll('.ov-read > *')];
               const kinds = [...v.querySelectorAll('#ovRecent .ov-row[data-id]')].map(r => byId.get(+r.dataset.id)?.k);
               const works = EV.filter(e => e.k === 'exercise' && !e.hidden && e.ts <= Date.now()), end = works.length ? Math.max(...works.map(e => e.ts)) : 0;
               return {rows: new Set(read.map(t => Math.round(t.getBoundingClientRect().top))).size, n: read.length, kinds,
                 line: document.getElementById('ovWorkouts')?.textContent || null, want: works.filter(e => e.ts > end - 30 * DAY).length}; }""")
+            page.set_viewport_size({"width": 1400, "height": 900})
             check("…Readings in one row at 1400 px; Recent lists clinical records only, the watch's workouts summed in one line",
                   rest274["n"] > 0 and rest274["rows"] == 1 and rest274["kinds"]
                   and not set(rest274["kinds"]) & {"exercise", "ecg", "rhythm", "journal", "mood", "cycle", "auto_msg", "claim", None}
@@ -9683,7 +9683,7 @@ def main():
             # stuck in), every amount out of pocket and the claims, at 1400×900 and at 844×390, where the bar scrolls away
             # and they stick at the top
             STICK456 = """sel => { const t = document.querySelector(sel), r = t.getBoundingClientRect(); scrollTo({top: scrollY + r.top + r.height / 2, behavior: 'instant'}); }"""
-            SEEN456 = """sel => { const th = document.querySelector(sel).tHead.rows[0].cells[1], b = th.getBoundingClientRect(), bar = Math.max(0, document.querySelector('header.topbar').getBoundingClientRect().bottom),
+            SEEN456 = """sel => { const th = document.querySelector(sel).tHead.rows[0].cells[1], b = th.getBoundingClientRect(), hb = document.querySelector('header.topbar').getBoundingClientRect(), bar = hb.height >= innerHeight - 1 ? 0 : Math.max(0, hb.bottom),   /* (the sidebar, 1100 px and wider: over none of it) */
                 at = document.elementFromPoint(b.left + 4, (b.top + b.bottom) / 2); return [Math.round(b.top - bar), !!at && th.contains(at)]; }"""
             stick456 = {}
             for w456, h456 in ((1400, 900), (844, 390)):
@@ -9733,7 +9733,7 @@ def main():
                   "listed under Events, below" in js("document.getElementById('tl').getAttribute('aria-label')") and js("document.querySelectorAll('#list .tl-row').length") > 0)
             # #247: scrolled into the list, the month heading sticks just under the top bar, on top and readable, in both themes
             # (it stuck at the page's top, behind the bar, never seen)
-            stuck_month = """(() => { const bar = document.querySelector('header.topbar').getBoundingClientRect().bottom;
+            stuck_month = """(() => { const hb = document.querySelector('header.topbar').getBoundingClientRect(), bar = hb.height >= innerHeight - 1 ? 0 : hb.bottom;   /* (the sidebar: at the top) */
               const m = [...document.querySelectorAll('#list .month')].filter(m => Math.abs(m.getBoundingClientRect().top - bar) < 1.5).at(-1);
               if (!m) return null;
               const r = m.getBoundingClientRect(), cs = getComputedStyle(m);
@@ -16375,7 +16375,7 @@ def main():
                 page.mouse.click(*inside725)   # inside it: stays open
                 settle(200)
                 still725 = js("document.getElementById('drawer').classList.contains('open')")
-                page.mouse.click(20, 400)
+                page.mouse.click(20 + js("(h => h.height >= innerHeight - 1 ? h.right : 0)(document.querySelector('header.topbar').getBoundingClientRect())"), 400)   # (the page, past the sidebar at 1400 px)
                 settle(400)
                 click725[w725] = [still725, js("document.getElementById('drawer').classList.contains('open')"), js("document.activeElement.matches('#list .tl-row')")]
                 if click725[w725][1]:
@@ -22882,6 +22882,8 @@ def main():
             # its button by CSS anchor positioning, fading in (@starting-style), at once with less motion
             menu_geo = """id => { const l = document.getElementById(id), b = document.getElementById(id.replace('List', 'Btn')), r = l.getBoundingClientRect(), a = b.getBoundingClientRect();
                 return {open: l.matches(':popover-open'), below: Math.round(r.top - a.bottom), right: Math.round(r.right - a.right), fade: getComputedStyle(l).transitionDuration}; }"""
+            # (in the top bar, under 1100 px: the sidebar's open from their button's left edge, over it at its foot)
+            page.set_viewport_size({"width": 1050, "height": 900})
             page.click("#userMenuBtn")
             settle(200)
             geo = js(menu_geo, "userMenuList")
@@ -22891,6 +22893,18 @@ def main():
             calm = js(menu_geo, "addMenuList")
             page.keyboard.press("Escape")
             page.emulate_media(reduced_motion="no-preference")
+            page.set_viewport_size({"width": 1400, "height": 900})
+            # the sidebar (1100 px and wider): each of its menus opens whole in the window, beside or over its button, and the
+            # bar is over none of the page (--bar-h 0)
+            side_menus = {}
+            for m in ("profileMenu", "addMenu", "userMenu"):
+                page.click(f"#{m}Btn")
+                settle(200)
+                side_menus[m] = js("""id => { const r = document.getElementById(id).getBoundingClientRect();
+                    return [document.getElementById(id).matches(':popover-open'), r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight]; }""", m + "List")
+                page.keyboard.press("Escape")
+            check("…in the sidebar (1400 px) the profile menu, Add and your menu open whole in the window, the bar over none of the page",
+                  all(v == [True, True] for v in side_menus.values()) and js("getComputedStyle(document.documentElement).getPropertyValue('--bar-h')") == "0px", side_menus)
             check("menus (#261): each is a popover, Settings' row menus too, under its button, its right edge on the button's, fading in, at once with less motion",
                   js("[...document.querySelectorAll('[role=menu]')].every(m => m.popover === 'auto') && document.querySelectorAll('.set-more [role=menu]').length > 0")
                   and geo["open"] and 0 <= geo["below"] <= 10 and abs(geo["right"]) <= 1 and geo["fade"] == "0.12s" and calm["open"] and calm["fade"] == "0s"
@@ -24184,7 +24198,7 @@ def main():
             ir_got = {k: ir_heat(*k) for k in (("light", "none"), ("dark", "none"), ("dark", "active"))}
             check("In-range results Green (#1108): saved as the person's own, shown at once, and the heatmap's in-range cells green in light and dark, grey in forced colours",
                   ir_now == "green" and ir_got == {("light", "none"): ["green", "rgb(46, 133, 64)"], ("dark", "none"): ["green", "rgb(118, 194, 140)"],
-                                                   ("dark", "active"): ["green", "rgb(74, 72, 68)"]}, [ir_now, ir_got])
+                                                   ("dark", "active"): ["green", "rgb(74, 74, 81)"]}, [ir_now, ir_got])
             page.emulate_media(color_scheme="light", forced_colors="none")
             page.goto(base + "/settings.html?profile=1#display")
             page.wait_for_selector("#sec-appearance #inRange-grey", timeout=10000)
@@ -24197,7 +24211,7 @@ def main():
             ir_off += ir_heat("light")
             page.click(f"#labsView button[data-view={ir_view[0]}]")   # (Labs' view as it was)
             settle(300)
-            check("…Grey (the default, as before): the in-range cells grey again (#1108)", ir_off == [None, None, None, "rgb(207, 204, 196)"], ir_off)
+            check("…Grey (the default, as before): the in-range cells grey again (#1108)", ir_off == [None, None, None, "rgb(205, 205, 210)"], ir_off)
             js(api_put, ["settings/user/inRange", ir_was])
             page.emulate_media(color_scheme=None)
             page.goto(base + "/settings.html?profile=1#display")   # (back where the checks after it start)
@@ -24630,14 +24644,14 @@ def main():
             page.wait_for_function("typeof EV !== 'undefined' && EV.length > 0 && PROFILE.name === 'My records' && booted", timeout=20000)
             js("switchTab('overview')")
             # ---- #265: the tabs that don't fit go under More, in the profile's order, More ending with Edit tabs…; the tab
-            # shown stays in sight, taking the last place there is; at 1400 px all six fit (all five did at 1100 px before
-            # Medications, #275)
+            # shown stays in sight, taking the last place there is; at 1400 px all six fit, one under another in the sidebar
+            # (1100 px and wider: all five did at 1100 px in the top bar before Medications, #275)
             fit_js = """() => { const bar = document.querySelector('header .tabs'), more = document.getElementById('tabMore');
                 return {bar: [...bar.querySelectorAll(':scope > a')].filter(a => a.checkVisibility()).map(a => a.id.slice(4)),
                   more: more.checkVisibility() ? [...document.querySelectorAll('#tabMoreList [role=menuitem]')].map(a => a.id.replace('tab-', '')) : null,
                   current: document.querySelector('.tabs [aria-current=page]').id.slice(4), fits: bar.scrollWidth <= bar.clientWidth && bar.getBoundingClientRect().right <= innerWidth}; }"""
             fitted, six = {}, ["overview", "health", "medications", "timeline", "labs", "costs"]
-            for w in (1400, 1100, 900):
+            for w in (1400, 1050, 900):
                 page.set_viewport_size({"width": w, "height": 900})
                 for t in ("overview", "costs", "timeline"):
                     js(f"switchTab('{t}')")
@@ -24648,7 +24662,7 @@ def main():
                         f["more"] is None and f["bar"] == six if w > 1200 else bool(f["more"]) and f["more"][-1] == "editTabs" and len(f["bar"]) < 6)
                     if not ok:
                         fitted[f"{w} px, {t}"] = f
-            check("tabs (#265): at 1400 px all six in the bar; at 1100 and 900 px those that don't fit under More, in order, ending with Edit tabs…, the tab shown always in the bar",
+            check("tabs (#265): at 1400 px all six in the sidebar; at 1050 and 900 px those that don't fit under More, in order, ending with Edit tabs…, the tab shown always in the bar",
                   not fitted, fitted)
             js("switchTab('costs')")
             settle(150)
@@ -25564,8 +25578,8 @@ def main():
             page.goto(base + "/sharing.html?profile=1#summary")
             page.wait_for_selector("#preview:not([hidden]):not([aria-busy]) h3", timeout=10000)
             fit492 = {}
-            for w in (1400, 1200):
-                page.set_viewport_size({"width": w, "height": 900})
+            for w in (1400, 1200):   # (of page, beside the sidebar: app.css --side-w)
+                page.set_viewport_size({"width": w + 248, "height": 900})
                 settle(200)
                 fit492[w] = js("""(() => { const pv = document.getElementById('preview'), right = pv.getBoundingClientRect().right;
                     const a = document.getElementById('appt'), probe = document.body.appendChild(el('span', {style: {font: getComputedStyle(a).font, whiteSpace: 'pre'}}, a.selectedOptions[0].textContent));
@@ -27012,8 +27026,12 @@ def main():
             page.keyboard.press("Tab")
             first = js("document.activeElement.id")
             page.keyboard.press("Tab")
-            check("…the profile menu reached from the keyboard right after the brand, and then the tabs", [first, js("document.activeElement.id")] == ["profileMenuBtn", "tab-overview"],
-                  [first, js("document.activeElement.id")])
+            second = js("document.activeElement.id")
+            if second == "barSearch" and js("(h => h.height >= innerHeight - 1)(document.querySelector('header.topbar').getBoundingClientRect())"):
+                page.keyboard.press("Tab")   # the sidebar (1100 px and wider): Search where it's seen, after the profile menu
+                second = js("document.activeElement.id")
+            check("…the profile menu reached from the keyboard right after the brand, and then the tabs (Search between them in the sidebar)", [first, second] == ["profileMenuBtn", "tab-overview"],
+                  [first, second])
             page.click("#profileMenuBtn")
             pid = js("document.getElementById('profile').value")
             menu1166 = js("""[...document.querySelectorAll('#profileMenuList [role^=menuitem], #profileMenuList [role=separator]')].filter(x => x.checkVisibility())
@@ -35165,7 +35183,7 @@ def main():
             shell = kept.get(shell_name, [])
             check("PWA: the app's pages, scripts, fonts and icons are kept",
                   any(u.endswith("/js/app.js") for u in shell) and any(u.endswith("/icons/icon-192.png") for u in shell)
-                  and sum("/fonts/" in u and u.endswith(".woff2") for u in shell) == 4, len(shell))
+                  and sum("/fonts/" in u and u.endswith(".woff2") for u in shell) == 2, len(shell))
             check("PWA: nothing from /api/ is kept, and no records until they're turned on",
                   not any("/api/" in u for u in shell) and "sanguity-offline" not in kept, list(kept))
             # #453: the API goes around the worker (its static route): a request the worker would only pass on doesn't wait

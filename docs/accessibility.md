@@ -43,7 +43,7 @@ What can't be done here is a pass with a real screen reader: see [Still open](#s
 | 1.3.4 Orientation | 375 and 320 px, a phone on its side | Nothing found: both orientations work. |
 | 1.3.5 Identify input purpose | read the forms | Nothing found: sign-in, setup and the account page's fields have `autocomplete` (username, current-password, new-password, one-time-code). |
 | 1.4.1 Use of colour | #60, #193; looked again; #250 | **Fixed** (#250): out of range is ▲/▼ as well as red, and a lab day on the Timeline with a result out of range has a red ▲ over it (it was a 2 px red dot). On the Labs charts, procedures and imaging were ▼ like a result below range, told apart only by colour: a procedure is a ● now and imaging a ■, in the legend too. Since #301 each kind drawn on or under a chart has a shape of its own (`KIND_SHAPE`, util.js: a procedure a plus, imaging a square, a symptom a star, a side effect a hexagon, a note a bar), so no shape means two things, and the Legend lists only the kinds drawn in the dates shown. On/off chips differ by a tick and tint. |
-| 1.4.3 Contrast (minimum) | axe on every state, both themes | **Fixed.** The muted grey was 3.4:1 on the light theme (`--muted`, 5.2:1 on the page since #254); filled blue buttons with white text were 4.4:1 in light and 3.6:1 in dark (an `--accent-fill` token, navy since #254: 8.2:1 and 6.4:1); blue text on dark cards and red text in dark were under 4.5:1 (lighter there). The tokens are in `www/css/tokens.css`, one copy that every page loads, sign-in and setup included (#251), each a light and dark pair since #254, measured below ([The colours](#the-colours)). The Costs running totals' end labels were in their lines' orange and green (about 3.1:1 and 2.7:1 in light); they're in ink now, each after a short line in its colour (#250). |
+| 1.4.3 Contrast (minimum) | axe on every state, both themes | **Fixed.** The muted grey was 3.4:1 on the light theme (`--muted`, 5.2:1 on the page since #254); filled blue buttons with white text were 4.4:1 in light and 3.6:1 in dark (an `--accent-fill` token, navy since #254, ink since the refresh: 17.7:1 and 18.1:1); blue text on dark cards and red text in dark were under 4.5:1 (lighter there). The tokens are in `www/css/tokens.css`, one copy that every page loads, sign-in and setup included (#251), each a light and dark pair since #254, measured below ([The colours](#the-colours)). The Costs running totals' end labels were in their lines' orange and green (about 3.1:1 and 2.7:1 in light); they're in ink now, each after a short line in its colour (#250). |
 | 1.4.4 Resize text | 200% zoom (700 px wide) | Nothing found beyond reflow, below. |
 | 1.4.5 Images of text | read the pages | None used. |
 | 1.4.10 Reflow | 320 px, every page and group | **Fixed.** The Overview's columns and the Costs charts were 9–23 px too wide at 320 px. The top bar stops sticking when the window is under 500 px tall (zoomed a long way in, or a phone on its side), so it doesn't take half the screen. |
@@ -79,13 +79,16 @@ What can't be done here is a pass with a real screen reader: see [Still open](#s
 
 ## The colours
 
-The colours (#254, Direction A of #243) are warm neutrals with a navy accent for controls, links and the focus ring
-only (the data's blue is `--c-lab`), red for what's out of range or wrong, and green for what's in range or done.
+The colours (#254, Direction A of #243, since refreshed) are cool zinc neutrals with controls, links and the focus ring
+in ink (`--accent`: near-black, near-white in dark, so no control is taken for data, the data's blue being `--c-lab`),
+red for what's out of range or wrong, and green for what's in range or done. A filled button's text is `--on-accent`,
+white on the ink in light and near-black on it in dark; on the red of something that can't be undone it's `--on-crit`,
+white in both.
 Nothing a chart draws is in the accent (#334): a milestone's rule and label are `--milestone`, a near-black (near-white
 in dark) neutral, and a chart's cursor `--cursor`, a grey, since every hue already names a kind of record. Each
 is one token in `www/css/tokens.css`, declared once as a `light-dark()` pair: the system's theme picks the colour
 unless the person chose one (`data-theme` on `<html>`), and `tests/browser_check.py` checks that both ways give the
-same colours. A card is white on the warm page in light; in dark each step up (page, card, a field or menu on a card)
+same colours. A card is white on the pale grey page in light; in dark each step up (page, card, a field or menu on a card)
 is lighter.
 
 This table is measured, not estimated: `python3 tools/contrast.py` resolves the tokens in Chromium in the system's
@@ -96,51 +99,52 @@ reference: a card stands off the page by its white and its edge, not by contrast
 
 | Foreground | Background | What it is | Light | Dark | Needs |
 |---|---|---|---:|---:|---:|
-| `--ink` | `--page` | text | 16.12 (#1a1915 on #f6f5f1) | 15.97 (#eeece6 on #121110) | 4.5:1 |
-| `--ink` | `--surface` | text | 17.59 (#1a1915 on #ffffff) | 14.87 (#eeece6 on #1a1917) | 4.5:1 |
-| `--ink` | `--raised` | text | 17.59 (#1a1915 on #ffffff) | 13.63 (#eeece6 on #22211e) | 4.5:1 |
-| `--ink` | `--hover` on `--surface` | text | 14.89 (#1a1915 on #eeece6) | 12.51 (#eeece6 on #292825) | 4.5:1 |
-| `--ink` | `--hover` on `--raised` | text | 14.89 (#1a1915 on #eeece6) | 11.30 (#eeece6 on #302f2c) | 4.5:1 |
-| `--ink2` | `--page` | secondary text | 8.49 (#4a4740 on #f6f5f1) | 10.39 (#c4c0b6 on #121110) | 4.5:1 |
-| `--ink2` | `--surface` | secondary text | 9.27 (#4a4740 on #ffffff) | 9.67 (#c4c0b6 on #1a1917) | 4.5:1 |
-| `--ink2` | `--raised` | secondary text | 9.27 (#4a4740 on #ffffff) | 8.86 (#c4c0b6 on #22211e) | 4.5:1 |
-| `--ink2` | `--hover` on `--surface` | secondary text | 7.84 (#4a4740 on #eeece6) | 8.13 (#c4c0b6 on #292825) | 4.5:1 |
-| `--ink2` | `--hover` on `--raised` | secondary text | 7.84 (#4a4740 on #eeece6) | 7.35 (#c4c0b6 on #302f2c) | 4.5:1 |
-| `--muted` | `--page` | muted text | 5.17 (#6b675e on #f6f5f1) | 6.63 (#9d998f on #121110) | 4.5:1 |
-| `--muted` | `--surface` | muted text | 5.63 (#6b675e on #ffffff) | 6.18 (#9d998f on #1a1917) | 4.5:1 |
-| `--muted` | `--raised` | muted text | 5.63 (#6b675e on #ffffff) | 5.66 (#9d998f on #22211e) | 4.5:1 |
-| `--muted` | `--hover` on `--surface` | muted text | 4.77 (#6b675e on #eeece6) | 5.20 (#9d998f on #292825) | 4.5:1 |
-| `--muted` | `--hover` on `--raised` | muted text | 4.77 (#6b675e on #eeece6) | 4.69 (#9d998f on #302f2c) | 4.5:1 |
-| `--accent` | `--page` | a link, a selected control's text | 7.48 (#1f4f8f on #f6f5f1) | 8.89 (#8db4ee on #121110) | 4.5:1 |
-| `--accent` | `--surface` | a link, a selected control's text | 8.16 (#1f4f8f on #ffffff) | 8.28 (#8db4ee on #1a1917) | 4.5:1 |
-| `--accent` | `--raised` | a link, a selected control's text | 8.16 (#1f4f8f on #ffffff) | 7.59 (#8db4ee on #22211e) | 4.5:1 |
-| `--accent` | `--hover` on `--surface` | a link, a selected control's text | 6.91 (#1f4f8f on #eeece6) | 6.96 (#8db4ee on #292825) | 4.5:1 |
-| `--accent` | `--hover` on `--raised` | a link, a selected control's text | 6.91 (#1f4f8f on #eeece6) | 6.29 (#8db4ee on #302f2c) | 4.5:1 |
-| `--crit` | `--page` | out of range, an error | 5.99 (#b3261e on #f6f5f1) | 7.66 (#f2877c on #121110) | 4.5:1 |
-| `--crit` | `--surface` | out of range, an error | 6.54 (#b3261e on #ffffff) | 7.14 (#f2877c on #1a1917) | 4.5:1 |
-| `--crit` | `--raised` | out of range, an error | 6.54 (#b3261e on #ffffff) | 6.54 (#f2877c on #22211e) | 4.5:1 |
-| `--crit` | `--hover` on `--surface` | out of range, an error | 5.53 (#b3261e on #eeece6) | 6.00 (#f2877c on #292825) | 4.5:1 |
-| `--crit` | `--hover` on `--raised` | out of range, an error | 5.53 (#b3261e on #eeece6) | 5.42 (#f2877c on #302f2c) | 4.5:1 |
-| `--good-text` | `--page` | in range, done | 6.00 (#1e6b34 on #f6f5f1) | 8.56 (#6bc08a on #121110) | 4.5:1 |
-| `--good-text` | `--surface` | in range, done | 6.55 (#1e6b34 on #ffffff) | 7.97 (#6bc08a on #1a1917) | 4.5:1 |
-| `--good-text` | `--raised` | in range, done | 6.55 (#1e6b34 on #ffffff) | 7.31 (#6bc08a on #22211e) | 4.5:1 |
-| `--good-text` | `--hover` on `--surface` | in range, done | 5.54 (#1e6b34 on #eeece6) | 6.71 (#6bc08a on #292825) | 4.5:1 |
-| `--good-text` | `--hover` on `--raised` | in range, done | 5.54 (#1e6b34 on #eeece6) | 6.06 (#6bc08a on #302f2c) | 4.5:1 |
-| `--on-accent` | `--accent-fill` | a filled button's text | 8.16 (#ffffff on #1f4f8f) | 6.39 (#ffffff on #2f5fa3) | 4.5:1 |
-| `--on-accent` | `--crit-fill` | a filled button's text, for something that can't be undone | 6.54 (#ffffff on #b3261e) | 6.54 (#ffffff on #b3261e) | 4.5:1 |
-| `--field-line` | `--raised` | a field's edge, against its inside | 3.63 (#8a867c on #ffffff) | 3.41 (#77736a on #22211e) | 3:1 |
-| `--field-line` | `--surface` | a field's edge, a reference band's edge (#671), against the card | 3.63 (#8a867c on #ffffff) | 3.72 (#77736a on #1a1917) | 3:1 |
-| `--field-line` | `--page` | a field's edge, against the page (sign-in, setup) | 3.33 (#8a867c on #f6f5f1) | 3.99 (#77736a on #121110) | 3:1 |
-| `--accent` | `--page` | the focus ring | 7.48 (#1f4f8f on #f6f5f1) | 8.89 (#8db4ee on #121110) | 3:1 |
-| `--accent` | `--surface` | the focus ring | 8.16 (#1f4f8f on #ffffff) | 8.28 (#8db4ee on #1a1917) | 3:1 |
-| `--accent` | `--raised` | the focus ring | 8.16 (#1f4f8f on #ffffff) | 7.59 (#8db4ee on #22211e) | 3:1 |
-| `--crit` | `--raised` | a field marked wrong | 6.54 (#b3261e on #ffffff) | 6.54 (#f2877c on #22211e) | 3:1 |
-| `--milestone` | `--surface` | a milestone's label on a chart (its dashed rule needs 3) | 14.10 (#2e2b26 on #ffffff) | 12.35 (#dcd8ce on #1a1917) | 4.5:1 |
-| `--cursor` | `--surface` | a chart's cursor, a crosshair or an ECG trace's | 5.63 (#6b675e on #ffffff) | 6.18 (#9d998f on #1a1917) | 3:1 |
-| `--surface` | `--page` | a card against the page | 1.09 (#ffffff on #f6f5f1) | 1.07 (#1a1917 on #121110) | – |
-| `--ring` | `--page` | a card's edge against the page | 1.21 (#e3e0d8 on #f6f5f1) | 1.34 (#2c2b2a on #121110) | – |
-| `--grid` | `--surface` | a divider, a chart's grid | 1.32 (#e3e0d8 on #ffffff) | 1.26 (#2e2c28 on #1a1917) | – |
-| `--axis` | `--surface` | a chart's axis | 1.82 (#c4c0b6 on #ffffff) | 1.58 (#3e3b36 on #1a1917) | – |
+| `--ink` | `--page` | text | 18.10 (#09090b on #f4f4f5) | 19.06 (#fafafa on #09090b) | 4.5:1 |
+| `--ink` | `--surface` | text | 19.90 (#09090b on #ffffff) | 17.93 (#fafafa on #121214) | 4.5:1 |
+| `--ink` | `--raised` | text | 19.90 (#09090b on #ffffff) | 16.45 (#fafafa on #1b1b1f) | 4.5:1 |
+| `--ink` | `--hover` on `--surface` | text | 17.17 (#09090b on #eeeef0) | 15.60 (#fafafa on #202022) | 4.5:1 |
+| `--ink` | `--hover` on `--raised` | text | 17.17 (#09090b on #eeeef0) | 14.00 (#fafafa on #28282c) | 4.5:1 |
+| `--ink2` | `--page` | secondary text | 9.50 (#3f3f46 on #f4f4f5) | 13.46 (#d4d4d8 on #09090b) | 4.5:1 |
+| `--ink2` | `--surface` | secondary text | 10.44 (#3f3f46 on #ffffff) | 12.66 (#d4d4d8 on #121214) | 4.5:1 |
+| `--ink2` | `--raised` | secondary text | 10.44 (#3f3f46 on #ffffff) | 11.62 (#d4d4d8 on #1b1b1f) | 4.5:1 |
+| `--ink2` | `--hover` on `--surface` | secondary text | 9.01 (#3f3f46 on #eeeef0) | 11.02 (#d4d4d8 on #202022) | 4.5:1 |
+| `--ink2` | `--hover` on `--raised` | secondary text | 9.01 (#3f3f46 on #eeeef0) | 9.89 (#d4d4d8 on #28282c) | 4.5:1 |
+| `--muted` | `--page` | muted text | 5.42 (#63636b on #f4f4f5) | 7.76 (#a1a1aa on #09090b) | 4.5:1 |
+| `--muted` | `--surface` | muted text | 5.95 (#63636b on #ffffff) | 7.30 (#a1a1aa on #121214) | 4.5:1 |
+| `--muted` | `--raised` | muted text | 5.95 (#63636b on #ffffff) | 6.70 (#a1a1aa on #1b1b1f) | 4.5:1 |
+| `--muted` | `--hover` on `--surface` | muted text | 5.14 (#63636b on #eeeef0) | 6.35 (#a1a1aa on #202022) | 4.5:1 |
+| `--muted` | `--hover` on `--raised` | muted text | 5.14 (#63636b on #eeeef0) | 5.70 (#a1a1aa on #28282c) | 4.5:1 |
+| `--accent` | `--page` | a link, a selected control's text | 16.12 (#18181b on #f4f4f5) | 18.10 (#f4f4f5 on #09090b) | 4.5:1 |
+| `--accent` | `--surface` | a link, a selected control's text | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 4.5:1 |
+| `--accent` | `--raised` | a link, a selected control's text | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 4.5:1 |
+| `--accent` | `--hover` on `--surface` | a link, a selected control's text | 15.29 (#18181b on #eeeef0) | 14.81 (#f4f4f5 on #202022) | 4.5:1 |
+| `--accent` | `--hover` on `--raised` | a link, a selected control's text | 15.29 (#18181b on #eeeef0) | 13.30 (#f4f4f5 on #28282c) | 4.5:1 |
+| `--crit` | `--page` | out of range, an error | 5.95 (#b3261e on #f4f4f5) | 8.08 (#f2877c on #09090b) | 4.5:1 |
+| `--crit` | `--surface` | out of range, an error | 6.54 (#b3261e on #ffffff) | 7.60 (#f2877c on #121214) | 4.5:1 |
+| `--crit` | `--raised` | out of range, an error | 6.54 (#b3261e on #ffffff) | 6.98 (#f2877c on #1b1b1f) | 4.5:1 |
+| `--crit` | `--hover` on `--surface` | out of range, an error | 5.64 (#b3261e on #eeeef0) | 6.62 (#f2877c on #202022) | 4.5:1 |
+| `--crit` | `--hover` on `--raised` | out of range, an error | 5.64 (#b3261e on #eeeef0) | 5.94 (#f2877c on #28282c) | 4.5:1 |
+| `--good-text` | `--page` | in range, done | 5.96 (#1e6b34 on #f4f4f5) | 9.03 (#6bc08a on #09090b) | 4.5:1 |
+| `--good-text` | `--surface` | in range, done | 6.55 (#1e6b34 on #ffffff) | 8.49 (#6bc08a on #121214) | 4.5:1 |
+| `--good-text` | `--raised` | in range, done | 6.55 (#1e6b34 on #ffffff) | 7.79 (#6bc08a on #1b1b1f) | 4.5:1 |
+| `--good-text` | `--hover` on `--surface` | in range, done | 5.65 (#1e6b34 on #eeeef0) | 7.39 (#6bc08a on #202022) | 4.5:1 |
+| `--good-text` | `--hover` on `--raised` | in range, done | 5.65 (#1e6b34 on #eeeef0) | 6.63 (#6bc08a on #28282c) | 4.5:1 |
+| `--on-accent` | `--accent-fill` | a filled button's text | 17.72 (#ffffff on #18181b) | 18.10 (#09090b on #f4f4f5) | 4.5:1 |
+| `--on-accent` | `--accent` | a count's badge, a picked source's label | 17.72 (#ffffff on #18181b) | 18.10 (#09090b on #f4f4f5) | 4.5:1 |
+| `--on-crit` | `--crit-fill` | a filled button's text, for something that can't be undone | 6.54 (#ffffff on #b3261e) | 6.54 (#ffffff on #b3261e) | 4.5:1 |
+| `--field-line` | `--raised` | a field's edge, against its inside | 3.71 (#84848c on #ffffff) | 3.55 (#71717a on #1b1b1f) | 3:1 |
+| `--field-line` | `--surface` | a field's edge, a reference band's edge (#671), against the card | 3.71 (#84848c on #ffffff) | 3.87 (#71717a on #121214) | 3:1 |
+| `--field-line` | `--page` | a field's edge, against the page (sign-in, setup) | 3.38 (#84848c on #f4f4f5) | 4.12 (#71717a on #09090b) | 3:1 |
+| `--accent` | `--page` | the focus ring | 16.12 (#18181b on #f4f4f5) | 18.10 (#f4f4f5 on #09090b) | 3:1 |
+| `--accent` | `--surface` | the focus ring | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 3:1 |
+| `--accent` | `--raised` | the focus ring | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 3:1 |
+| `--crit` | `--raised` | a field marked wrong | 6.54 (#b3261e on #ffffff) | 6.98 (#f2877c on #1b1b1f) | 3:1 |
+| `--milestone` | `--surface` | a milestone's label on a chart (its dashed rule needs 3) | 14.89 (#27272a on #ffffff) | 14.75 (#e4e4e7 on #121214) | 4.5:1 |
+| `--cursor` | `--surface` | a chart's cursor, a crosshair or an ECG trace's | 5.95 (#63636b on #ffffff) | 7.30 (#a1a1aa on #121214) | 3:1 |
+| `--surface` | `--page` | a card against the page | 1.10 (#ffffff on #f4f4f5) | 1.06 (#121214 on #09090b) | – |
+| `--ring` | `--page` | a card's edge against the page | 1.15 (#e4e4e7 on #f4f4f5) | 1.20 (#1f1f21 on #09090b) | – |
+| `--grid` | `--surface` | a divider, a chart's grid | 1.23 (#e7e7ea on #ffffff) | 1.19 (#232327 on #121214) | – |
+| `--axis` | `--surface` | a chart's axis | 1.65 (#c9c9cf on #ffffff) | 1.66 (#3a3a40 on #121214) | – |
 
 The kinds of record have eight colours at most (`--c-*`, #301), each light and dark pair run through the data-viz
 palette checks as one palette in the Timeline's order: every colour in the lightness band and over the chroma floor,

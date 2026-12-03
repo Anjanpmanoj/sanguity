@@ -96,7 +96,8 @@ function drawerTo(sel = state.selEv) {
   if (box && box !== drawer && !box.open) x = box.sgFrom;   // a sheet's button (nav.js menuSheet)
   else if (pop && !pop.matches(":popover-open")) x = [...document.querySelectorAll("button")].find(b => b.popoverTargetElement === pop);
   const seen = y => !!y && y.isConnected && y !== document.body && !drawer.contains(y) && y.checkVisibility();
-  const top = document.querySelector("header.topbar")?.getBoundingClientRect().bottom || 0, tabs = document.querySelector("nav.tabs")?.getBoundingClientRect();
+  const hb = document.querySelector("header.topbar")?.getBoundingClientRect(), tabs = document.querySelector("nav.tabs")?.getBoundingClientRect();
+  const top = hb && hb.height < innerHeight - 1 ? hb.bottom : 0;   // (the sidebar, 1100 px and wider: over none of the page, nav.js SIDE)
   const low = tabs?.top > innerHeight / 2 ? tabs.top : innerHeight;   // under the top bar, above a phone's tab bar
   const sight = y => seen(y) && (!!y.closest("header.topbar") || (b => b.bottom > top && b.top < low && b.right > 0 && b.left < innerWidth)(y.getBoundingClientRect()));
   if (x === r ? seen(x) : sight(x)) return x;

@@ -94,13 +94,13 @@ app is installed.
 | Stylesheets (tokens, base, app, summary) | 51.7 KB | 159 KB | every page: tokens, base and app, or its own `<style>` |
 | Inter, Latin | 48 KB | 48 KB | every page |
 | Inter, Latin Extended | 85 KB | 85 KB | only a page with a character in its range (a name with ő or ł, say) |
-| Source Serif 4, Latin and Latin Extended | 51 and 42 KB | 51 and 42 KB | only a page with a title or a headline value on it, the second as above |
 | SVG icons: the sprite (#257, #354) and the app's icon | 3.2 and 0.5 KB | 10.5 and 0.5 KB | the sprite: every page with an icon, once; the app's icon: none (the browser's tab) |
-| All | 281.9 KB | 396.3 KB | |
+| All | 188.9 KB | 303.3 KB | |
 
-The fonts are variable, so one file holds every weight: Inter's weight axis, and Source Serif 4's weight axis without
-its optical size axis (#328), which made its Latin file 122 KB for titles that are all 15.5 to 28 px. The browser keeps
-them for a year (`nginx.conf`, `/fonts/`) and the service worker keeps them for offline use, so they're fetched once
+The font is variable, so one file holds every weight (Inter's weight axis). Source Serif 4, the titles' and headline
+values' face until the refresh to one family, was 51 and 42 KB more (its Latin and Latin Extended files, without the
+optical size axis that made the Latin one 122 KB, #328); its row is out of the table and its 93 KB out of the total,
+the rest of the table as measured then. The browser keeps the fonts for a year (`nginx.conf`, `/fonts/`) and the service worker keeps them for offline use, so they're fetched once
 a device. The sprite holds only the Lucide icons the app uses: 16 in place of glyphs (#257), and 41 for the kinds of
 record, the sidebars and the top bar's menus (#354), chosen small and shared where one meaning covers two places. Each
 icon added is about 150 to 250 bytes on disk (`tools/build_sprite.py`).
@@ -117,7 +117,7 @@ A second font, a heavier cut, more icons or a large stylesheet still have to be 
 
 Nothing cached and no service worker, at 1.6 Mbps with 150 ms latency (Chromium's network throttling, the median of
 five loads at 1400 px; the stylesheets and scripts gzipped as nginx sends them). First paint, and when the Source
-Serif file had arrived:
+Serif file had arrived (measured while the app still had the serif; it has only Inter now):
 
 | | Before the fonts (#253) | #253 | Now (#328) |
 |---|---:|---:|---:|

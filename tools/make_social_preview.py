@@ -19,7 +19,7 @@ W, H = 1280, 640
 
 PAGE = """<!doctype html><html><head><style>
 @font-face{font-family:Inter;src:url(%(fonts)s/inter-v4.001-latin.woff2);font-weight:100 900}
-@font-face{font-family:"Source Serif 4";src:url(%(fonts)s/source-serif-4-v4.004-wght-latin.woff2);font-weight:200 900}
+@font-face{font-family:"Source Serif 4";src:url(%(serif)s/source-serif-4-v4.004-wght-latin.woff2);font-weight:200 900}
 html,body{margin:0;width:%(w)dpx;height:%(h)dpx;overflow:hidden;background:#0b0909}
 body{position:relative;display:grid;place-items:center;font-family:Inter,sans-serif;color:#f4f0ea}
 .glow{position:absolute;inset:-120px;filter:blur(110px)}
@@ -44,7 +44,7 @@ p{margin:26px 0 0;font-size:22px;color:#c9c2b8;letter-spacing:.01em}
 
 
 def main():
-    html = PAGE % {"w": W, "h": H, "fonts": (ROOT / "www" / "fonts").as_uri(), "logo": (ROOT / "docs" / "logo").as_uri()}
+    html = PAGE % {"w": W, "h": H, "fonts": (ROOT / "www" / "fonts").as_uri(), "serif": (ROOT / "tools" / "fonts").as_uri(), "logo": (ROOT / "docs" / "logo").as_uri()}
     page_file = ROOT / "docs" / "logo" / ".social-preview.html"
     page_file.write_text(html)
     try:

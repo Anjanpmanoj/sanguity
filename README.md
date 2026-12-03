@@ -1157,7 +1157,7 @@ nginx.conf          Web server: the app's pages and security headers; passes /ap
 watch/receiver.py   phone uploads (Life Dashboard / Health Connect, Health Auto Export / Apple Health): archives, folds into SQLite, writes public/daily.json
 www/                index.html (markup), css/tokens.css (the font and colour tokens, light and dark, loaded by every page),
                     css/base.css (the fonts, the reset and the one focus ring, loaded by every page next),
-                    fonts/ (Inter and Source Serif 4, with their licences),
+                    fonts/ (Inter, with its licence),
                     css/app.css (in cascade layers, its head says which), js/*.js (one plain script per tab, loaded in order),
                     login.html, setup.html (first account), guide.html (getting started: a new profile's first records),
                     settings.html (Settings: yours, and the install's for admins; account.html and
@@ -1189,12 +1189,13 @@ The growth charts' tables bundled in `www/js/growth-lms.json` are not Sanguity's
 and the WHO's come from the WHO's `anthro` package under the GNU General Public License v3, © World Health
 Organization ([docs/growth-charts.md](docs/growth-charts.md)).
 
-The fonts in `www/fonts/` are not Sanguity's own either, and are under the SIL Open Font License 1.1, each with its
-licence beside it: [Inter](https://rsms.me/inter/) © 2016 The Inter Project Authors, and
-[Source Serif 4](https://github.com/adobe-fonts/source-serif) © 2014–2021 Adobe, with Reserved Font Name "Source".
-They're the Latin and Latin Extended files of the variable fonts as [Fontsource](https://fontsource.org) publishes
-them (`@fontsource-variable/inter` 5.3.0, and `@fontsource-variable/source-serif-4` 5.3.1's files with the weight
-axis only, `wght`), unchanged.
+The fonts in `www/fonts/` and `tools/fonts/` are not Sanguity's own either, and are under the SIL Open Font License
+1.1, each with its licence beside it: [Inter](https://rsms.me/inter/) © 2016 The Inter Project Authors, the app's one
+family, and [Source Serif 4](https://github.com/adobe-fonts/source-serif) © 2014–2021 Adobe, with Reserved Font Name
+"Source", used only by the tools that draw the wordmark, the banner and the social preview (`tools/fonts/`, not served).
+They're the Latin and Latin Extended files of Inter's variable font and the Latin file of Source Serif 4's as
+[Fontsource](https://fontsource.org) publishes them (`@fontsource-variable/inter` 5.3.0, and
+`@fontsource-variable/source-serif-4` 5.3.1's file with the weight axis only, `wght`), unchanged.
 
 The interface's icons in `www/icons/sprite.svg` are [Lucide](https://lucide.dev)'s (`lucide-static` 1.67.0), unchanged,
 under the ISC License, © 2026 Lucide Icons and Contributors; some of them derive from

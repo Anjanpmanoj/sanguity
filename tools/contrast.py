@@ -25,7 +25,8 @@ TEXT = [(fg, bg, 4.5, what) for fg, what in (("--ink", "text"), ("--ink2", "seco
         for bg in ("--page", "--surface", "--raised", "--hover/--surface", "--hover/--raised")]
 PAIRS = TEXT + [
     ("--on-accent", "--accent-fill", 4.5, "a filled button's text"),
-    ("--on-accent", "--crit-fill", 4.5, "a filled button's text, for something that can't be undone"),
+    ("--on-accent", "--accent", 4.5, "a count's badge, a picked source's label"),
+    ("--on-crit", "--crit-fill", 4.5, "a filled button's text, for something that can't be undone"),
     ("--field-line", "--raised", 3, "a field's edge, against its inside"),
     ("--field-line", "--surface", 3, "a field's edge, a reference band's edge (#671), against the card"),
     ("--field-line", "--page", 3, "a field's edge, against the page (sign-in, setup)"),
