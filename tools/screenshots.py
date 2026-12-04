@@ -23,13 +23,17 @@ USER, PW = "demo", "a long demo passphrase for screenshots"
 W, H = 1400, 860
 
 
-def start(tmp):
+def start(tmp, extra=None):
+    """The app on a fresh demo in tmp; extra(tmp), when given, adds fixtures to the demo's files before it starts
+    (tests/vitals_fixture.py, #1285). -> (server, its address)"""
     os.environ.update(SANGUITY_DATA=tmp, SANGUITY_RECORDS=os.path.join(tmp, "records"), SANGUITY_SERVE_STATIC="1",
                       SANGUITY_WATCH_FILE=os.path.join(tmp, "watch", "daily.json"), SANGUITY_KEY_FILE=os.path.join(tmp, "keys", "data_key"),
                       SANGUITY_WATCH_KEYS=os.path.join(tmp, "watch-keys", "receiver-secrets.json"))
     os.makedirs(os.path.join(tmp, "watch-keys"), exist_ok=True)
     subprocess.run([sys.executable, "-I", os.path.join(ROOT, "demo", "generate.py"), os.path.join(tmp, "build"), "--end", END,
                     "--watch", os.path.join(tmp, "watch")], check=True, stdout=subprocess.DEVNULL)
+    if extra:
+        extra(tmp)
     sys.path.insert(0, ROOT)
     import uvicorn
     from server import atrest, db as dbm, main, profiles, security, summary

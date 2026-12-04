@@ -3662,7 +3662,7 @@ INK975 = r"""() => { const probe = c => { const s = document.createElement('span
     for (const p of props) if (!clear(c[p]) && ink.has(rgb(c[p])) && !(p.startsWith('border') && c.borderTopStyle === 'none')) out.bad.push(`${name(m)}: ${p} ${ink.get(rgb(c[p]))} ${c[p]}`); };
   for (const m of document.querySelectorAll('#view-health svg:not(.icon) :is(path, line, polyline, polygon, circle, ellipse, rect)'))
     if (m.checkVisibility() && !m.closest('defs, clipPath, mask')) look(m, ['fill', 'stroke']);
-  for (const m of document.querySelectorAll('#view-health :is(.legend i, .glu-bar span, .glu-tir li i)')) if (m.checkVisibility()) look(m, ['backgroundColor', 'borderTopColor', 'borderBottomColor']);
+  for (const m of document.querySelectorAll('#view-health :is(.legend i, .g-bar i)')) if (m.checkVisibility()) look(m, ['backgroundColor', 'borderTopColor', 'borderBottomColor']);
   out.bad = [...new Set(out.bad)].slice(0, 12); return out; }"""
 BIG622 = ":root{--fs-1:23px;--fs-2:25px;--fs-3:28px;--fs-4:31px;--fs-5:36px;--fs-6:44px;--fs-7:56px} html{font-size:200%}"
 L633 = r"""sel => { const r = e => e.getBoundingClientRect(), out = [];
@@ -10376,7 +10376,7 @@ def main():
             pcts = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)%", gl["tir"] if gl else "")]
             check("…time in ranges for the period's CGM days, below 54 and below 70 apart, adding up, labelled the standard published ranges and not advice",
                   gl and gl["tir"].startswith("Time in ranges · 14 CGM days in this period") and all(w in gl["tir"] for w in (
-                      "Below 54 mg/dL:", "Below 70 (with below 54):", "70–180:", "Above 180:", "standard published ranges", "not advice"))
+                      "Below 54 mg/dL ", "Below 70 (with below 54) ", "70–180 ", "Above 180 ", "standard published ranges", "not advice"))
                   and len(pcts) >= 4 and abs(pcts[-3] + pcts[-2] + pcts[-1] - 100) < 1.5, gl and gl["tir"])
             check("…meter readings as points, every one in the period", gl and gl["dots"] == gl["want"] > 20, gl)
             check("…and none of the CGM's 4,000 five-minute readings in the page's data, only its days (and each day's hours, #303: a count and five "
@@ -10406,7 +10406,7 @@ def main():
             settle(300)
             si = js("[[...document.querySelectorAll('#view-health .tile')].find(t => t.querySelector('.lbl').textContent === 'Glucose').innerText.replace(/\\s+/g, ' '), document.querySelector('#h-glucose .glu-tir').innerText.replace(/\\s+/g, ' ')]")
             check("…in mmol/L with the SI choice (#41), the standard ranges written in mmol/L too", re.match(r"Glucose \d+\.\d ?mmol/L avg .* in 3\.9–10\.0$", si[0])
-                  and "Below 3.0 mmol/L:" in si[1] and "Below 3.9 (with below 3.0):" in si[1], si)
+                  and "Below 3.0 mmol/L " in si[1] and "Below 3.9 (with below 3.0) " in si[1], si)
             js("CFG.units = window._u181; G = undefined; renderHealth()")
             settle(200)
             check("…no lab glucose to show alongside in the demo: no option for it", js("!document.querySelector('#h-glucose input[type=checkbox]')"))
@@ -10582,7 +10582,7 @@ def main():
                   flagged: s.querySelectorAll('path.pt.abn').length, hollow: s.querySelectorAll('circle[fill="var(--surface)"]').length,
                   also: H.vit.bp.home.filter(h => h.also).map(h => [isoDay(h.t), h.also]),
                   inPeriod: [...H.vit.bp.home, ...H.vit.bp.clinic].filter(r => r.t >= state.from && r.t <= state.to).length,
-                  list: [...c.querySelectorAll('.vital-list li')].map(l => l.textContent), tile: [...document.querySelectorAll('#view-health .tile')].find(t => t.textContent.startsWith('Blood pressure'))?.textContent}; })()""")
+                  list: [...c.querySelectorAll('.h-reads .ov-row')].map(l => [...l.children].map(e => e.textContent).join(' · ')), tile: [...document.querySelectorAll('#view-health .tile')].find(t => t.textContent.startsWith('Blood pressure'))?.textContent}; })()""")
             check("blood pressure (#180): every home reading from both phone apps once, though uploads overlapped and came twice",
                   bp and bp["readings"] == want_home == bp["home"] and bp["apps"] == ["Apple Health", "Health Connect"], bp and [bp["readings"], want_home, bp["apps"]])
             check("…and the receiver's daily summary: readings, average and highest each day",
@@ -10733,7 +10733,7 @@ def main():
             tc = js("""(() => { const c = document.getElementById('h-temp'), o = document.getElementById('h-oxygen'), day = k => (WATCH.metrics.find(m => m.key === k) || {pts: []}).pts;
                 return c && o && {readings: (WATCH.temp_readings || []).length, apps: [...new Set(WATCH.temp_readings.map(r => r[3]))].sort(), days: day('body_temp').length,
                   max: day('body_temp_max').length, unit: H.vit.temp.unit, home: H.vit.temp.home.length, clinic: H.vit.temp.clinic.length, hint: c.querySelector('.hint').textContent,
-                  label: c.querySelector('svg').getAttribute('aria-label'), legend: c.querySelector('.legend').textContent, list: [...c.querySelectorAll('.vital-list li')].map(l => l.textContent),
+                  label: c.querySelector('svg').getAttribute('aria-label'), legend: c.querySelector('.legend').textContent, list: [...c.querySelectorAll('.h-reads .ov-row')].map(l => [...l.children].map(e => e.textContent).join(' · ')),
                   first: H.vit.temp.home[0].v[0], o2days: day('spo2_avg').length, o2low: day('spo2_min').length, o2home: H.vit.spo2.home.length, o2clinic: H.vit.spo2.clinic.length,
                   o2label: o.querySelector('svg').getAttribute('aria-label'), o2band: o.querySelectorAll('svg path[opacity="0.16"]').length,
                   o2hollow: o.querySelectorAll('svg circle[fill="var(--surface)"]').length, o2legend: o.querySelector('.legend').textContent}; })()""")
@@ -10832,7 +10832,7 @@ def main():
                   rhint: r.querySelector('.hint').textContent, vhint: v.querySelector('.hint').textContent, vtext: v.innerText,
                   marks: [r.querySelectorAll('svg circle[fill="var(--surface)"]').length, r.querySelectorAll('svg path.pt.abn').length],
                   order: [...[...document.querySelectorAll('#hs-vitals .card')].map(c => c.id).slice(-2), v.closest('.h-sec').id],   // #276: VO2 max under Activity and fitness
-                  list: [...r.querySelectorAll('.vital-list li')].map(l => l.textContent)}; })()""")
+                  list: [...r.querySelectorAll('.h-reads .ov-row')].map(l => [...l.children].map(e => e.textContent).join(' · '))}; })()""")
             r_days, v_days = len({t[:10] for t, _ in want_r}), len({t[:10] for t, _ in want_v})
             check("respiratory rate and VO2 max (#226): read from both phone apps, a day each whichever app sent it",
                   fc and fc["rdays"] == fc["rhome"] == r_days and fc["vdays"] == fc["vhome"] == v_days and fc["first"] == [["2026-08-01", 14], ["2026-08-02", 39.8]],
@@ -10846,7 +10846,7 @@ def main():
                   and re.match(r"Cardio fitness \(VO2 max\): \d+ days from", fc["vlabel"] or "")
                   and not re.search(r"(?i)\b(poor|fair|good|excellent|superior|elite|normal|low|high|below|above|target|goal)\b", fc["vtext"]),
                   fc and {k: fc[k] for k in ("vunit", "vhint", "vlabel")})
-            check("…its latest listed with the day and where it came from", fc and len(fc["list"]) == 3 and all("breaths/min" in l and "phone, the day's average" in l for l in fc["list"]),
+            check("…its latest listed with the day and where it came from", fc and len(fc["list"]) == 3 and all("breaths/min" in l and l.startswith("Phone · ") and "The day's average" in l for l in fc["list"]),
                   fc and fc["list"])
             page.focus("#h-resp svg")
             page.keyboard.press("Home")
@@ -10933,7 +10933,7 @@ def main():
                   hrs == [["2026-09-08", 185, 35, "age", [0, 300, 600, 600, 300, 0], False], ["2026-09-12", 184, 36, "age", None, False],
                           ["2026-10-20", 184, 36, "age", [0, 900, 1800, 0, 0, 0], False], ["2026-11-10", 184, 36, "age", [0, 0, 0, 0, 1500, 300], False]], hrs)
             zc = js("""(() => { const c = document.getElementById('h-zones'); return c && {hint: c.querySelector('.hint').textContent + ' ' + (c.querySelector('.about-words')?.textContent || ''), label: c.querySelector('svg:not(.icon)')?.getAttribute('aria-label'),
-                legend: [...c.querySelectorAll('.legend span')].map(s => s.textContent), list: [...c.querySelectorAll('.zones-list li')].map(l => l.textContent),
+                legend: [...c.querySelectorAll('.legend span')].map(s => s.textContent), list: [...c.querySelectorAll('#h-zones .h-reads .ov-row')].map(l => [...l.children].map(e => e.textContent).join(' · ')),
                 order: [...document.querySelectorAll('#view-health .card')].map(c => c.id).filter(Boolean)}; })()""")
             check("…a card after Activity: minutes a week in each zone, the zones said to be from the common formula, 220 minus age, and not advice",
                   zc and zc["order"][zc["order"].index("h-activity") + 1] == "h-zones" and "220 minus age (the common formula)" in zc["hint"]
@@ -10958,7 +10958,7 @@ def main():
                   and [r[1:] for r in zt[1]] == [["0", "0", "0", "25", "5", "0", "1"], ["15", "30", "0", "0", "0", "0", "1"], ["5", "10", "10", "5", "0", "0", "1"]], zt)
             js("state.tables.clear(); renderHealth()")
             settle(300)
-            page.click("#h-zones .zones-list li:last-child .zone-open")   # the run on 8 September: its details
+            page.click("#h-zones .h-reads > .ov-row:last-child")   # the run on 8 September: its details
             page.wait_for_selector("#drawer.open .zones-tbl", timeout=5000)
             rows_ = js("[...document.querySelectorAll('#dbody .zones-tbl tbody tr')].map(r => [...r.cells].map(c => c.textContent))")
             dz = page.inner_text("#dbody")
@@ -15657,9 +15657,9 @@ def main():
                   {k: v for k, v in ink975.items() if not v["n"] or v["bad"]})
             # ---- #1014: …and glucose's "Below 54" and "Above 180" shares, near the system's text both (--seq1 and --ink2
             # since #975 and #984), told apart by more than their colour: in forced colours, the system dark and light and
-            # the app light and dark, the bar's over-180 share and its key hatched and the under-54's not; out of forced
-            # colours, no share or key patterned (as before)
-            GLU1014 = r"""() => Object.fromEntries(['g-lt54', 'g-gt180'].map(k => [k, [...document.querySelectorAll(`#h-glucose :is(.glu-bar span, .glu-tir li i).${k}`)]
+            # the app light and dark, the over-180 row's bar hatched and the under-54's not (the below-70 row's bar has an
+            # under-54 part too, #1285: two plain, one hatched); out of forced colours, none patterned (as before)
+            GLU1014 = r"""() => Object.fromEntries(['g-lt54', 'g-gt180'].map(k => [k, [...document.querySelectorAll(`#h-glucose .glu-tir:not(.glu-own) .g-bar i.${k}`)]
               .filter(e => e.checkVisibility()).map(e => (b => b === 'none' ? 'plain' : /gradient/.test(b) ? 'hatched' : b)(getComputedStyle(e).backgroundImage))]))"""
             was1014, glu1014 = js("[document.documentElement.dataset.theme || null, matchMedia('(prefers-color-scheme: dark)').matches, state.tab, state.preset]"), {}
             for system1014 in ("dark", "light"):
@@ -15675,7 +15675,7 @@ def main():
             settle(300)
             check("…and glucose's under-54 and over-180 shares told apart by more than their colour in forced colours (#1014: both near the system's text): "
                   "the over-180 share and its key hatched, the under-54's plain, any theme; out of forced colours neither patterned",
-                  all(v == ({"g-lt54": ["plain"] * 2, "g-gt180": ["hatched"] * 2} if "forced" in k else {"g-lt54": ["plain"] * 2, "g-gt180": ["plain"] * 2})
+                  all(v == ({"g-lt54": ["plain"] * 2, "g-gt180": ["hatched"]} if "forced" in k else {"g-lt54": ["plain"] * 2, "g-gt180": ["plain"]})
                       for k, v in glu1014.items()), glu1014)
             # their labels (#312): at 1400, 375 and 320 px each one on the Timeline and Body and activity is inside its plot
             # with no mark on it; one shortened to fit ends in "…" and keeps the full names in its title; a Body and
@@ -21686,8 +21686,8 @@ def main():
                   and "from the phone or typed in" in got["gluLegend"], got["glu"])
             js("setRange(dayTs('2026-11-09'), zParse('2026-11-10T06:30'))")   # up to just after them: the latest listed
             settle(300)
-            lists = js("['#h-bp', '#h-temp', '#h-oxygen'].map(k => [...document.querySelectorAll(k + ' .vital-list li')].map(l => l.textContent).find(t => t.includes('Typed in')) || '')")
-            check("…listed with time and source among the latest readings", all("at home · Typed in" in l for l in lists), lists)
+            lists = js("['#h-bp', '#h-temp', '#h-oxygen'].map(k => [...document.querySelectorAll(k + ' .h-reads .ov-row')].map(l => [...l.children].map(e => e.textContent).join(' · ')).find(t => t.includes('Typed in')) || '')")
+            check("…listed with time and source among the latest readings", all(l.startswith("At home · ") and "Typed in" in l for l in lists), lists)
             js("setRange(dayTs('2026-10-20'), dayTs('2026-11-14'))")
             settle(300)
             page.focus("#h-temp svg")
@@ -26160,7 +26160,7 @@ def main():
               const home = H.vit.bp.home.filter(r => r.t >= a && r.t <= b), above = home.filter(r => r.v[0] > 125 || r.v[1] > 80).length;
               return {line: c.querySelector('.tgt-line').textContent, edges: c.querySelectorAll('svg .tgt-edge').length,
                 labels: [...c.querySelectorAll('svg .tgt-label')].map(t => t.textContent), marks: c.querySelectorAll('svg path.abn').length,
-                above, n: home.length, list: c.querySelector('.vital-list').innerText, legend: c.querySelector('.legend').innerText}; })()""")
+                above, n: home.length, list: c.querySelector('.h-reads').innerText, legend: c.querySelector('.legend').innerText}; })()""")
             check("…Body and activity's blood pressure: the target as a line each, labelled, in the legend, with who set it and when",
                   bp["edges"] == 2 and bp["labels"] == ["Your systolic target", "Your diastolic target"] and "Your target, as your care team gave it" in bp["legend"]
                   and bp["line"].startswith("Your target, as your care team gave it: up to 125/80 mmHg (set by Dr. Rowan Vale (fictional), Jun 2, 2026)."), bp)
@@ -26182,7 +26182,7 @@ def main():
             own = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)%", gl["own"])]
             check("…glucose: CGM time in the person's own range beside the standard published one, each labelled, adding up",
                   "standard published ranges" in gl["std"] and gl["own"].startswith("Time in your own range · 70–140 mg/dL, your target as your care team gave it (set by Fictional diabetes clinic)")
-                  and all(w in gl["own"] for w in ("Below it:", "In it:", "Above it:", "labelled as the publisher's")) and len(own) == 3 and abs(sum(own) - 100) < 1.5, gl)
+                  and all(w in gl["own"] for w in ("Below it ", "In it ", "Above it ", "labelled as the publisher's")) and len(own) == 3 and abs(sum(own) - 100) < 1.5, gl)
             check("…from each day's shares the server worked out: the CGM's counts by mg/dL never reach the page",
                   not gl["dist"] and gl["days"] == [14, 14, 14], gl)
             check("…the meter readings' own target as a band on the chart, readings above it marked", gl["edges"] == 2 and gl["marks"] > 0

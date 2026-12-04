@@ -126,7 +126,10 @@ const hIn = (p, a, b, l) => p[0] >= a && p[0] <= b || (p.wk || l?.every >= 7 * D
    which leaves some out, #659); h: its height with one row of time labels; fmtY: a gridline's label, its number as
    it is (ckNum, #654) with a unit's letter; count(points, a, b): what its name counts them as, in place of the noun
    (a chart of weeks, hWeeks); find: its card's finding over [a, b] in words (#1281), said after what it counts, and
-   not while it's dragged to another window (the tab is drawn again, the finding with it, once it's let go) */
+   not while it's dragged to another window (the tab is drawn again, the finding with it, once it's let go). A layer
+   of type "range" ({low, high, label}, #1285) is a standard range across the plot: the reference band's wash and
+   edges (ckBand), its words at the right clear of the marks (ckBandLabel), as a lab's own range is drawn; put it
+   first, under the marks */
 function hChart(host, a, b, {h = 190, layers, fmtY = ckNum, unit = "", zero = false, tip, label = "Chart", noun = "day", nav, count, find}) {
   // its words from a to b, its name (chartKeys): a tab stop with them as it's made (#652)
   const a0 = a, b0 = b, say = (a, b, n = nav.filter(p => hIn(p, a, b))) => { const ms = msSay(a, b), f = find && a === a0 && b === b0 ? ` ${find}.` : "";
@@ -144,7 +147,7 @@ function hChart(host, a, b, {h = 190, layers, fmtY = ckNum, unit = "", zero = fa
     }
     const some = isFinite(lo);
     if (some) {
-      for (const l of layers) if (l.type === "target") for (const v of [l.low, l.high]) if (v != null && isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }   // #234: in sight
+      for (const l of layers) if (l.type === "target" || l.type === "range") for (const v of [l.low, l.high]) if (v != null && isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }   // #234: in sight
       if (zero || layers.some(l => l.type === "bars")) lo = 0;
       const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.05 || 1; hi += pad; if (!zero && lo !== 0) lo -= pad;
     }
@@ -172,7 +175,8 @@ function hChart(host, a, b, {h = 190, layers, fmtY = ckNum, unit = "", zero = fa
     const slot = l => (R - L) / ((b - a) / (l.every || DAY));   // a bar's room: a day's or a week's
     for (const l of layers) {
       const pts = (l.data || []).filter(p => hIn(p, a, b, l)).map(p => p[0] < a || p[0] > b ? [Math.min(b, Math.max(a, p[0])), ...p.slice(1)] : p);   // a week at an end, at that end
-      if (l.type === "target") {   // a target of the person's own (#234): a band between its ends, or a line at its one end, labelled
+      if (l.type === "range") ckBand(g, [{a, b, lo: l.low, hi: l.high}], x, y, L, R, T, B);   // (its words once the marks are in, below)
+      else if (l.type === "target") {   // a target of the person's own (#234): a band between its ends, or a line at its one end, labelled
         const top = y(l.high ?? l.low), bot = y(l.low ?? l.high);
         if (l.low != null && l.high != null) g.push(el("svg:rect", {class: "tgt-band", x: L, y: top, width: R - L, height: Math.max(0, bot - top)}));
         for (const v of [l.low, l.high]) if (v != null) g.push(el("svg:line", {class: "tgt-edge", x1: L, x2: R, y1: y(v), y2: y(v)}));
@@ -220,6 +224,14 @@ function hChart(host, a, b, {h = 190, layers, fmtY = ckNum, unit = "", zero = fa
         }
       }
     }
+    // a standard range's words, clear of every mark (each layer's values, both of a band's or a pair's, and a band's
+    // fill between them, a point every 8 px down it, so the words fall on the empty wash and not over a day's low–high)
+    const fill = (lo, hi) => { const out = []; for (let v = y(hi) + 8; v < y(lo); v += 8) out.push(v); return out; };
+    for (const l of layers) if (l.type === "range" && l.label) ckBandLabel(g, l.label, {lo: l.low, hi: l.high}, y, R, T, B,
+      layers.flatMap(m => m.type === "bars" || !m.data ? [] : m.data.filter(p => hIn(p, a, b, m)).flatMap(p => {
+        const px = x(Math.min(b, Math.max(a, p[0]))), vs = [p[1], p[2]].filter(v => v != null && isFinite(v));
+        return [...vs.map(v => y(v)), ...(m.type === "band" && vs.length === 2 ? fill(Math.min(...vs), Math.max(...vs)) : [])].map(py => [px, py]);
+      })), L);
     // the crosshair at the tip's point nearest t, on every chart of the tab at once (ckSync); the tooltip this one's
     const cross = ckCross(T, B), hit = el("svg:rect", {x: L, y: T, width: R - L, height: B - T, fill: "transparent"});
     svg._hover = t => { const n = t == null ? null : tip?.(t); if (n) n.t = Math.min(b, Math.max(a, n.t)); ckCrossAt(cross, n ? x(n.t) : null); return n; };   // (a week at an end, at that end)
@@ -726,8 +738,17 @@ function bpCard(box, a, b, long, legend, head, home, clinic, per) {
   // the latest readings, listed (all of them with Table)
   const recent = all.slice(-5).reverse();
   if (recent.length) card.append(el("h4", {class: "sub next", text: all.length > 5 ? `Latest 5 of ${all.length} readings in this period (Table lists them all)` : "Readings in this period"}),
-    el("ul", {class: "vital-list"}, ...recent.map(r => el("li", {}, el("b", {text: `${bpText(r)} mmHg`}), r.pulse != null ? ` · pulse ${fmtNum(r.pulse)}` : "",
-      flagsOf(r) ? el("span", {class: "abn", text: ` · ${flagsOf(r)}`}) : "", el("span", {class: "muted", text: ` · ${fmtDT(r.t)} · ${bpWhere(r)}`})))));
+    el("div", {class: "h-reads"}, ...recent.map(r => hRead(r, `${bpText(r)} mmHg`, flagsOf(r), r.pulse != null ? `pulse ${fmtNum(r.pulse)}` : ""))));
+}
+/* a reading as a row of the ledger (#1285), as the Overview's: where it was taken (or the phone, for a day's figures),
+   the date, the value; under them what flagged it, in --crit (a clinic's report's flag, or above or below a target of
+   the person's own), then more (the pulse) and its source */
+function hRead(r, value, flags, more = "") {
+  const rest = [more, r.day ? capFirst(r.src.replace(/^phone,?\s*/i, "")) : r.src + homeAlso(r)].filter(Boolean).join(" · ");   // (a day's: "Phone", then "The day's average")
+  return el("div", {class: "ov-row still"},
+    el("span", {class: "n plain", text: r.day ? "Phone" : r.home ? "At home" : "At a visit"}), el("span", {class: "r", text: r.day ? fmtD(r.t) : fmtDT(r.t)}),
+    el("span", {class: "v", text: value}),
+    flags || rest ? el("span", {class: "s"}, flags ? el("span", {class: "abn", text: flags}) : null, flags && rest ? " · " : "", rest) : null);
 }
 /* on Labs, under a vital's chart: the same vital at home, on Body and activity */
 function vitalLink(s) {
@@ -947,21 +968,23 @@ function hGlucose(box, a, b, {head, legend, byDay, per}) {
   if (G.lab.length) card.append(el("div", {class: "toolbar"}, el("label", {class: "toggle"},   // on or off: a toggle chip (#353)
     el("input", {type: "checkbox", checked: gOpt.labs || null, onchange: e => { gOpt.labs = e.target.checked; try { localStorage.setItem(gKey(), JSON.stringify({labs: gOpt.labs})); } catch (x) {} keepFocus(renderHealth); }}),   // focus kept on it (#655)
     "Show lab glucose results alongside")));
-  if (P.n) {   // time in ranges, the period's CGM days together
-    const parts = [["lt54", P.lt54], ["lt70", Math.max(0, P.lt70 - P.lt54)], ["in", P.in], ["gt180", P.gt180]];
+  if (P.n) {   // time in ranges, the period's CGM days together: a row of the ledger a range (#1285), its share and a
+    // bar of it out of the whole, below 70's with its part below 54 in that one's colour (each range's colour, G_C)
     const cover = P.ds.length ? Math.min(100, P.hours / (P.ds.length * 24) * 100) : 0;
+    const bar = (...parts) => el("span", {class: "g-bar", "aria-hidden": "true"}, ...parts.filter(([, v]) => v > 0).map(([k, v]) => el("i", {class: "g-" + k, style: {width: v + "%", backgroundColor: G_C[k]}})));
     card.append(el("div", {class: "glu-tir"},
       el("h4", {class: "sub", text: `Time in ranges · ${P.ds.length} CGM day${P.ds.length === 1 ? "" : "s"} in this period, ${gPct(cover)} of the time with readings`}),
-      el("div", {class: "glu-bar", "aria-hidden": "true"}, ...parts.filter(p => p[1] > 0).map(([k, v]) => el("span", {class: "g-" + k, style: {width: v + "%", backgroundColor: G_C[k]}}))),
-      el("ul", {}, ...[["lt54", `Below ${s0} ${u}`, P.lt54], ["lt70", `Below ${s1} (with below ${s0})`, P.lt70], ["in", `${s1}–${s2}`, P.in], ["gt180", `Above ${s2}`, P.gt180]]
-        .map(([k, t, v]) => el("li", {}, el("i", {class: "g-" + k, style: {backgroundColor: G_C[k]}}), `${t}: `, el("b", {text: gPct(v)})))),
+      ...[[`Below ${s0} ${u}`, P.lt54, [["lt54", P.lt54]]], [`Below ${s1} (with below ${s0})`, P.lt70, [["lt54", P.lt54], ["lt70", Math.max(0, P.lt70 - P.lt54)]]],
+        [`${s1}–${s2}`, P.in, [["in", P.in]]], [`Above ${s2}`, P.gt180, [["gt180", P.gt180]]]]
+        .map(([t, v, parts]) => el("div", {class: "ov-row still"}, el("span", {class: "n plain", text: t}), bar(...parts), el("span", {class: "v", text: gPct(v)}))),
       el("p", {class: "hint", text: `The standard published ranges for CGM readings (${s1}–${s2} ${u}, with below ${s1} and below ${s0} counted separately): not advice, and not anyone's own targets.`})));
     if (G.cT) {   // beside it, time in the person's own range (#234), labelled as theirs
       const t = targetOf("cgm"), who = tgtWho(t), range = tgtText("cgm", u), part = P.od.length < P.ds.length ? P.ds.length - P.od.length : 0;
       card.append(el("div", {class: "glu-tir glu-own"},
         el("h4", {class: "sub", text: `Time in your own range · ${range}, your target as your care team gave it${who ? ` (${who})` : ""}`}),
-        P.od.length ? el("ul", {}, ...[["Below it", P.olt], ["In it", P.oin], ["Above it", P.ogt]].map(([w, v]) => el("li", {}, `${w}: `, el("b", {text: gPct(v)}))))
-          : el("p", {class: "muted", text: "Not known for these CGM days: they came before Sanguity kept what this needs."}),
+        ...(P.od.length ? [["Below it", P.olt, "lt70"], ["In it", P.oin, "in"], ["Above it", P.ogt, "gt180"]].map(([w, v, k]) =>   // each in the standard one's colour on its side
+          el("div", {class: "ov-row still"}, el("span", {class: "n plain", text: w}), bar([k, v]), el("span", {class: "v", text: gPct(v)})))
+          : [el("p", {class: "muted", text: "Not known for these CGM days: they came before Sanguity kept what this needs."})]),
         el("p", {class: "hint", text: `${P.od.length ? `Over ${P.od.length} CGM day${P.od.length === 1 ? "" : "s"} in this period` : ""}${part && P.od.length ? ` (${part} came before Sanguity kept what this needs)` : ""}${P.od.length ? "; t" : "T"}he standard published ranges are above, labelled as the publisher's.`})));
     }
     gDay(card, P, table, legend);   // the 24-hour profile (#303), then the days
@@ -982,15 +1005,13 @@ function hGlucose(box, a, b, {head, legend, byDay, per}) {
     return;
   }
   card.append(legend([[G_C.cgm, "CGM daily average", "line"], ["color-mix(in srgb, " + G_C.cgm + " 30%, transparent)", "CGM daily low–high"], [G_C.meter, G.meter.some(m => m[2]) ? "Meter reading, from the phone or typed in" : "Meter reading", 1],
-    ...(labs ? [[G_C.lab, "Lab result", "ring"]] : []), ["color-mix(in srgb, var(--muted) 30%, transparent)", `${s1}–${s2} ${u}, the standard range`]]));
+    ...(labs ? [[G_C.lab, "Lab result", "ring"]] : []), [null, `${s1}–${s2} ${u}, the standard range`, "refband"]]));   // the profile's wash (#1285)
   if (G.mT) card.lastChild.append(tgtKey("Your target for meter readings, as your care team gave it"));
-  const std = [];   // the standard range as a band, over the days with glucose
-  for (let t = dayTs(isoDay(G.first)) - DAY; t <= G.last + DAY; t += DAY) std.push([t, ...G.inStd]);
   const runs = [];   // the CGM's days in runs, so a band never bridges the weeks between two sensors
   for (const d of G.days) { const r = runs[runs.length - 1]; if (r && d.t - r[r.length - 1].t <= 1.5 * DAY) r.push(d); else runs.push([d]); }
   const long = b - a > 200 * DAY;
   hChart(card, a, b, {h: 220, label: "Blood glucose", noun: "day", nav: dayPts, find, layers: [
-    {type: "band", data: std, color: "var(--muted)"}, ...(G.mT ? [tgtLayer(G.mT, "Your target, meter readings")] : []),
+    {type: "range", low: G.inStd[0], high: G.inStd[1], label: `${s1}–${s2} standard range`}, ...(G.mT ? [tgtLayer(G.mT, "Your target, meter readings")] : []),
     ...runs.flatMap(r => r.length > 1 ? [{type: "band", data: r.map(d => [d.t, d.lo, d.hi]), color: G_C.cgm}, {type: "line", data: r.map(d => [d.t, d.avg]), color: G_C.cgm, width: 1.8, gap: 2}]
       : [{type: "dots", data: [[r[0].t, r[0].avg]], color: G_C.cgm}]),
     {type: "dots", data: G.meter, color: G_C.meter, flag: p => p[4]},
@@ -1005,13 +1026,12 @@ function hGlucose(box, a, b, {head, legend, byDay, per}) {
         ...ls.map(l => tipRow(G_C.lab, `${nice(l[3])}, lab: ${fmt(l[1])} ${u}${l[2] ? " · " + flagWord(l[2]) : ""}`))]}; }});
 }
 
-/* the latest few readings of a card, listed: text(r) -> what was measured */
-function latestList(card, all, n, text, where, flags) {
+/* the latest few readings of a card, as rows of the ledger (hRead, #1285): text(r) -> what was measured */
+function latestList(card, all, n, text, flags) {
   const recent = all.slice(-n).reverse();
   if (!recent.length) return;
   card.append(el("h4", {class: "sub next", text: all.length > n ? `Latest ${n} of ${all.length} in this period (Table lists them all)` : "In this period"}),
-    el("ul", {class: "vital-list"}, ...recent.map(r => el("li", {}, el("b", {text: text(r)}), flags(r) ? el("span", {class: "abn", text: ` · ${flags(r)}`}) : "",
-      el("span", {class: "muted", text: ` · ${where(r)}`})))));
+    el("div", {class: "h-reads"}, ...recent.map(r => hRead(r, text(r), flags(r)))));
 }
 /* body temperature (#184): each reading at home and at a visit, in the unit chosen */
 function tempCard(box, a, b, legend, head, {unit, chosen, home, clinic}, per) {
@@ -1040,7 +1060,7 @@ function tempCard(box, a, b, legend, head, {unit, chosen, home, clinic}, per) {
     {type: "pairs", data: homePts, color: C.home}, {type: "pairs", data: clinicPts, color: C.clinic, hollow: true, r: 3.5}],
     tip: t => { const p = nearest(nav, t, 2); if (!p) return null; const r = p[5];
       return {t: p[0], rows: [el("div", {class: "v", text: val(r)}), el("div", {class: "s", text: where(r)}), flags(r) ? el("div", {class: "s", text: flags(r)}) : null]}; }});
-  latestList(card, all, 3, val, where, flags);
+  latestList(card, all, 3, val, flags);
 }
 /* blood oxygen (#184): the phone's daily average above the day's low, and each reading at a visit; a reading typed in
    at home (#224) one by one, filled, as a visit's is hollow */
@@ -1085,7 +1105,7 @@ function oxygenCard(box, a, b, long, legend, head, {home, typed = [], clinic}, p
     tip: t => { const p = nearest(nav, t, long ? 4 : .6); if (!p) return null; const r = p[5];
       if (!r) return {t: p[0], rows: [el("div", {class: "v", text: `${fmtNum(p[1])}% average, low ${fmtNum(p[2])}%`}), el("div", {class: "s", text: `Week of ${fmtD(p[0] - 3 * DAY)} · phone, daily figures`})]};
       return {t: p[0], rows: [el("div", {class: "v", text: val(r)}), el("div", {class: "s", text: where(r)}), flags(r) ? el("div", {class: "s", text: flags(r)}) : null]}; }});
-  latestList(card, all, 3, val, where, flags);
+  latestList(card, all, 3, val, flags);
 }
 
 /* ---------------------------------------------------------------- respiratory rate and cardio fitness (#226) */
@@ -1145,7 +1165,7 @@ function phoneDayCard(box, {a, b, long, legend, head, per, len}, o) {
     tip: t => { const p = nearest(nav, t, long ? 4 : o.near); if (!p) return null; const r = p[5];
       if (!r) return {t: p[0], rows: [el("div", {class: "v", text: `${fmt(p[1])} ${o.unit} average`}), el("div", {class: "s", text: `Week of ${fmtD(p[0] - 3 * DAY)} · phone, daily figures`})]};
       return {t: p[0], rows: [el("div", {class: "v", text: val(r)}), el("div", {class: "s", text: where(r)}), flags(r) ? el("div", {class: "s", text: flags(r)}) : null]}; }});
-  latestList(card, all, 3, val, where, flags);
+  latestList(card, all, 3, val, flags);
 }
 
 /* ---------------------------------------------------------------- the workouts' calendar (#1283) */
@@ -1258,17 +1278,19 @@ function hZones(box, a, b, {long, legend, head, byDay, per}) {
           ...[5, 4, 3, 2, 1].map(k => p[k] >= 0.5 ? tipRow(Z_C[k - 1], `Zone ${k}: ${Math.round(p[k])} min`) : null),
           p[6].z[0] >= 30 ? el("div", {class: "s", text: `Below zone 1: ${zMin(p[6].z[0])} min`}) : null]}; }});
   }
-  // the period's workouts with heart rate, the latest first; each opens its details (the drawer)
+  // the period's workouts with heart rate, the latest first, as rows of the ledger (#1285): its name, date and minutes,
+  // its heart rate under them; each opens its details (the drawer)
   const recent = inP.slice(-5).reverse();
   if (!recent.length) return;   // none in the period: the finding says so (#1281)
   card.append(el("h4", {class: "sub next", text: inP.length > 5 ? `Latest 5 of ${inP.length} workouts with heart rate in this period` : "Workouts with heart rate in this period"}),
-    el("ul", {class: "vital-list zones-list"}, ...recent.map(x => {
+    el("div", {class: "h-reads"}, ...recent.map(x => {
       const ev = EV.find(e => e.k === "exercise" && e.ts === x.t), z = x.hr.zones, most = z ? Math.max(...z.slice(1)) : 0;
       const top = most > 0 ? [1, 2, 3, 4, 5].filter(k => z[k] === most) : [];   // the zone (or zones, tied) with the most time
       const what = [x.hr.avg != null ? `average ${Math.round(x.hr.avg)} bpm` : "", x.hr.max != null ? `highest ${Math.round(x.hr.max)}` : "",
         top.length ? `most time in zone${top.length > 1 ? "s" : ""} ${listOf(top.map(String))}` : z ? "" : "average and highest only"].filter(Boolean).join(", ");
-      return el("li", {}, ev ? el("button", {class: "zone-open", type: "button", text: `${x.name || "Workout"}, ${x.min} min`, onclick: () => openEvent(ev)}) : el("b", {text: `${x.name || "Workout"}, ${x.min} min`}),
-        ` · ${what}`, el("span", {class: "muted", text: ` · ${fmtDT(x.t)}`}));
+      return el("div", {class: ev ? "ov-row" : "ov-row still", ...(ev ? pressable(e => openFrom(e.currentTarget, () => openEvent(ev))) : {})},
+        el("span", {class: "n", text: capFirst(x.name || "Workout")}), el("span", {class: "r", text: fmtDT(x.t)}), el("span", {class: "v", text: `${x.min} min`}),
+        what ? el("span", {class: "s", text: capFirst(what)}) : null);
     })));
 }
 

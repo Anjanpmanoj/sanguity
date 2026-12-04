@@ -2529,25 +2529,27 @@ th>.cell-btn{font-weight:inherit;white-space:nowrap}
 @media (forced-colors:active){
   .menu-item:focus-visible,.cell-btn:focus-visible{outline-color:Highlight}
 }
-/* ---- blood glucose on Body and activity (#181, health.js): the period's time in ranges as one bar (its figures in
-   words beside it) and the four ranges with their keys */
-.glu-tir{margin:2px 0 var(--sp-3)}
-.glu-bar{display:flex;height:10px;border-radius:var(--r-sm);overflow:hidden;background:var(--grid);margin:var(--sp-2) 0 var(--sp-2);max-width:640px}
-.glu-bar span{display:block;height:100%;min-width:2px}
-.glu-tir ul{list-style:none;margin:0 0 var(--sp-1);padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4);font-size:var(--fs-3);color:var(--ink2)}
-.glu-tir li{display:inline-flex;align-items:center;gap:var(--sp-2)}
-.glu-tir li i{display:inline-block;width:10px;height:10px;border-radius:2px}
-.glu-tir li b{color:var(--ink);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums}
-.glu-tir .hint{margin:var(--sp-1) 0 0}
-@media (forced-colors:active){ .glu-bar span,.glu-tir li i{forced-color-adjust:none}
-  .glu-tir .g-gt180{background-image:repeating-linear-gradient(-45deg,Canvas 0 2px,transparent 0 4px)} }   /* not under 54's alone by colour (#1014) */
+/* ---- blood glucose on Body and activity (#181, health.js): the period's time in ranges as rows of the ledger (#1285),
+   a range a row: its name, a bar of its share out of the whole in its colour (below 70's with its part below 54), the share */
+.glu-tir{margin:2px 0 var(--sp-3);container-type:inline-size}
+.glu-tir>.ov-row{display:grid;grid-template-columns:minmax(0,1fr) min(30%,180px) 6.5em;align-items:center}
+.glu-tir>.ov-row>.v{text-align:right;white-space:nowrap}
+@container (width < 24em){   /* narrow, or large text: the share beside the name, the bar under both across the row */
+  .glu-tir>.ov-row{grid-template-columns:minmax(0,1fr) auto}
+  .glu-tir>.ov-row>.g-bar{grid-column:1/-1;grid-row:2} }
+.g-bar{display:flex;height:8px;border-radius:2px;overflow:hidden;background:var(--grid)}
+.g-bar i{display:block;height:100%;min-width:2px}
+.glu-tir .hint{margin:var(--sp-2) 0 0}
+@media (forced-colors:active){ .g-bar{forced-color-adjust:none;outline:1px solid CanvasText} .g-bar i{forced-color-adjust:none}
+  .g-bar .g-gt180{background-image:repeating-linear-gradient(-45deg,Canvas 0 2px,transparent 0 4px)} }   /* not under 54's alone by colour (#1014) */
 
-/* ---- home and clinic readings on Body and activity (#180) */
+/* ---- home and clinic readings on Body and activity (#180): rows of the ledger (.h-reads, #1285), what flagged one
+   in --crit; a growth chart's latest still a list */
+.h-reads .abn{color:var(--crit);font-weight:var(--fw-semibold)}
 .vital-list{list-style:none;margin:2px 0 0;padding:0;font-size:var(--fs-3)}
 .vital-list li{padding:var(--sp-1) 0;border-bottom:1px solid var(--grid)}
 .vital-list li:last-child{border-bottom:0}
 .vital-list .muted{color:var(--ink2)}
-.vital-list .abn{color:var(--crit);font-weight:var(--fw-semibold)}
 .vital-link{margin:var(--sp-2) 0 0}
 
 /* ---- Body and activity's sections (#276, health.js): a bar, then each an h2 and cards (their h3s as a card's h2) */
@@ -2601,7 +2603,6 @@ th>.cell-btn{font-weight:inherit;white-space:nowrap}
 .zone-key{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:var(--sp-2)}
 .zone-line{margin:var(--sp-1) 0}
 .zones-need a,.zones-one a{color:var(--accent)}
-.zone-open{border:0;background:none;padding:0;font:inherit;font-weight:var(--fw-semibold);color:var(--accent);text-decoration:underline;cursor:pointer}
 
 
 /* ---- BMI over time on Body and activity (#195, health.js): under the weight chart; the WHO's adult categories,
