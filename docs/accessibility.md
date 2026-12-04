@@ -10,7 +10,7 @@ Two kinds of check keep it that way. **Automated**, on every pull request (`test
 - **axe-core** (Deque's engine, version 4.12.1, MPL-2.0) runs its WCAG 2.0, 2.1 and 2.2 A and AA rules on about a
   hundred pages and states in light and dark: each records tab (Labs as charts and as a heatmap, both also as
   tables), the drawer for a lab result, a claim, a medication, a letter and a visit, the app's own dialog (with a
-  box to type in), the More… period menu, a kind's ⋯ menu, the top bar's two menus, every group of Sources,
+  box to type in), the More… period menu, a kind's ⋯ menu, the app's bar's two menus (Add and yours), every group of Sources,
   Sharing, Settings (with You and Install), the guide, the provider finder and the sign-in page; and, under the real
   Content-Security-Policy, the shared page, setup, and a fresh install's empty tabs. A serious or critical finding
   fails the check; moderate and minor ones are listed under a passing one. axe comes from the
@@ -19,7 +19,9 @@ Two kinds of check keep it that way. **Automated**, on every pull request (`test
   the CSP doesn't apply to. The app never loads it, and its CSP is unchanged.
 - **The keyboard**: Tab from the top and Shift+Tab from the bottom of each records tab and a group of each page, at
   375 px where the top bar is tallest: every stop must look different when it has focus, and none may be wholly
-  under the sticky top bar or a sticky header.
+  under the sticky top bar or a sticky header. (The app's bar is the top bar, with the tabs at a phone's foot, under
+  701 px; an icon rail down the left from 701 to 1099 px; and the sidebar at 1100 px and wider. The rail and the
+  sidebar are beside the page, over none of it.)
 - **Reflow and spacing**: every records tab and every group of every page at 320 px (1280 px at 400% zoom), and at
   375 px with WCAG's text spacing applied (line height 1.5, letter spacing 0.12em, word spacing 0.16em, paragraph
   spacing 2em): nothing scrolls sideways, and no control is cut off or overlaps another.
@@ -46,7 +48,7 @@ What can't be done here is a pass with a real screen reader: see [Still open](#s
 | 1.4.3 Contrast (minimum) | axe on every state, both themes | **Fixed.** The muted grey was 3.4:1 on the light theme (`--muted`, 5.2:1 on the page since #254); filled blue buttons with white text were 4.4:1 in light and 3.6:1 in dark (an `--accent-fill` token, navy since #254, ink since the refresh: 17.7:1 and 18.1:1); blue text on dark cards and red text in dark were under 4.5:1 (lighter there). The tokens are in `www/css/tokens.css`, one copy that every page loads, sign-in and setup included (#251), each a light and dark pair since #254, measured below ([The colours](#the-colours)). The Costs running totals' end labels were in their lines' orange and green (about 3.1:1 and 2.7:1 in light); they're in ink now, each after a short line in its colour (#250). |
 | 1.4.4 Resize text | 200% zoom (700 px wide) | Nothing found beyond reflow, below. |
 | 1.4.5 Images of text | read the pages | None used. |
-| 1.4.10 Reflow | 320 px, every page and group | **Fixed.** The Overview's columns and the Costs charts were 9–23 px too wide at 320 px. The top bar stops sticking when the window is under 500 px tall (zoomed a long way in, or a phone on its side), so it doesn't take half the screen. |
+| 1.4.10 Reflow | 320 px, every page and group | **Fixed.** The Overview's columns and the Costs charts were 9–23 px too wide at 320 px. The top bar stops sticking when the window is under 500 px tall (zoomed a long way in, or a phone on its side), so it doesn't take half the screen. At 1100 px and wider the bar is the sidebar, and from 701 to 1099 px a rail of icons with short names, which grows with the text so the names stay whole; at 320 px (400% zoom) it's the top bar again, so neither takes room from the page there. |
 | 1.4.11 Non-text contrast | measured the tokens (`tools/contrast.py`) | **Fixed.** A text field's edge was about 1.3:1 against the page; it's 3:1 now (`--field-line`), keeping red for a field marked wrong. Focus rings are the accent, over 3:1 in both themes ([The colours](#the-colours)). |
 | 1.4.12 Text spacing | the WCAG spacing at 375 px, every page | Nothing found. |
 | 1.4.13 Content on hover or focus | read the code | **Fixed.** A chart's hover readout goes with Escape too, the pointer left where it is. It never covers what it's about, and moving onto it keeps it (it lets the pointer through). **Since #261** the app's own tooltips (`data-tip`, `util.js`) take the place of every `title` that said something the screen doesn't: shown on hover and on keyboard focus, above or below their element and never over it, kept while the pointer is on them, put away by Escape with the pointer and focus left where they are, and no timer; the browser check hovers, moves onto, escapes and tabs to one. A `title` stays only where it repeats what's said, on a disabled control and on a frame. **Since #358** a tip on something that can't take focus has its words where the keyboard and a screen reader get them as well (on the screen, in the element's name, or as a focusable control's tip and description), and a tip is no description where the name already says it; the browser check reads them in Chromium's accessibility tree. **Since #755** a chart's readout goes into a modal dialog as the status line does (`liveFollow`), so a lab panel's strip shows it over the drawer and a phone's sheet, not under them. |
@@ -58,16 +60,16 @@ What can't be done here is a pass with a real screen reader: see [Still open](#s
 | 2.4.1 Bypass blocks, 2.4.2 Page titled | #209 | Nothing new. |
 | 2.4.3 Focus order | Tab walks | Nothing found. |
 | 2.4.4 Link purpose, 2.4.6 Headings and labels | read the pages; each page's heading outline | The two search boxes that had only a placeholder are named ("Search events", "Search claims"); the Costs type-of-care list is named. **Fixed** (#331): every page has one h1, its own title (the brand in the top bar is a paragraph, not a heading), the Overview's cards are h3s under a section's h2, and no level is skipped; the browser check lists each page's outline and runs axe's heading rules. |
-| 2.4.5 Multiple ways | — | The tabs, the top bar's menus, the sidebars and each view's own address. |
+| 2.4.5 Multiple ways | — | The tabs (in the sidebar at 1100 px and wider, the rail from 701 px, the top bar and a phone's foot under it), Search, the bar's menus, the pages' own sidebars and each view's own address. |
 | 2.4.7 Focus visible | Tab walks, every stop compared focused and not | **Fixed.** A menu's item with focus was only tinted 4%; it's ringed. A date field reached by Shift+Tab (its calendar button has focus) showed nothing; it's ringed too. One rule in `base.css` (the base layer, #251), which every page loads, sign-in and setup too (#310), rings everything that takes focus by keyboard in the accent, 2 px out; a component sets its own only to differ (inset in a segmented control or a menu, an SVG mark's thicker stroke). |
-| 2.4.11 Focus not obscured (minimum) | Tab and Shift+Tab walks at 375 px | **Fixed.** What gets focus is scrolled clear of the sticky top bar (its height kept as `--bar-h` by `nav.js`), a scrolling table's header row, the lab list's own sticky header, Labs' event track while it stays under the top bar (#294: its height as `--track-h`, a chart's parts' scroll margin), and the foot of the screen as one layer (#544, `sgFoot` in `util.js`): a phone's tabs, a page's changes bar fixed there and the toasts above it, the stack at most 40% of what's above the bar and scrolling within itself with the newest in view; the page's scroll padding and its foot's room are that layer's measured height, and a review's bar in Sources sits above it in its card (#362; in the drawer they're in its flow, under its content, over nothing in it, taking at most a third of it and no more than leaves its body half, scrolling within themselves with the newest in view (#369); a question, `ask()`, leaves them behind it). |
+| 2.4.11 Focus not obscured (minimum) | Tab and Shift+Tab walks at 375 px | **Fixed.** What gets focus is scrolled clear of the sticky top bar under 701 px (its height kept as `--bar-h` by `nav.js`; 0 where the bar is the sidebar or the rail, beside the page and over none of it), a scrolling table's header row, the lab list's own sticky header, Labs' event track while it stays under the top bar (#294: its height as `--track-h`, a chart's parts' scroll margin), and the foot of the screen as one layer (#544, `sgFoot` in `util.js`): a phone's tabs, a page's changes bar fixed there and the toasts above it, the stack at most 40% of what's above the bar and scrolling within itself with the newest in view; the page's scroll padding and its foot's room are that layer's measured height, and a review's bar in Sources sits above it in its card (#362; in the drawer they're in its flow, under its content, over nothing in it, taking at most a third of it and no more than leaves its body half, scrolling within themselves with the newest in view (#369); a question, `ask()`, leaves them behind it). |
 | 2.5.1 Pointer gestures, 2.5.7 Dragging movements | read the code | Nothing to fix: a chart's drag and pinch have the period buttons and dates, ← → keys, and a table; the key-lab tiles and tabs reorder with ↑ ↓ buttons and a ⋯ menu as well as by drag. The drawer as a phone's sheet (#262) closes when swiped down, and by its ✕ or Escape. |
 | 2.5.2 Pointer cancellation, 2.5.4 Motion actuation | read the code | Nothing found. |
 | 2.5.3 Label in name | read the labels | Nothing found: labels start with the visible words. |
 | 2.5.8 Target size (minimum) | axe's target-size rule | **Fixed.** The ✎ (rename) is a 24 px target, and a button in a table's cell is 24 px tall, without changing the rows' height. |
 | 3.1.1 Language of page | axe | Nothing found. |
 | 3.2.1 On focus, 3.2.2 On input | read the code | Nothing new: picking a profile in the profile menu switches whose records are shown, which is what it's for and what its group says (#264). |
-| 3.2.3, 3.2.4 Consistent navigation and identification | looked at every page | The same top bar on every page: the profile menu, the records tabs, Add and your menu (#264). |
+| 3.2.3, 3.2.4 Consistent navigation and identification | looked at every page | The same bar on every page, in the same order (#264, #1271): the sidebar at 1100 px and wider, the rail from 701 to 1099 px, the top bar with the tabs at its foot on a phone; each with the profile menu, Search, the records tabs, Add and your menu, and the sidebar and rail with Manage (the profile's Sources and page, your Settings). |
 | 3.2.6 Consistent help | looked at every page | Getting started is in the same menu on every page; a card's background is behind the ⓘ beside its heading, the same button in the same place on every page (#280). |
 | 3.3.1 Error identification, 3.3.3 Error suggestion | read the forms | Errors are said in words beside the form and through the shared alert line (#209). Typed-in lab rows link the message to the field (above). |
 | 3.3.2 Labels or instructions | axe | See 2.4.6. |
@@ -91,15 +93,29 @@ colour (#1266), since every hue already names a kind of record. Each
 is one token in `www/css/tokens.css`, declared once as a `light-dark()` pair: the system's theme picks the colour
 unless the person chose one (`data-theme` on `<html>`), and `tests/browser_check.py` checks that both ways give the
 same colours. A card is white on the pale grey page in light; in dark each step up (page, card, a field or menu on a card)
-is lighter. The app's bar (the sidebar, the top bar and a phone's tabs, #1271) is the brand's wine in both themes, its
-words and icons light on it (`--side-ink`, `--side-mut`), the tab shown on a lighter ground (`--side-sel`). A share
-link's header uses the same pairs on the same wine (#1277), so the bar's rows below hold for it too.
+is lighter. The app's bar (the sidebar, the icon rail, the top bar and a phone's tabs, #1271) is the brand's wine in
+both themes, its words and icons light on it (`--side-ink`, `--side-mut`), the tab shown on a lighter ground
+(`--side-sel`). A share link's header uses the same pairs on the same wine (#1277), so the bar's rows below hold for it
+too.
+
+The wine's grounds are all its ink over it: a row under the pointer at 7% (`--side-hov`), the tab shown and the profile
+at 12% (`--side-sel`), the profile with its menu open or under the pointer at 16%, and Add, the one filled control, at
+100% (86% under the pointer). `--side-mut` is light enough to stay 4.5:1 on the 16% ground in light (#1317), so the
+profile's role and caret keep their colour when its menu is open or the pointer is on it. The rules on the bar and Search's edge (`--side-line`, its ink at 18%) are
+decorative, about 1.6:1: what they divide or edge is told by its words and icons, which are 4.5:1. The focus ring on the
+bar is `--side-ink`, as the accent is too dark on the wine. A pressed chip, segment or toggle is its words in ink on
+the accent at 15% over a field's ground, edged in the accent: a control's state in ink, never a data colour.
+
+A reference range is `--range`, the labs' blue (`--c-lab`) at 10% (16% in dark), as a band on a chart and on the range
+strip beside a lab's value. It's a ground, not a mark: the lab's line and marks, and the strip's dot, are 3:1 or more on
+it, the dot laid on the band over the strip's grey track; out of range, the dot is `--crit` on the track.
 
 This table is measured, not estimated: `python3 tools/contrast.py` resolves the tokens in Chromium in the system's
 light and dark and in a chosen light and dark theme, lays a translucent token over the surface it's on, and prints
 the WCAG contrast ratio of each pair, failing if one is under what it needs (4.5:1 for text, 3:1 for an edge or a
-focus ring) or if the system's and the chosen theme disagree. The last four rows are decorative steps, shown for
-reference: a card stands off the page by its white and its edge, not by contrast.
+focus ring) or if the system's and the chosen theme disagree. A ground app.css mixes with `color-mix()` is resolved
+the same way ("`--side-ink` at 16% on `--side`"). The rows needing "–" are decorative, shown for reference: a card
+stands off the page by its white and its edge, not by contrast, and the bar's rules as above.
 
 | Foreground | Background | What it is | Light | Dark | Needs |
 |---|---|---|---:|---:|---:|
@@ -140,8 +156,9 @@ reference: a card stands off the page by its white and its edge, not by contrast
 | `--field-line` | `--surface` | a field's edge, a reference band's edge (#671), against the card | 3.71 (#84848c on #ffffff) | 3.87 (#71717a on #121214) | 3:1 |
 | `--field-line` | `--page` | a field's edge, against the page (sign-in, setup) | 3.38 (#84848c on #f4f4f5) | 4.12 (#71717a on #09090b) | 3:1 |
 | `--accent` | `--page` | the focus ring | 16.12 (#18181b on #f4f4f5) | 18.10 (#f4f4f5 on #09090b) | 3:1 |
-| `--accent` | `--surface` | the focus ring | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 3:1 |
-| `--accent` | `--raised` | the focus ring | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 3:1 |
+| `--accent` | `--surface` | the focus ring, a pressed chip's edge against the card | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 3:1 |
+| `--accent` | `--raised` | the focus ring, a pressed chip's edge against a menu or dialog | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 3:1 |
+| `--ink` | `--accent` at 15% on `--raised` | a pressed chip's, segment's or toggle's words, on its ground | 14.56 (#09090b on #dcdcdd) | 10.60 (#fafafa on #3c3c3f) | 4.5:1 |
 | `--crit` | `--raised` | a field marked wrong | 6.54 (#b3261e on #ffffff) | 6.98 (#f2877c on #1b1b1f) | 3:1 |
 | `--warn` | `--page` | a warning's edge (#1263), the offline banner's on the page | 5.39 (#8a5a00 on #f4f4f5) | 11.99 (#f0c35a on #09090b) | 3:1 |
 | `--warn` | `--surface` | a warning's edge (#1263), a callout on a card | 5.93 (#8a5a00 on #ffffff) | 11.28 (#f0c35a on #121214) | 3:1 |
@@ -155,6 +172,9 @@ reference: a card stands off the page by its white and its edge, not by contrast
 | `--milestone` | `--surface` | a milestone's label on a chart (its dashed rule needs 3) | 14.89 (#27272a on #ffffff) | 14.75 (#e4e4e7 on #121214) | 4.5:1 |
 | `--cursor` | `--surface` | a chart's cursor, a crosshair or an ECG trace's | 5.95 (#63636b on #ffffff) | 7.30 (#a1a1aa on #121214) | 3:1 |
 | `--mark-sel` | `--surface` | a mark's outline under the pointer or selected (#1266) | 21.00 (#000000 on #ffffff) | 18.71 (#ffffff on #121214) | 3:1 |
+| `--c-lab` | `--range` on `--surface` | a lab's line and marks inside its reference band (--range) | 3.89 (#2a78d6 on #eaf2fb) | 4.27 (#3987e5 on #182535) | 3:1 |
+| `--c-lab` | `--range` on `--grid` | a range strip's dot in range, on its band over the track (chartkit.js ckPos) | 3.19 (#2a78d6 on #d4dce8) | 3.51 (#3987e5 on #273345) | 3:1 |
+| `--crit` | `--grid` | a range strip's dot out of range, on the track | 5.30 (#b3261e on #e7e7ea) | 6.36 (#f2877c on #232327) | 3:1 |
 | `--mark-sel` | `--c-visit` | the same, on a mark in a visit's colour | 4.25 (#000000 on #008300) | 4.95 (#ffffff on #008300) | 3:1 |
 | `--mark-sel` | `--c-lab` | the same, on a mark in a lab's | 4.76 (#000000 on #2a78d6) | 3.64 (#ffffff on #3987e5) | 3:1 |
 | `--mark-sel` | `--c-imaging` | the same, on a mark in imaging's | 6.56 (#000000 on #eb6834) | 3.88 (#ffffff on #d95926) | 3:1 |
@@ -169,12 +189,16 @@ reference: a card stands off the page by its white and its edge, not by contrast
 | `--surface` | `--hm-out3` | the same, in the card's colour, on its third (80%) red | 4.76 (#ffffff on #bd5045) | 6.02 (#121214 on #cf7b74) | 3:1 |
 | `--surface` | `--hm-out4` | the same, in the card's colour, on its deepest (--crit) red | 6.54 (#ffffff on #b3261e) | 7.60 (#121214 on #f2877c) | 3:1 |
 | `--side-ink` | `--side` | the bar's words and icons, its focus ring | 14.07 (#f6e9ec on #3a0f1b) | 16.21 (#f6e9ec on #1b0a10) | 4.5:1 |
-| `--side-mut` | `--side` | the bar's quieter words and icons (a tab's icon, Search) | 6.80 (#c79aa6 on #3a0f1b) | 7.84 (#c79aa6 on #1b0a10) | 4.5:1 |
+| `--side-mut` | `--side` | the bar's quieter words and icons (a tab's icon, Search) | 7.22 (#caa0ab on #3a0f1b) | 8.32 (#caa0ab on #1b0a10) | 4.5:1 |
 | `--side-ink` | `--side-sel` on `--side` | the tab shown, and the profile's name, on their ground | 10.37 (#f6e9ec on #512934) | 12.28 (#f6e9ec on #35252a) | 4.5:1 |
-| `--side-mut` | `--side-sel` on `--side` | the profile's role and caret on its ground | 5.01 (#c79aa6 on #512934) | 5.94 (#c79aa6 on #35252a) | 4.5:1 |
+| `--side-mut` | `--side-sel` on `--side` | the profile's role and caret on its ground | 5.32 (#caa0ab on #512934) | 6.30 (#caa0ab on #35252a) | 4.5:1 |
 | `--side-ink` | `--side-hov` on `--side` | a tab or button under the pointer | 11.93 (#f6e9ec on #471e2a) | 14.07 (#f6e9ec on #2a1a1f) | 4.5:1 |
-| `--side-mut` | `--side-hov` on `--side` | a tab's icon under the pointer | 5.77 (#c79aa6 on #471e2a) | 6.80 (#c79aa6 on #2a1a1f) | 4.5:1 |
+| `--side-mut` | `--side-hov` on `--side` | a tab's icon under the pointer | 6.12 (#caa0ab on #471e2a) | 7.22 (#caa0ab on #2a1a1f) | 4.5:1 |
+| `--side-ink` | `--side-ink` at 16% on `--side` | the profile's name with its menu open or under the pointer | 9.19 (#f6e9ec on #58323c) | 10.85 (#f6e9ec on #3e2e33) | 4.5:1 |
+| `--side-mut` | `--side-ink` at 16% on `--side` | the profile's role and caret on that ground | 4.71 (#caa0ab on #58323c) | 5.57 (#caa0ab on #3e2e33) | 4.5:1 |
 | `--side` | `--side-ink` | Add's words, the bar's one filled control | 14.07 (#3a0f1b on #f6e9ec) | 16.21 (#1b0a10 on #f6e9ec) | 4.5:1 |
+| `--side` | `--side-ink` at 86% on `--side` | Add's words, under the pointer or open | 10.62 (#3a0f1b on #dccacf) | 12.04 (#1b0a10 on #d7cacd) | 4.5:1 |
+| `--side-line` | `--side` | a rule on the bar, Search's edge: decorative, Search named by its icon and word | 1.63 (#5c3641 on #3a0f1b) | 1.59 (#423238 on #1b0a10) | – |
 | `--surface` | `--page` | a card against the page | 1.10 (#ffffff on #f4f4f5) | 1.06 (#121214 on #09090b) | – |
 | `--ring` | `--page` | a card's edge against the page | 1.15 (#e4e4e7 on #f4f4f5) | 1.20 (#1f1f21 on #09090b) | – |
 | `--grid` | `--surface` | a divider, a chart's grid | 1.23 (#e7e7ea on #ffffff) | 1.19 (#232327 on #121214) | – |

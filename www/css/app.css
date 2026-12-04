@@ -523,7 +523,6 @@ header.topbar .profile-btn.menu-btn{border-color:transparent;background:var(--si
 header.topbar .profile-btn.menu-btn:not(:disabled):is(:hover,:active,[aria-expanded="true"]){background:color-mix(in srgb,var(--side-ink) 16%,transparent)}   /* open: as bright as hovered, not dimmer */
 header.topbar .profile-role{color:var(--side-mut);border-color:var(--side-line)}
 header.topbar .menu-caret,header.topbar #userMenuBtn>.menu-ico,header.topbar .bar-search{color:var(--side-mut)}
-header.topbar .profile-btn:is(:hover,:active,[aria-expanded="true"]) :is(.profile-role,.menu-caret){color:var(--side-ink)}   /* (--side-mut is 4.44:1 on that ground in light) */
 header.topbar #userMenuBtn{border-color:transparent}
 header.topbar #addMenuBtn{border-color:transparent;background:var(--side-ink);color:var(--side);font-weight:var(--fw-semibold)}
 header.topbar #addMenuBtn>.menu-caret{color:inherit}
