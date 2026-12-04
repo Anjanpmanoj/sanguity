@@ -7907,9 +7907,9 @@ def main():
                 page.keyboard.press("Escape")
                 settle(300)
                 back = js("document.activeElement.matches('#ovUpcoming .ov-row')")
-                check("…Upcoming: each row says when (“in 8 days · Nov 27, 2026”), opens its details by keyboard, focus back on it; "
+                check("…Upcoming: each row says when (“In 8 days · Nov 27, 2026”), opens its details by keyboard, focus back on it; "
                       "“Prepare a visit summary” in both",
-                      up274 and all(re.match(r"(today|tomorrow|in \d+ (days|weeks|months)) · ", r) for r in up274)
+                      up274 and all(re.match(r"(Today|Tomorrow|In \d+ (days|weeks|months)) · ", r) for r in up274)
                       and d274["title"] == d274["first"] and d274["sub"].startswith("Upcoming · ") and back
                       and d274["link"] == d274["card"] and re.fullmatch(r"sharing\.html\?profile=\d+#summary", d274["card"] or ""), [up274, d274, back])
             # ---- one tile for every tab (#260): the Overview's key labs and Readings,
@@ -11839,7 +11839,7 @@ def main():
             al = js("[...document.querySelectorAll('#ovAllergies .ov-row')].map(r => [r.querySelector('.n').textContent, r.querySelector('.s').textContent])")
             check("immunizations (#179): the Overview lists allergies with their reactions, severity and criticality as recorded, not the resolved one",
                   al == [["Penicillin G", "Reaction: Hives · Severity: Moderate · Criticality: High"], ["Peanuts", "Reaction: Anaphylaxis, Rash · Severity: Severe"]], al)
-            check("…and not again in the problem list", not js("[...document.querySelectorAll('#view-overview .card')].some(c => /Active problem list/.test(c.textContent) && /Penicillin/.test(c.textContent))"))
+            check("…and not again in the problem list", not js("[...document.querySelectorAll('#view-overview .card')].some(c => c.id === 'ovProblems' && /Penicillin/.test(c.textContent))"))
             im = js("[...document.querySelectorAll('#ovImmunizations .ov-row')].map(r => [r.querySelector('.n').textContent, r.querySelector('.r').textContent, r.querySelector('.s').textContent])")
             check("…and the immunizations, newest first, with the dose and where", [[n, s] for n, _, s in im] ==
                   [["Influenza vaccine", "Dose 1 · Fictional Clinic"], ["COVID-19 vaccine", "Fictional County Health Department"],

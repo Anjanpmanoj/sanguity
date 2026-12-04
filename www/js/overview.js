@@ -97,17 +97,20 @@ function ovToday() {
   return doses || (go && el("div", {class: "card", id: "ovMeds"}, el("h2", {text: "Medications"}),
     el("p", {class: "hint", text: "None listed as current: the records give each an end."}), go)) || null;   // only past ones
 }
-/* the appointments from today on, the next first, each saying when ("in 9 days") and opening its details; and the
-   visit summary to prepare for the next */
+/* the appointments from today on, the next first, each saying when ("In 9 days") and opening its details; and the
+   visit summary to prepare for the next. A row as the design draws it: a badge with the month over the day, what it
+   is, who and where, then when, in ink (not a flag's colour: an ordinary visit). "Scheduled at" under the title only
+   where a row shown doesn't name its place */
 function ovUpcoming() {
   const up = upFrom(zToday());
   if (!up.length) return null;
-  const FEW = 4, at = listOf(up.map(u => u.where));
+  const FEW = 4, at = up.slice(0, FEW).some(u => !u.where) ? listOf(up.map(u => u.where)) : "";   // (said on every row: not again)
   const uc = el("div", {class: "card", id: "ovUpcoming"}, el("h2", {text: "Up next"}), at ? el("p", {class: "hint", text: "Scheduled at " + at}) : null);
   up.slice(0, FEW).forEach((u, i) => { const d = zdate(dayTs(upDay(u))); uc.append(el("div", {class: "ov-row up-row", "data-up": i, ...pressable(ev => openFrom(ev.currentTarget, () => openUpcoming(u)))},
-    el("span", {class: "up-date", "aria-hidden": "true"}, el("b", {text: d.getDate()}), el("small", {text: d.toLocaleDateString(undefined, {month: "short"})})),
-    el("span", {class: "n", text: u.title || "Appointment"}), el("span", {class: "r"}, ...keepDates(`${inDays(upDay(u))} · ${upWhen(u)}`)),
-    [u.who, u.where].some(Boolean) ? el("span", {class: "s", text: [u.who, u.where].filter(Boolean).join(" · ")}) : null)); });
+    el("span", {class: "up-date", "aria-hidden": "true"}, el("small", {text: d.toLocaleDateString(undefined, {month: "short"})}), el("b", {text: d.getDate()})),
+    el("span", {class: "n", text: u.title || "Appointment"}),
+    [u.who, u.where].some(Boolean) ? el("span", {class: "s", text: [u.who, u.where].filter(Boolean).join(" · ")}) : null,
+    el("span", {class: "r"}, ...keepDates(`${capFirst(inDays(upDay(u)))} · ${upWhen(u)}`)))); });
   if (up.length > FEW) uc.append(el("p", {class: "hint mt-2", text: `${up.length - FEW} more scheduled through ${fmtD(dayTs(upDay(up.at(-1))))}`}));
   uc.append(el("a", {class: "btn mt-3", href: summaryHref()}, "Prepare a visit summary ", icon("arrow-right")));
   return uc;
@@ -422,16 +425,38 @@ function eventRow(e, s) {
   return el("div", {class: "ov-row", "data-id": e.id, ...pressable(ev => openFrom(ev.currentTarget, () => openEvent(e)))},
     el("span", {class: "n"}, key, e.title), el("span", {class: "r", text: fmtD(e.ts)}), s != null ? el("span", {class: "s", text: s}) : null);
 }
+/* a row of Recent activity as the design draws it: its kind's icon (a shape, not only a colour), the title and its date
+   (the day and month this year, as "Nov 3"; with the year before), what the record adds under the title; every word
+   kept, wrapped rather than cut short */
+const ovShortD = t => _order() !== "ymd" && zdate(t).getFullYear() === zdate(Date.now()).getFullYear() ? _fmt(t, {month: "short", day: "numeric"}) : fmtD(t);
+function recentRow(k, title, r, s, attrs) {
+  const key = kindIcon(k, "key"); key.style.color = CAT_OF[k].color;
+  return el("div", {class: "ov-row rec-row", ...attrs}, key, el("span", {class: "n", text: title}), el("span", {class: "r", text: r}), s ? el("span", {class: "s", text: s}) : null);
+}
 const NOT_CLINICAL = new Set(["exercise", "ecg", "rhythm", "journal", "mood", "cycle", "auto_msg", "claim"]);   // the watch's, the person's own, insurers'
 
 function ovRecord() {
   const left = [], right = [];
   let probCard = null;
-  // problem list (allergies have a card of their own, under it: #179)
-  const probs = (DATA.problems || []).filter(p => (p.status || "").toLowerCase() === "active" && p.type !== "Allergy");
+  // Problems (allergies have a card of their own, under it: #179): the active first, then the rest (resolved, inactive…)
+  // with the status the record gives in a pill, each "Since" the month it gives and who recorded it. Past 8 the rest
+  // behind a button that shows them in place. Not one entered in error: the record takes it back
+  const probs = (DATA.problems || []).filter(p => p.type !== "Allergy" && !/^entered in error$/i.test(p.status || ""))
+    .map((p, i) => [p, i]).sort(([a, i], [b, j]) => ((a.status || "").toLowerCase() !== "active") - ((b.status || "").toLowerCase() !== "active") || i - j).map(([p]) => p);
   if (probs.length) {
-    const pc = el("div", {class: "card", id: "ovProblems"}, el("h2", {text: `Active problem list (${probs.length})`}), listOf(probs.map(p => p.src)) ? el("p", {class: "hint", text: "As recorded by " + listOf(probs.map(p => p.src))}) : null);
-    for (const p of probs) pc.append(el("div", {class: "ov-row still"}, el("span", {class: "n plain", text: p.name}), el("span", {class: "r", text: p.date ? fmtD(dayTs(p.date)) : ""})));
+    const pc = el("div", {class: "card", id: "ovProblems"}, el("h2", {text: "Problems"}), listOf(probs.map(p => p.src)) ? el("p", {class: "hint", text: "As recorded by " + listOf(probs.map(p => p.src))}) : null);
+    const FEW = 8, rows = probs.map(p => el("div", {class: "ov-row still prob-row", role: "listitem"}, el("span", {class: "n plain", text: p.name}),
+      p.status ? el("span", {class: "pill", text: capFirst(p.status)}) : null,
+      p.date || p.src ? el("span", {class: "s", text: [p.date ? "Since " + (/^\d{4}-\d{2}(-\d{2})?/.test(p.date) ? monthYear(p.date.length === 7 ? p.date + "-15" : p.date) : p.date) : "", p.src].filter(Boolean).join(" · ")}) : null));
+    const list = el("div", {class: "prob-list", role: "list"}, ...rows.slice(0, FEW));   // each problem announced on its own
+    pc.append(list);
+    if (rows.length > FEW) {
+      const rest = rows.slice(FEW);
+      list.append(...rest.map(r => { r.hidden = true; return r; }));
+      pc.append(el("button", {class: "btn mt-2", "aria-expanded": "false", onclick: ev => {
+        const b = ev.currentTarget, open = b.getAttribute("aria-expanded") !== "true";
+        rest.forEach(r => { r.hidden = !open; }); b.setAttribute("aria-expanded", open); b.textContent = open ? "Fewer" : `${rest.length} more`; }}, `${rest.length} more`));
+    }
     probCard = pc;
   }
   // ---- allergies and immunizations (#179): as the records say them, from C-CDA, FHIR, a Health Card or typed in
@@ -471,14 +496,13 @@ function ovRecord() {
   const all = EV.filter(e => e.k === "exercise" && !e.hidden && e.ts <= Date.now()), end = all.length ? Math.max(...all.map(e => e.ts)) : 0;
   const works = all.filter(e => e.ts > end - 30 * DAY);
   if (recent.length || works.length) {
-    const rc = el("div", {class: "card", id: "ovRecent"}, ovHead("Recent activity"), ...recent.map(e => eventRow(e, e.sub || null)));
+    const rc = el("div", {class: "card", id: "ovRecent"}, ovHead("Recent activity"),
+      ...recent.map(e => recentRow(e.k, e.title, ovShortD(e.ts), e.sub, {"data-id": e.id, ...pressable(ev => openFrom(ev.currentTarget, () => openEvent(e)))})));
     if (works.length) {
-      const min = works.reduce((m, e) => m + ((DATA.details[e.id] || {}).minutes || 0), 0), key = kindIcon("exercise", "key");
-      key.style.color = CAT_OF.exercise.color;
-      rc.append(el("div", {class: "ov-row", id: "ovWorkouts", ...pressable(() => { setPeriod("30d"); pickTab("health"); })},
-        el("span", {class: "n"}, key, `${works.length} workout${works.length === 1 ? "" : "s"} ` + (end > Date.now() - 2 * DAY ? "in the last 30 days" : `in the 30 days to ${fmtD(end)}`)),
-        el("span", {class: "r", text: min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`}),
-        el("span", {class: "s", text: listOf(works.map(e => e.title)) + ", from the watch"})));
+      const min = works.reduce((m, e) => m + ((DATA.details[e.id] || {}).minutes || 0), 0);
+      rc.append(recentRow("exercise", `${works.length} workout${works.length === 1 ? "" : "s"} ` + (end > Date.now() - 2 * DAY ? "in the last 30 days" : `in the 30 days to ${fmtD(end)}`),
+        min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`, listOf(works.map(e => e.title)) + ", from the watch",
+        {id: "ovWorkouts", ...pressable(() => { setPeriod("30d"); pickTab("health"); })}));
     }
     right.push(rc);
   } else right.push(ovEmpty("Recent activity", "The latest visits, results and other clinical records appear here.", "ovRecent"));
@@ -501,7 +525,7 @@ function ovRecord() {
       el("div", {class: "ov-feat-foot"}, dx.length ? el("span", {class: "hint", text: `Claims from ${fmtD(dayTs(dx.reduce((m, r) => r.d < m ? r.d : m, dx[0].d)))} on`}) : el("span"), ovGo("costs", "Open Costs", () => { if (pm) setPeriod(msKey(pm)); costState.view = "claims"; pickTab("costs"); }))));   // the same period, on Claims (#443), as the Overview's other ways to a tab (#440)
   }
   // the problems first, then Recent activity, then the rest of the record, then the costs (right's last)
-  const recentCard = right.shift(), rest = left.length || probCard ? left : [ovEmpty("Health record", "Active problems, allergies, immunizations and family history appear here, as the records list them.")];
+  const recentCard = right.shift(), rest = left.length || probCard ? left : [ovEmpty("Health record", "Problems, allergies, immunizations and family history appear here, as the records list them.")];
   return [probCard, recentCard, ...rest, ...right].filter(Boolean);
 }
 
