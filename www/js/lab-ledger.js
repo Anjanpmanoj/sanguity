@@ -1,6 +1,6 @@
 /* Sanguity · the shared lab pieces (#1268): a lab's ledger row's cells and the finding sentences, said and drawn one
-   way wherever a lab's latest is shown (the Overview's Key labs and its headline and featured trend today; Labs'
-   Latest, the lab drawer, the lab panel, the visit summary and a share link's page can call them, not copy them).
+   way wherever a lab's latest is shown: the Overview's Key labs, headline and featured trend, Labs' Latest and headline
+   (#1297, #1298), a lab draw in the drawer (#1295) and a share link's page (#1314) call them, not copy them.
    Words from the records only: what's flagged against the reports' own ranges, never a judgement of it.
    Loaded by index.html after chartkit.js and before overview.js, and by share.html after units.js (#1314); plain
    script, all files share one global scope. */
