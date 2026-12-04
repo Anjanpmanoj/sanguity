@@ -3358,7 +3358,8 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
    guide) is .page-hd-sm: a group's name rather than a sentence, so a step smaller where there's room, the same on a
    phone. Laid out in flow, not a grid, so an empty status line in it (#pageMsg) adds no gap */
 .page-hd{margin:var(--sp-2) 0 var(--sp-5)}
-.page-title{margin:0;font-family:var(--font-headline);font-size:clamp(var(--fs-6),3.1vw,var(--fs-7));line-height:1.1;font-weight:var(--fw-bold);letter-spacing:-.02em;text-wrap:balance;max-width:26ch}
+.page-title{margin:0;font-family:var(--font-headline);font-size:clamp(var(--fs-6),3.1vw,var(--fs-7));line-height:1.1;font-weight:var(--fw-bold);letter-spacing:-.02em;text-wrap:balance;max-width:26ch;
+  min-width:0;overflow-wrap:break-word}   /* a word wider than the screen ("(experimental)" at 320 px with 200% text, #1048) broken, not past it (#1315) */
 .page-lead{margin:var(--sp-2) 0 0;color:var(--ink2);font-size:var(--fs-4)}
 .page-lead :is(b,strong){color:var(--ink);font-weight:var(--fw-semibold)}
 .page-hd-sm .page-title{font-size:var(--fs-6);max-width:none}
