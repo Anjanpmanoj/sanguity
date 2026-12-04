@@ -1023,6 +1023,9 @@ const placeAt = (node, at) => { for (const [k, v] of Object.entries(at)) node.st
   function place() {
     if (!on || CSS.supports("anchor-name: --a")) return;
     const r = on.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, vw = document.documentElement.clientWidth;
+    // in the sidebar or its rail: beside it, as app.css's (#1316), not over the row above
+    if (on.closest("header.topbar") && matchMedia("(min-width:701px)").matches)
+      return placeAt(box, {"--tip-left": r.right + 8, "--tip-top": Math.max(8, Math.min(r.top + r.height / 2 - h / 2, innerHeight - 8 - h))});
     placeAt(box, {"--tip-left": Math.max(8, Math.min(r.left + r.width / 2 - w / 2, vw - 8 - w)), "--tip-top": r.top - h - 6 >= 0 ? r.top - h - 6 : r.bottom + 6});
   }
   addEventListener("scroll", place, {capture: true, passive: true});

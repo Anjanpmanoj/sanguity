@@ -353,6 +353,13 @@ button.tile{cursor:pointer}
 .sg-tip:popover-open{opacity:1;transition:opacity var(--dur-1) var(--ease-out)}
 @starting-style{ .sg-tip:popover-open{opacity:0} }
 @supports not (anchor-name: --a){ .sg-tip{top:var(--tip-top,auto);left:var(--tip-left,auto);margin:0} }
+/* (#1316) in the sidebar and its rail (701 px and wider) a tip on what's in the column is beside it, to its right: above,
+   a tab's covered the tab over it (Body and activity's, Overview), and a press there went to the tip, so it couldn't be
+   clicked till the tip went away. (Without anchor positioning util.js place() puts it there) */
+@media (min-width:701px){
+  body:has(header.topbar .sg-tip-on) .sg-tip{inset:auto auto auto anchor(right);margin:0 var(--sp-2);align-self:anchor-center;justify-self:auto;
+    position-try-fallbacks:none;max-width:min(320px,calc(100vw - var(--side-w,var(--rail-w,72px)) - 24px))}
+}
 
 /* ---- dialogs, side panels and sheets (#262, openDialog in util.js): one <dialog> on the page's surface with the
    higher elevation and a scrim behind it when modal, shown three ways. Centred (ask()): in the middle, the large
