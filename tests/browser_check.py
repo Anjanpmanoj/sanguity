@@ -26207,6 +26207,10 @@ def main():
                         t232_bad += phone_fits(page, f"Overview with a typed glucose tile ({theme})")
                     if shots:
                         page.screenshot(path=os.path.join(shots, f"232-tile-{width}-{theme}.png"))
+                    # axe at the top (#1316): scrolled to the tile, a Key labs row's ? passing under the top bar is
+                    # "partly obscured" (the ledger's rows moved where the scroll leaves them)
+                    js("scrollTo(0, 0)")
+                    settle(100)
                     t232_axe += axe_check(page, f"Overview with a typed glucose tile, {width} px, {theme}")[0]
             js("delete document.documentElement.dataset.theme")
             page.set_viewport_size({"width": 1400, "height": 900})
@@ -33364,6 +33368,8 @@ def main():
                 tables, bad = cell_labels(page, path)
                 cl_seen[path] = [t for t in tables if t[1] and t[3]]
                 cl_bad += bad
+                js("scrollTo(0, 0)")   # axe at the top (#1316): scrolled to the group, an ⓘ passing under the top bar is "partly obscured"
+                settle(100)
                 for theme in ("light", "dark"):
                     page.emulate_media(color_scheme=theme)
                     cl_axe += axe_check(page, f"{path} at 375 px, {theme}")[0]
