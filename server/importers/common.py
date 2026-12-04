@@ -438,8 +438,8 @@ def lab_display(name):
     name (letter case too); or, for "<that name> (<org or unit>)" as resolve_name names a lab in a second unit, that
     display with the same brackets ("Sodium (Northfield Lab)"). Never through an alias: a series named by one ("HGB",
     "Platelets") is one the importers or a lab name match kept as it was, so it isn't shown as the list's lab; nor is
-    "Cholesterol (HDL)", whose base is an alias, and a name the list knows whole is never read by its base ("CMV PCR
-    (log)" is a lab of its own)."""
+    a spelling that reads as "<lab> (...)" ("LDL Cholesterol (Calculated)", LDL Cholesterol's), and a name the list
+    knows whole is never read by its base ("CMV PCR (log)" is a lab of its own)."""
     if not isinstance(name, str):
         return None
     if name in _displays():

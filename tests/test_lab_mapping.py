@@ -1324,7 +1324,8 @@ class LabMapping(unittest.TestCase):
 
     def test_sanguitys_name_for_a_lab(self):
         """common.lab_display: the display of the lab named exactly so, or of "<that name> (<org or unit>)" as an
-        importer names a lab in a second unit, its brackets kept; never through a spelling (an alias)"""
+        importer names a lab in a second unit, its brackets kept; never through a spelling (an alias), one that reads as
+        "<lab> (...)" too"""
         from server.importers import common
         cases = {"Platelet Count": "Platelets", "Automated Abs Neutrophil Cnt": "Neutrophils (absolute)",
                  "Total Bilirubin": "Bilirubin (total)", "CKD-EPI eGFR": "eGFR (CKD-EPI)",
@@ -1334,7 +1335,8 @@ class LabMapping(unittest.TestCase):
                  "CMV PCR (log) (Fictional Clinic)": "CMV viral load (log) (Fictional Clinic)",
                  "Sodium, Blood (Northfield Clinic (East))": "Sodium (Northfield Clinic (East))",   # (#1334: an org's brackets)
                  "platelet count": None, "Platelets": None, "HGB": None, "Hemoglobin": None, "NRBC": None,
-                 "Cholesterol (HDL)": None, "Glucose (CSF)": None, "eGFR (CKD-EPI)": None, "Glucose (External)": None,
+                 "Cholesterol (HDL)": None, "Glucose (CSF)": None, "eGFR (CKD-EPI)": None, "Glucose (External)": None,   # (no lab's base)
+                 "LDL Cholesterol (Calculated)": None,   # (a spelling of LDL Cholesterol's, though it reads as "<lab> (...)")
                  "Fictional Marker Q": None, "constructor": None, "": None, None: None, 5: None}
         self.assertEqual({n: common.lab_display(n) for n in cases}, cases)
 
@@ -1347,6 +1349,7 @@ class LabMapping(unittest.TestCase):
         self.assertEqual(common.lab_names(["Platelet Count", "Platelets"]), {}, "two series kept apart don't read as one")
         self.assertEqual(common.lab_names(["Platelet Count", " PLATELETS "]), {})
         self.assertEqual(common.lab_names(["Hemoglobin", "HGB"]), {}, "a spelling kept as its own series isn't the list's lab")
+        self.assertEqual(common.lab_names(["LDL Cholesterol (Calculated)"]), {}, "nor one that reads as \"<lab> (<org>)\"")
         self.assertEqual(common.lab_names(["Glucose, Blood (Fictional Clinic)", "Glucose (Fictional Clinic)", "Sodium, Blood"]),
                          {"Sodium, Blood": "Sodium"})
         self.assertEqual(common.lab_names(["Sodium, Blood"], ["SODIUM", "Sodium", "Chloride, Blood", "Sodium, Blood"]),
