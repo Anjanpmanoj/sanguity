@@ -16146,7 +16146,9 @@ def main():
                   all(len(h1) == 1 and h1[0] == name and not bad for _, h1, name, bad in outline), outline)
             # #442: one heading scheme on the records tabs, each view of them too: every h2 in one style (a section's
             # above its cards, or a card's own title on a tab of one card per question), and a card's title one level
-            # under the heading it sits under (the tab's h1, or its section's h2), the h3s a step smaller
+            # under the heading it sits under (the tab's h1, or its section's h2), the h3s a step smaller. The Overview
+            # (#1316, as the approved design draws it) is cards each titled inside itself: every card's title an h2 under
+            # the tab's h1, all in one style, a card title's look (the h3 card titles' font, size and weight elsewhere)
             scheme = []
             for t, view in (("overview", None), ("health", None), ("medications", None), ("timeline", "timeline"), ("timeline", "journal"),
                             ("labs", "chart"), ("labs", "heatmap"), ("costs", "claims"), ("costs", "paid")):
@@ -16157,15 +16159,20 @@ def main():
                     const hs = [...v.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(seen);
                     const cards = [...v.querySelectorAll('.card')].filter(c => seen(c) && !c.parentElement.closest('.card'));
                     return {h2: [...new Set(hs.filter(h => h.tagName === 'H2').map(st))], cards: cards.map(c => {
-                      const h = c.querySelector(':scope > :is(h2, h3), :scope > :is(.set-hd, .list-hd, summary) > :is(h2, h3), :scope:is(#view-costs *) > .ov-card-h :is(h2, h3)');   // Costs' card heads (#1301)
+                      const h = c.querySelector(':scope > :is(h2, h3), :scope > :is(.set-hd, .list-hd, summary) > :is(h2, h3), :scope:is(#view-costs *, #view-overview *) > :is(.ov-card-h, .ov-h) :is(h2, h3)');   // Costs' card heads (#1301), the Overview's (#1316)
                       if (!h) return null;
                       const over = hs.filter(x => !x.closest('.card') && x.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
                       return [h.textContent.trim().slice(0, 32), over ? +over.tagName[1] : 1, +h.tagName[1], st(h)]; }).filter(Boolean)}; })()""")])
-            h2_styles = {s for _, _, o in scheme for s in o["h2"]}
-            h3_styles = {c[3] for _, _, o in scheme for c in o["cards"] if c[2] == 3}
-            check("the records tabs' headings are one scheme (#442): every h2 in one style on all six tabs and their views, a card's title one level under its section's heading, the h3s smaller",
-                  len(h2_styles) == 1 and len(h3_styles) == 1 and all(c[2] == c[1] + 1 for _, _, o in scheme for c in o["cards"])
-                  and {c[2] for _, _, o in scheme for c in o["cards"]} == {2, 3} and float(next(iter(h3_styles)).split(" | ")[1][:-2]) < float(next(iter(h2_styles)).split(" | ")[1][:-2]),
+            ov442, rest442 = scheme[0][2], scheme[1:]
+            h2_styles = {s for _, _, o in rest442 for s in o["h2"]}
+            h3_styles = {c[3] for _, _, o in rest442 for c in o["cards"] if c[2] == 3}
+            look442 = lambda st: st.rsplit(" | ", 1)[0]   # (font, size and weight: a card title's look, its line height its own)
+            check("the records tabs' headings are one scheme (#442): every h2 in one style on the five tabs after the Overview and their views, a card's title one level under "
+                  "its section's heading, the h3s smaller; on the Overview every card titled inside itself, an h2 in a card title's look (#1316)",
+                  len(h2_styles) == 1 and len(h3_styles) == 1 and all(c[2] == c[1] + 1 for _, _, o in rest442 for c in o["cards"])
+                  and {c[2] for _, _, o in rest442 for c in o["cards"]} == {2, 3} and float(next(iter(h3_styles)).split(" | ")[1][:-2]) < float(next(iter(h2_styles)).split(" | ")[1][:-2])
+                  and len(ov442["h2"]) == 1 and {look442(s) for s in ov442["h2"]} == {look442(s) for s in h3_styles} and len(ov442["cards"]) >= 6
+                  and all(c[1:3] == [1, 2] and c[3] in ov442["h2"] for c in ov442["cards"]),
                   [h2_styles, h3_styles, scheme])
             js("costState.view = 'claims'; state.tlView = 'timeline'; switchTab('labs', 'chart')")   # the views as the checks after expect them
             js("switchTab('labs')")
@@ -17205,7 +17212,7 @@ def main():
                                  ":root{--fs-1:23px;--fs-2:25px;--fs-3:28px;--fs-4:31px;--fs-5:36px;--fs-6:44px;--fs-7:56px} html{font-size:200%}" if big726 else "")
                     for tab726, view726 in (("labs", "chart"), ("health", None), ("timeline", "timeline")):
                         for at726 in (0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, "flag"):
-                            ppg.evaluate("""([t, v]) => { switchTab(t, v); applyPreset('90d'); scrollTo(0, 0);
+                            ppg.evaluate("""([t, v]) => { switchTab(t, v); applyPreset('90d'); scrollTo(0, 0); document.querySelector('#strip svg').scrollIntoView({block: 'center', behavior: 'instant'});   // (#1316: under Body's headline, the hero, at 200% the strip starts under a phone's tab bar)
                               for (const b of document.querySelectorAll('.show-btn, #labsPick')) if (b.getAttribute('aria-expanded') === 'true') b.click(); CL726.length = 0; }""", [tab726, view726])
                             ppg.wait_for_timeout(250)
                             g726, name726 = ppg.evaluate(GEO726), f"{tab726} {w726}{' 200%' if big726 else ''} {at726}"

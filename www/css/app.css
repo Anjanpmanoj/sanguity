@@ -1554,6 +1554,7 @@ dialog.ins-desk:not([open]){display:none}
 .imp .man-row:first-child{border-top:0}
 .imp .man-row label{font-size:var(--fs-2);gap:2px;min-width:0}
 .imp .man-row input,.imp .man-row select{width:100%;min-width:0;padding:var(--sp-1);font-size:var(--fs-3)}
+.imp .man-row :is(input[type=date],input[type=time]){min-width:max-content}   /* never narrower than its date or time, whatever the font (#797, #1325) */
 .imp .man-row .del{margin:0}   /* its ✕: the quiet button, the fields' height (#374), 44 px on a phone */
 @container (width < 36em){
   .imp .man-row .f-date{grid-column:1 / 5}
@@ -1565,11 +1566,13 @@ dialog.ins-desk:not([open]){display:none}
 }
 @container (width < 17em){ .imp .man-row :is(.f-date,.f-time){grid-column:1 / -1} }   /* each on a line of its own where both don't fit */
 @container (36em <= width < 55em){
-  .imp .man-row{grid-template-columns:minmax(8.6em,1fr) minmax(7em,1fr) repeat(3,minmax(0,1fr)) auto}   /* (#1310: by content, a date and a time took the width of the range, flag and lab under them) */
+  .imp .man-row{grid-template-columns:minmax(min-content,1fr) minmax(min-content,1fr) repeat(3,minmax(0,1fr)) auto}
+  /* (#1310: by content, a date and a time took the width of the range, flag and lab under them; #1325: at least their own,
+     the date's or time's own field (its min-content, min-width: max-content above), not the value and unit under them) */
   .imp .man-row .f-test{grid-column:3 / -1}
 }
 @container (width >= 55em){
-  .imp .man-row{grid-template-columns:minmax(8.6em,max-content) minmax(7em,max-content) minmax(7em,1.6fr) 4.6em 4.6em 6.4em 4.6em minmax(4.6em,1fr) auto;padding:var(--sp-1) 0}
+  .imp .man-row{grid-template-columns:min-content min-content minmax(7em,1.6fr) 4.6em 4.6em 6.4em 4.6em minmax(4.6em,1fr) auto;padding:var(--sp-1) 0}
   .imp .man-row:not(:first-child) .cap{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
 .imp .man-check{grid-column:1 / -1;font-size:var(--fs-2);color:var(--muted);min-height:0}
@@ -3311,9 +3314,13 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
   header.topbar .menu-caret{margin-left:auto}
   /* (#1316) its initials on a circle, then its name over its role ("owner · switch" while there's another to switch to) */
   header.topbar .profile-btn.menu-btn{gap:var(--sp-3);text-align:left}
-  header.topbar .profile-init{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:var(--r-pill);
-    background:var(--side-avatar);color:var(--side);font-size:var(--fs-2);font-weight:var(--fw-semibold)}
-  header.topbar .profile-txt{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.45}
+  header.topbar .profile-init{display:grid;place-items:center;flex:none;min-width:30px;min-height:30px;padding:0 var(--sp-1);border-radius:var(--r-pill);
+    background:var(--side-avatar);color:var(--side);font-size:var(--fs-2);font-weight:var(--fw-semibold)}   /* (its initials inside it with larger text too) */
+  /* with larger text the name goes under the circle rather than cut below its floor (6 em, or whole, #785), the caret
+     kept at the right, its room kept clear */
+  header.topbar .profile-btn.menu-btn{position:relative;flex-wrap:wrap;padding-right:calc(var(--sp-3) * 2 + var(--fs-1))}
+  header.topbar .profile-btn>.menu-caret{position:absolute;right:var(--sp-3);top:50%;translate:0 -50%;margin:0}
+  header.topbar .profile-txt{display:flex;flex:1 1 0;flex-direction:column;align-items:flex-start;min-width:min(6em,100%);line-height:1.45}
   header.topbar .profile-role{padding:0;border:0;font-size:var(--fs-2)}
   header.topbar .profile-many .profile-role::after{content:" · switch"}
   /* Search, a field's look (the palette it opens is the field) */
