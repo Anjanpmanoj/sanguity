@@ -34,9 +34,9 @@ function labLedgerCells(s, last, prev, {upTo = null} = {}) {
   };
 }
 
-/* ---- a draw's finding (the Overview's headline, #ovHero): how many of the results from the draw at time `draw` are
-   outside their reference range, or that none is. A lab's result is the draw's when its latest is within two days of
-   it. -> the sentence, without its full stop; null with no draw or nothing from it */
+/* ---- a draw's finding (the Overview's headline, in the page header: #tabHead, #1270): how many of the results from
+   the draw at time `draw` are outside their reference range, or that none is. A lab's result is the draw's when its
+   latest is within two days of it. -> the sentence, without its full stop; null with no draw or nothing from it */
 function drawFinding(draw) {
   const drawn = draw ? SERIES.filter(s => !s.watch && s.pts.length && s.pts.at(-1).ts >= draw - 2 * DAY) : [];
   if (!drawn.length) return null;

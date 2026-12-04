@@ -7346,8 +7346,8 @@ def main():
               "header and the bar scroll away, a chip's section coming in at the top (#491, #498: not sticky under 700 px tall)",
               len(reach491) >= 8 and all(r[1] for r in reach491) and side491["sticky"] == "static" and side491["head"] != "sticky"
               and 0 <= side491["h2"] < 60 and not f491, [reach491, side491, f491[:4]])
-        check("…its title in the pages' title style, as Sharing's: the display face (Inter) at 26 px, semibold (#491)",
-              h1_491[0] == h1_491[1] and "Inter" in h1_491[0][0] and h1_491[0][1:3] == ["26px", "600"], h1_491)
+        check("…its title in the pages' title style, as Sharing's: the display face (Inter) at 26 px, bold (#491, #1270)",
+              h1_491[0] == h1_491[1] and "Inter" in h1_491[0][0] and h1_491[0][1:3] == ["26px", "700"], h1_491)
         check("…scrolled down the page, the bar never marks a section all out of sight (#491)", not spy491, spy491[:6])
         n491 = int(re.sub(r"\D", "", costs491[2] or "") or 0)
         check("…Costs' claims (more than 40): the latest 20, saying so, and Show all asks for the rest and lists them, the first of them focused (#491, #498)",

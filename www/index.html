@@ -22,26 +22,33 @@
   <button class="iconbtn acct" id="installBtn" type="button" data-tip="Put Sanguity on this device's home screen" hidden>Install app</button>
 </header>
 <p class="sync-warn" id="syncWarn" role="region" aria-label="Connected sources" aria-live="polite" hidden></p>   <!-- a landmark when shown, said as it is (#1061) -->
-<div class="filters" role="region" aria-label="Period shown">   <!-- a landmark of its own (#1061) -->
-  <!-- on a phone, the period as one pill opening a sheet (#269, core.js) -->
-  <div class="menu period-pick">
-    <button class="period-pill" id="periodPill" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="periodPillList"></button>
-    <div class="menu-list" id="periodPillList" role="menu" aria-label="Period" popover></div>
-  </div>
-  <div class="seg" id="presets" role="group" aria-label="Period"></div>
-  <div class="menu period-more" id="periodMore">
-    <button class="period-more-btn" id="periodMoreBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="periodMoreList">More…</button>
-    <div class="menu-list" id="periodMoreList" role="menu" aria-label="More periods" popover></div>
-  </div>
-  <span class="period-words" id="periodWords"></span>
-  <div class="dates" id="dates" role="group" aria-label="Custom dates" hidden><input type="date" id="from" aria-label="From"> – <input type="date" id="to" aria-label="To"></div>
-  <button class="chip" id="periodReset" type="button" hidden>Reset</button>
-  <!-- the overview strip (#295, charts.js): every year's records, the period a window on them; its edges two range inputs -->
-  <div class="ck-strip" id="strip" role="group" aria-label="The period on every year's records" hidden>
-    <svg role="img"></svg><input class="vh" type="range" aria-label="Period starts"><input class="vh" type="range" aria-label="Period ends"></div>
-</div>
 <main>
-  <h1 class="vh" id="tabTitle">Overview</h1>   <!-- the tab's name: its heading, over its sections' h2s (app.js, #255) -->
+  <!-- the page header (#1270, app.css .page-hd): the tab's name its h1, over its sections' h2s (#255); where the tab has
+       a headline (the Overview's draw), the h1 kept for screen readers and the headline and its lead shown (app.js tabHead).
+       The period bar comes under it, so every tab starts with its header -->
+  <div class="page-hd" id="tabHd">
+    <h1 class="page-title" id="tabTitle">Overview</h1>
+    <p class="page-title" id="tabHead" hidden></p>
+    <p class="page-lead" id="tabLead" hidden></p>
+  </div>
+  <div class="filters" role="region" aria-label="Period shown">   <!-- a landmark of its own (#1061), under the page header (#1270) -->
+    <!-- on a phone, the period as one pill opening a sheet (#269, core.js) -->
+    <div class="menu period-pick">
+      <button class="period-pill" id="periodPill" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="periodPillList"></button>
+      <div class="menu-list" id="periodPillList" role="menu" aria-label="Period" popover></div>
+    </div>
+    <div class="seg" id="presets" role="group" aria-label="Period"></div>
+    <div class="menu period-more" id="periodMore">
+      <button class="period-more-btn" id="periodMoreBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="periodMoreList">More…</button>
+      <div class="menu-list" id="periodMoreList" role="menu" aria-label="More periods" popover></div>
+    </div>
+    <span class="period-words" id="periodWords"></span>
+    <div class="dates" id="dates" role="group" aria-label="Custom dates" hidden><input type="date" id="from" aria-label="From"> – <input type="date" id="to" aria-label="To"></div>
+    <button class="chip" id="periodReset" type="button" hidden>Reset</button>
+    <!-- the overview strip (#295, charts.js): every year's records, the period a window on them; its edges two range inputs -->
+    <div class="ck-strip" id="strip" role="group" aria-label="The period on every year's records" hidden>
+      <svg role="img"></svg><input class="vh" type="range" aria-label="Period starts"><input class="vh" type="range" aria-label="Period ends"></div>
+  </div>
   <section id="view-overview" hidden></section>
   <section id="view-costs" hidden></section>
   <section id="view-health" hidden></section>

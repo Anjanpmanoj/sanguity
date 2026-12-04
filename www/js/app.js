@@ -112,8 +112,19 @@ function logDose() {
 const doseOffer = () => $("#doseLink").toggleAttribute("data-none", !DATA || !MEDS.some(mrCurrent));   // nav.js hides it then (#401)
 $("#optMarks").onchange = e => { state.marks = e.target.checked; renderCharts(); save(); };
 $("#optSmooth").onchange = e => { state.smooth = e.target.checked; renderCharts(); save(); };
+/* the page header's headline slot (#1270, index.html #tabHd): a tab's renderer gives its headline sentence and the lead
+   under it (text or nodes), shown in the header's type with the tab's h1 (#tabTitle) kept for screen readers; with
+   no sentence, the h1 itself is the title shown, any lead under it. renderAll empties it before the tab draws, so a
+   tab without a headline of its own shows its name, never the last tab's sentence */
+function tabHead(head, ...lead) {
+  const h = $("#tabHead"), l = $("#tabLead"), kids = present(...lead);
+  h.textContent = head || ""; h.hidden = !head;
+  l.replaceChildren(...kids); l.hidden = !kids.length;
+  $("#tabTitle").classList.toggle("vh", !!head);
+}
 function renderAll() {
   if (!DATA) return;   // no records (an empty profile's card, #199): nothing to draw, as when the window is resized
+  tabHead();
   renderFilters();
   renderFilterSum();   // what the filters leave out, and the Filters button's count (#190, filters.js)
   $("#optMarks").checked = state.marks; $("#optSmooth").checked = state.smooth;
@@ -147,11 +158,12 @@ function emptyCard(head, ...kids) {
   one.classList.add("empty");
   const main = document.querySelector("main");
   mainKids ??= [...main.childNodes];
-  const h1 = mainKids.find(n => n.id === "tabTitle");
-  h1.textContent = head;
+  const hd = mainKids.find(n => n.id === "tabHd"), h1 = hd.querySelector("h1");   // the page header (#1270): only its h1, unseen, the card saying it
+  h1.textContent = head; h1.classList.add("vh"); hd.querySelectorAll("p").forEach(p => p.hidden = true);
   viewTitle(head);   // the browser tab's title says it too (#518: "Sanguity" alone; the tab's name once records come)
   // (offline with no records kept, the banner has the page's h1: offline.js notAvailable, #424)
-  main.replaceChildren(...present(document.querySelector("#offlineBanner > h1") ? null : h1, one));
+  const bar = mainKids.find(n => n.classList?.contains("filters"));   // the period bar, hidden, kept in the page for what reads it (core.js)
+  main.replaceChildren(...present(document.querySelector("#offlineBanner > h1") ? null : hd, bar, one));
 }
 /* an empty profile's first records, saved from the upload dialog (drop.js, #504): its tabs in place of the empty
    card, drawn as the page draws them when it loads, without loading it again (the toast's Undo, the dialog's other

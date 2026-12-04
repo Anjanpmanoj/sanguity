@@ -587,7 +587,7 @@ main>[id^=view-] :is(.card,.card>.set-hd,.card>.list-hd)>h3:not(.sub){font-size:
    heavier and tighter (--font-display, with a fallback of its own for figures); the rest in --font-ui, a value's unit
    too, so its slash or % keeps the text's fallback until Inter arrives (#1269); tabular figures wherever numbers are
    read against each other: values, tables, chart axes, the drawer's facts */
-.card h2,.card>h1,main>[id^=view-] :is(h2,:is(.card,.card>.set-hd,.card>.list-hd)>h3:not(.sub)),.sets .set-top h1,.guide-hd h1,.guide-step h2,.sg-ask h2,#drawer .dh h3,.dir .dir-hd h2,.src .dir-hd h3,
+.card h2,.card>h1,main>[id^=view-] :is(h2,:is(.card,.card>.set-hd,.card>.list-hd)>h3:not(.sub)),.guide-step h2,.sg-ask h2,#drawer .dh h3,.dir .dir-hd h2,.src .dir-hd h3,
   .share-hd>h1,.tile .val{font-family:var(--font-display)}
 .tile .val small{font-family:var(--font-ui,system-ui,sans-serif)}
 .tile .val,svg text,.tip,.kv dd,.acct .tbl,.zones-tbl,.ecg-sum,.bk .kv{font-variant-numeric:tabular-nums}
@@ -979,7 +979,7 @@ details.res > div{padding:0 var(--sp-3) var(--sp-2)}
   .tip{max-width:calc(100vw - 24px)}
 }
 /* ---- account page */
-main.acct{max-width:860px;margin:0 auto;padding:var(--sp-5)}
+main.acct{max-width:860px;margin:0 auto;padding:var(--sp-4) var(--sp-5) var(--sp-5)}   /* its header where a records tab's is (#1270) */
 .acct [role="tabpanel"]:focus{outline:none}
 .acct .card h2{margin-bottom:var(--sp-1)}
 .acct .install-steps{padding-left:var(--sp-5);margin:var(--sp-2) 0;font-size:var(--fs-3);color:var(--ink2)}
@@ -1258,10 +1258,8 @@ dialog.ins-desk:not([open]){display:none}
 .sets .set .row{margin:var(--sp-2) 0 var(--sp-2)}
 /* #174: the group shown and whose settings these are; a setting not saved yet marked so (#272: the group's bar saves it);
    a key lab's row on a phone: its handle, name and a menu (orderList's opts.more) */
-.sets .set-top{margin:2px 0 var(--sp-4)}
 .sets .set-top-hd{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-4);flex-wrap:wrap}
-.sets .set-top h1{font-size:var(--fs-6);font-weight:var(--fw-semibold);margin:0;letter-spacing:-.01em}
-.sets .set-who{margin:var(--sp-1) 0 0;color:var(--ink2);font-size:var(--fs-3)}
+.sets .set-who{margin:var(--sp-1) 0 0;color:var(--ink2);font-size:var(--fs-4)}   /* #pageMsg's note in the page header's lead type (#425, #1270) */
 .sets .set-who strong{color:var(--ink);font-weight:var(--fw-semibold)}
 .sets .set-top .msg{display:block;margin-top:var(--sp-2)}
 .sets .set-in{margin:0 0 var(--sp-2);font-size:var(--fs-2);color:var(--muted);font-weight:var(--fw-medium)}
@@ -1286,7 +1284,6 @@ dialog.ins-desk:not([open]){display:none}
 .sets .set-more-btn{min-width:36px;font-size:var(--fs-4);line-height:1}
 .sets .set-more .menu-list{min-width:170px}
 @media (max-width:600px){
-  .sets .set-top h1{font-size:var(--fs-5)}
   .sets .set-order.has-more{padding-left:0}
   .sets .set-order.has-more li:not(.muted){gap:var(--sp-2)}
   .sets .set-order.has-more .set-name{flex:1 1 0;min-width:min(6em,100%)}   /* one line as usual; with larger text the name keeps 6 em, its count and ⋯ under it (#1197: 28 px, a letter a line) */
@@ -1785,7 +1782,7 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
 @media (pointer:fine){ .share-bar{scrollbar-width:thin} }
 @media (min-width:641px){ .share-bar{scrollbar-width:thin} .share-chips{flex-wrap:wrap;width:var(--chips-w,auto);min-width:100%} }
 @media (min-width:641px) and (max-height:699px),(max-height:500px){ .share-bar{position:static} }   /* two rows, or a phone on its side; a phone's one row sticks (#501) */
-.share .share-hd>h1{font-size:var(--fs-6);font-weight:var(--fw-semibold);letter-spacing:-.01em}
+.share .share-hd>h1{font-size:var(--fs-6);font-weight:var(--fw-bold);letter-spacing:-.02em;line-height:1.1}   /* the settings pages' title's type (.page-hd-sm, #1270) */
 .acct .tbl>thead>tr.share-printed{display:none}
 .share .share-more{margin-top:var(--sp-2)}
 .share-bar .chip{flex:none}
@@ -1846,7 +1843,7 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
 .share .share-entry{border-top:1px solid var(--grid);padding:var(--sp-2) 0}
 .share .share-note{white-space:pre-wrap;margin:var(--sp-1) 0 0;color:var(--ink2)}
 .share .share-notice{font-size:var(--fs-2);color:var(--muted);margin:var(--sp-2) 0 var(--sp-5)}
-@media (max-width:600px){main.acct.share{padding:var(--sp-3) var(--sp-4)}.acct .share-form .row label{flex:1 1 140px}.share .share-hd>h1{font-size:var(--fs-5)}}
+@media (max-width:600px){main.acct.share{padding:var(--sp-3) var(--sp-4)}.acct .share-form .row label{flex:1 1 140px}}
 /* the medication timeline (#50, meds.js): spans, dose changes, stops and pharmacy fills */
 svg text.medname{fill:var(--ink2);font-size:var(--fs-1)}
 .medbar.ev:hover,.medbar.ev.sel{stroke:var(--mark-sel);stroke-width:2}
@@ -2319,7 +2316,6 @@ span.pw{display:block}   /* in a label, the field a block of its own (#492) */
 /* ---- the getting-started guide and empty states (#199): guide.html's steps (guide.js), the way back to it on
    Sources, and an empty state anywhere (emptyState, util.js): what would appear there, and one next step */
 main.acct.guide{max-width:640px}
-.guide-hd h1{font-size:var(--fs-6);font-weight:var(--fw-semibold);margin:2px 0 var(--sp-3);letter-spacing:-.01em}
 /* the steps as one line (#290): a numbered dot each, its name under it, joined by a rule that's green past each step
    done; four across at 320 px too, a list where they don't fit (#1012) */
 .guide-hd{container-type:inline-size;font-size:var(--fs-3)}
@@ -2681,13 +2677,24 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
   header.topbar .tabs::before,.side-hd{margin-top:var(--sp-2)}
 }
 
-/* ---- the Overview's layout (overview.js renderOverview): the headline, then two columns where there's room, the labs
-   and readings on the left (.ov-main), today and the record on the right (.ov-side). In the page's order today comes
-   first (#274), so one column starts with it; in two, it sits at the top of the right-hand column */
-.ov-hero{display:grid;gap:var(--sp-2);margin:var(--sp-2) 0 var(--sp-5)}
-.ov-find{margin:0;font-family:var(--font-display);font-size:clamp(var(--fs-6),3.1vw,var(--fs-7));line-height:1.1;font-weight:var(--fw-bold);letter-spacing:-.02em;text-wrap:balance;max-width:26ch}
-.ov-next{margin:0;color:var(--ink2);font-size:var(--fs-4)}
-.ov-next b{color:var(--ink);font-weight:var(--fw-semibold)}
+/* ---- the page header (#1270): every records tab and signed-in page opens with it, in the Overview's type. Its title is
+   the page's h1, or a tab's headline sentence (the Overview's draw: app.js tabHead) with the h1 then kept for screen
+   readers; a lead line under it in --ink2, its names in --ink. The settings pages' (Settings, Sources, Profile, the
+   guide) is .page-hd-sm: a group's name rather than a sentence, so a step smaller where there's room, the same on a
+   phone. Laid out in flow, not a grid, so an empty status line in it (#pageMsg) adds no gap */
+.page-hd{margin:var(--sp-2) 0 var(--sp-5)}
+.page-title{margin:0;font-family:var(--font-display);font-size:clamp(var(--fs-6),3.1vw,var(--fs-7));line-height:1.1;font-weight:var(--fw-bold);letter-spacing:-.02em;text-wrap:balance;max-width:26ch}
+.page-lead{margin:var(--sp-2) 0 0;color:var(--ink2);font-size:var(--fs-4)}
+.page-lead :is(b,strong){color:var(--ink);font-weight:var(--fw-semibold)}
+.page-hd-sm .page-title{font-size:var(--fs-6);max-width:none}
+/* on a records tab the period bar comes under the header (index.html), a row of the page's own rather than a band
+   across it, so every tab starts with its header as the Overview does */
+main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
+
+/* ---- the Overview's layout (overview.js renderOverview): the headline (the page header's, above), then two columns
+   where there's room, the labs and readings on the left (.ov-main), today and the record on the right (.ov-side). In
+   the page's order today comes first (#274), so one column starts with it; in two, it sits at the top of the
+   right-hand column */
 .ov-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:0 var(--sp-5);align-items:start}
 .ov-main{grid-column:1;grid-row:1 / span 2}
 .ov-side-top{grid-column:2;grid-row:1}

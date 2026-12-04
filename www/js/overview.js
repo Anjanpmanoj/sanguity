@@ -211,10 +211,10 @@ function ovKeyLabs(lastDraw) {
   return [el("div", {class: "card ov-card", id: "ovKeyLabs"}, ...parts)];
 }
 
-/* ---- the Overview's headline (#ovHero): the latest draw in one sentence, what's outside its range said first, and the
-   next appointment under it. Words from the records only: what's flagged against the reports' own ranges, never a
-   judgement of it */
-function ovHero(lastDraw) {
+/* ---- the Overview's headline, in the page header (app.js tabHead, #1270): the latest draw in one sentence, what's
+   outside its range said first, and the next appointment under it as its lead. Words from the records only: what's
+   flagged against the reports' own ranges, never a judgement of it. It fills the header and returns nothing */
+function ovHeadline(lastDraw) {
   const find = drawFinding(lastDraw);   // lab-ledger.js (#1268)
   const today = zToday(), up = upFrom(today);
   const first = up.filter(u => upDay(u) === upDay(up[0]));
@@ -222,8 +222,7 @@ function ovHero(lastDraw) {
   const next = present(first.length ? ["Next: ", el("b", {text: listOf(first.map(u => u.title || "Appointment"))}),
     first[0].who ? ` with ${first[0].who}` : "", `, ${fmtD(dayTs(upDay(first[0]))).replace(/, \d{4}$/, "")} (${inDays(upDay(first[0]))}).`] : null,
     past && months >= 1 ? ` ${months >= 24 ? `${Math.floor(months / 12)} years` : `${months} month${months === 1 ? "" : "s"}`} since ${lcLabel(past.label)}.` : null).flat();   // years past two (not "202 months")
-  if (!find && !next.length) return [];
-  return [el("div", {class: "ov-hero", id: "ovHero"}, find ? el("p", {class: "ov-find", text: find + "."}) : null, next.length ? el("p", {class: "ov-next"}, ...next) : null)];
+  tabHead(find ? find + "." : null, ...next);   // no draw: the tab's name, the next appointment under it
 }
 
 /* ---- the featured trend (#ovFeatured): one key lab large, picked from the first few with a history, over a period of
@@ -430,5 +429,6 @@ function renderOverview() {
   const main = el("div", {class: "ov-main"}, ...(noLabs ? [el("div", {class: "card ov-card"}, ovHead("Key labs"), emptyState("Key lab results appear here, each with its latest value and whether it's outside its reference range.",
     canEdit() ? {href: `sources.html?profile=${PROFILE.id}#manual`, text: "Add lab results"} : null))] : [...ovFeatured(), ...ovKeyLabs(lastDraw)]), ...present(...ovReadings()));
   const record = el("div", {class: "ov-side ov-side-rec"}, ...ovRecord());
-  box.append(...ovStart(), ...(noLabs ? [] : ovHero(lastDraw)), el("div", {class: "ov-grid", id: "ovGrid"}, today, main, record));
+  if (!noLabs) ovHeadline(lastDraw);
+  box.append(...ovStart(), el("div", {class: "ov-grid", id: "ovGrid"}, today, main, record));
 }
