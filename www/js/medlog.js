@@ -33,11 +33,8 @@ const doseWhen = d => fmtDT(d.ts);
 /* its amount as said: the phone's as it sent it, a typed one's "2 tablets" (meds.js mrAmt); "" with none */
 const doseAmt = d => d.phone ? d.dose : mrAmt(d);
 const doseSay = d => `${DOSE_LABEL[d.status]}, ${d.name}, ${doseWhen(d)}` + (doseAmt(d) ? `, ${doseAmt(d)}` : "");
-/* a dose's mark: ● taken, ◆ taken late, ○ skipped */
-function doseShape(status, x, y, attrs = {}, r = 3) {
-  if (status === "late") return el("svg:path", {d: `M${x},${y - r * 1.3}L${x + r * 1.3},${y}L${x},${y + r * 1.3}L${x - r * 1.3},${y}Z`, class: "dosemark late", ...attrs});
-  return el("svg:circle", {cx: x, cy: y, r, class: "dosemark " + status, ...attrs});
-}
+/* a dose's mark: ● taken, ◆ taken late, ○ skipped (chartkit.js ckDose, #1289) */
+const doseShape = (status, x, y, attrs = {}, r = 3) => ckDose(status, x, y, {r, attrs});
 const doseIcon = status => el("svg:svg", {class: "doseicon", viewBox: "0 0 12 12", width: 12, height: 12, "aria-hidden": "true"}, doseShape(status, 6, 6, {}, 3.6));
 
 /* ---- counting: weeks from Monday, in this person's zone; counts of what was logged, never of what was expected */
@@ -323,15 +320,18 @@ function doseMore(what, off, log) {
 }
 
 /* ---------------------------------------------------------------- the Timeline: marks on each medication's span */
-function medDoseMarks(g, m, x, y, L, R) {
-  dosesOf(m).forEach(d => {
-    const i = DOSES.indexOf(d), dx = x(d.ts);
-    if (dx < L - 3 || dx > R + 3) return;
-    g.push(doseShape(d.status, dx, y, {"data-med": m.i, "data-dose": i}, 3.4));
-  });
-}
-function doseTip(m, i, ev) {
-  const d = DOSES[i]; if (!d) return hideTip();
+/* its doses logged as the lane draws them (chartkit.js ckLane, #1289): each with what it opens, its place in DOSES */
+const medLaneDoses = m => dosesOf(m).map(d => { const i = DOSES.indexOf(d); return {ts: d.ts, status: d.status, id: i, attrs: {"data-med": m.i, "data-dose": i}}; });
+/* a dose's tooltip; is (#1289) the doses of one mark where the lane drew a run of them as one (ckDoseRuns): how many,
+   from when to when, each kind counted, as the records say them */
+function doseTip(m, i, ev, is = null) {
+  const ds = (is || [i]).map(j => DOSES[j]).filter(Boolean), d = ds[0]; if (!d) return hideTip();
+  if (ds.length > 1) {
+    const c = doseCounts(ds), last = ds.at(-1);
+    return showTip([el("div", {class: "v", text: `${ds.length} doses logged`}), el("div", {class: "s", text: `${m.name} · ${doseWhen(d)} – ${doseWhen(last)}`}),
+      el("div", {class: "s", text: [c.taken - c.late && `${c.taken - c.late} taken`, c.late && `${c.late} taken late`, c.skipped && `${c.skipped} skipped`].filter(Boolean).join(", ")}),
+      el("div", {class: "s", text: "Each in the medication's drawer"})], ev);
+  }
   showTip([el("div", {class: "v", text: DOSE_LABEL[d.status]}), el("div", {class: "s", text: `${m.name} · ${doseWhen(d)}`}),
     d.note ? el("div", {class: "s", text: d.note}) : null, el("div", {class: "s", text: d.phone ? `From ${d.app}` : "Logged in Sanguity"})], ev);
 }

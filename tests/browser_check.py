@@ -14309,16 +14309,16 @@ def main():
                 tab_click(page, "#tab-medications")
                 settle(300)
                 med275 = js("""(() => { const v = document.getElementById('view-medications'), rows = s => [...v.querySelectorAll(s + ' li.med-row')];
-                    const facts = r => ['.n', '.s', '.r', '.med-sched'].map(c => r.querySelector(c)?.textContent ?? ''), span = [Math.min(...MEDS.map(medFrom)), Math.max(...MEDS.map(medTo))];
+                    const facts = r => ['.n', '.s', '.r', '.med-sched'].map(c => r.querySelector(c)?.textContent ?? '');
                     return {h2: [...v.querySelectorAll('h2')].map(h => h.textContent), cur: rows('div.card').map(facts), past: rows('.med-past').map(facts),
                       open: v.querySelector('.med-past')?.open, today: [...v.querySelectorAll('#medToday .dose-today .dose-med')].map(b => b.textContent),
                       lane: v.querySelectorAll('svg.med-lane text.medname').length, text: v.innerText + ' ' + document.getElementById('tabHead').textContent + ' ' + document.getElementById('tabLead').textContent,
                       sched: Object.fromEntries([...v.querySelectorAll('#medScheds li[data-sched-key]')].map(r => [r.dataset.schedKey, r.querySelector('.s').textContent])),
-                      want: [MEDS.filter(mrCurrent).length, MEDS.filter(m => !mrCurrent(m)).length, medsShown(...periodWindow(span), '').length]}; })()""")
+                      want: [MEDS.filter(mrCurrent).length, MEDS.filter(m => !mrCurrent(m)).length, (w => medsShown(w.a, w.b, '').length)(medLaneWindow())]}; })()""")   # (#1289: the lane's own period)
                 row275 = next((r for r in med275["cur"] if r[0] == cur["name"]), [])
                 check("Medications tab (#275): Today, Current and Past (closed) and the medications over the period; a row for each medication "
                       "the records list as current, the rest under Past, a row each in the lane",
-                      med275["h2"] == ["Today", f"Current ({med275['want'][0]})", f"Past ({med275['want'][1]})", "All the records", "Schedules"]   # (#1287: Schedules beside Today, after the lists in the page's order)
+                      med275["h2"] == ["Today", f"Current ({med275['want'][0]})", f"Past ({med275['want'][1]})", "Over time", "Schedules"]   # (#1287: Schedules beside Today, after the lists in the page's order)
                       and len(med275["cur"]) == med275["want"][0] and len(med275["past"]) == med275["want"][1] >= 1 and med275["open"] is False
                       and med275["lane"] == med275["want"][2] >= len(med275["cur"]) and cur["name"] in med275["today"], {k: v for k, v in med275.items() if k != "text"})
                 check("…the current medication with a reminder, a ledger row (#1288): as listed, since when and its last fill, each fact named, its schedule at its end; "
@@ -14408,9 +14408,8 @@ def main():
                 js("t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }", theme275)
                 check("…the tab fits 375 px and passes axe-core's WCAG A and AA rules at 1400 and 375 px, in light and dark", not bad275 and not axe275, (bad275 + axe275)[:6])
                 # #439: Past keeps its open state as the tab is drawn again: after the resizes above, and after a dose
-                # logged from Today. That dose, logged today (after the records' last day, where the presets end), shows
-                # in the lane at 30 days; and the lane's heading says the period as a heading: "Since diagnosis (Apr 14,
-                # 2025)", "The last 30 days" (not "Over since…"). The dose is removed after
+                # logged from Today. That dose, logged today (after the records' last day), shows in the lane; and the
+                # lane says its period (#1289: its own, in its sentence). The dose is removed after
                 open439 = [js("document.querySelector('#view-medications .med-past').open")]
                 ids439 = js("(DATA.doses || []).map(d => d.id)")
                 page.locator("#medToday .dose-today", has=page.locator(".dose-quick")).filter(has_text=cur["name"]).last.locator(".dose-quick button:text-is('Taken')").click()
@@ -14418,17 +14417,21 @@ def main():
                 settle(300)
                 open439.append(js("document.querySelector('#view-medications .med-past').open"))
                 check("…Past stays open as the tab is drawn again: after a resize, and after a dose is logged (#439)", open439 == [True, True], open439)
-                js("setPeriod('30d'); renderAll()")
+                # (#1289) the lane has a period of its own: at 6 months, a dose logged today shows; its sentence says
+                # the period ("… listed over the last 6 months; …"), and Since <the first milestone> says that one
+                page.locator("#medLane .ov-feat-span button:text-is('6 months')").click()
                 settle(300)
                 lane439 = js("""k => { const m = MEDS.find(m => m.key === k), d = DOSES.at(-1);
-                    return {after: d.ts > state.to, today: doseDay(d) === zToday(), marks: document.querySelectorAll(`#view-medications svg.med-lane .dosemark[data-med="${m.i}"]`).length}; }""", cur["key"])
-                check("…a dose logged today, after the records' last day, shows in the lane at 30 days (#439)", lane439["today"] and lane439["marks"] >= 1, lane439)
-                head439 = [js("document.querySelector('#medLane h2').textContent")]
-                js("setPeriod(msKey(primaryMs())); renderAll()")
-                settle(300)
-                head439 += js("[document.querySelector('#medLane h2').textContent, `Since ${lcLabel(primaryMs().label)} (${fmtD(dayTs(primaryMs().date))})`]")
-                check("…the lane's heading says the period: “The last 30 days”, “Since diagnosis (Apr 14, 2025)” (#439)",
-                      head439[0] == "The last 30 days" and head439[1] == head439[2], head439)
+                    return {today: doseDay(d) === zToday(), marks: document.querySelectorAll(`#view-medications svg.med-lane .dosemark[data-med="${m.i}"]`).length}; }""", cur["key"])
+                check("…a dose logged today shows in the lane at 6 months (#439, #1289)", lane439["today"] and lane439["marks"] >= 1, lane439)
+                head439 = [js("document.querySelector('#medLane .ov-feat-find').textContent")]
+                if js("!!primaryMs()"):
+                    page.locator("#medLane .ov-feat-span button").last.click()
+                    settle(300)
+                    head439 += js("[document.querySelector('#medLane .ov-feat-find').textContent, 'since ' + lcLabel(primaryMs().label)]")
+                check("…the lane's sentence says its period: “… over the last 6 months”, “… since diagnosis” (#439, #1289)",
+                      "over the last 6 months" in head439[0] and (len(head439) == 1 or head439[2] in head439[1]), head439)
+                js("medLaneSpan = '2y'; renderAll()")
                 js("""async ids => { for (const d of DATA.doses.filter(d => !ids.includes(d.id))) {
                     const r = await api(`profiles/${PROFILE.id}/medications/doses/${d.id}`, {method: 'DELETE'}); storePut('doses', await r.json()); } }""", ids439)
                 js("setPeriod('all'); renderAll()")
@@ -15423,8 +15426,8 @@ def main():
               const kinds = {"an event's ring": mk('ev sel', 'fill="var(--c-lab)"'), "a journal mark's ring": mk('ev jmark sel', 'fill="var(--c-journal)"'),
                 "a journal mark's ring on Labs' charts, focused": mk('jmark', 'tabindex="0" fill="var(--c-journal)"'), "a cycle mark's ring": mk('ev cymark sel', 'fill="var(--c-cycle)"'),
                 "a mood's ring": `<svg width="20" height="20"><g class="ev jmood sel"><rect ${r} fill="transparent"/></g></svg>`,
-                "a medication's span": mk('medbar ev', 'fill="var(--muted)" fill-opacity=".55"'), "a medication's span's ring": mk('medbar ev sel', 'fill="var(--muted)"'),
-                "its open end": mk('medopen', 'fill="var(--muted)" fill-opacity=".6"'), "a dose change's line": mk('medchange', '', 'line', ln), "a stop's line": mk('medstop', '', 'line', ln),
+                "a medication's span": mk('medbar ev alt'), "a medication's span's ring": mk('medbar ev sel'),
+                "its open end": mk('medopen'), "a dose change's line": mk('medchange', '', 'line', ln), "a stop's line": mk('medstop', '', 'line', ln),
                 "a fill's supply line": mk('medsupply', '', 'line', ln), "a pharmacy fill": mk('medfill ev'), "a pharmacy fill, chosen": mk('medfill ev sel'),
                 "a dose taken": mk('dosemark taken'), "a dose taken late": mk('dosemark late'), "a dose skipped's ring": mk('dosemark skipped'),
                 "a body map region's outline, focused": mk('jreg', 'tabindex="0"', 'path', 'd="M2,2h16v16h-16z"'), "a body map region's outline, picked": mk('jreg on', '', 'path', 'd="M2,2h16v16h-16z"'),

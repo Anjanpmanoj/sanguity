@@ -1981,6 +1981,9 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
 @media (max-width:600px){main.acct.share{padding:var(--sp-3) var(--sp-4)}.acct .share-form .row label{flex:1 1 140px}}
 /* the medication timeline (#50, meds.js): spans, dose changes, stops and pharmacy fills */
 svg text.medname{fill:var(--ink2);font-size:var(--fs-1)}
+.medbar{fill:var(--muted)}   /* (#1289) drawn by chartkit.js ckLane, its shades here, never an attribute: 3:1 or more on the card */
+.medbar.alt,.medopen{fill-opacity:.75}   /* every other listing, a new shade at each (as .ck-span-bar.alt); the arrow where no end is given */
+.medopen{fill:var(--muted)}
 .medbar.ev:hover,.medbar.ev.sel{stroke:var(--mark-sel);stroke-width:2}
 .medchange{stroke:var(--ink2);stroke-width:1.5}   /* data in a secondary ink, as .medstop and .medfill: --ink is the accent's colour (controls) */
 .medstop{stroke:var(--ink2);stroke-width:2;stroke-linecap:round}
@@ -2032,6 +2035,7 @@ svg.ck-span,svg.ck-span svg{display:block;width:100%;height:28px;overflow:visibl
 .med-past>summary>.hint{display:block;margin-top:2px}   /* its one line, seen while it's closed (#1287) */
 .med-past[open]>summary{margin-bottom:var(--sp-2)}
 .med-lane{display:block;width:100%}
+.med-lane text.medname{paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}   /* (#1289) a name over its bars (600 px and less): the milestones' and gridlines' lines stop at its letters */
 /* (#1287) the tab laid out as the Overview is (.ov-grid): the headline in the page header, then two columns where
    there's room, what's listed (Current, Past, the lane) on the left and Today, the schedules and Hidden on the right; in
    one column Today first. Its lists are lighter than Key labs, so two columns hold down to 960 px; the side gets 2/5 of
@@ -2073,6 +2077,7 @@ svg.ck-span,svg.ck-span svg{display:block;width:100%;height:28px;overflow:visibl
    the Overview's today's doses */
 .dosemark{fill:var(--ink2);stroke:var(--surface);stroke-width:1}   /* data in a secondary ink, not the accent's (controls) */
 .dosemark.skipped{fill:var(--surface);stroke:var(--ink2);stroke-width:1.3}
+.dosehalo{fill:var(--surface)}   /* (#1289) under each mark on a bar (chartkit.js ckLane), within the bar's height so the bar reads whole: the bar's own 3:1 with the card around the mark, light or dark */
 .doseicon{flex:none;vertical-align:-1px}
 .doselist{list-style:none;margin:var(--sp-2) 0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
 .dose-item{display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--sp-2);border-bottom:1px solid var(--grid);padding:var(--sp-1) 0}
@@ -2622,7 +2627,7 @@ th>.cell-btn{font-weight:inherit;white-space:nowrap}
    rings, medications' and doses' marks on the system's background too (#1038), not the heatmap's .hm-mark on its cells */
 @media (forced-colors:active){ #view-health{--ink:CanvasText;--ink2:CanvasText;--muted:CanvasText}
   :is(.ev,.jmark):is(:hover,.sel),.jmark:focus-visible,:is(.medbar,.medfill).ev:is(:hover,.sel),.medchange,.medstop,.medsupply,.dosemark.skipped{stroke:CanvasText}
-  .medbar,.medopen,.medfill,.medfill.ev:is(:hover,.sel),.dosemark{fill:CanvasText} }
+  .medbar,.medopen,.medfill,.medfill.ev:is(:hover,.sel),.dosemark{fill:CanvasText} .dosehalo,.dosemark.skipped{fill:Canvas} .med-lane text.medname{stroke:Canvas} }   /* (#1289: ○ hollow, each mark ringed off its bar) */
 
 /* ---- menstrual cycle tracking, opt-in (#183, cycle.js and sources-cycle.js): its own colour (--c-cycle in
    tokens.css), the lane's and charts' marks (their shapes: util.js KIND_SHAPE), and the Sources card's lists */

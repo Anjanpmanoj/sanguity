@@ -6,8 +6,10 @@
      #162), a ledger row each as the Overview's (#1288). A row opens its drawer (meds.js openMedication: its history,
      schedule and log). A fill that came as a pharmacy claim too links to the claims on Costs, that drug's.
    - Past: the rest, in the same rows, closed until it's opened, then as it was left.
-   - The medications over the records bar's period: a row each, drawn as the Timeline's Medications lane is (meds.js
-     medRow: the listings, where they stopped, the fills, the doses logged), each mark opening what it is.
+   - Over time: the medications over a period of its own (#1289: 6 months to all, or since the first milestone), its
+     finding in a sentence and the milestones named over it, a row each, drawn as the Timeline's Medications lane is
+     (meds.js medRow, chartkit.js ckLane: the listings, where they stopped, the fills, the doses logged), each mark
+     opening what it is.
    It says what the records list, never whether a medication or a dose is right. Hideable like any tab (Settings →
    Tabs): Add → Log a dose then goes to the Overview's doses (app.js logDose).
    Plain script, loaded in order by index.html after medlog.js; all files share one global scope. */
@@ -98,12 +100,20 @@ function medStrip(m, b) {
 }
 
 let medPastOpen = false;   // Past as it was left, kept while the tab is drawn again (a dose logged, the window resized)
-/* the lane's window: the period's; where that ends at the records' last day (a preset or a milestone) and a dose was
-   logged after it, on to that dose, so one logged today shows */
-function medWindow() {
-  const [a, b] = periodWindow([Math.min(...MEDS.map(medFrom)), Math.max(...MEDS.map(medTo))]);
-  const last = DOSES.length ? DOSES.at(-1).ts : 0, toEnd = state.preset in PRESET_DAYS || !!msOf(state.preset);
-  return [a, toEnd && last > b ? last + DAY / 2 : b];
+/* (#1289) the lane's own period, as the Overview's featured trend has (overview.js ovFeatured): 6 months to all the
+   records, or since the first milestone, to today; on to the last dose logged where that's later, so one logged today
+   shows. Kept while the tab is drawn again. -> {spans: the choices, [key, words, days], a, b, from, said: the period in
+   words}; from where its sentence counts from: a, but the milestone's day where the drawing starts two weeks before it */
+let medLaneSpan = "2y";
+function medLaneWindow() {
+  const pm = primaryMs(), last = DOSES.length ? DOSES.at(-1).ts + DAY / 2 : 0, end = Math.max(Date.now(), last);
+  const spans = [["6m", "6 months", 182], ["1y", "1 year", 365], ["2y", "2 years", 730], ["all", "All", null],
+    ...(pm && dayTs(pm.date) < end ? [["ms", "Since " + lcLabel(pm.label), null]] : [])];   // none for one still to come
+  if (!spans.some(([k]) => k === medLaneSpan)) medLaneSpan = "2y";
+  const [k, , days] = spans.find(([k]) => k === medLaneSpan);
+  if (k === "all") { const a = Math.min(...MEDS.map(medFrom)); return {spans, a, b: Math.max(end, ...MEDS.map(medTo)), from: a, said: "in all the records"}; }
+  if (k === "ms") return {spans, a: dayTs(pm.date) - 14 * DAY, b: end, from: dayTs(pm.date), said: "since " + lcLabel(pm.label)};
+  return {spans, a: end - days * DAY, b: end, from: end - days * DAY, said: "over the last " + (days === 365 ? "year" : spans.find(s => s[0] === k)[1])};
 }
 /* ---- the tab's headline, in the page header (app.js tabHead, #1270, #1287), built as the Overview's (ovHeadline): how
    many medications are listed as current and since when the newest has been, in one sentence; under it the last
@@ -166,16 +176,21 @@ function renderMedications() {
           : [`pharmacy fills, ${fmtD(m.fills[0].ts)} – ${fmtD(medLastFill(m).ts)}`],
         r: [listed ? `Last listed as ${listed} · ` : "", ...(k ? [`${k} pharmacy fill${k === 1 ? "" : "s"}`, el("span", {class: "vh", text: `, the last ${fmtD(medLastFill(m).ts)}`})] : ["no pharmacy fill"])]};
     })) : null;
-  // the medications over the period (All: from the first listing or fill to the last), as the Timeline's lane
-  const [a, b] = medWindow(), when = periodLabel("all the records");
-  const rows = medsShown(a, b, "");
-  const svg = el("svg:svg", {class: "med-lane", role: "img", "aria-label": `The medications from ${fmtD(a)} to ${fmtD(b)}, a row each: the same as listed under Current and Past.`});
-  // its heading the period ("The last 30 days", "Since diagnosis (Apr 14, 2025)", "2024"); its ⓘ named for what it's about (#447)
-  const lane = el("div", {class: "card ov-card", id: "medLane"}, medCardHd(when[0].toUpperCase() + when.slice(1),
-      rows.length ? aboutWords({title: "the medications lane"}, "A bar for each listing, a new shade where the dose changed; a line across its end where the records say it stopped, an arrow where they give no end; a small triangle under it for each pharmacy fill.",
-        "Doses logged: ● taken, ◆ taken late, ○ skipped.") : null),
-    rows.length ? [el("p", {class: "hint", text: "Point at a mark for what it is; click it to open it."}), svg]
-      : el("p", {class: "hint", text: "No medications in this period."}));
+  // (#1289) the medications over the lane's own period, as the Overview's featured trend is laid out: its finding in a
+  // sentence from the records ("4 medications listed over the last 2 years; 1 dose change"), its period's buttons, the
+  // milestones named over it; its ⓘ named for what it's about (#447)
+  const {spans, a, b, from, said} = medLaneWindow(), rows = medsShown(a, b, ""), counted = medsShown(from, b, "");
+  const changes = counted.reduce((n, m) => n + m.changes.filter(c => dayTs(c.t) >= from && dayTs(c.t) <= b).length, 0);
+  const find = counted.length ? `${counted.length} medication${counted.length === 1 ? "" : "s"} listed ${said}; ${changes ? changes : "no"} dose change${changes === 1 ? "" : "s"}` : `No medication listed ${said}`;
+  const svg = el("svg:svg", {class: "med-lane", role: "img", "aria-label": `${find}, from ${fmtD(a)} to ${fmtD(b)}, a row each: the same as listed under Current and Past.`});
+  const seg = el("div", {class: "seg ov-feat-span", role: "group", "aria-label": "Period shown"}, ...spans.map(([k, t]) =>
+    el("button", {type: "button", "aria-pressed": String(k === medLaneSpan), onclick: () => {
+      medLaneSpan = k; renderMedications(); $("#medLane .ov-feat-span [aria-pressed=true]")?.focus(); }}, t)));
+  const lane = el("div", {class: "card ov-card", id: "medLane"}, medCardHd("Over time",
+      rows.length ? aboutWords({title: "the medications lane"}, "A bar for each listing, a new shade where the dose changed; a line across its end where the records say it stopped, an arrow where they give no end; a small triangle under it for each pharmacy fill, a line under that for its days' supply.",
+        "Doses logged: ● taken, ◆ taken late, ○ skipped; a longer mark of one of them for several of that kind in a row, too close together to draw apart. Point at a mark for what it is and how many; click it to open it.") : null),
+    el("p", {class: "hint", text: "A row a medication: listings, fills and doses logged."}),
+    el("p", {class: "ov-feat-find", text: find + "."}), el("div", {class: "ov-feat-bar"}, seg), rows.length ? svg : null);
   const side = (cls, ...kids) => (kids = present(...kids)).length ? el("div", {class: "med-side " + cls}, ...kids) : null;
   box.replaceChildren(el("div", {class: "med-grid", id: "medGrid"}, ...present(side("med-side-top", today),
       el("div", {class: "med-main"}, ...present(now, before, lane)), side("med-side-rec", cur.length ? medSchedCard(cur) : null, medHiddenCard()))),   // Hidden (medmine.js, #1093)
@@ -184,25 +199,31 @@ function renderMedications() {
 }
 
 /* a row per medication, from a to b, on the kit's time axis (chartkit.js, #300), its rows and axis growing with larger
-   text (#633): the names in a column of their own as wide as they need, a third of the lane at most (a quarter on a
-   wide screen), each whole, broken into lines that fit it; or, where a word of one doesn't fit it (larger text on a
-   phone), each over its row's bars, broken to the lane's width (#643: cut to "Acyclo…") */
+   text (#633): the names in a column of their own as wide as they need, a quarter of the lane at most, each whole,
+   broken into lines that fit it; or each over its row's bars, broken to the lane's width: on a screen 600 px wide or
+   less (#1289: there a column took a third of the lane, the names in two lines), or where a word of one doesn't fit
+   the column (larger text, #643: cut to "Acyclo…"). The milestones named over it (ckFlagNames), a faint line down
+   from each; the rows drawn by the kit's lane (meds.js medRow, chartkit.js ckLane) */
 function drawMedLane(svg, rows, a, b) {
-  const w = Math.max(280, Math.round(svg.getBoundingClientRect().width) || 600), k = ckK(), R = w - 8, top = 4;
-  const col = Math.min(Math.max(...rows.map(m => labelW(m.name, "medname"))) + 12, w * (w < 600 ? .34 : .25)), over = !rows.every(m => medLines(m.name, col - 8)), L = over ? 8 : col;
+  const w = Math.max(280, Math.round(svg.getBoundingClientRect().width) || 600), k = ckK(), R = w - 8;
+  const col = Math.min(Math.max(...rows.map(m => labelW(m.name, "medname"))) + 12, w * .25);
+  const over = matchMedia("(max-width: 600px)").matches || !rows.every(m => medLines(m.name, col - 8)), L = over ? 8 : col;
   const lay = rows.map(m => {
     const lines = medLines(m.name, over ? R - L : L - 8) || [ckFit(m.name, "medname", R - L)];
     return {m, lines, h: over ? medOverH(lines.length, k) : Math.max(24, lines.length * MED_LH + 8) * k};
   });
-  const plotB = top + lay.reduce((s, r) => s + r.h, 0), x = ckScale(a, b, L, R), tk = ckTimeTicks(a, b, x, w), g = [];
+  const x = ckScale(a, b, L, R), g = [], ms = MILESTONES.map(m => [dayTs(m.date), m.label]).filter(([t]) => t >= a && t <= b);
+  const top = ms.length ? ckFlagNames(g, ms.map(([t, n]) => ({x: x(t), text: n, title: `${n} · ${fmtD(t)}`})), L, R, 0) + 2 * k : 4;
+  const plotB = top + lay.reduce((s, r) => s + r.h, 0), tk = ckTimeTicks(a, b, x, w);
   svg.setAttribute("viewBox", `0 0 ${w} ${plotB + ckAxisH(tk.rows)}`); svg.setAttribute("height", plotB + ckAxisH(tk.rows));
   for (const t of tk.ticks) g.push(el("svg:line", {class: "gridline", x1: x(t.t), x2: x(t.t), y1: top, y2: plotB}));
+  for (const [t] of ms) g.push(el("svg:line", {class: "msmark faint", x1: x(t), x2: x(t), y1: top - 2 * k, y2: plotB}));
   ckAxis(g, tk, L, R, plotB, plotB + 16);
   let y0 = top;
   for (const {m, lines, h} of lay) {
     const y = over ? y0 + h - 7 : y0 + h / 2, wide = Math.max(...lines.map(l => labelW(l, "medname")));
     g.push(medName(m, lines, over ? Math.max(L, Math.min(x(medFrom(m)), R - wide)) : 0, over ? y0 + 11 * k : y + 4 * k - (lines.length - 1) * MED_LH * k / 2, k));
-    medRow(g, m, x, y, L, R, CAT_OF.med.color, {selectable: true});
+    medRow(g, m, x, y, L, R, {selectable: true});
     y0 += h;
   }
   svg.replaceChildren(...g);

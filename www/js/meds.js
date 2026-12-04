@@ -11,7 +11,7 @@
    medication's drawer by owners and editors for a current medication; those with Remind me on listed by the calendar
    feed (Sharing → Calendar feed) as repeating events; the drawer says when one has ended.
    The medication log (#235, medlog.js) adds its doses to the drawer (medLogSection) and as marks on each span in the
-   Timeline's lane (medDoseMarks).
+   Timeline's lane (medLaneDoses).
    Plain script, loaded in order by index.html after journal.js; all files share one global scope. */
 "use strict";
 let MEDS = [];   // the medications
@@ -45,27 +45,17 @@ const medSpanSays = s => [s.title, s.dose].filter(Boolean).join(" · ");
 
 /* ---------------------------------------------------------------- one row per medication, drawn by kind of mark */
 const MED_ROW = 18;
-function medRow(g, m, x, y, L, R, color, opts = {}) {
-  const sel = opts.selectable && medShown() === m;
-  m.spans.forEach((s, n) => {
-    const x1 = x(s.ts), x2 = x(medEnd(s));
-    if (x2 < L || x1 > R) return;
-    const a = Math.max(L, x1), b = Math.min(R, Math.max(x2, x1 + 3));
-    const changed = n > 0 && m.changes.some(c => c.t === s.from);
-    const attrs = {class: "medbar" + (opts.selectable ? " ev" : "") + (sel ? " sel" : ""), x: a, y: y - 4, width: Math.max(3, b - a), height: 8, rx: 2,
-      fill: color, "fill-opacity": n % 2 ? .55 : .85, "data-med": m.i, "data-span": n};
-    g.push(el("svg:rect", attrs));
-    if (changed && x1 >= L && x1 <= R) g.push(el("svg:line", {class: "medchange", x1, x2: x1, y1: y - 7, y2: y + 7, "pointer-events": "none"}));
-    if (s.stopped && x2 >= L && x2 <= R) g.push(el("svg:line", {class: "medstop", x1: b, x2: b, y1: y - 6, y2: y + 6, "pointer-events": "none"}));
-    if (s.open && x2 <= R + 1) g.push(el("svg:path", {class: "medopen", d: `M${b + 1},${y - 4}L${b + 6},${y}L${b + 1},${y + 4}Z`, fill: color, "fill-opacity": .6, "pointer-events": "none"}));
-  });
-  if (opts.selectable) medDoseMarks(g, m, x, y, L, R);   // doses logged, on the span (medlog.js, #235)
-  for (const f of m.fills) {
-    const fx = x(f.ts); if (fx < L - 2 || fx > R + 2) continue;
-    if (f.supply) { const fe = Math.min(R, x(f.ts + f.supply * DAY)); if (fe > fx + 1) g.push(el("svg:line", {class: "medsupply", x1: Math.max(L, fx), x2: fe, y1: y + 7, y2: y + 7, "pointer-events": "none"})); }
-    g.push(el("svg:path", {class: "medfill" + (opts.selectable ? " ev" : "") + (state.selEv === f.id ? " sel" : ""), d: `M${fx},${y + 3}L${fx + 3.5},${y + 9}L${fx - 3.5},${y + 9}Z`,
-      "data-id": opts.selectable ? f.id : null, "data-med": m.i, "data-fill": f.id}));
-  }
+/* (#1289) drawn by the chart kit's lane (chartkit.js ckLane), as the Medications tab's card, the Timeline's lane and Labs'
+   layer all draw it: its shades, ticks and marks from app.css's classes, never a fill here. selectable: its marks open
+   what they are (the Medications tab, the Timeline), its doses logged on its spans (medlog.js, #235) */
+function medRow(g, m, x, y, L, R, opts = {}) {
+  const st = (opts.selectable ? "ev" : "") + (opts.selectable && medShown() === m ? " sel" : "");
+  ckLane(g, [{y,
+    spans: m.spans.map((s, n) => ({ts: s.ts, te: medEnd(s), alt: n % 2 === 1, change: n > 0 && m.changes.some(c => c.t === s.from), stop: s.stopped, open: s.open,
+      cls: st, attrs: {"data-med": m.i, "data-span": n}})),
+    doses: opts.selectable ? medLaneDoses(m) : [],
+    fills: m.fills.map(f => ({ts: f.ts, te: f.supply ? f.ts + f.supply * DAY : null, cls: (opts.selectable ? "ev" : "") + (state.selEv === f.id ? " sel" : ""),
+      attrs: {"data-id": opts.selectable ? f.id : null, "data-med": m.i, "data-fill": f.id}}))}], x, {L, R});
 }
 /* a medication's name whole (#643: cut to "Acyclo…" with larger text, its title no help on a touch screen): broken
    into lines no wider than room, each word whole; null where a word is wider than room. Drawn as one label, a line
@@ -104,7 +94,7 @@ TL_LANES.med = {
     for (const {m, lines, h: rh} of rows) {
       const y = over ? y0 + rh - 7 : y0 + rh / 2, wide = Math.max(...lines.map(l => labelW(l, "medname")));
       g.push(medName(m, lines, over ? Math.max(L, Math.min(x(medFrom(m)), R - wide)) : 8, over ? y0 + 11 * k : y + 4 * k - (lines.length - 1) * MED_LH * k / 2, k));
-      medRow(g, m, x, y, L, R, c.color, {selectable: true});
+      medRow(g, m, x, y, L, R, {selectable: true});
       y0 += rh;
     }
   },
@@ -112,7 +102,7 @@ TL_LANES.med = {
 function medTip(m, ds, ev) {
   if (!m) return hideTip();
   if (ds.fill) { const e = byId.get(+ds.fill); if (e) return showEvTip(e, ev); }
-  if (ds.dose != null) return doseTip(m, +ds.dose, ev);   // a dose logged (medlog.js, #235)
+  if (ds.dose != null) return doseTip(m, +ds.dose, ev, ds.doses ? ds.doses.split(",").map(Number) : null);   // a dose logged (medlog.js, #235), or a run of them (#1289)
   const s = m.spans[+ds.span]; if (!s) return hideTip();
   showTip([el("div", {class: "v", text: m.name}),
     el("div", {class: "s"}, el("span", {class: "k", style: {background: CAT_OF.med.color}}), medSpanWhen(s)),
@@ -146,7 +136,7 @@ CHART_LAYERS.push({
       g.push(medName(m, lines, Math.max(L + 2, Math.min(x(medFrom(m)), R - wide)), y - 8 - (lines.length - 1) * MED_LH * k, k));
       y0 += h;
       const before = g.length;
-      medRow(g, m, x, y, L, R, CAT_OF.med.color);
+      medRow(g, m, x, y, L, R);
       for (const node of g.slice(before)) if (node.dataset?.med != null) {
         node.addEventListener("pointermove", ev => { ev.stopPropagation(); medTip(m, node.dataset, ev); });
         node.addEventListener("pointerleave", hideTip);

@@ -24,7 +24,8 @@
    - ckPos, ckPosSpan, ckPosTicks, CK_SERIES, ckSeriesKey, ckDumbbell: labs compared on one scale, each result's place
      in its own range, and a lab's medians before and after a date (#297, compare.js); ckPosStrip, that place as a
      strip in a lab's ledger row (#1268); ckSpanStrip, a medication's listings, fills and doses logged as a strip in
-     its ledger row (#1288);
+     its ledger row (#1288); ckLane, ckDoseRuns, ckDose: medications a row each, their listings, fills and doses logged, on a time
+     axis (#1289: the Medications tab's card, the Timeline's lane, Labs' layer);
    - ckHour, ckHourTicks, ckSpread: a day's hours as an axis, and a value's spread at each point, its median and
      percentile bands (#303, the glucose card's 24-hour profile, health.js).
    CHART_LAYERS (trends.js) and TL_LANES (timeline.js) stay the plug-ins of Labs' event track and the Timeline.
@@ -771,6 +772,77 @@ function ckSpanStrip(a, b, {spans = [], fills = [], doses = [], label = ""} = {}
   for (const d of doses) if (d.ts >= a && d.ts <= b) { const sk = d.status === "skipped";
     g.push(el("svg:rect", {class: "ck-span-dose" + (sk ? " skipped" : ""), x: pc(x(d.ts)), y: sk ? 5 : 2, width: 1.5, height: sk ? 4 : 7})); }
   return el("svg:svg", {class: "ck-span", ...(label ? {role: "img", "aria-label": label} : {"aria-hidden": "true"})}, ...g);
+}
+/* ---- a lane of spans (#1289): a row a medication, on the Medications tab's card, the Timeline's Medications lane and
+   Labs' Medications layer, drawn the same in all three. rows [{y, spans: [{ts, te, alt, change, stop, open, cls, attrs}],
+   fills: [{ts, te, cls, attrs}], doses: [{ts, status, id, attrs}]}] on the time scale x, from L to R: each span a bar
+   (.medbar; .alt every other listing, a new shade at each), a tick across its start where the dose changed (change), a
+   cap at its end where the records say it stopped (stop), an arrow past it where they give no end (open); each fill a
+   small triangle under the bar, its days' supply a line under that to te; each dose logged a mark on the bar (ckDose:
+   ● taken, ◆ taken late, ○ skipped) in a halo of the card's colour within the bar's height, so each shape reads on
+   either shade, light or dark (the halo is the bar's own contrast with the card, 3:1 or more); doses of one kind in a
+   row closer than a mark's width one longer mark of that kind (ckDoseRuns), so a mark never stands for another kind.
+   Colours from app.css's classes only, never an attribute; cls a mark's state ("ev", "sel"), attrs its data (what it opens) */
+function ckLane(g, rows, x, {L, R}) {
+  for (const {y, spans = [], fills = [], doses = []} of rows) {
+    for (const s of spans) {
+      const x1 = x(s.ts), x2 = x(s.te);
+      if (x2 < L || x1 > R) continue;
+      const a = Math.max(L, x1), b = Math.min(R, Math.max(x2, x1 + 3));
+      g.push(el("svg:rect", {class: "medbar" + (s.alt ? " alt" : "") + (s.cls ? " " + s.cls : ""), x: a, y: y - 4, width: Math.max(3, b - a), height: 8, rx: 2, ...s.attrs}));
+      if (s.change && x1 >= L && x1 <= R) g.push(el("svg:line", {class: "medchange", x1, x2: x1, y1: y - 7, y2: y + 7, "pointer-events": "none"}));
+      if (s.stop && x2 >= L && x2 <= R) g.push(el("svg:line", {class: "medstop", x1: b, x2: b, y1: y - 6, y2: y + 6, "pointer-events": "none"}));
+      if (s.open && x2 <= R + 1) g.push(el("svg:path", {class: "medopen", d: `M${b + 1},${y - 4}L${b + 6},${y}L${b + 1},${y + 4}Z`, "pointer-events": "none"}));
+    }
+    // the taken first, then the taken late and the skipped over them; each kind's halos before its marks, so none covers
+    // a mark beside it. The halo stays within the bar's height, so the bar reads whole past each mark
+    const ds = ckDoseRuns(doses.filter(d => x(d.ts) >= L - 3 && x(d.ts) <= R + 3), x);
+    for (const set of [ds.filter(d => d.status === "taken"), ds.filter(d => d.status !== "taken")]) {
+      for (const d of set) g.push(ckDose("taken", d.x, y, {r: 3.7, w: d.w, cls: "dosehalo", attrs: {"pointer-events": "none"}}));
+      for (const d of set) g.push(ckDose(d.status, d.x, y, {r: d.status === "late" ? 2.4 : 2.9, w: d.w, attrs: d.attrs}));
+    }
+    for (const f of fills) {
+      const fx = x(f.ts); if (fx < L - 2 || fx > R + 2) continue;
+      if (f.te) { const fe = Math.min(R, x(f.te)); if (fe > fx + 1) g.push(el("svg:line", {class: "medsupply", x1: Math.max(L, fx), x2: fe, y1: y + 7, y2: y + 7, "pointer-events": "none"})); }
+      g.push(el("svg:path", {class: "medfill" + (f.cls ? " " + f.cls : ""), d: `M${fx},${y + 3}L${fx + 3.5},${y + 9}L${fx - 3.5},${y + 9}Z`, ...f.attrs}));
+    }
+  }
+}
+/* doses (in time order) closer than a mark's width (two a day over a month on a year's lane), whose ●, ◆ and ○ would run
+   into one band where none could be told apart (#1289): those of one kind in a row, none of another between them, one
+   mark for the run, as long as the run (6 px at least, so it never reads as one dose: a longer ●, ◆ or ○), its attrs
+   the first's, with data-doses all of theirs (d.id), for its tooltip to say how many. A dose of another kind starts a
+   run of its own, so a mark only ever stands for doses of its own kind. The taken late and skipped are never under
+   another mark: where two of different kinds are closer than a halo's width, they're moved apart to it, as little as
+   that takes and never past the last of them (a few days on a long lane; the tooltip says each one's day); the taken
+   are drawn under them (ckLane), each run cut by their halos. -> [{x, w, n, status, attrs}], x the run's start, w its length (0: a dose alone, its own mark) */
+const CK_DOSE_GAP = 11;
+function ckDoseRuns(doses, x) {
+  const runs = [];
+  for (const d of doses) {
+    const dx = x(d.ts), run = runs.at(-1);
+    if (run && run.status === d.status && dx - run.x2 < CK_DOSE_GAP) { run.ds.push(d); run.x2 = dx; }
+    else runs.push({status: d.status, x1: dx, x2: dx, ds: [d]});
+  }
+  const out = runs.map(({status, x1, x2, ds}) => {
+    const w = ds.length > 1 ? Math.max(6, x2 - x1) : 0;
+    return {x: ds.length > 1 ? (x1 + x2 - w) / 2 : x1, w, n: ds.length, status, attrs: ds.length > 1 ? {...ds[0].attrs, "data-doses": ds.map(d => d.id).join(",")} : ds[0].attrs};
+  });
+  // the taken late and skipped a halo's width apart (8.5 px): on to the right of the one before, then back from where the
+  // last of them is, so none is drawn past the last dose logged
+  const ex = out.filter(r => r.status !== "taken");
+  let end = -Infinity, bound = ex.length ? ex.at(-1).x + ex.at(-1).w : 0;
+  for (const r of ex) { r.x = Math.max(r.x, end + 8.5); end = r.x + r.w; }
+  for (const r of ex.reverse()) { r.x = Math.min(r.x, bound - r.w); bound = r.x - 8.5; }
+  return out;
+}
+/* a dose's mark (#235, medlog.js): ● taken, ◆ taken late, ○ skipped, r its radius; told apart by shape, never by colour
+   alone. w (#1289, ckDoseRuns): a run of doses of that kind, the mark drawn out w px to the right (a capsule, or a
+   diamond with flat sides). cls "dosehalo": a capsule a little larger, under the mark, in the card's colour (ckLane) */
+function ckDose(status, x, y, {r = 3, w = 0, cls = "dosemark " + status, attrs = {}} = {}) {
+  if (status === "late") { const k = r * 1.3; return el("svg:path", {d: `M${x - k},${y}L${x},${y - k}${w ? `L${x + w},${y - k}` : ""}L${x + w + k},${y}${w ? `L${x + w},${y + k}` : ""}L${x},${y + k}Z`, class: cls, ...attrs}); }
+  if (w) return el("svg:rect", {x: x - r, y: y - r, width: w + 2 * r, height: 2 * r, rx: r, class: cls, ...attrs});
+  return el("svg:circle", {cx: x, cy: y, r, class: cls, ...attrs});
 }
 /* the axis's ends for places ps: the range, 0 to 100, always in it; a far value widens it to -100 or 300 at most (one
    past that is drawn at the edge, its mark saying which way), with room at either end */
