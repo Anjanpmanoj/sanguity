@@ -1989,15 +1989,45 @@ svg text.medname{fill:var(--ink2);font-size:var(--fs-1)}
 .medfill.ev:hover,.medfill.ev.sel{stroke:var(--mark-sel);stroke-width:2}   /* its own fill kept, the outline only (#1266) */
 .medchanges{margin:0;padding-left:var(--sp-4)}
 .medchanges li{margin:2px 0}
-/* the Medications tab (#275, medications.js): a row per medication in columns under a header, each fact named for a
-   screen reader; on a phone a row wraps, the names shown */
+/* the Medications tab (#275, medications.js). Current and Past as the Overview's ledger rows (#1288, .ov-row): the last
+   fill's date badge, the name with its words and when under it, the strip of its six months (ckSpanStrip, at a
+   sparkline's 120 px, as Key labs' column) and its schedule; in columns under a header where the card has the room
+   (by the card's own width: beside Today at 1100 px it's about 500 px), else stacked beside the badge, the strip the
+   column's width. Each fact's name for a screen reader (.med-k) */
+.card:has(>.med-rows){container-type:inline-size}
 .med-rows{list-style:none;margin:0 0 var(--sp-2);padding:0}
-.med-row{display:grid;grid-template-columns:minmax(0,1.5fr);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--sp-3);align-items:start;
-  padding:var(--sp-2) var(--sp-1);border-bottom:1px solid var(--grid);font-size:var(--fs-2)}
-.med-hd{color:var(--muted);font-weight:var(--fw-semibold);border-color:var(--axis);padding-block:var(--sp-1)}
-.med-rows>li,.med-past>summary{cursor:pointer}
-.med-rows>li:hover{background:var(--hover)}
+.med-rows>li{cursor:pointer}
+.med-past>summary{cursor:pointer}
 .med-k{position:absolute;clip-path:inset(50%)}
+.med-cols,.med-rows>.med-row{display:grid;grid-template-columns:52px minmax(0,1fr) 120px minmax(7em,.6fr);column-gap:var(--sp-3);
+  grid-template-areas:"date n strip sched" "date s strip sched" "date r strip sched" "date c strip sched"}
+.med-rows>.med-row{row-gap:2px;align-items:start}
+.med-cols{font-size:var(--fs-1);color:var(--muted);padding:0 var(--sp-1) var(--sp-1);border-bottom:1px solid var(--axis)}
+.med-cols>:nth-child(1){grid-area:date;text-align:center}.med-cols>:nth-child(2){grid-area:n}.med-cols>:nth-child(3){grid-area:strip}.med-cols>:nth-child(4){grid-area:sched}
+.med-row>.up-date{grid-area:date;display:grid;justify-items:center;align-content:center;line-height:1.1;min-height:44px;padding:var(--sp-1) 0;border-radius:var(--r-md);background:var(--hover)}
+.med-row>.up-date b{font-size:var(--fs-5);font-weight:var(--fw-bold)}
+.med-row>.up-date small{font-size:var(--fs-1);color:var(--muted);font-weight:var(--fw-medium);text-align:center}
+.med-row>.n{grid-area:n;text-align:left;justify-self:start}
+.med-row>.s{grid-area:s}
+.med-rows>.med-row>.r{grid-area:r;margin:0}
+.med-row>.med-costs{grid-area:c;justify-self:start;font-size:var(--fs-2)}
+.med-row>svg.ck-span{grid-area:strip;align-self:center}
+.med-row>.med-sched{grid-area:sched;font-size:var(--fs-2);color:var(--ink2)}
+.med-rows>.med-row:last-child{border-bottom:0}
+.med-cols.past,.med-rows.past>.med-row{grid-template-columns:52px minmax(0,1fr) 120px;grid-template-areas:"date n strip" "date s strip" "date r strip"}   /* Past: no schedule */
+svg.ck-span,svg.ck-span svg{display:block;width:100%;height:28px;overflow:visible}   /* (its marks drawn at 0, 0 of an inner svg, ckSpanStrip) */
+.ck-span-track{fill:var(--grid)}
+.ck-span-bar{fill:var(--muted);stroke:var(--surface);stroke-width:1}   /* (a gap where two listings meet) */
+.ck-span-bar.alt{fill-opacity:.75}   /* every other listing, a new shade at each: at .75 still 3:1 on the card, light or dark */
+.ck-span-fill{fill:var(--ink2);stroke:var(--surface);stroke-width:.75}
+.ck-span-dose{fill:var(--ink2)}
+.ck-span-dose.skipped{fill:var(--muted)}   /* (with the label's count: shorter, not by its colour alone) */
+@media (forced-colors:active){ .ck-span-bar,.ck-span-fill,.ck-span-dose{fill:CanvasText} .ck-span-bar{stroke:Canvas} }
+@container (width < 470px){
+  .med-cols{display:none}
+  .med-rows>.med-row,.med-rows.past>.med-row{grid-template-columns:52px minmax(0,1fr);grid-template-areas:"date n" "date s" "date r" "date c" "date strip" "date sched"}
+  .med-row>svg.ck-span{margin-top:var(--sp-1)}
+}
 .med-past>summary>h2{display:inline;font-size:var(--fs-4)}
 .med-past>summary>.hint{display:block;margin-top:2px}   /* its one line, seen while it's closed (#1287) */
 .med-past[open]>summary{margin-bottom:var(--sp-2)}
@@ -2026,8 +2056,6 @@ svg text.medname{fill:var(--ink2);font-size:var(--fs-1)}
 .med-scheds{list-style:none;margin:var(--sp-2) 0 0;padding:0}
 .med-scheds>li:last-child{border-bottom:0}
 .med-scheds .cell-btn{text-align:left}
-@media (max-width:600px){ .med-row{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3)} .med-hd{display:none} .med-row>.cell-btn{flex:1 1 100%;font-weight:var(--fw-semibold)}
-  .med-k{position:static;clip-path:none;color:var(--ink2)} }
 /* ---- a medication's schedule and its reminders (#1094, #162, meds.js) */
 .mr-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
 .mr-item{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);border:1px solid var(--grid);border-radius:var(--r-md);padding:var(--sp-1) var(--sp-3)}

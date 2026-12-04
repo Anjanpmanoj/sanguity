@@ -23,7 +23,8 @@
      period a window on them (#295, charts.js stripDraw), its dates' row as tall as the text (#641);
    - ckPos, ckPosSpan, ckPosTicks, CK_SERIES, ckSeriesKey, ckDumbbell: labs compared on one scale, each result's place
      in its own range, and a lab's medians before and after a date (#297, compare.js); ckPosStrip, that place as a
-     strip in a lab's ledger row (#1268);
+     strip in a lab's ledger row (#1268); ckSpanStrip, a medication's listings, fills and doses logged as a strip in
+     its ledger row (#1288);
    - ckHour, ckHourTicks, ckSpread: a day's hours as an axis, and a value's spread at each point, its median and
      percentile bands (#303, the glucose card's 24-hour profile, health.js).
    CHART_LAYERS (trends.js) and TL_LANES (timeline.js) stay the plug-ins of Labs' event track and the Timeline.
@@ -749,6 +750,27 @@ function ckPosStrip(p, {out = false} = {}) {
     el("svg:rect", {class: "ck-pos-track", x: 0, y: 6, width: "100%", height: 8, rx: 4}),
     el("svg:rect", {class: "ck-pos-band", x: "25%", y: 6, width: "50%", height: 8}),
     el("svg:circle", {class: "ck-pos-dot" + (out ? " out" : ""), cx: place.toFixed(1) + "%", cy: 10, r: 5})]));
+}
+/* a medication's months as a strip at a sparkline's size (#1288, a ledger row on the Medications tab): from a to b, its
+   listings as bars (.alt: every other listing, a new shade at each, as the lane's), each pharmacy fill a small triangle
+   under them and each dose logged a tick over them, clear of the bar (a skipped one shorter and lighter: at this size
+   two a day run into one band, so the shapes the lane gives them couldn't be told apart; the label counts them). Laid
+   out in percent of its width, as ckPosStrip is, so it's drawn without measuring; its colours from app.css's classes
+   only. spans [{ts, te, alt}], fills [ts], doses [{ts, status}]. With label, an image saying it
+   in a sentence; without, decorative (the row's words say it) */
+function ckSpanStrip(a, b, {spans = [], fills = [], doses = [], label = ""} = {}) {
+  const x = ckScale(a, b, 1, 99), pc = v => Math.max(0, Math.min(100, v)).toFixed(2) + "%", g = [];
+  const at = (t, y, node) => el("svg:svg", {x: pc(x(t)), y, overflow: "visible"}, node);
+  g.push(el("svg:rect", {class: "ck-span-track", x: 0, y: 15, width: "100%", height: 1}));
+  for (const s of spans) {
+    if (s.te < a || s.ts > b) continue;
+    const x1 = x(Math.max(a, s.ts)), x2 = x(Math.min(b, s.te));
+    g.push(el("svg:rect", {class: "ck-span-bar" + (s.alt ? " alt" : ""), x: pc(x1), y: 12, width: Math.max(1, x2 - x1).toFixed(2) + "%", height: 7, rx: 2}));
+  }
+  for (const t of fills) if (t >= a && t <= b) g.push(at(t, 21, el("svg:path", {class: "ck-span-fill", d: "M0,0L3.5,6L-3.5,6Z"})));
+  for (const d of doses) if (d.ts >= a && d.ts <= b) { const sk = d.status === "skipped";
+    g.push(el("svg:rect", {class: "ck-span-dose" + (sk ? " skipped" : ""), x: pc(x(d.ts)), y: sk ? 5 : 2, width: 1.5, height: sk ? 4 : 7})); }
+  return el("svg:svg", {class: "ck-span", ...(label ? {role: "img", "aria-label": label} : {"aria-hidden": "true"})}, ...g);
 }
 /* the axis's ends for places ps: the range, 0 to 100, always in it; a far value widens it to -100 or 300 at most (one
    past that is drawn at the edge, its mark saying which way), with room at either end */

@@ -2,10 +2,10 @@
    - Today: each of today's doses of a current medication, logged with Taken, Taken late or Skipped (medlog.js's
      todayDoses: the dose log, #235, lives here; the Overview shows the same rows). A viewer sees what was logged.
    - Current: each medication whose latest listing gives no end (meds.js mrCurrent): since when the listings run
-     unbroken, its latest listing's words, its last pharmacy fill, its schedule (#1094, #162). A row opens its drawer
-     (meds.js openMedication: its history, schedule and log). A fill that came as a pharmacy claim too links to the
-     claims on Costs, that drug's.
-   - Past: the rest, closed until it's opened, then as it was left.
+     unbroken, its latest listing's words, its last pharmacy fill, its last 6 months as a strip, its schedule (#1094,
+     #162), a ledger row each as the Overview's (#1288). A row opens its drawer (meds.js openMedication: its history,
+     schedule and log). A fill that came as a pharmacy claim too links to the claims on Costs, that drug's.
+   - Past: the rest, in the same rows, closed until it's opened, then as it was left.
    - The medications over the records bar's period: a row each, drawn as the Timeline's Medications lane is (meds.js
      medRow: the listings, where they stopped, the fills, the doses logged), each mark opening what it is.
    It says what the records list, never whether a medication or a dose is right. Hideable like any tab (Settings →
@@ -61,14 +61,40 @@ function medOnCosts(m, ev) {
   pickTab("costs");
   medCostsShow();
 }
-/* a list of medications, a row each opening its drawer (the name a button, for the keyboard): in columns under a
-   header (seen, not said), each fact named for a screen reader; on a phone each row wraps, its facts' names shown
-   (app.css). cells(m): its facts' values (text or nodes), in the order of heads */
-function medRows(label, heads, list, cells) {
-  return [el("div", {class: "med-row med-hd", "aria-hidden": "true"}, ["Medication", ...heads].map(h => el("span", {text: h}))),
-    el("ul", {class: "med-rows", "aria-label": label}, list.map(m => el("li", {class: "med-row", "data-med-key": m.key, onclick: () => openMedication(m)},
-      el("button", {class: "cell-btn", type: "button", text: m.name, "aria-label": `${m.name}: its history`}),
-      ...cells(m).map((v, i) => el("span", {}, el("span", {class: "med-k", text: heads[i] + " "}), v)))))];
+/* (#1288) a list of medications as the Overview's ledger rows (.ov-row, overview.js), a row each opening its drawer:
+   the date of its last pharmacy fill in a badge (.up-date, as Up next's), its name (a button: the row's one stop for
+   the keyboard; Its claims on Costs a link of its own) with its words under it (.s) and when (.r), its six months as a
+   strip at a sparkline's size (medStrip) and, at the end, its schedule in words, or nothing. Each fact named for a
+   screen reader (.med-k), the badge seen, not said (the row says its date). Columns under a header where the card has
+   the room, stacked by the badge where it hasn't (app.css). row(m, f): {s, r (nodes), to (the strip's end), costs (a
+   link or null), sched (words, or none)}, f its last fill or null. With three heads, no schedule's column (Past) */
+const medK = t => el("span", {class: "med-k", text: t});
+function medRows(label, heads, list, row) {
+  const cls = heads.length === 3 ? " past" : "";
+  return [el("div", {class: "med-cols" + cls, "aria-hidden": "true"}, ...heads.map(t => el("span", {text: t}))),
+    el("ul", {class: "med-rows" + cls, "aria-label": label}, list.map(m => {
+      const f = medLastFill(m), d = f && zdate(f.ts), o = row(m, f);
+      return el("li", {class: "ov-row med-row", "data-med-key": m.key, onclick: () => openMedication(m)},
+        el("span", {class: "up-date" + (f ? "" : " none"), "aria-hidden": "true"}, ...(f ? [el("b", {text: d.getDate()}),
+          el("small", {text: d.getFullYear() === zdate(Date.now()).getFullYear() ? d.toLocaleDateString(undefined, {month: "short"}) : ckMonth(f.ts)})]   // ("Nov ’25" in another year)
+          : [el("small", {text: "No fill"})])),
+        el("button", {class: "cell-btn n", type: "button", text: m.name, "aria-label": `${m.name}: its history`}),
+        el("span", {class: "s"}, ...o.s), el("span", {class: "r"}, ...o.r), medStrip(m, o.to),
+        ...present(o.costs, o.sched ? el("span", {class: "med-sched"}, medK("Schedule: "), o.sched) : null));
+    }))];
+}
+/* (#1288) its six months to b as a strip (chartkit.js ckSpanStrip): its listings (a new shade at each, as the lane's),
+   its pharmacy fills and the doses logged (medlog.js), said in a sentence from the records, each kind of dose counted */
+const MED_STRIP = 182 * DAY;
+function medStrip(m, b) {
+  const a = b - MED_STRIP, n = (k, one, many = one + "s") => `${k} ${k === 1 ? one : many}`;
+  const fills = m.fills.map(f => f.ts).filter(t => t >= a && t <= b), doses = dosesOf(m).filter(d => d.ts >= a && d.ts <= b);
+  const spans = m.spans.map((s, i) => ({ts: s.ts, te: medEnd(s), alt: i % 2 === 1})), listed = spans.filter(s => s.te >= a && s.ts <= b).length;
+  const when = b >= Date.now() - DAY ? "The last 6 months" : `The 6 months to ${fmtD(b)}`;
+  const c = doseCounts(doses), how = [c.taken - c.late && `${c.taken - c.late} taken`, c.late && `${c.late} taken late`, c.skipped && `${c.skipped} skipped`].filter(Boolean);
+  return ckSpanStrip(a, b, {spans, fills, doses,
+    label: `${when}: ${listed ? n(listed, "listing") : "no listing"}, ${fills.length ? n(fills.length, "pharmacy fill") : "no pharmacy fill"}`
+      + (doses.length ? `, ${n(doses.length, "dose")} logged (${how.join(", ")})` : "") + "."});
 }
 
 let medPastOpen = false;   // Past as it was left, kept while the tab is drawn again (a dose logged, the window resized)
@@ -120,21 +146,25 @@ function renderMedications() {
   today?.classList.add("ov-card");
   // its Add a medication always there, for owners and editors (medmine.js, #1092), on its heading's right
   const now = el("div", {class: "card ov-card", id: "medCurrent"}, medCardHd(`Current (${cur.length})`, medAddBtn()),
-    el("p", {class: "hint", text: cur.length ? "Listed with no end. A row opens its history." : "No medication without an end, in the records or your own."}),
-    cur.length ? medRows("Current medications", ["Since", "As listed", "Last fill"], cur, m => {
-      const f = medLastFill(m);
-      return [fmtD(medSince(m)), medListed(m) || "Not given",
-        [f ? fmtD(f.ts) + (f.supply ? ` · ${f.supply} days` : "") : m.own ? "None" : "None in the records",   // (your own: no records)
-          ...(f && costs && medClaims(m).length ? [el("br"), el("a", {href: medCostsHref(m), class: "med-costs", onclick: ev => medOnCosts(m, ev)}, "Its claims on Costs")] : [])]];
+    el("p", {class: "hint", text: cur.length ? "Listed with no end, each with its last 6 months. A row opens its history." : "No medication without an end, in the records or your own."}),
+    cur.length ? medRows("Current medications", ["Last fill", "Medication", "6 months", "Schedule"], cur, (m, f) => {
+      const sched = medReminds(m);
+      return {to: Date.now(), s: [medK("As listed: "), medListed(m) || "Not given"],
+        // its last fill's date said here, seen in the badge: "Since Mar 4, 2026 · last fill (Nov 2, 2026) for 30 days"
+        r: [`Since ${fmtD(medSince(m))} · `, ...(f ? ["last fill", el("span", {class: "vh", text: " " + fmtD(f.ts)}), f.supply ? ` for ${f.supply} days` : ""]
+          : [m.own ? "no fill" : "no fill in the records"])],   // (your own: no records)
+        costs: f && costs && medClaims(m).length ? el("a", {href: medCostsHref(m), class: "med-costs", onclick: ev => medOnCosts(m, ev)}, "Its claims on Costs") : null,
+        sched: sched === "None" ? "" : sched};
     }) : null);
   const before = past.length ? el("details", {class: "card ov-card med-past", open: medPastOpen || null, ontoggle: e => { medPastOpen = e.target.open; }},
-    el("summary", {}, el("h2", {text: `Past (${past.length})`}), el("span", {class: "hint", text: "Listed with an end. A row opens its history."})),
-    medRows("Past medications", ["When", "Last listed as", "Pharmacy fills"], past, m => {
-      const s = m.spans.at(-1), f = medLastFill(m);
-      return [s ? [`${fmtD(m.spans[0].ts)} – ${s.te != null && s.to !== s.from ? fmtD(s.te) : "listed as " + (s.status || "stopped").toLowerCase()}`,
-          ...(s.reason ? [el("br"), `Why it stopped: ${s.reason}`] : [])]   // (#1161) in the person's own words
-          : `pharmacy fills, ${fmtD(m.fills[0].ts)} – ${fmtD(f.ts)}`,
-        medListed(m) || "Not given", m.fills.length ? String(m.fills.length) : "None"];
+    el("summary", {}, el("h2", {text: `Past (${past.length})`}), el("span", {class: "hint", text: "Listed with an end, each with its last 6 months. A row opens its history."})),
+    medRows("Past medications", ["Last fill", "Medication", "Its last 6 months"], past, m => {
+      const s = m.spans.at(-1), listed = medListed(m), k = m.fills.length;
+      return {to: Math.min(Date.now(), medTo(m)),
+        s: s ? [`${fmtD(m.spans[0].ts)} – ${s.te != null && s.to !== s.from ? fmtD(s.te) : "listed as " + (s.status || "stopped").toLowerCase()}`,
+          ...(s.reason ? [` · Why it stopped: ${s.reason}`] : [])]   // (#1161) in the person's own words
+          : [`pharmacy fills, ${fmtD(m.fills[0].ts)} – ${fmtD(medLastFill(m).ts)}`],
+        r: [listed ? `Last listed as ${listed} · ` : "", ...(k ? [`${k} pharmacy fill${k === 1 ? "" : "s"}`, el("span", {class: "vh", text: `, the last ${fmtD(medLastFill(m).ts)}`})] : ["no pharmacy fill"])]};
     })) : null;
   // the medications over the period (All: from the first listing or fill to the last), as the Timeline's lane
   const [a, b] = medWindow(), when = periodLabel("all the records");

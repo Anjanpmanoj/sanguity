@@ -14309,7 +14309,7 @@ def main():
                 tab_click(page, "#tab-medications")
                 settle(300)
                 med275 = js("""(() => { const v = document.getElementById('view-medications'), rows = s => [...v.querySelectorAll(s + ' li.med-row')];
-                    const facts = r => [...r.children].map(c => c.textContent), span = [Math.min(...MEDS.map(medFrom)), Math.max(...MEDS.map(medTo))];
+                    const facts = r => ['.n', '.s', '.r', '.med-sched'].map(c => r.querySelector(c)?.textContent ?? ''), span = [Math.min(...MEDS.map(medFrom)), Math.max(...MEDS.map(medTo))];
                     return {h2: [...v.querySelectorAll('h2')].map(h => h.textContent), cur: rows('div.card').map(facts), past: rows('.med-past').map(facts),
                       open: v.querySelector('.med-past')?.open, today: [...v.querySelectorAll('#medToday .dose-today .dose-med')].map(b => b.textContent),
                       lane: v.querySelectorAll('svg.med-lane text.medname').length, text: v.innerText + ' ' + document.getElementById('tabHead').textContent + ' ' + document.getElementById('tabLead').textContent,
@@ -14321,8 +14321,10 @@ def main():
                       med275["h2"] == ["Today", f"Current ({med275['want'][0]})", f"Past ({med275['want'][1]})", "All the records", "Schedules"]   # (#1287: Schedules beside Today, after the lists in the page's order)
                       and len(med275["cur"]) == med275["want"][0] and len(med275["past"]) == med275["want"][1] >= 1 and med275["open"] is False
                       and med275["lane"] == med275["want"][2] >= len(med275["cur"]) and cur["name"] in med275["today"], {k: v for k, v in med275.items() if k != "text"})
-                check("…the current medication with a reminder: since when, as listed and its last fill, each fact named; its schedule's times in Schedules (#1287)",
-                      len(row275) == 4 and row275[1].startswith("Since ") and row275[2].startswith("As listed ") and row275[3].startswith("Last fill ")
+                check("…the current medication with a reminder, a ledger row (#1288): as listed, since when and its last fill, each fact named, its schedule at its end; "
+                      "its schedule's times in Schedules (#1287)",
+                      len(row275) == 4 and row275[1].startswith("As listed: ") and row275[2].startswith("Since ") and re.search(r" · (last fill|no fill)", row275[2])
+                      and row275[3].startswith("Schedule: 8:00\xa0AM and 8:00\xa0PM on weekdays")
                       and med275["sched"].get(cur["key"], "").startswith("8:00\xa0AM and 8:00\xa0PM on weekdays"), [row275, med275["sched"]])   # (#517: each time with its AM or PM)
                 check("…never saying a dose was due or a medication should be taken", not re.search(r"(?i)\b(due|should|missed|overdue|adherence)\b", med275["text"]),
                       med275["text"][:300])
