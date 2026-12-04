@@ -126,7 +126,8 @@
   --grid:light-dark(#eeeae9,#252122); --ring:light-dark(#e9e4e3,#2a2526); --axis:light-dark(#cdc7c6,#3d3739);
   --stay:light-dark(rgb(21 18 19 / .05),rgb(242 238 238 / .06)); --stay-line:light-dark(#888183,#767072);
   --range:light-dark(rgba(42,120,214,.10),rgba(57,135,229,.14));
-  --accent:light-dark(#151213,#f2eeee); --accent-fill:light-dark(#151213,#f2eeee); --on-accent:light-dark(#ffffff,#0d0b0c);
+  /* controls in warm ink, a step off --ink as the cool pair is, so a check can tell a control's colour from a mark drawn in ink */
+  --accent:light-dark(#241f21,#ece8e8); --accent-fill:light-dark(#241f21,#ece8e8); --on-accent:light-dark(#ffffff,#0d0b0c);
   --field-line:light-dark(#888183,#767072);
 }
 /* type (#255): seven sizes and four weights; every font-size and font-weight in the stylesheets is one of them. 14 px

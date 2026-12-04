@@ -141,11 +141,11 @@ stands off the page by its white and its edge, not by contrast, and the bar's ru
 | `--muted` | `--raised` | muted text | 5.12 (#736c6e on #ffffff) | 5.77 (#9d9597 on #201c1d) | 5.95 (#63636b on #ffffff) | 6.70 (#a1a1aa on #1b1b1f) | 4.5:1 |
 | `--muted` | `--hover` on `--surface` | muted text | 4.53 (#736c6e on #f4f0ef) | 5.45 (#9d9597 on #242122) | 5.14 (#63636b on #eeeef0) | 6.35 (#a1a1aa on #202022) | 4.5:1 |
 | `--muted` | `--hover` on `--raised` | muted text | 4.53 (#736c6e on #f4f0ef) | 4.94 (#9d9597 on #2d292a) | 5.14 (#63636b on #eeeef0) | 5.70 (#a1a1aa on #28282c) | 4.5:1 |
-| `--accent` | `--page` | a link, a selected control's text | 16.98 (#151213 on #f6f4f3) | 17.04 (#f2eeee on #0d0b0c) | 16.12 (#18181b on #f4f4f5) | 18.10 (#f4f4f5 on #09090b) | 4.5:1 |
-| `--accent` | `--surface` | a link, a selected control's text | 18.62 (#151213 on #ffffff) | 15.90 (#f2eeee on #171415) | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 4.5:1 |
-| `--accent` | `--raised` | a link, a selected control's text | 18.62 (#151213 on #ffffff) | 14.65 (#f2eeee on #201c1d) | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 4.5:1 |
-| `--accent` | `--hover` on `--surface` | a link, a selected control's text | 16.45 (#151213 on #f4f0ef) | 13.85 (#f2eeee on #242122) | 15.29 (#18181b on #eeeef0) | 14.81 (#f4f4f5 on #202022) | 4.5:1 |
-| `--accent` | `--hover` on `--raised` | a link, a selected control's text | 16.45 (#151213 on #f4f0ef) | 12.54 (#f2eeee on #2d292a) | 15.29 (#18181b on #eeeef0) | 13.30 (#f4f4f5 on #28282c) | 4.5:1 |
+| `--accent` | `--page` | a link, a selected control's text | 14.81 (#241f21 on #f6f4f3) | 16.14 (#ece8e8 on #0d0b0c) | 16.12 (#18181b on #f4f4f5) | 18.10 (#f4f4f5 on #09090b) | 4.5:1 |
+| `--accent` | `--surface` | a link, a selected control's text | 16.24 (#241f21 on #ffffff) | 15.06 (#ece8e8 on #171415) | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 4.5:1 |
+| `--accent` | `--raised` | a link, a selected control's text | 16.24 (#241f21 on #ffffff) | 13.87 (#ece8e8 on #201c1d) | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 4.5:1 |
+| `--accent` | `--hover` on `--surface` | a link, a selected control's text | 14.35 (#241f21 on #f4f0ef) | 13.12 (#ece8e8 on #242122) | 15.29 (#18181b on #eeeef0) | 14.81 (#f4f4f5 on #202022) | 4.5:1 |
+| `--accent` | `--hover` on `--raised` | a link, a selected control's text | 14.35 (#241f21 on #f4f0ef) | 11.88 (#ece8e8 on #2d292a) | 15.29 (#18181b on #eeeef0) | 13.30 (#f4f4f5 on #28282c) | 4.5:1 |
 | `--crit` | `--page` | out of range, an error | 5.96 (#b3261e on #f6f4f3) | 7.97 (#f2877c on #0d0b0c) | 5.95 (#b3261e on #f4f4f5) | 8.08 (#f2877c on #09090b) | 4.5:1 |
 | `--crit` | `--surface` | out of range, an error | 6.54 (#b3261e on #ffffff) | 7.44 (#f2877c on #171415) | 6.54 (#b3261e on #ffffff) | 7.60 (#f2877c on #121214) | 4.5:1 |
 | `--crit` | `--raised` | out of range, an error | 6.54 (#b3261e on #ffffff) | 6.85 (#f2877c on #201c1d) | 6.54 (#b3261e on #ffffff) | 6.98 (#f2877c on #1b1b1f) | 4.5:1 |
@@ -156,16 +156,16 @@ stands off the page by its white and its edge, not by contrast, and the bar's ru
 | `--good-text` | `--raised` | in range, done | 6.55 (#1e6b34 on #ffffff) | 7.65 (#6bc08a on #201c1d) | 6.55 (#1e6b34 on #ffffff) | 7.79 (#6bc08a on #1b1b1f) | 4.5:1 |
 | `--good-text` | `--hover` on `--surface` | in range, done | 5.78 (#1e6b34 on #f4f0ef) | 7.24 (#6bc08a on #242122) | 5.65 (#1e6b34 on #eeeef0) | 7.39 (#6bc08a on #202022) | 4.5:1 |
 | `--good-text` | `--hover` on `--raised` | in range, done | 5.78 (#1e6b34 on #f4f0ef) | 6.55 (#6bc08a on #2d292a) | 5.65 (#1e6b34 on #eeeef0) | 6.63 (#6bc08a on #28282c) | 4.5:1 |
-| `--on-accent` | `--accent-fill` | a filled button's text | 18.62 (#ffffff on #151213) | 17.04 (#0d0b0c on #f2eeee) | 17.72 (#ffffff on #18181b) | 18.10 (#09090b on #f4f4f5) | 4.5:1 |
-| `--on-accent` | `--accent` | a count's badge, a picked source's label | 18.62 (#ffffff on #151213) | 17.04 (#0d0b0c on #f2eeee) | 17.72 (#ffffff on #18181b) | 18.10 (#09090b on #f4f4f5) | 4.5:1 |
+| `--on-accent` | `--accent-fill` | a filled button's text | 16.24 (#ffffff on #241f21) | 16.14 (#0d0b0c on #ece8e8) | 17.72 (#ffffff on #18181b) | 18.10 (#09090b on #f4f4f5) | 4.5:1 |
+| `--on-accent` | `--accent` | a count's badge, a picked source's label | 16.24 (#ffffff on #241f21) | 16.14 (#0d0b0c on #ece8e8) | 17.72 (#ffffff on #18181b) | 18.10 (#09090b on #f4f4f5) | 4.5:1 |
 | `--on-crit` | `--crit-fill` | a filled button's text, for something that can't be undone | 6.54 (#ffffff on #b3261e) | 6.54 (#ffffff on #b3261e) | 6.54 (#ffffff on #b3261e) | 6.54 (#ffffff on #b3261e) | 4.5:1 |
 | `--field-line` | `--raised` | a field's edge, against its inside | 3.81 (#888183 on #ffffff) | 3.48 (#767072 on #201c1d) | 3.71 (#84848c on #ffffff) | 3.55 (#71717a on #1b1b1f) | 3:1 |
 | `--field-line` | `--surface` | a field's edge, a reference band's edge (#671), against the card | 3.81 (#888183 on #ffffff) | 3.77 (#767072 on #171415) | 3.71 (#84848c on #ffffff) | 3.87 (#71717a on #121214) | 3:1 |
 | `--field-line` | `--page` | a field's edge, against the page (sign-in, setup) | 3.47 (#888183 on #f6f4f3) | 4.05 (#767072 on #0d0b0c) | 3.38 (#84848c on #f4f4f5) | 4.12 (#71717a on #09090b) | 3:1 |
-| `--accent` | `--page` | the focus ring | 16.98 (#151213 on #f6f4f3) | 17.04 (#f2eeee on #0d0b0c) | 16.12 (#18181b on #f4f4f5) | 18.10 (#f4f4f5 on #09090b) | 3:1 |
-| `--accent` | `--surface` | the focus ring, a pressed chip's edge against the card | 18.62 (#151213 on #ffffff) | 15.90 (#f2eeee on #171415) | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 3:1 |
-| `--accent` | `--raised` | the focus ring, a pressed chip's edge against a menu or dialog | 18.62 (#151213 on #ffffff) | 14.65 (#f2eeee on #201c1d) | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 3:1 |
-| `--ink` | `--accent` at 15% on `--raised` | a pressed chip's, segment's or toggle's words, on its ground | 13.52 (#151213 on #dcdbdc) | 9.52 (#f2eeee on #403b3c) | 14.56 (#09090b on #dcdcdd) | 10.60 (#fafafa on #3c3c3f) | 4.5:1 |
+| `--accent` | `--page` | the focus ring | 14.81 (#241f21 on #f6f4f3) | 16.14 (#ece8e8 on #0d0b0c) | 16.12 (#18181b on #f4f4f5) | 18.10 (#f4f4f5 on #09090b) | 3:1 |
+| `--accent` | `--surface` | the focus ring, a pressed chip's edge against the card | 16.24 (#241f21 on #ffffff) | 15.06 (#ece8e8 on #171415) | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 3:1 |
+| `--accent` | `--raised` | the focus ring, a pressed chip's edge against a menu or dialog | 16.24 (#241f21 on #ffffff) | 13.87 (#ece8e8 on #201c1d) | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 3:1 |
+| `--ink` | `--accent` at 15% on `--raised` | a pressed chip's, segment's or toggle's words, on its ground | 13.79 (#151213 on #deddde) | 9.65 (#f2eeee on #3f3b3b) | 14.56 (#09090b on #dcdcdd) | 10.60 (#fafafa on #3c3c3f) | 4.5:1 |
 | `--crit` | `--raised` | a field marked wrong | 6.54 (#b3261e on #ffffff) | 6.85 (#f2877c on #201c1d) | 6.54 (#b3261e on #ffffff) | 6.98 (#f2877c on #1b1b1f) | 3:1 |
 | `--warn` | `--page` | a warning's edge (#1263), the offline banner's on the page | 5.41 (#8a5a00 on #f6f4f3) | 11.83 (#f0c35a on #0d0b0c) | 5.39 (#8a5a00 on #f4f4f5) | 11.99 (#f0c35a on #09090b) | 3:1 |
 | `--warn` | `--surface` | a warning's edge (#1263), a callout on a card | 5.93 (#8a5a00 on #ffffff) | 11.03 (#f0c35a on #171415) | 5.93 (#8a5a00 on #ffffff) | 11.28 (#f0c35a on #121214) | 3:1 |
