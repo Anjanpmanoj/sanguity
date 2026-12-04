@@ -7733,13 +7733,19 @@ def main():
                   all(r[0] > 5 and not r[1] and not r[2] for r in asof389.values()), asof389)
             # ---- the Overview grouped by question (#274): Today (today's doses, what's coming up, the watch's last sync),
             # Key labs, Readings, the Health record and Recent, in that order at every width; today's doses and the next
-            # appointment on the first screen at 1400 and 390 px (under the top bar, above a phone's tab bar)
+            # appointment on the first screen at 1400 and 390 px (under the top bar, above a phone's tab bar). The page
+            # header's lead (#1270, overview.js ovHeadline) names the next appointment ("Next: …") over Today now: on a
+            # phone that is the first screen's next appointment, with Up next's heading still on it, where its first row
+            # was (it's under the fold at 390 px, #1315); beside the sidebar, Up next's first row as before
             OV274 = r"""() => { scrollTo(0, 0); const v = document.getElementById('view-overview'), tabs = document.querySelector('nav.tabs')?.getBoundingClientRect();
               const hb = document.querySelector('header.topbar').getBoundingClientRect(), low = tabs && tabs.top > innerHeight / 2 ? tabs.top : innerHeight, top = hb.height >= innerHeight - 1 ? 0 : hb.bottom;   /* (the sidebar: over none of it) */
-              const seen = s => { const e = v.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return b.top >= top - 1 && b.bottom <= low + 1; };
+              const box = e => { if (!e) return null; const b = e.getBoundingClientRect(); return b.height > 0 && b.top >= top - 1 && b.bottom <= low + 1; }, seen = s => box(v.querySelector(s));
               const ahead = (DATA.upcoming || []).some(u => u && typeof u.t === 'string' && u.t.slice(0, 10) >= zToday());
+              const nx = upFrom(zToday())[0], lead = document.getElementById('tabLead');
               return {h2: [...v.querySelectorAll('.ov-h h2')].map(h => h.textContent), doses: seen('#ovDoses h3'), dosesRow: seen('#ovDoses .dose-today'),
-                ahead, up: seen('#ovUpcoming h3'), next: seen('#ovUpcoming .ov-row'), fits: document.documentElement.scrollWidth <= innerWidth}; }"""
+                ahead, up: seen('#ovUpcoming h3'), next: seen('#ovUpcoming .ov-row'),
+                headNext: !!nx && !lead.hidden && lead.textContent.startsWith('Next: ') && lead.textContent.includes(nx.title || 'Appointment') && box(lead),
+                fits: document.documentElement.scrollWidth <= innerWidth}; }"""
             got274 = {}
             for width, height in ((1400, 860), (390, 844), (320, 640)):
                 page.set_viewport_size({"width": width, "height": height})
@@ -7751,11 +7757,13 @@ def main():
             order = ["Today", "Key labs", "Readings", "Health record", "Recent"]
             check("Overview (#274): grouped by question, in order at 1400, 390 and 320 px: Today, Key labs, Readings, Health record, Recent",
                   all([h for h in got274[w]["h2"] if h in order] == order for w in (1400, 390, 320)) and not got274["fits320"], got274)
-            check("…today's doses and the next appointment on the first screen at 1400 and 390 px",
-                  all(got274[w]["doses"] and got274[w]["dosesRow"] and (got274[w]["up"] and got274[w]["next"] or not got274[w]["ahead"]) for w in (1400, 390)), got274)
+            check("…today's doses and the next appointment on the first screen at 1400 and 390 px (on a phone, named in the page header's lead, #1270)",
+                  all(got274[w]["doses"] and got274[w]["dosesRow"] and (got274[w]["up"] and got274[w]["next" if w == 1400 else "headNext"] or not got274[w]["ahead"])
+                      for w in (1400, 390)), got274)
             # #440: with reminders at 8:00 AM and 8:00 PM every day on each current medication (six rows today), the
             # Overview shows the next three, each on one line (Taken, with Taken late and Skipped under its ⋯), then
-            # "3 more on Medications": Upcoming's first row is still on a phone's first screen at 390 px. Removed after
+            # "3 more on Medications": Upcoming's heading is still on a phone's first screen at 390 px, the next appointment
+            # named over Today in the page header's lead (#1270; its first row was, before the header, #1315). Removed after
             rem440 = js("""async () => { const ids = []; for (const m of MEDS.filter(mrCurrent)) {
                 const r = await api(`profiles/${PROFILE.id}/medications/reminders`, {method: 'POST', body: JSON.stringify({med: m.key, times: ['08:00', '20:00'],
                   days: ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'], start: '2026-01-01', until: null})});
@@ -7772,10 +7780,10 @@ def main():
             js("""async ids => { for (const id of ids) { const r = await api(`profiles/${PROFILE.id}/medications/reminders/${id}`, {method: 'DELETE'});
                 storePut('reminders', await r.json()); } }""", rem440)
             check("…with twice-daily reminders on every current medication (#440): at 390 px the next three doses, one line each with Taken and its ⋯, "
-                  "“N more on Medications”, and Upcoming's first row on the first screen",
+                  "“N more on Medications”, Upcoming's heading and the header's next appointment on the first screen",
                   rows440["n"] == 3 and rows440["all"] >= 6 and rows440["more"] == str(rows440["all"] - 3) and rows440["link"] == f"{rows440['all'] - 3} more on Medications"
                   and rows440["one"] and all(b == ["Taken", "Taken late or skipped"] for b in rows440["btns"])
-                  and first440["doses"] and (first440["next"] or not first440["ahead"]), [rows440, first440])
+                  and first440["doses"] and (first440["up"] and first440["headNext"] or not first440["ahead"]), [rows440, first440])
             page.set_viewport_size({"width": 1400, "height": 900})
             js("switchTab('overview')")
             settle(200)
@@ -7788,8 +7796,12 @@ def main():
             # #468: with one, two and six doses logged today on an "Any time" row (on the page only, removed after), the
             # logged doses wrap under the medication's name, as on the Medications tab: its box at least its longest word
             # wide (it was squeezed to nothing, a word a line, under them) and none of them over it, at 1400, 1100, 844×390,
-            # 390 and 320 px; a row with nothing logged still one line
-            key468 = js("(r => r && r.dataset.doseRow.endsWith(' ') && r.dataset.doseRow.trim())(document.querySelector('#ovDoses .dose-today'))")
+            # 390 and 320 px; a row with nothing logged still one line. The Overview shows the three doses from now (#440),
+            # an "Any time" or "As needed" row last: before the day's last reminder the row wasn't there, and the check ran
+            # on nothing (#1315). So the page's clock reads 11 PM today while it runs (Date.now, put back after)
+            js("""() => { window.sgNow468 = Date.now; const [h, m] = doseHM({ts: Date.now()}).split(':').map(Number), by = Math.max(0, 23 * 60 - h * 60 - m) * 60000;
+                Date.now = () => window.sgNow468() + by; renderOverview(); }""")
+            key468 = js("(r => r && r.dataset.doseRow.trim())([...document.querySelectorAll('#ovDoses .dose-today')].find(r => r.dataset.doseRow.endsWith(' ')))")
             NAME468 = r"""k => { const r = document.querySelector(`#ovDoses .dose-today[data-dose-row="${k} "]`), n = r.querySelector('.dose-med'), t = n.firstChild, b = n.getBoundingClientRect();
                 const word = Math.max(...[...t.data.matchAll(/\S+/g)].map(m => { const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length); return g.getBoundingClientRect().width; }));
                 const right = b.left + Math.max(b.width, n.scrollWidth);   // its words, where they spill past it
@@ -7808,6 +7820,7 @@ def main():
                     settle(250)
                     rows468[f"{n468} at {w468}"] = js(NAME468, key468)
             js("ids => storePut('doses', {removed: ids})", ids468)
+            js("() => { Date.now = window.sgNow468; renderOverview(); }")
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(200)
             check("…with one, two and six doses logged on an “Any time” row, at 1400, 1100, 844×390, 390 and 320 px, they wrap under the medication's name: "
@@ -7841,7 +7854,9 @@ def main():
                 sinceOnTiles: since ? [...v.querySelectorAll('.tiles:not(.ov-read) .tile .delta')].filter(d => d.textContent.includes('since ' + since)).length : -1}; }""")
             check("…Key labs: no “In range” on the tiles, the changes' date said once in the header and not again on a tile",
                   labs274["ok"] == 0 and labs274["inRange"] == 0 and labs274["since"] and labs274["sinceOnTiles"] == 0, labs274)
-            # #460: one line of hint under Key labs at 390 px, its dates; the rest behind its ⓘ, with no "click"
+            # #460: one line of hint under Key labs at 390 px, its dates; the rest behind its ⓘ, with no "click". Its tiles are
+            # the ledger's rows now (lab-ledger.js, #1268): the ⓘ says what a row shows, the last 6 months where it said the
+            # sparklines' (#1315)
             page.set_viewport_size({"width": 390, "height": 844})
             settle(300)
             kl460 = js(r"""() => { const h = document.querySelector('#view-overview .ov-h:has(+ #ovOut)'), p = h.querySelector('.hint'), tops = [];
@@ -7849,7 +7864,7 @@ def main():
               for (let n; (n = w.nextNode());) for (const m of n.data.matchAll(/\S+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
                 for (const x of r.getClientRects()) if (x.width > 0 && !tops.some(t => Math.abs(t - x.top) < 4)) tops.push(x.top); }
               const b = h.querySelector('.info > button'), words = b && document.getElementById(b.getAttribute('aria-controls')).textContent;
-              return [tops.length, p.textContent, b?.getAttribute('aria-label'), !!words && /Sparklines/.test(words) && !/click/i.test(words + p.textContent)]; }""")
+              return [tops.length, p.textContent, b?.getAttribute('aria-label'), !!words && /^Each row: .*the last 6 months/.test(words) && !/click/i.test(words + p.textContent)]; }""")
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(200)
             check("…Key labs has one line of hint at 390 px, its latest draw and the changes' date, the rest behind its ⓘ (#460)",

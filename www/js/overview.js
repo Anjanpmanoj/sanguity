@@ -198,8 +198,10 @@ function ovKeyLabs(lastDraw) {
   }
   if (out.length > 14) flags.append(el("p", {class: "hint", text: `${out.length - 14} more in Labs.`}));
   const groups = labGroups(shown);   // the series themselves, each looked up by itself (#438)
-  // one line of hint, the dates; the rest behind its ⓘ (#280, #460)
-  const hint = [lastDraw ? `Latest draw ${fmtD(lastDraw)}` : "", since ? `changes since ${fmtD(dayTs(since))}` : ""].filter(Boolean).join(" · ");
+  // one line of hint, the dates; the rest behind its ⓘ (#280, #460). The year said once, at the end, when both dates
+  // share it, as the header says the draw: the hint's type (#1270) took two lines for both at 390 px
+  const one = lastDraw && since && isoDay(lastDraw).slice(0, 4) === since.slice(0, 4);
+  const hint = [lastDraw ? `Latest draw ${one ? fmtD(lastDraw).replace(/, \d{4}$/, "") : fmtD(lastDraw)}` : "", since ? `changes since ${fmtD(dayTs(since))}` : ""].filter(Boolean).join(" · ");
   const parts = [ovHead("Key labs", hint ? el("p", {class: "hint"}, keepDates(hint)) : null),
     aboutWords("Each row: the latest result, where it sits in its reference range (the shaded middle of the track), the change since the result before, and the last 6 months.", "A row opens its lab's full trend on Labs."), flags,
     el("div", {class: "lab-cols", "aria-hidden": "true"}, ...["Lab", "Latest", "Within its range", "6 months", "Change"].map(t => el("span", {text: t})))];
