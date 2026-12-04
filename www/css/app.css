@@ -213,6 +213,8 @@ button.toggle,label.toggle{--tone:var(--accent);position:relative;display:inline
 .card{--card-pad:var(--sp-5);background:linear-gradient(180deg,var(--card-lift),transparent 120px),var(--surface);border:1px solid var(--ring);border-radius:var(--r-lg);
   box-shadow:var(--shadow-card);padding:var(--card-pad);margin-bottom:var(--sp-5)}   /* --card-pad: for a card whose rows reach its edges (Labs' list); --card-lift
   and --shadow-card are a faint light along its top at night, so it lifts off the near-black page (none in light) */
+.card>.msg:last-child{scroll-margin-bottom:var(--card-pad)}   /* a card's last-line message scrolled into sight with the card's foot, clear of a
+  phone's tab bar, not its last fraction of a pixel under the room kept for it (#535) */
 main :is(h2,h3),.card h3,.sheet-hd h2{letter-spacing:-.02em}   /* titles in Inter, set a little tight as display sizes are */
 /* every tile grid, one rule (#753): columns --tile wide (the grid's own), never narrower than --tile-em, so fewer as text
    grows ("$173,467" or a date kept whole fits at 200%; at the usual size --tile wins), nor wider than the grid */
