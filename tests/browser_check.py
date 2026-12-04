@@ -13675,7 +13675,7 @@ def main():
                 facts406 = js("""(() => { const b = document.getElementById('dbody'), head = document.getElementById('dsub').textContent.toLowerCase();
                     return {kv: !!b.querySelector(':scope > dl.kv'), facts: [...b.querySelectorAll(':scope > dl.facts > div')].map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent]),
                             said: [...b.querySelectorAll(':scope > dl.facts dd')].some(d => head.split(' · ').flatMap(x => x.split(' – ')).includes(d.textContent.toLowerCase()))}; })()""")
-                check("…its key facts in boxes, as every record's (#406): not its start, nor that it has no end, which the head says",
+                check("…its key facts as ledger rows, as every record's (#406, #1296): not its start, nor that it has no end, which the head says",
                       not facts406["kv"] and 0 < len(facts406["facts"]) <= 4 and not facts406["said"]
                       and not {"Started", "Still listed"} & {k for k, _ in facts406["facts"]}, facts406)
                 check("…saying what the records say, not advice", "This isn't medical advice" in body

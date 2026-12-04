@@ -66,12 +66,15 @@ function fuCard() {
   return card;
 }
 
-/* in a record's drawer (drawer.js openEvent): the follow-ups noted about it, and Add a follow-up for owners and editors */
-function fuDrawerPart(e) {
+/* in a record's drawer (drawer.js openEvent): the follow-ups noted about it under their heading, and Add a follow-up
+   for owners and editors, on the drawer's row of actions when it's given (acts, #1296), else on a row of its own */
+function fuDrawerPart(e, acts = null) {
   const mine = fuAll().filter(f => fuEvent(f) === e).sort(fuOrder);
-  const out = mine.length ? [el("div", {class: "sect", text: "Follow-ups"}), el("div", {}, ...mine.map(fuRow))] : [];
-  if (canEdit()) out.push(el("div", {class: "btns"}, el("button", {class: "btn needs-server", type: "button", text: "Add a follow-up",
-    "data-tip": "Something you were told to do, with a date if you like", onclick: () => fuForm(null, e)})));
+  const out = mine.length ? [el("h4", {class: "sect", text: "Follow-ups"}), el("div", {}, ...mine.map(fuRow))] : [];
+  const add = canEdit() ? el("button", {class: "btn needs-server", type: "button", "data-tip": "Something you were told to do, with a date if you like",
+    onclick: () => fuForm(null, e)}, "Add a follow-up", acts ? icon("arrow-right") : null) : null;
+  if (add && acts) acts.append(add);
+  else if (add) out.push(el("div", {class: "btns"}, add));
   return out;
 }
 

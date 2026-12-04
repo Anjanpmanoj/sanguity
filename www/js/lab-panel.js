@@ -93,7 +93,7 @@ function openLab(s) {
       ["Inside own range", st.ranged ? `${st.inside} of ${st.ranged}${labPct(st.inside, st.ranged)}` : "None has a range", "in"],
       ["First to latest", labChange(st, u, val), "change"],
     ].map(([k, v, key]) => el("div", {class: key === "change" && st.change?.length > 1 ? "wide" : null}, el("dt", {text: k}), el("dd", {"data-k": key, text: v})))));   // two changes: a row of their own (#982)
-    body.append(el("div", {class: "sect", text: "Every result against its range"}), labStrip(s, pts));
+    body.append(drawerSect("Every result against its range"), labStrip(s, pts));
     body.append(el("dl", {class: "kv lab-kv"},
       ...row("First", atAll(st.first), "first"), ...row("Latest", atAll(st.last), "latest"),
       ...row("Lowest", at(st.low.p) + (st.low.more ? `, and ${st.low.more} more time${st.low.more > 1 ? "s" : ""}` : ""), "low"),
@@ -109,7 +109,7 @@ function openLab(s) {
   // the page, it's under the scrim, out of reach)
   const onLabs = drawerDocks() && state.tab === "labs" && state.labsView === "chart" && state.sel.has(s.name), table = state.tables.has(s.name);
   const go = (asTable) => { if (asTable) state.tables.add(s.name); else state.tables.delete(s.name); showSeries(s.name); };
-  body.append(el("div", {class: "btns dgo"}, onLabs && !table ? null : goBtn("Chart these results", () => go(false)),
+  body.append(drawerActs(onLabs && !table ? null : goBtn("Chart these results", () => go(false)),
     onLabs && table ? null : goBtn("Show them as a table", () => go(true)),
     canRename() && !s.watch ? goBtn("Same test as…", () => lmSameAs(s)) : null),   // a lab name match (#1097, lab-matches.js)
     el("p", {class: "hint dnote", text: "Counts and positions from the lab's table for this period. This isn't medical advice."}),

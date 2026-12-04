@@ -212,8 +212,8 @@ function unsaid(v) {
   const rest = String(v).trim().slice(at.length + 2);
   return rest[0].toUpperCase() + rest.slice(1);
 }
-/* [label, value, dd's attributes?] pairs, those with a value not already said: the key facts ("facts", each in its own
-   box, then said) or the rest ("kv") */
+/* [label, value, dd's attributes?] pairs, those with a value not already said: the key facts ("facts", a ledger row
+   each (#1296), then said) or the rest ("kv") */
 function drawerFacts(rows, cls = "kv") {
   const keep = rows.filter(r => r && r[1] != null && r[1] !== "").map(([k, v, o]) => [k, unsaid(v), o]).filter(r => r[1] !== "");
   if (!keep.length) return null;
@@ -324,15 +324,29 @@ function resultBody(d, eid, top) {
   const out = [], key = [["Ordered by", d.provider], ["Status", d.status], ["Lab", d.lab], ["Specimen", d.specimen]];
   if (top) out.push(drawerFacts(key, "facts"));
   out.push(drawerFacts([["Order", d.order && panelName(d.order)], ["Collected", recordDate(d.collected)], ["Resulted", recordDate(d.resulted)], ...(top ? [] : key), ["Diagnosis", (d.dx || []).join("; ")]]));
-  const t = resultTable(d, byId.get(eid)); if (t) out.push(el("div", {class: "sect", text: "Results"}), t);
+  const t = resultTable(d, byId.get(eid)); if (t) out.push(drawerSect("Results"), t);
   const same = sameNotes(eid, d); if (same) out.push(same);   // the same result from another source (same.js)
-  for (const [k, h, isHtml] of d.report || []) out.push(el("div", {class: "sect", text: k === "combinedRTFNarrativeImpression" ? "Report" : k}),
+  for (const [k, h, isHtml] of d.report || []) out.push(drawerSect(k === "combinedRTFNarrativeImpression" ? "Report" : capFirst(k)),   // in sentence case: a report's own "impression" too
     isHtml ? docFrame(h, 420, k === "combinedRTFNarrativeImpression" ? "Report" : k) : el("pre", {class: "report", text: h.replace(/\r\n/g, "\n").trim()}));
-  if (d.comments && d.comments.length) out.push(el("div", {class: "sect", text: "Provider comments"}), ...d.comments.map(c => el("p", {text: c})));
+  if (d.comments && d.comments.length) out.push(drawerSect("Provider comments"), ...d.comments.map(c => el("p", {text: c})));
   return out.filter(Boolean);
 }
 const uniq = xs => [...new Set(xs.filter(Boolean))].join("; ");
-const goBtn = (text, onclick) => el("button", {class: "btn", type: "button", text, onclick});
+/* a way somewhere else (another tab, another record, a form): a button with the Overview's arrow after its words
+   (#1296, overview.js ovGo), spaced by the button's own gap so its text is just its words */
+const goBtn = (text, onclick) => el("button", {class: "btn", type: "button", onclick}, text, icon("arrow-right"));
+/* a section of the drawer under its heading (#1296): an Overview card's heading (.ov-card-h h3), in sentence case, a
+   level under the record's title (h3), with a line under it where one's given. Not the small uppercase eyebrow it was */
+const drawerSect = (text, hint) => hint ? el("div", {class: "sect-h"}, el("h4", {class: "sect", text}), el("p", {class: "hint", text: hint}))
+  : el("h4", {class: "sect", text});
+/* the record's actions on one row (#1296): its ways elsewhere, a medication's history, a journal note, a follow-up,
+   each with the arrow a goBtn has (those made elsewhere get it here), not a stack of them. Not a download, nor a
+   button that opens a form under the row (aria-expanded: a lab day's PDF): neither goes anywhere */
+function drawerActs(...items) {
+  const row = el("div", {class: "btns dgo"}, ...items);
+  for (const b of row.querySelectorAll(":is(button,a).btn:not(:has(svg)):not([download]):not([aria-expanded])")) b.append(icon("arrow-right"));
+  return row;
+}
 const note = text => el("p", {class: "hint dnote", text});
 /* (#1129) a scanned document's text, read on the server by text recognition (or a PDF's own) so a search finds it:
    closed, under its own name, never as the document's data; or a line saying why there's none. Filled in once the
@@ -347,7 +361,7 @@ function docText(d) {
     const of = `${t.read} of its ${t.pages} pages`, part = t.capped === "pages" ? `Only the first ${of} were read.`
       : t.capped === "time" ? `Reading stopped after ${t.max_minutes} minutes, with ${of} read.` : t.pages > t.read ? `${of[0].toUpperCase() + of.slice(1)} could be read.` : "";
     const name = t.source === "ocr" ? "Text found by text recognition" : "Text in this PDF";
-    if (t.state === "found") box.replaceChildren(el("details", {class: "res"}, el("summary", {text: name}), el("div", {},
+    if (t.state === "found") box.replaceChildren(el("details", {class: "res"}, el("summary", {}, el("span", {text: name}), el("span", {class: "spacer"}), icon("chevron-down")), el("div", {},
       el("p", {class: "hint", text: (t.source === "ocr" ? "Read from the scan by this server, so a search finds this document. It can have mistakes: the document itself is what it says. "
         : "The PDF's own text, so a search finds this document. ") + part}),
       scrollBox({class: "doc-words", "aria-label": name}, el("pre", {text: t.text})))));
@@ -446,7 +460,7 @@ function openEvent(e) {
     for (const id of d.ids) {
       const r = DATA.details[id], ev2 = byId.get(id); if (!r) continue;
       const fl = rowsFlags(r, ev2), abn = fl.length, said = flaggedWords(fl);
-      const det = el("details", {class: "res", open: d.ids.length <= 3 || null}, el("summary", {}, el("span", {text: panelName(r.order || ev2.title)}), el("span", {class: "spacer"}), el("span", {class: "res-t", text: fmtDT(ev2.ts).split(", ").pop()}), abn ? el("span", {class: "badge abn", "data-tip": `${abn} ${said}`, text: abn}, el("span", {class: "vh", text: " " + said})) : null), el("div", {}, ...resultBody({...r, order: null}, id), eventSource(ev2)));
+      const det = el("details", {class: "res", open: d.ids.length <= 3 || null}, el("summary", {}, el("span", {text: panelName(r.order || ev2.title)}), el("span", {class: "spacer"}), el("span", {class: "res-t", text: fmtDT(ev2.ts).split(", ").pop()}), abn ? el("span", {class: "badge abn", "data-tip": `${abn} ${said}`, text: abn}, el("span", {class: "vh", text: " " + said})) : null, icon("chevron-down")), el("div", {}, ...resultBody({...r, order: null}, id), eventSource(ev2)));
       main.push(det);
     }
   } else if (d.type === "conversation") {
@@ -488,20 +502,20 @@ function openEvent(e) {
   } else if (d.type === "exercise") {
     facts([["Activity", d.kind], ["Duration", d.minutes + " min"], ["From", "Watch via Health Connect"]]);
     kv([["Started", fmtDT(e.ts)], ["Ended", fmtDT(e.te)]]);
-    if (d.hr) main.push(el("div", {class: "sect", text: "Heart rate"}), workoutZones(d.hr));   // and its zones (#197, health.js)
+    if (d.hr) main.push(drawerSect("Heart rate"), workoutZones(d.hr));   // and its zones (#197, health.js)
     go.push(goBtn("Body and activity around this day", () => openHealth(e.ts - 14*DAY, e.ts + 14*DAY)));
   } else if (d.type === "ecg") main.push(...ecgBody(e, d));   // a watch's ECG or irregular rhythm notification (ecg.js, #182)
   else if (d.type === "visit") {
     facts([["Provider", d.who], ["Location", d.where], ["Diagnosis", d.dx], ["Billed as", d.billed]]);
     if (d.note) main.push(note(d.note));
-    if (d.procs && d.procs.length) main.push(el("div", {class: "sect", text: "Recorded that day"}), el("ul", {class: "dlist"}, ...d.procs.map(p => el("li", {text: p}))));
+    if (d.procs && d.procs.length) main.push(drawerSect("Recorded that day"), el("ul", {class: "dlist"}, ...d.procs.map(p => el("li", {text: p}))));
     const sameDay = EV.filter(x => x.k === "document" && isoDay(x.ts) === isoDay(e.ts));
-    if (sameDay.length) main.push(el("div", {class: "sect", text: "Documents from that day"}), el("div", {class: "btns"}, ...sameDay.map(x => goBtn(x.title, () => openEvent(x)))));
+    if (sameDay.length) main.push(drawerSect("Documents from that day"), el("div", {class: "btns"}, ...sameDay.map(x => goBtn(x.title, () => openEvent(x)))));
   } else if (d.type === "claim") {
     const st = (d.status || "").replace(/_/g, " ").toLowerCase();
     facts([["Status", st, /denied/.test(st) ? {class: "abn"} : null], ["Billed", usd(d.billed)], ["Plan paid", usd(d.paid)], ["Your share", usd(d.owe)]]);
     kv([["Insurer", d.insurer], ["Type", d.kind], ["Provider", d.provider], ["Drug", d.drug], ["Claim #", d.claimId], ["Network", (d.network || "").replace(/_/g, " ").toLowerCase()]]);
-    if (d.lines && d.lines.length) main.push(el("div", {class: "sect", text: "Services billed"}), scrollBox({class: "tablewrap", "aria-label": "Services billed", style: {maxHeight: "none"}}, el("table", {class: "data"},
+    if (d.lines && d.lines.length) main.push(drawerSect("Services billed"), scrollBox({class: "tablewrap", "aria-label": "Services billed", style: {maxHeight: "none"}}, el("table", {class: "data"},
       el("thead", {}, el("tr", {}, ["Date", "Service", "Code", "Billed"].map(h => el("th", {text: h})))),
       el("tbody", {}, d.lines.map(l => el("tr", {}, el("td", {text: recordDate(l.date) || ""}), el("td", {}, l.desc || "", ...(l.denied || []).map(x => el("div", {class: "abn denied", text: "Denied: " + x}))),
         el("td", {text: l.code || ""}), el("td", {text: l.billed ? usd(l.billed) : ""})))))));
@@ -532,7 +546,8 @@ function openEvent(e) {
   }
   { const mh = medHistoryAction(e); if (mh) go.push(mh); }   // a medication's whole history (meds.js, #50)
   go.push(journalAddAction(e));   // "Add a journal note" for this day (journal.js)
-  body.append(...present(fixes, ...main, el("div", {class: "btns dgo"}, ...go), pdf?.part, ...fuDrawerPart(e),   // its follow-ups (followups.js, #1138)
+  const acts = drawerActs(...go);   // its follow-ups' Add a follow-up on the same row (#1296)
+  body.append(...present(fixes, ...main, acts, pdf?.part, ...fuDrawerPart(e, acts),   // its follow-ups (followups.js, #1138)
     eventSource(e, !fixes?.querySelector(".edited"))));   // where it came from (sources.js), "Edited" once
   showDrawer();
   renderTimeline(); document.querySelectorAll(".tl-row").forEach(r => r.classList.remove("sel"));
