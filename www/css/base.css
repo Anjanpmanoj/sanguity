@@ -47,6 +47,23 @@
   unicode-range:U+0025,U+002B-002F,U+0030-003A,U+2212;size-adjust:101.5%;ascent-override:95.44%;descent-override:23.76%;line-gap-override:0%}
 @font-face{font-family:"Inter figures fallback";font-weight:700;src:local("Arial Bold"),local("Arial-BoldMT"),local("Liberation Sans Bold"),local("Arimo Bold");
   unicode-range:U+0025,U+002B-002F,U+0030-003A,U+2212;size-adjust:116%;ascent-override:83.51%;descent-override:20.79%;line-gap-override:0%}
+/* The page's headline (.page-title, --font-headline, #1315): a sentence in Inter Bold, balanced over two to four
+   lines, whose letters Inter draws only 1.7 to 2.3% wider than Arial Bold's (the 700 face above, matched to short
+   figures and labels, set them 3% too wide: Body and activity's headline took four lines at 375 px in the fallback
+   and three in Inter, and the page under it moved). Its figures keep the display face's fallback. Measured in
+   Chromium on the tabs' headlines without their figures: 1.016 to 1.029. */
+@font-face{font-family:"Inter headline fallback";font-weight:700;src:local("Arial Bold"),local("Arial-BoldMT"),local("Liberation Sans Bold"),local("Arimo Bold");
+  size-adjust:102.2%;ascent-override:94.79%;descent-override:23.6%;line-gap-override:0%}
+/* Tabular figures in the text face (--font-tabular, #1315): a ledger row's value and date (.ov-row .v, .r) are read in
+   tabular figures, whose digits Inter draws 16.9% wider than Arial's at every weight (Arial's are tabular anyway),
+   and its slash wider still; at 106.8% or 101.5% a row such as "At home · Nov 14, 2026, 12:37 PM · 126/77 mmHg" fit
+   on its line in the fallback at 375 px and took two in Inter, and Body and activity's readings moved 20 to 100 px
+   at the swap. Its own face for the digits and the slash, Arial's for 400 and 500, Arial Bold's for 600 and 700;
+   the rest of the text keeps the faces above. Measured in Chromium on 0 to 9: 1.169 at 400 to 700. */
+@font-face{font-family:"Inter tabular fallback";font-weight:400 500;src:local("Arial"),local("ArialMT"),local("Liberation Sans"),local("Arimo");
+  unicode-range:U+002F-0039;size-adjust:116.9%;ascent-override:82.87%;descent-override:20.63%;line-gap-override:0%}
+@font-face{font-family:"Inter tabular fallback";font-weight:600 700;src:local("Arial Bold"),local("Arial-BoldMT"),local("Liberation Sans Bold"),local("Arimo Bold");
+  unicode-range:U+002F-0039;size-adjust:116.9%;ascent-override:82.87%;descent-override:20.63%;line-gap-override:0%}
 
 @layer reset {
 *{box-sizing:border-box}
@@ -64,9 +81,12 @@
    lays text out with fractional advances, as macOS always does, so the width is the same at any size and the
    fallback matches.
    Only where a width decides how text wraps: a tile's text (the one summary tile, #260: Costs' and the Timeline's
-   figures too), whose rows must not change height when the web font arrives (#338). Everywhere else the default, which keeps small regular text crisp on Linux, where exact
+   figures too), whose rows must not change height when the web font arrives (#338); a chart's key (.legend), its
+   entries wrapping as a row of their own (Blood glucose's took a line more in Inter at 375 px, #1315); and the page's
+   headline, balanced over its lines (at 26 px the headline fallback's 102.2% and the 700 face's 104.8% were the same
+   whole-pixel size, #1315). Everywhere else the default, which keeps small regular text crisp on Linux, where exact
    layout softens it; chart labels have their own rule (app.css, #253). */
-:where(.tile){text-rendering:geometricPrecision}
+:where(.tile,.legend,.page-title,.share-hd>h1){text-rendering:geometricPrecision}
 /* a word longer than its line is broken rather than run past the screen (1.4.10): in prose where it must be (a host
    name in a hint), and an address, a path, a key or a command (code) anywhere, in a row too (#1197: Notifications'
    topic, 349 px at 320 and 670 px with text at 200%; "ntfy.home.example.net," in its hint). Neither moves what fits */

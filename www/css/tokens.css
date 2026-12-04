@@ -33,6 +33,8 @@
      heavier and tighter, with a fallback of its own for their figures */
   --font-ui:"Inter","Inter fallback",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --font-display:"Inter","Inter figures fallback","Inter fallback",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-headline:"Inter","Inter figures fallback","Inter headline fallback","Inter fallback",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;   /* the page's headline, bold, its letters' fallback as wide as Inter's (base.css, #1315) */
+  --font-tabular:"Inter","Inter tabular fallback","Inter fallback",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;   /* text in tabular figures, its digits' fallback as wide as Inter's (base.css, #1315) */
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
 
   color-scheme:light dark;
