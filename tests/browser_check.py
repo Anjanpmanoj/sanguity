@@ -13954,14 +13954,14 @@ def main():
                       and p1094["btn"] == "Resume" and p1094["label"].startswith("Resume the schedule line") and p1094["focus"]
                       and "Paused:" in p1094["live"], p1094)
                 TODAY1094 = """k => [[...document.querySelectorAll('#medToday [data-dose-row]')].filter(r => r.dataset.doseRow.startsWith(k + ' ') && r.dataset.doseRow.length > k.length + 1).length,
-                  document.querySelector(`#view-medications .med-row[data-med-key="${k}"]`)?.lastElementChild.textContent]"""
+                  document.querySelector(`#medScheds [data-sched-key="${k}"] .s`)?.textContent]"""   # (#1287: Schedules, beside Today)
                 if js("state.tab") == "medications":   # (Today and Current drawn again in place)
                     try:
                         page.wait_for_function(f"k => ({TODAY1094})(k)[0] === 0", arg=cur["key"], timeout=5000)
                     except Exception:
                         pass
                     t1094 = js(TODAY1094, cur["key"])
-                    check("…Today, drawn again, has no row at its times; Current's Schedule says it's paused", t1094[0] == 0 and "(paused)" in (t1094[1] or ""), t1094)
+                    check("…Today, drawn again, has no row at its times; its line in Schedules says it's paused", t1094[0] == 0 and "(paused)" in (t1094[1] or ""), t1094)
                 page.focus("#dbody .mr-item [data-id^=pause-]")
                 page.keyboard.press("Enter")
                 page.wait_for_function("typeof MEDS !== 'undefined' && document.querySelector('#dbody .mr-item.remind')", timeout=20000)
@@ -14312,17 +14312,18 @@ def main():
                     const facts = r => [...r.children].map(c => c.textContent), span = [Math.min(...MEDS.map(medFrom)), Math.max(...MEDS.map(medTo))];
                     return {h2: [...v.querySelectorAll('h2')].map(h => h.textContent), cur: rows('div.card').map(facts), past: rows('.med-past').map(facts),
                       open: v.querySelector('.med-past')?.open, today: [...v.querySelectorAll('#medToday .dose-today .dose-med')].map(b => b.textContent),
-                      lane: v.querySelectorAll('svg.med-lane text.medname').length, text: v.innerText,
+                      lane: v.querySelectorAll('svg.med-lane text.medname').length, text: v.innerText + ' ' + document.getElementById('tabHead').textContent + ' ' + document.getElementById('tabLead').textContent,
+                      sched: Object.fromEntries([...v.querySelectorAll('#medScheds li[data-sched-key]')].map(r => [r.dataset.schedKey, r.querySelector('.s').textContent])),
                       want: [MEDS.filter(mrCurrent).length, MEDS.filter(m => !mrCurrent(m)).length, medsShown(...periodWindow(span), '').length]}; })()""")
                 row275 = next((r for r in med275["cur"] if r[0] == cur["name"]), [])
                 check("Medications tab (#275): Today, Current and Past (closed) and the medications over the period; a row for each medication "
                       "the records list as current, the rest under Past, a row each in the lane",
-                      med275["h2"] == ["Today", f"Current ({med275['want'][0]})", f"Past ({med275['want'][1]})", "All the records"]
+                      med275["h2"] == ["Today", f"Current ({med275['want'][0]})", f"Past ({med275['want'][1]})", "All the records", "Schedules"]   # (#1287: Schedules beside Today, after the lists in the page's order)
                       and len(med275["cur"]) == med275["want"][0] and len(med275["past"]) == med275["want"][1] >= 1 and med275["open"] is False
                       and med275["lane"] == med275["want"][2] >= len(med275["cur"]) and cur["name"] in med275["today"], {k: v for k, v in med275.items() if k != "text"})
-                check("…the current medication with a reminder: since when, as listed, its last fill and the reminder's times, each fact named",
-                      len(row275) == 5 and row275[1].startswith("Since ") and row275[2].startswith("As listed ") and row275[3].startswith("Last fill ")
-                      and row275[4].startswith("Schedule 8:00\xa0AM and 8:00\xa0PM on weekdays"), row275)   # (#517: each time with its AM or PM)
+                check("…the current medication with a reminder: since when, as listed and its last fill, each fact named; its schedule's times in Schedules (#1287)",
+                      len(row275) == 4 and row275[1].startswith("Since ") and row275[2].startswith("As listed ") and row275[3].startswith("Last fill ")
+                      and med275["sched"].get(cur["key"], "").startswith("8:00\xa0AM and 8:00\xa0PM on weekdays"), [row275, med275["sched"]])   # (#517: each time with its AM or PM)
                 check("…never saying a dose was due or a medication should be taken", not re.search(r"(?i)\b(due|should|missed|overdue|adherence)\b", med275["text"]),
                       med275["text"][:300])
                 # a row opens the medication's drawer; Escape takes focus back to it
@@ -14420,10 +14421,10 @@ def main():
                 lane439 = js("""k => { const m = MEDS.find(m => m.key === k), d = DOSES.at(-1);
                     return {after: d.ts > state.to, today: doseDay(d) === zToday(), marks: document.querySelectorAll(`#view-medications svg.med-lane .dosemark[data-med="${m.i}"]`).length}; }""", cur["key"])
                 check("…a dose logged today, after the records' last day, shows in the lane at 30 days (#439)", lane439["today"] and lane439["marks"] >= 1, lane439)
-                head439 = [js("[...document.querySelectorAll('#view-medications h2')].at(-1).textContent")]
+                head439 = [js("document.querySelector('#medLane h2').textContent")]
                 js("setPeriod(msKey(primaryMs())); renderAll()")
                 settle(300)
-                head439 += js("[[...document.querySelectorAll('#view-medications h2')].at(-1).textContent, `Since ${lcLabel(primaryMs().label)} (${fmtD(dayTs(primaryMs().date))})`]")
+                head439 += js("[document.querySelector('#medLane h2').textContent, `Since ${lcLabel(primaryMs().label)} (${fmtD(dayTs(primaryMs().date))})`]")
                 check("…the lane's heading says the period: “The last 30 days”, “Since diagnosis (Apr 14, 2025)” (#439)",
                       head439[0] == "The last 30 days" and head439[1] == head439[2], head439)
                 js("""async ids => { for (const d of DATA.doses.filter(d => !ids.includes(d.id))) {

@@ -79,6 +79,33 @@ function medWindow() {
   const last = DOSES.length ? DOSES.at(-1).ts : 0, toEnd = state.preset in PRESET_DAYS || !!msOf(state.preset);
   return [a, toEnd && last > b ? last + DAY / 2 : b];
 }
+/* ---- the tab's headline, in the page header (app.js tabHead, #1270, #1287), built as the Overview's (ovHeadline): how
+   many medications are listed as current and since when the newest has been, in one sentence; under it the last
+   pharmacy fill (this week's logged doses are said once, at the foot of Today, medlog.js doseWeekSaid). Words from the
+   records only: what's listed, never that a dose is due or was missed. It fills the header and returns nothing */
+function medHero(cur) {
+  const month = ts => zdate(ts).toLocaleDateString(undefined, {month: "short", year: "numeric"});
+  const newest = cur.length ? Math.max(...cur.map(medSince)) : null;
+  const head = !cur.length ? "No medication listed as current."
+    : `${cur.length} medication${cur.length === 1 ? "" : "s"} listed as current, ${cur.length === 1 ? "since" : "the newest since"} ${month(newest)}.`;
+  const fills = MEDS.map(m => [m, medLastFill(m)]).filter(([, f]) => f), last = fills.reduce((a, b) => !a || b[1].ts > a[1].ts ? b : a, null);
+  tabHead(head, ...present(last ? ["Last pharmacy fill: ", el("b", {text: last[0].name}), `, ${fmtD(last[1].ts)}.`] : null).flat());
+}
+/* a card's heading row (.ov-card-h, overview.js's look, #1287): its h2 (the cards sit right under the page's h1, so h2,
+   not the Overview's h3 under its groups' h2s: no level skipped, #331), and what goes on its right (Add a medication) */
+const medCardHd = (title, ...right) => el("div", {class: "ov-card-h set-hd"}, el("h2", {text: title}), ...present(...right));
+/* each current medication's schedule (#1094), one ledger row each, the name opening its drawer (#1287: the summary
+   beside Today, where the Current list had it as a fifth column) */
+function medSchedCard(cur) {
+  return el("div", {class: "card ov-card", id: "medScheds"}, medCardHd("Schedules"),
+    el("p", {class: "hint", text: "As set on each current medication."}),
+    el("ul", {class: "med-scheds", "aria-label": "Schedules"}, ...cur.map(m => el("li", {class: "ov-row still", "data-sched-key": m.key},
+      el("button", {class: "cell-btn n", type: "button", text: m.name, "aria-label": `${m.name}: its schedule and history`, onclick: () => openMedication(m)}),
+      el("span", {class: "s", text: medReminds(m)})))));
+}
+/* (#1287) the tab as the Overview is laid out (.med-grid, app.css): where there's room, what's listed (Current, Past,
+   the lane) on the left, Today, the schedules and Hidden on the right; in one column Today first, under the headline,
+   the schedules and Hidden after the lists */
 function renderMedications() {
   const box = $("#view-medications");
   if (!MEDS.length) {   // (#199) what would be here, and a way to start: one of your own (medmine.js, #1092)
@@ -88,19 +115,20 @@ function renderMedications() {
   }
   const cur = MEDS.filter(mrCurrent), past = MEDS.filter(m => !mrCurrent(m)).sort((a, b) => medTo(b) - medTo(a));
   const costs = shownTabs().includes("costs");
-  const head = el("h2", {text: "Today"});
-  const today = todayDoses({id: "medToday", head});   // (none without a current medication)
-  // its Add a medication always there, for owners and editors (medmine.js, #1092)
-  const now = el("div", {class: "card"}, el("div", {class: "set-hd"}, el("h2", {text: `Current (${cur.length})`}), medAddBtn()),
-    cur.length ? medRows("Current medications", ["Since", "As listed", "Last fill", "Schedule"], cur, m => {
+  medHero(cur);
+  const today = todayDoses({id: "medToday", head: medCardHd("Today")});   // (none without a current medication)
+  today?.classList.add("ov-card");
+  // its Add a medication always there, for owners and editors (medmine.js, #1092), on its heading's right
+  const now = el("div", {class: "card ov-card", id: "medCurrent"}, medCardHd(`Current (${cur.length})`, medAddBtn()),
+    el("p", {class: "hint", text: cur.length ? "Listed with no end. A row opens its history." : "No medication without an end, in the records or your own."}),
+    cur.length ? medRows("Current medications", ["Since", "As listed", "Last fill"], cur, m => {
       const f = medLastFill(m);
       return [fmtD(medSince(m)), medListed(m) || "Not given",
         [f ? fmtD(f.ts) + (f.supply ? ` · ${f.supply} days` : "") : m.own ? "None" : "None in the records",   // (your own: no records)
-          ...(f && costs && medClaims(m).length ? [el("br"), el("a", {href: medCostsHref(m), class: "med-costs", onclick: ev => medOnCosts(m, ev)}, "Its claims on Costs")] : [])],
-        medReminds(m)];
-    }) : el("p", {class: "hint", text: "No medication without an end, in the records or your own."}));
-  const before = past.length ? el("details", {class: "card med-past", open: medPastOpen || null, ontoggle: e => { medPastOpen = e.target.open; }},
-    el("summary", {}, el("h2", {text: `Past (${past.length})`})),
+          ...(f && costs && medClaims(m).length ? [el("br"), el("a", {href: medCostsHref(m), class: "med-costs", onclick: ev => medOnCosts(m, ev)}, "Its claims on Costs")] : [])]];
+    }) : null);
+  const before = past.length ? el("details", {class: "card ov-card med-past", open: medPastOpen || null, ontoggle: e => { medPastOpen = e.target.open; }},
+    el("summary", {}, el("h2", {text: `Past (${past.length})`}), el("span", {class: "hint", text: "Listed with an end. A row opens its history."})),
     medRows("Past medications", ["When", "Last listed as", "Pharmacy fills"], past, m => {
       const s = m.spans.at(-1), f = medLastFill(m);
       return [s ? [`${fmtD(m.spans[0].ts)} – ${s.te != null && s.to !== s.from ? fmtD(s.te) : "listed as " + (s.status || "stopped").toLowerCase()}`,
@@ -113,12 +141,14 @@ function renderMedications() {
   const rows = medsShown(a, b, "");
   const svg = el("svg:svg", {class: "med-lane", role: "img", "aria-label": `The medications from ${fmtD(a)} to ${fmtD(b)}, a row each: the same as listed under Current and Past.`});
   // its heading the period ("The last 30 days", "Since diagnosis (Apr 14, 2025)", "2024"); its ⓘ named for what it's about (#447)
-  const lane = el("div", {class: "card"}, el("div", {class: "set-hd"}, el("h2", {text: when[0].toUpperCase() + when.slice(1)}),
+  const lane = el("div", {class: "card ov-card", id: "medLane"}, medCardHd(when[0].toUpperCase() + when.slice(1),
       rows.length ? aboutWords({title: "the medications lane"}, "A bar for each listing, a new shade where the dose changed; a line across its end where the records say it stopped, an arrow where they give no end; a small triangle under it for each pharmacy fill.",
         "Doses logged: ● taken, ◆ taken late, ○ skipped.") : null),
     rows.length ? [el("p", {class: "hint", text: "Point at a mark for what it is; click it to open it."}), svg]
       : el("p", {class: "hint", text: "No medications in this period."}));
-  box.replaceChildren(...[today, now, before, medHiddenCard(), lane].filter(Boolean),   // Hidden (medmine.js, #1093)
+  const side = (cls, ...kids) => (kids = present(...kids)).length ? el("div", {class: "med-side " + cls}, ...kids) : null;
+  box.replaceChildren(el("div", {class: "med-grid", id: "medGrid"}, ...present(side("med-side-top", today),
+      el("div", {class: "med-main"}, ...present(now, before, lane)), side("med-side-rec", cur.length ? medSchedCard(cur) : null, medHiddenCard()))),   // Hidden (medmine.js, #1093)
     el("p", {class: "hint", text: "What the records list, in order: a listing's dates may not be when a medication started or ended. This isn't medical advice."}));
   if (rows.length) drawMedLane(svg, rows, a, b);
 }

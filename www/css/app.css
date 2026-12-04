@@ -1998,8 +1998,34 @@ svg text.medname{fill:var(--ink2);font-size:var(--fs-1)}
 .med-rows>li,.med-past>summary{cursor:pointer}
 .med-rows>li:hover{background:var(--hover)}
 .med-k{position:absolute;clip-path:inset(50%)}
-.med-past>summary>h2{display:inline}
+.med-past>summary>h2{display:inline;font-size:var(--fs-4)}
+.med-past>summary>.hint{display:block;margin-top:2px}   /* its one line, seen while it's closed (#1287) */
+.med-past[open]>summary{margin-bottom:var(--sp-2)}
 .med-lane{display:block;width:100%}
+/* (#1287) the tab laid out as the Overview is (.ov-grid): the headline in the page header, then two columns where
+   there's room, what's listed (Current, Past, the lane) on the left and Today, the schedules and Hidden on the right; in
+   one column Today first. Its lists are lighter than Key labs, so two columns hold down to 960 px; the side gets 2/5 of
+   the room, so Today's buttons and the Schedules hint fit. Where the main column is under about 520 px (1100 and 960
+   to 1000 px wide, the sidebar or the rail beside it) a name, As listed and Last fill wrap onto three or four lines,
+   each cell still whole; docked, the drawer takes up to 600 px more, one column as the Overview's */
+.med-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:0 var(--sp-5);align-items:start}
+.med-main{grid-column:1;grid-row:1 / span 2}
+.med-side-top{grid-column:2;grid-row:1}
+.med-side-rec{grid-column:2;grid-row:2}
+@media (max-width:959px){
+  .med-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  .med-main,.med-side-top,.med-side-rec{grid-column:1;grid-row:auto}
+}
+@media (max-width:1899px){
+  html.sg-docked .med-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  html.sg-docked :is(.med-main,.med-side-top,.med-side-rec){grid-column:1;grid-row:auto}
+}
+#view-medications .ov-card-h{justify-content:flex-start;align-items:center}
+#view-medications .ov-card-h>.btn{margin-left:auto}   /* Add a medication on its heading's right, an ⓘ beside the heading */
+#view-medications .ov-card-h+.hint{margin:2px 0 var(--sp-2)}
+.med-scheds{list-style:none;margin:var(--sp-2) 0 0;padding:0}
+.med-scheds>li:last-child{border-bottom:0}
+.med-scheds .cell-btn{text-align:left}
 @media (max-width:600px){ .med-row{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3)} .med-hd{display:none} .med-row>.cell-btn{flex:1 1 100%;font-weight:var(--fw-semibold)}
   .med-k{position:static;clip-path:none;color:var(--ink2)} }
 /* ---- a medication's schedule and its reminders (#1094, #162, meds.js) */
