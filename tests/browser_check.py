@@ -13769,6 +13769,16 @@ def main():
             cur = js("(() => { const m = MEDS.find(m => m.spans.length && m.spans.at(-1).open); return m && {key: m.key, name: m.name}; })()")
             check("the demo has a current medication to set a reminder for", bool(cur), cur)
             if cur:
+                # #1286 (#1315): the demo now has a schedule on each current medication (Acyclovir's 8:00 and 20:00), so its
+                # drawer lists that line and offers Add another line. This walk starts from a medication with none, as it was
+                # written for (it reads DATA.reminders[0] as its own): the demo's lines, this run's own, are removed first
+                js("k => openMedication(MEDS.find(m => m.key === k))", cur["key"])
+                settle(200)
+                demo1286 = js("""[document.querySelectorAll('#dbody .mr-item').length, [...document.querySelectorAll('#dbody button')].filter(b => /^Add (a schedule|another line)$/.test(b.textContent)).map(b => b.textContent),
+                    document.getElementById('dbody').innerText.includes('Sharing → Calendar feed')]""")
+                check("…with the demo's schedule line, its drawer lists it, offers Add another line, and says the calendar feed brings it (#1286)",
+                      demo1286[0] >= 1 and demo1286[1] == ["Add another line"] and demo1286[2], demo1286)
+                js("""async () => { for (const r of [...(DATA.reminders || [])]) storePut('reminders', await (await api(`profiles/${PROFILE.id}/medications/reminders/${r.id}`, {method: 'DELETE'})).json()); }""")
                 js("k => openMedication(MEDS.find(m => m.key === k))", cur["key"])
                 settle(200)
                 check("…its drawer offers to add a reminder, and says the calendar feed brings it",
