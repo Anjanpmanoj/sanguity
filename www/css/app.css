@@ -1456,6 +1456,17 @@ dialog.ins-desk:not([open]){display:none}
 .import-job .imp-same li{display:grid;gap:var(--sp-1)}
 .imp .off{display:none !important}
 /* a SMART Health Link pasted or scanned (import-shl.js) */
+/* the link and what it says at a readable measure; what Fetch and preview contacts beside them where the card has room
+   for both (a wide window, measured on the card: Sources' own sidebar takes some of it), else under them (#1310) */
+#panel-link{container-type:inline-size}
+.imp .shl-main{min-width:0;max-width:40em}
+.imp .shl-side{min-width:0;max-width:40em;margin-top:var(--sp-3)}
+.imp .shl-h{font-size:var(--fs-3);margin:0 0 var(--sp-1)}
+.imp .shl-side>.hint{margin:0}
+@container (width >= 46em){
+  .imp .shl-cols{display:grid;grid-template-columns:minmax(0,40em) minmax(13em,1fr);gap:var(--sp-5);align-items:start}
+  .imp .shl-side{margin-top:var(--sp-2);padding-left:var(--sp-4);border-left:1px solid var(--grid)}
+}
 .imp .shl-text{display:grid;gap:var(--sp-1);margin:var(--sp-2) 0}
 .imp .shl-text textarea{width:100%;font:var(--fs-3)/1.4 var(--font-mono);overflow-wrap:anywhere}
 .imp .shl-video{display:block;width:100%;max-width:420px;border-radius:var(--r-md);margin:var(--sp-2) 0;background:#000}
@@ -1472,6 +1483,24 @@ dialog.ins-desk:not([open]){display:none}
 .imp .man-kgroup{display:grid;grid-template-columns:9em minmax(0,1fr);gap:var(--sp-1) var(--sp-3);align-items:baseline;margin-bottom:var(--sp-2)}
 .imp .man-kname{font-size:var(--fs-2);font-weight:var(--fw-semibold);color:var(--ink2)}
 @media (max-width:640px){ .imp .man-kgroup{grid-template-columns:minmax(0,1fr)} }
+/* (#1310) each chip's icon in its kind's colour (import-records.js, by its colour attribute); the chip's words in ink */
+.imp .man-kinds .chip{color:var(--ink)}
+.imp .man-kicon{flex:none}
+/* in a wide card the chips a column on the left, their groups' names above them, and the forms with Save on the right:
+   measured on the card, not the window (at 1100 px Sources' own sidebar leaves it about 545 px, the forms' too few) */
+#panel-manual{container-type:inline-size}
+.imp .man-main{min-width:0}
+@container (width >= 46em){
+  .imp .man-cols{display:grid;grid-template-columns:minmax(13em,16em) minmax(0,1fr);gap:var(--sp-5);align-items:start}
+  .imp .man-cols>.man-kinds{padding-right:var(--sp-4);border-right:1px solid var(--grid)}
+  .imp .man-cols .man-kgroup{grid-template-columns:minmax(0,1fr);margin-bottom:var(--sp-3)}
+  .imp .man-cols .man-items{margin-top:var(--sp-4)}
+}
+/* on a phone the chips folded under "Add a record" (a details.more), above the forms and Save; its summary names them */
+.imp .man-fold{margin:var(--sp-3) 0 var(--sp-2);font-size:var(--fs-3)}
+.imp .man-fold>summary{font-weight:var(--fw-semibold);color:var(--ink);padding-block:var(--sp-3)}   /* (44 px to tap) */
+.imp .man-fold>.man-kinds{max-width:none;margin-top:var(--sp-2)}
+.imp .man-fold .man-h{display:none}   /* (the summary says it; the group is still named by it) */
 /* results typed in (import-manual.js): one grid row per result where the list has room, captions on the first row only;
    else two lines a result (date, time and test; the rest), or four on a phone (date and time; test; value, unit and
    range; flag, lab and ✕), every caption shown. Measured on the list, not the window, so it fits beside the sidebar */
@@ -1491,7 +1520,7 @@ dialog.ins-desk:not([open]){display:none}
 }
 @container (width < 17em){ .imp .man-row :is(.f-date,.f-time){grid-column:1 / -1} }   /* each on a line of its own where both don't fit */
 @container (36em <= width < 55em){
-  .imp .man-row{grid-template-columns:minmax(8.6em,max-content) minmax(7em,max-content) repeat(3,minmax(0,1fr)) auto}
+  .imp .man-row{grid-template-columns:minmax(8.6em,1fr) minmax(7em,1fr) repeat(3,minmax(0,1fr)) auto}   /* (#1310: by content, a date and a time took the width of the range, flag and lab under them) */
   .imp .man-row .f-test{grid-column:3 / -1}
 }
 @container (width >= 55em){

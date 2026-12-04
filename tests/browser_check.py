@@ -21190,15 +21190,17 @@ def main():
             check("Type records in (#285): the kinds are chips in five groups, each adding its form in the order chosen, every date and time "
                   "a date or time picker", [g[:2] for g in groups285] == [["group", n] for n in ("Results and visits", "Medications", "Home readings", "Money", "Documents")]
                   and sum(g[2] for g in groups285) == len(kinds) + 1 and [f[0] for f in forms285] == kinds and not bad285, [groups285, bad285 or forms285])
-            # #1103: on a phone the open forms come first, then Save, then Add a record's chips (above, about twenty chips
-            # put the form two screens down); wider, the chips above the forms as before
+            # #1103, #1310: on a phone Add a record's chips are folded above the forms and Save (open, about twenty chips
+            # put the form two screens down); wider, the chips open, from 1100 px a column beside the forms
             order1103 = {}
             for w in (375, 1400):
                 page.set_viewport_size({"width": w, "height": 900})
                 settle(150)
-                order1103[w] = js("[...document.querySelector('#panel-manual').children].map(c => c.id || c.className).filter(x => /manKinds|manItems|man-save/.test(x))")
-            check("Type records in on a phone (#1103): the forms first, Save, then the kinds' chips; wider, the chips above the forms",
-                  order1103 == {375: ["manItems", "row man-save", "manKinds"], 1400: ["manKinds", "manItems", "row man-save"]}, order1103)
+                order1103[w] = js("""[[...document.querySelector('#panel-manual .man-cols').children].map(c => c.id || c.className),
+                    !!document.querySelector('details.man-fold:not([open]) #manKinds'),
+                    getComputedStyle(document.querySelector('#panel-manual .man-cols')).display]""")
+            check("Type records in on a phone (#1103, #1310): the kinds' chips folded above the forms and Save; wide, a column beside them",
+                  order1103 == {375: [["more man-fold", "man-main"], True, "block"], 1400: [["manKinds", "man-main"], False, "grid"]}, order1103)
             while js("document.querySelectorAll('.man-item').length"):
                 page.click(".man-item .del")
             add_record("visit")

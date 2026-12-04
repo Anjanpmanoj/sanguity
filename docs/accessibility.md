@@ -148,6 +148,10 @@ reference: a card stands off the page by its white and its edge, not by contrast
 | `--warn` | `--raised` | a warning's edge (#1263), a late backup's badge in a menu | 5.93 (#8a5a00 on #ffffff) | 10.35 (#f0c35a on #1b1b1f) | 3:1 |
 | `--warn` | `--page` | a warning's words: a settings page's header, two-factor sign-in off (#1311) | 5.39 (#8a5a00 on #f4f4f5) | 11.99 (#f0c35a on #09090b) | 4.5:1 |
 | `--seq1` | `--surface` | the import review's split on its card: what's new (#1307; already here --muted, possibly the same --warn) | 8.10 (#184f95 on #ffffff) | 10.47 (#9ec5f4 on #121214) | 3:1 |
+| `--c-visit` | `--raised` | an Add a record chip's icon (#1310): a visit's, an upcoming appointment's | 4.95 (#008300 on #ffffff) | 3.47 (#008300 on #1b1b1f) | 3:1 |
+| `--c-lab` | `--raised` | an Add a record chip's icon (#1310): lab results' | 4.42 (#2a78d6 on #ffffff) | 4.72 (#3987e5 on #1b1b1f) | 3:1 |
+| `--c-imaging` | `--raised` | an Add a record chip's icon (#1310): imaging's | 3.20 (#eb6834 on #ffffff) | 4.42 (#d95926 on #1b1b1f) | 3:1 |
+| `--stay-line` | `--raised` | an Add a record chip's icon (#1310): a hospital stay's (the rest --ink2 or --muted, as text) | 3.71 (#84848c on #ffffff) | 3.55 (#71717a on #1b1b1f) | 3:1 |
 | `--milestone` | `--surface` | a milestone's label on a chart (its dashed rule needs 3) | 14.89 (#27272a on #ffffff) | 14.75 (#e4e4e7 on #121214) | 4.5:1 |
 | `--cursor` | `--surface` | a chart's cursor, a crosshair or an ECG trace's | 5.95 (#63636b on #ffffff) | 7.30 (#a1a1aa on #121214) | 3:1 |
 | `--mark-sel` | `--surface` | a mark's outline under the pointer or selected (#1266) | 21.00 (#000000 on #ffffff) | 18.71 (#ffffff on #121214) | 3:1 |

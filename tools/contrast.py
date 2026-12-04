@@ -39,6 +39,10 @@ PAIRS = TEXT + [
     ("--warn", "--raised", 3, "a warning's edge (#1263), a late backup's badge in a menu"),
     ("--warn", "--page", 4.5, "a warning's words: a settings page's header, two-factor sign-in off (#1311)"),
     ("--seq1", "--surface", 3, "the import review's split on its card: what's new (#1307; already here --muted, possibly the same --warn)"),
+] + [(c, "--raised", needs, f"an Add a record chip's icon (#1310): {what}") for c, needs, what in (
+    ("--c-visit", 3, "a visit's, an upcoming appointment's"), ("--c-lab", 3, "lab results'"), ("--c-imaging", 3, "imaging's"),
+    # (the rest --ink2 or --muted, as text: procedures' and reports' too, under 3:1 in light until the series colours, #1265)
+    ("--stay-line", 3, "a hospital stay's (the rest --ink2 or --muted, as text)"))] + [
     ("--milestone", "--surface", 4.5, "a milestone's label on a chart (its dashed rule needs 3)"),
     ("--cursor", "--surface", 3, "a chart's cursor, a crosshair or an ECG trace's"),
     ("--mark-sel", "--surface", 3, "a mark's outline under the pointer or selected (#1266)"),

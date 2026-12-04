@@ -104,8 +104,12 @@
         <p>You can also type in hospital stays, letters, payments and the other kinds under Add a record, each adding its
           form below the ones before. Everything is checked as you go, and Save stores it all as one import, which you can undo from the import history.</p>
       </div>
-      <!-- a chip per kind, in groups (import-records.js): each adds its form at the end of the list, in the order chosen -->
+      <!-- a chip per kind, in groups (import-records.js): each adds its form at the end of the list, in the order chosen.
+           In a wide card the chips are a column on the left and the forms, with Save, on the right; on a phone the chips
+           are folded under "Add a record", above the forms (#1310) -->
+      <div class="man-cols">
       <div class="man-kinds" id="manKinds" role="group" aria-labelledby="manKindsH"><h3 class="man-h" id="manKindsH">Add a record</h3></div>
+      <div class="man-main">
       <div class="man-items" id="manItems" aria-label="Records to save">
       <fieldset class="man-labs" id="manLabs"><!-- shown while it has rows: put away when another kind is added before any is typed in -->
       <legend>Lab results</legend>
@@ -121,6 +125,8 @@
         <button class="btn primary" id="manSave" type="button" disabled>Save</button>
         <span class="msg" id="manMsg" role="status" tabindex="-1"></span>
       </div>
+      </div>
+      </div>
     </div>
   </section>
 
@@ -134,6 +140,10 @@
           it. Sanguity first shows what the link itself says: the server it's on, its label, and whether it needs a
           passcode. What's fetched is previewed like an upload, and saved as one import you can undo.</p>
       </div>
+      <!-- the link and what it says on the left, at a readable measure; in a wide card what Fetch and preview contacts
+           beside them (#1310), else under them -->
+      <div class="shl-cols">
+      <div class="shl-main">
       <label class="shl-text">Link <textarea id="shlText" rows="3" spellcheck="false" autocomplete="off"
         placeholder="shlink:/… or https://…#shlink:/…"></textarea></label>
       <div class="row">
@@ -144,13 +154,19 @@
       <div class="shl-about" id="shlAbout" hidden>
         <dl class="shl-facts" id="shlFacts"></dl>
         <label class="shl-pass" id="shlPassRow" hidden>Passcode <input id="shlPass" type="password" autocomplete="off"></label>
-        <p class="hint" id="shlWho"></p>
         <div class="row">
           <button class="btn primary" id="shlGo" type="button">Fetch and preview</button>
           <span class="msg" id="shlGoMsg" role="status"></span>
         </div>
       </div>
       <div id="shlResult"></div>
+      </div>
+      <aside class="shl-side" aria-label="What is contacted">
+        <h3 class="shl-h">What is contacted</h3>
+        <p class="hint" id="shlWho">Nothing yet. Sanguity first reads what the pasted link says, here on your server,
+          without contacting anyone. Only Fetch and preview contacts the link's server, and it names that server first.</p>
+      </aside>
+      </div>
     </div>
   </section>
 
