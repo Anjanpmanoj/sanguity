@@ -2937,7 +2937,7 @@ CHART_LABELS_JS = r"""sel => {
     const g = svg._geom;
     if (!g || !svg.checkVisibility() || !svg.getBoundingClientRect().width) continue;
     const said = svg.getAttribute('aria-label') || '', name = said.split(/[:,]/)[0], heads = [...svg.querySelectorAll('.evhead')].map(h => h.getBBox());
-    const c = {said, marked: !!svg.querySelector('.msmark'), faint: svg.querySelectorAll('.msmark.faint').length, ms: []}; out.charts.push(c);
+    const c = {said, marked: !!svg.querySelector('.msmark'), faint: svg.querySelectorAll('.msmark.faint').length, dashed: svg.querySelectorAll('.msmark:not(.faint)').length, ms: []}; out.charts.push(c);
     for (const t of svg.querySelectorAll('.mslabel, .evlabel')) {
       const b = t.getBBox(), text = t.firstChild.textContent;
       if (t.classList.contains('mslabel')) c.ms.push([text, t.querySelector('title')?.textContent || '']); else out.ev++;
@@ -15708,8 +15708,10 @@ def main():
                         wrong += [f"named {titled}, not {names}"] if titled != names else []
                         wrong += [f"{c['said'][:30]}: \"{t}\" isn't the start of {title.split(' · ')[0]}" for c in got["charts"] for t, title in c["ms"]
                                   if t != title.split(" · ")[0] and not (t.endswith("…") and title.startswith(t[:-1].rstrip()))]
-                        wrong += [f"{c['said'][:30]}: no faint line at each milestone, or not named in its aria-label" for c in got["charts"]
-                                  if c["faint"] != len(names) or not all(n in c["said"] for n in names)]
+                        # Body's a faint line at each; the Timeline's dashed, as the Overview's featured chart (#1293)
+                        line = "dashed" if tab == "timeline" else "faint"
+                        wrong += [f"{c['said'][:30]}: no {line} line at each milestone, or not named in its aria-label" for c in got["charts"]
+                                  if c[line] != len(names) or not all(n in c["said"] for n in names)]
                     for c in (c for c in got["charts"] if c["marked"] and tab not in ("health", "timeline")):
                         full = [" · ".join(n.rsplit(" · ", 1)[0] for n in title.split("\n")) for _, title in c["ms"]]
                         wrong += [f"{c['said'][:30]}: \"{t}\" is neither \"{f}\" nor its start" for (t, _), f in zip(c["ms"], full)
@@ -15719,7 +15721,7 @@ def main():
                         if tab != "timeline" and not all(n in c["said"] for n in names):
                             wrong.append(f"{c['said'][:30]}: its aria-label doesn't name every milestone")
                     check(f"{tab} ({width} px, #312{', #298' if tab == 'health' else ''}): milestone labels inside every chart, no mark on them, their full names kept"
-                          + (", named once over the first chart, a faint line at each in every chart" if tab != "labs" else ""),
+                          + (f", named once over the first chart, a {'dashed' if tab == 'timeline' else 'faint'} line at each in every chart" if tab != "labs" else ""),
                           bool(names) and any(c["marked"] for c in got["charts"]) and not wrong, wrong or got)
             js("switchTab('labs', 'chart')")   # still 320 px, marks on: an event under a "+N" on the event track (#294) still opens its drawer
             settle(500)

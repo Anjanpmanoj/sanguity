@@ -83,6 +83,8 @@ function medLaneRows(S) {
 TL_LANES.med = {
   shows: () => medsShown(state.from, state.to).length > 0,
   labelY: S => 11 * S.k,
+  // the gutter its names want, each on one line (timeline.js gives it up to a fifth of the chart, #1293)
+  gutter: () => Math.max(0, ...medsShown(state.from, state.to).map(m => labelW(m.name, "medname"))) + 14,
   height(w, S) {
     if (!MEDS.length) return 0;
     const rows = medLaneRows(S).rows;

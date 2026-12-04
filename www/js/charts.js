@@ -275,47 +275,21 @@ const stripUp = ev => {
 strip.addEventListener("pointerup", stripUp); strip.addEventListener("pointercancel", stripUp);
 strip.addEventListener("pointerleave", () => { if (!stripDrag) hideTip(); });
 
-/* milestone rules on a time chart: a dashed line in --milestone (never the accent, #334) from y0 to y1, label on its own
-   row at labelY (null = no labels). A label stays inside the plot, x(a) to R (#312): after its rule, before it near the
-   right edge, against that edge, or shortened with "…" to the room there is; its <title> has the full names and dates.
-   Returns the milestones shown, in words for the chart's aria-label ("" when none). */
-const msInRange = (a, b) => MILESTONES.some(m => { const t = dayTs(m.date); return t >= a && t <= b; });
 /* the milestones from a to b in words, as a chart's aria-label says them ("" when none): "Milestones: Diagnosis, Mar 3, 2025; …." */
 function msSay(a, b) {
   const shown = MILESTONES.map(m => [m.label, dayTs(m.date)]).filter(([, t]) => t >= a && t <= b).map(([l, t]) => `${l}, ${fmtD(t)}`);
   return shown.length ? `Milestone${shown.length > 1 ? "s" : ""}: ${shown.join("; ")}.` : "";
 }
-function msMarks(g, x, a, b, y0, y1, R, labelY) {
-  const L = x(a), tw = s => labelW(s, "mslabel"), names = items => items.map(([m]) => m.label).join(" · ");
-  const groups = [];   // a milestone whose label would run into the previous label joins it: "Diagnosis · Treatment start"
+/* milestone rules on a time chart: a dashed line in --milestone (never the accent, #334) from y0 to y1 at each from a
+   to b, as ckSolo draws them; their names go over the chart once (ckFlagNames, the event track), not here. Returns them
+   in words for the chart's aria-label ("" when none). (Its own label layout, which no chart reached, is gone, #665;
+   callers' trailing arguments from then are ignored.) */
+function msMarks(g, x, a, b, y0, y1) {
   for (const m of MILESTONES) {
     const t = dayTs(m.date); if (t < a || t > b) continue;
-    const mx = x(t);
-    g.push(el("svg:line", {class: "msmark", x1: mx, x2: mx, y1: y0, y2: y1}));
-    const last = groups[groups.length - 1];
-    if (last && mx < last.x + tw(names(last.items)) + 12) last.items.push([m, t]); else groups.push({x: mx, items: [[m, t]]});
+    g.push(el("svg:line", {class: "msmark", x1: x(t), x2: x(t), y1: y0, y2: y1}));
   }
-  const words = msSay(a, b);
-  if (labelY == null) return words;
-  const shorten = (s, room) => { for (let n = s.length - 1; n > 2; n--) { const t = s.slice(0, n).trimEnd() + "…"; if (tw(t) <= room) return t; } return null; };
-  const place = (items, mx, left) => {   // where a group's label goes, starting no further left than left; null: no room
-    const text = names(items), w = tw(text);
-    if (mx + 4 + w <= R) return {x: mx + 4, anchor: "start", text, end: mx + 4 + w};
-    if (mx - 4 - w >= left) return {x: mx - 4, anchor: "end", text, end: mx - 4};
-    if (R - w >= left) return {x: R, anchor: "end", text, end: R};
-    const short = shorten(text, R - left);
-    return short && {x: left, anchor: "start", text: short, end: left + tw(short)};
-  };
-  const labels = [];   // a group with no room left joins the one before it
-  for (let {x: mx, items} of groups) {
-    let left = labels.length ? labels[labels.length - 1].at.end + 8 : L, at;
-    while (!(at = place(items, mx, left)) && labels.length) { const p = labels.pop(); items = [...p.items, ...items]; mx = p.mx; left = p.left; }
-    if (at) labels.push({items, mx, left, at});
-  }
-  for (const {items, at} of labels)
-    g.push(el("svg:text", {class: "mslabel", x: at.x, y: labelY, "text-anchor": at.anchor}, at.text,
-      el("svg:title", {text: items.map(([m, t]) => `${m.label} · ${fmtD(t)}`).join("\n")})));
-  return words;
+  return msSay(a, b);
 }
 /* ---- chart accessibility (#60): every chart has a table to show instead, out-of-range results are marked by shape
    as well as colour, and a chart takes focus, its points stepped through from the keyboard.

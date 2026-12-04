@@ -3,19 +3,19 @@
 "use strict";
 /* ---------------------------------------------------------------- timeline
    The lanes on the chart kit (#300, chartkit.js): its time scale and axis (ckScale, ckTimeTicks, ckAxis), a hairline
-   at each tick; the milestones named once over the lanes (ckFlagNames) and a faint line at each, as Labs' and Body's
-   have them. A lane's marks within 6 px of a mark's first are one mark, with how many it holds beside it where there's
+   at each tick; the milestones named once over the lanes (ckFlagNames) and a dashed line at each, as the Overview's
+   featured chart has them (#1293). A lane's marks within 6 px of a mark's first are one mark, with how many it holds beside it where there's
    room (its first record's data-id, and data-g, its place in tlSvg._groups: its readout lists them, a press zooms in
    to them), a lab day's ▲ when any of its draws has a value out of range (#250); a lane with nothing in the period isn't drawn, and a
    line under the chart names the kinds chosen that have nothing in it. The watch's steps are one path, a pixel's
-   tallest day. The lanes' names are in a gutter as wide as they need, or over each lane where that would take too
+   tallest day. The lanes' names are in a gutter as wide as they need (a medication's up to a fifth of the chart, kept through a gesture), or over each lane where that would take too
    much of a phone's width (larger text, #633), every size and row growing with the labels' (ckK). Dragged, pinched or
    scrolled through panZoom (charts.js, #631), drawn again once a frame with the overview strip's window */
 const tlSvg = $("#tl");
 /* lanes that draw themselves: {k: {height(w, S) -> px (0: draw the lane's events as dots), draw(g, S, top, h, c, w),
    shows() -> anything to draw in the period, labelY(S): where its name goes in the gutter (px under its top; its
-   middle without one)}}. S: {L, R, x, k, over (the names over the lanes)}. meds.js adds the Medications lane (#50): one row of
-   spans per medication; cycle.js and journal.js theirs */
+   middle without one), gutter() -> px its own names want in the gutter}}. S: {L, R, x, k, over (the names over the
+   lanes)}. meds.js adds the Medications lane (#50): one row of spans per medication; cycle.js and journal.js theirs */
 const TL_LANES = {};
 /* each lane's events in the period, in time order, from one pass over the records: Map(lane -> [event]) */
 function tlLaneEvents() {
@@ -56,9 +56,16 @@ function renderTimeline(live) {   // live: a frame of a gesture, at the width it
   const shows = c => TL_LANES[c.k]?.shows ? TL_LANES[c.k].shows() : evs.has(c) || (c.k === "watch" && steps.length > 0);
   // (a gesture's frames keep the lanes it began with, so the chart doesn't change height under the pointer)
   const lanes = live && tlSvg._lanes ? tlSvg._lanes : tlSvg._lanes = chosen.filter(shows), empty = chosen.filter(c => !lanes.includes(c));
-  // the gutter: as wide as the widest name, or the names over their lanes where that's more than a third of the chart
+  // the gutter: as wide as the widest name, or the names over their lanes where that's more than a third of the chart.
+  // Wider where a lane's own names want it (a medication's on one line), up to a fifth of the chart at any width, so it
+  // only tells where that's more than the base gutter (#1293: at 1440 px they broke in two beside 1100 px of lanes).
+  // A gesture's frames keep the width it began with, as its lanes, so the lanes don't slide under the pointer when a
+  // medication comes into or leaves the period
   const base = narrow ? 96 : 150, need = Math.max(0, ...lanes.map(c => labelW(tlName(c, narrow), "lane-label"))) + 10;
-  const over = need > Math.max(base, w * .36), L = over ? 8 : Math.max(base, need), R = w - (narrow ? 6 : 16);
+  const want = live && tlSvg._want != null ? tlSvg._want
+    : tlSvg._want = Math.max(need, ...lanes.map(c => TL_LANES[c.k]?.gutter?.() || 0));
+  const over = need > Math.max(base, w * .36);
+  const L = over ? 8 : Math.max(base, need, Math.min(want, w * .2)), R = w - (narrow ? 6 : 16);
   const x = ckScale(state.from, state.to, L, R), S = {L, R, x, k, over}, LH = over ? 15 * k : 0, g = [], groups = [];
   const ms = MILESTONES.map(m => [dayTs(m.date), m.label]).filter(([t]) => t >= state.from && t <= state.to);
   const top = ms.length ? ckFlagNames(g, ms.map(([t, n]) => ({x: x(t), text: n, title: `${n} · ${fmtD(t)}`})), L, R, 0) : 8;
@@ -71,8 +78,7 @@ function renderTimeline(live) {   // live: a frame of a gesture, at the width it
   tlSvg.setAttribute("viewBox", `0 0 ${w} ${h}`); tlSvg.setAttribute("height", h); tlSvg._geom = {L, R, T: top, B: plotB, w};
   for (const t of tk.ticks) g.push(el("svg:line", {class: "gridline", x1: x(t.t), x2: x(t.t), y1: top, y2: plotB}));
   ckAxis(g, tk, L, R, plotB, plotB + 16);
-  const msAt = g.length, msWords = msMarks(g, x, state.from, state.to, top, plotB, R, null);
-  for (const m of g.slice(msAt)) m.classList.add("faint");
+  const msWords = msMarks(g, x, state.from, state.to, top, plotB);   // dashed, as the Overview's featured chart (#1293)
   if (state.cats.has("stay")) for (const s of STAYS) {
     if (s.te < state.from || s.ts > state.to) continue;
     const x1 = Math.max(L, x(s.ts)), x2 = Math.min(R, x(s.te));
