@@ -582,8 +582,9 @@ SERIF = re.compile(r"(?<![\w-])(?:ui-)?serif\b|\b(?:georgia|times|cambria|garamo
 PAINT = ("fill", "stroke", "stop-color", "flood-color", "lighting-color")
 ACCENT = re.compile(r"var\(\s*--accent(?:-fill)?\s*[,)]")
 # a chart's own controls drawn in the accent: the period strip's window, its grips and the grip with focus (chartkit.js),
-# the chart picker's stage outline and its ring (#1266)
-ACCENT_MARKS = re.compile(r"\.(?:sb-win|sb-grip|sb-a|sb-b|cc-stage|cc-ring)(?![\w-])")
+# the chart picker's stage outline and its ring (#1266), and the featured trend's zoom strip's window, grips and the grip
+# with focus (chartkit.js ckZoom, #1316)
+ACCENT_MARKS = re.compile(r"\.(?:sb-win|sb-grip|sb-a|sb-b|cc-stage|cc-ring|zm-win|zm-grip|zm-a|zm-b)(?![\w-])")
 RANGE = re.compile(r"var\(\s*--range\s*[,)]")
 # the reference band, its key, the range strip (#1268), and the heatmap's cell in range and its key's swatch (#1300, by
 # way of --hm-in)

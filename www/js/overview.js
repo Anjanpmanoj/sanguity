@@ -267,7 +267,7 @@ function ovPeriodDraw() {
 /* ---- the featured trend (#ovFeatured): one key lab large, picked from the first few with a history, over the page's
    period (ovSpan), drawn by the chart kit (ckSolo: each result's own range, ▲/▼/◆, the milestones named over it), its
    finding said above it in words. A way to the lab on Labs under it */
-let ovFeat = null;
+let ovFeat = null, ovFeatZoom = null;   // ovFeatZoom: the zoom strip's window {key, wa, wb}, null for the whole period
 /* the milestones as the featured trend draws them (#1316): a start and its end ("Treatment start" and "End of treatment",
    "Chemo start" and "Chemo end") as one shaded span named by their own word ("Treatment"), every other one a mark.
    -> {spans: [{from, to, label}], marks: [[time, name]]} */
@@ -306,23 +306,45 @@ function ovFeatured() {
   if (!cands.length) return [];
   if (!cands.some(s => s.name === ovFeat)) ovFeat = cands[0].name;
   const s = cands.find(c => c.name === ovFeat), end = s.pts.at(-1).ts;
-  const from = ovFrom(end, s.pts[0].ts, ovLastDraw());
-  const pts = s.pts.filter(p => p.ts >= from && Number.isFinite(p[1]));   // (from - DAY drew one left of the plot, and counted it)
+  const first = s.pts[0].ts, from = ovFrom(end, first, ovLastDraw());
+  const to = end + 7 * DAY, zkey = [s.name, ovSpan, from, to].join();   // a window kept while the lab and the page's period are; a new period's its own (#1316)
+  if (ovFeatZoom?.key !== zkey) ovFeatZoom = null;
+  const inside = (a, b) => s.pts.filter(p => p.ts >= a && p.ts <= b && Number.isFinite(p[1]));
+  const period = inside(from, to);   // (from - DAY drew one left of the plot, and counted it)
+  const [wa, wb] = ovFeatZoom ? [ovFeatZoom.wa, ovFeatZoom.wb] : [from, to], pts = inside(wa, wb);
   const card = el("div", {class: "card ov-card", id: "ovFeatured"});
   const draw = () => { const n = ovFeatured()[0]; card.replaceWith(n); return n; };   // the whole card: its buttons' handlers are its own
   const chips = el("div", {class: "chips ov-feat-pick", role: "group", "aria-label": "Lab shown"}, ...cands.map(c =>
     el("button", {type: "button", class: "chip", "aria-pressed": String(c === s), onclick: () => { ovFeat = c.name; draw().querySelector(".ov-feat-pick [aria-pressed=true]")?.focus(); }}, nice(c.name))));
   // the finding in words (lab-ledger.js labFinding, #1268); the foot counts the results outside a range where any has one
-  const name = nice(s.name), words = labFinding(s, pts), flagged = pts.filter(p => p[4]), ranged = pts.some(labHasRange);
+  const name = nice(s.name), ranged = period.some(labHasRange);
   const say = p => `${fmtD(p.ts)}: ${p[5] || fmtNum(p[1])} ${s.unit}${p[4] ? ", " + FLAG_OF(p[4]).word : ""}`;
-  const to = end + 7 * DAY, {spans, marks} = ovMsSpans(MILESTONES), steps = ranged ? rangeSteps(pts, from, to) : [];
+  const {spans, marks} = ovMsSpans(MILESTONES), steps = ranged ? rangeSteps(period, from, to) : [];
+  const words = q => !q.length ? `${name}: no results in this stretch` : ovFeatZoom ? labFinding(s, q).replace(/\b(in|over) this period\b/, "$1 the dates shown") : labFinding(s, q);   // zoomed: the window's words, not the period's
+  const count = q => nResults(q.length) + (ranged ? ` · ${q.filter(p => p[4]).length} outside the reference range` : "");
+  const label = q => `${name}, ${nResults(q.length)}: ${words(q)}.`;
+  const find = el("p", {class: "ov-feat-find", text: words(pts)}), hint = el("span", {class: "hint", text: count(pts)});   // a heading's sentence: no full stop (#1316)
+  const chart = ckSolo(pts, {h: w => w < 480 ? 170 : 220, unit: steps.length ? "" : s.unit, label: label(pts), say, from: wa, to: wb,
+    marks, spans, quiet: true, fit: true, oneRow: true, hollow: true, vals: period.map(p => p[1])});   // the unit in its key's words where it has a range; vals, its axis while a window kept has none
+  // its key, over the window shown: its range's steps (the period's while the window has none), a treatment's span, the marks
+  const keyOf = (q, a, b) => ovFeatKey(s, q, ranged && q.length ? rangeSteps(q, a, b) : steps, spans, a, b);
+  let key = keyOf(pts, wa, wb);
+  // the zoom strip under it: the lab's whole history, the window the chart shows; its words and count once it's let go
+  let raf = 0;
+  const zoom = ckZoom(s.pts, {a: Math.min(first, from), b: to, chart, label: name, win: () => ovFeatZoom ? [ovFeatZoom.wa, ovFeatZoom.wb] : [from, to],
+    set: (a, b, done) => {
+      ovFeatZoom = Math.abs(a - from) < DAY && Math.abs(b - to) < DAY ? null : {key: zkey, wa: a, wb: b};
+      const q = inside(a, b);
+      cancelAnimationFrame(raf);
+      if (!done) { raf = requestAnimationFrame(() => chart._zoom(q, a, b)); return; }
+      chart._zoom(q, a, b, label(q)); find.textContent = words(q); hint.textContent = count(q);
+      const k = keyOf(q, a, b); if (key) key.replaceWith(...present(k)); else if (k) zoom.after(k); key = k;
+    }});
   card.append(el("div", {class: "ov-card-h"}, el("h3", {text: "Featured trend"}), chips),
-    el("p", {class: "ov-feat-find", text: words}),   // a heading's sentence: no full stop (#1316)
-    ckSolo(pts, {h: w => w < 480 ? 170 : 220, unit: steps.length ? "" : s.unit, label: `${name}, ${nResults(pts.length)}: ${words}.`, say, from, to,
-      marks, spans, quiet: true, fit: true, oneRow: true, hollow: true}),   // the unit in its key's words where it has a range
-    ...present(ovFeatKey(s, pts, steps, spans, from, to)),
-    el("div", {class: "ov-feat-foot"}, el("span", {class: "hint", text: nResults(pts.length) + (ranged ? ` · ${flagged.length} outside the reference range` : "")}),
-      ovGo("labs", `Open ${name} on Labs`, () => goSeries(s.name))));
+    find,
+    chart, zoom,
+    ...present(key),
+    el("div", {class: "ov-feat-foot"}, hint, ovGo("labs", `Open ${name} on Labs`, () => goSeries(s.name))));
   return [card];
 }
 

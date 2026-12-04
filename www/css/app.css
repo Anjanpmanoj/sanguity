@@ -3506,6 +3506,22 @@ main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
 #ovFeatured>.ov-card-h{flex-direction:column;align-items:flex-start;gap:0}   /* its title, then the labs to pick on their own row (#1316) */
 #ovFeatured>.ov-card-h>h3{font-weight:var(--fw-semibold)}
 #ovFeatured .ov-feat-pick{margin-top:var(--sp-3);justify-content:flex-start}
+/* the zoom strip under the featured trend (chartkit.js ckZoom, #1316): its whole history small, the line muted, the
+   window the chart shows and its grips controls in ink (as the period strip's, .sb-win: never the band's wash); 44 px tall to
+   press on a touch screen. Its edges' range inputs show their focus on the strip, the grip in focus filled */
+.ck-zoom{position:relative;display:flex;align-items:center;margin-top:var(--sp-3);touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+.ck-zoom>svg{display:block;width:100%;overflow:visible}
+.ck-zoom[data-grab=a],.ck-zoom[data-grab=b],.ck-zoom[data-drag=a],.ck-zoom[data-drag=b]{cursor:ew-resize}
+.ck-zoom[data-drag=mid]{cursor:grabbing}
+.ck-zoom[data-grab=beside]{cursor:pointer}
+@media (max-width:640px),(pointer:coarse){ .ck-zoom{min-height:44px} }
+.zm-bed{fill:none;stroke:var(--grid)}
+.zm-line{fill:none;stroke:var(--muted);stroke-width:1.25;stroke-linejoin:round}
+.zm-win{fill:color-mix(in srgb,var(--accent) 10%,transparent);stroke:var(--accent);stroke-width:1}
+.zm-grip{fill:var(--raised);stroke:var(--accent);stroke-width:1.5}
+.ck-zoom:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
+.ck-zoom:has(input:first-of-type:focus-visible) .zm-a,.ck-zoom:has(input:last-of-type:focus-visible) .zm-b{fill:var(--accent)}
+@media (forced-colors:active){ .ck-zoom{--accent:Highlight} .zm-line{stroke:CanvasText} .zm-win{fill:none;stroke:CanvasText} .zm-grip{fill:Canvas} }
 .ov-feat-key{margin-top:var(--sp-2)}   /* the featured trend's key under it: the band and its numbers, a treatment, △ ▽ */
 .ov-feat-key i.refband{border:1px dashed var(--range-edge)}   /* (its wash .legend i.refband's) */
 .ov-feat-key i.tx{background:var(--tx);border:1px solid var(--grid)}

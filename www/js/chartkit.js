@@ -23,7 +23,8 @@
    - ckQuiet, ckSpan, ckOneRow: the featured trend's quiet names over its plot, a treatment's shaded span, and its
      time axis in one row (ckSolo's options, the Overview's, #1316);
    - ckStripBins, ckStripBars, ckStripH, ckStripDates, ckStripWindow: the overview strip, every year's records with the
-     period a window on them (#295, charts.js stripDraw), its dates' row as tall as the text (#641);
+     period a window on them (#295, charts.js stripDraw), its dates' row as tall as the text (#641); ckZoom, a chart's
+     whole history small under it, with a window that zooms it (the Overview's featured trend, #1316);
    - ckPos, ckPosSpan, ckPosTicks, CK_SERIES, ckSeriesKey, ckDumbbell: labs compared on one scale, each result's place
      in its own range, and a lab's medians before and after a date (#297, compare.js); ckPosStrip, that place as a
      strip in a lab's ledger row (#1268); ckSpanStrip, a medication's listings, fills and doses logged as a strip in
@@ -336,17 +337,18 @@ for (const t of ["beforeprint", "afterprint"]) addEventListener(t, () => {
    time axis in one row (ckOneRow) on a --grid foot; hollow, each point a ring, a result out of range its ▲, ▼ or ◆
    hollow in --crit, no halo cutting the line. h: the plot's height, or a function of the chart's width giving it */
 function ckSolo(pts, {h = 120, print = null, unit = "", label = "", say = () => "", marks = [], from = null, to = null,
-  spans = [], quiet = false, fit = false, oneRow = false, hollow = false} = {}) {
+  spans = [], quiet = false, fit = false, oneRow = false, hollow = false, vals = null} = {}) {
   const svg = el("svg:svg", {class: "ck-solo", role: "img", "aria-label": label});
+  svg._vals = vals?.length ? vals : null;   // vals: the values its value axis is fitted to while it has no results (a zoom's window with none)
   pts = pts.filter(p => Number.isFinite(p[1]));
   const fmt = v => v.toLocaleString("en-US", {maximumFractionDigits: 4});
   svg._draw = () => {
     const w = ckPrint && print ? print.w : Math.round(svg.getBoundingClientRect().width), k = ckK();
-    if (!w || !pts.length || (w === svg._w && k === svg._k)) return;
+    if (!w || !(pts.length || svg._vals) || (w === svg._w && k === svg._k)) return;   // (none: a zoom's window with none, on the axis it had)
     svg._w = w; svg._k = k;
     const ph = ckPrint && print ? print.h : typeof h === "function" ? h(w) : h;
     const a0 = from ?? pts[0].ts, b0 = to ?? pts.at(-1).ts, pad = from != null && to != null ? 0 : Math.max((b0 - a0) * .03, a0 === b0 ? 15 * DAY : DAY), a = a0 - pad, b = b0 + pad;
-    const steps = rangeSteps(pts, a, b), vals = pts.map(p => p[1]);
+    const steps = rangeSteps(pts, a, b), vals = svg._vals = pts.length ? pts.map(p => p[1]) : svg._vals;
     const los = steps.map(st => st.lo).filter(v => v != null), his = steps.map(st => st.hi).filter(v => v != null);
     let lo, hi, ticks;
     if (fit) {   // the results, and the band's edge nearest them; then out to the round numbers round them
@@ -391,9 +393,96 @@ function ckSolo(pts, {h = 120, print = null, unit = "", label = "", say = () => 
     svg.setAttribute("viewBox", `0 0 ${w} ${B + ckAxisH(tk.rows)}`);
     svg.classList.add("drawn");   // (app.css: no height till it's drawn)
     svg.replaceChildren(...g);
+    svg._plot = [L, R, w];   // the plot's left and right, for a zoom strip under it to line up with (ckZoom)
+    svg._after?.();
   };
+  /* the same chart over another stretch, a to b, drawn again in place (no new svg, so nothing under it moves): a zoom
+     strip's window (ckZoom). p: the results in it; words: its label */
+  svg._zoom = (p, a, b, words) => { pts = p.filter(q => Number.isFinite(q[1])); from = a; to = b; if (words) svg.setAttribute("aria-label", words); svg._w = 0; svg._draw(); };
   ckSoloRO.observe(svg);
   return svg;
+}
+
+/* ---- the zoom strip (#1316): under a chart (ckSolo), its whole history small, a to b, the results' line in muted
+   ink, and a window on it, wa to wb, that the chart above shows. The window is dragged by its middle to move it, by
+   an edge (a grip, 24 px to press, 44 on a touch screen) to stretch it, a press beside it bringing it there; for the
+   keyboard its edges are two range inputs, a day a step, each said as its date. chart: the svg it lines up with (its
+   plot's left and right); win(): the window now; set(wa, wb, done): the window moved (done once it's let go, or a key's
+   step). label: what it zooms ("Hemoglobin"). -> a div of class "ck-zoom" */
+function ckZoom(pts, {a, b, chart, win, set, label}) {
+  const box = el("div", {class: "ck-zoom", role: "group", "aria-label": `Dates shown for ${label}`});
+  const svg = el("svg:svg", {"aria-hidden": "true", focusable: "false"}), ins = ["starts", "ends"].map(w =>
+    el("input", {class: "vh", type: "range", "aria-label": `Shown period ${w}`, min: 0, step: 1}));
+  box.append(svg, ...ins);
+  pts = pts.filter(p => Number.isFinite(p[1]));
+  const H = 26, MIN = 7 * DAY, day = t => Math.round((t - a) / DAY);
+  let at = null, drag = null;   // the strip as last drawn: its scale and the plot's edges
+  const clamp = (wa, wb) => {   // kept on the strip, a week wide at least, as wide as it at most
+    const w = Math.min(Math.max(wb - wa, MIN), b - a);
+    return wa < a ? [a, a + w] : wb > b ? [b - w, b] : [wa, Math.max(wb, wa + w)];
+  };
+  box._draw = () => {
+    const w = Math.round(box.getBoundingClientRect().width);
+    if (!w || !pts.length) return;
+    if (!drag || !at || at.w !== w) {   // lined up with the plot over it, kept as it is while dragged (its axis's labels change)
+      const [L, R, cw] = chart?._plot || [4, w - 4, w], k = w / (cw || w);
+      at = {w, L: Math.round(L * k), R: Math.round(R * k)};
+    }
+    const x = ckScale(a, b, at.L, at.R), [wa, wb] = win(), vs = pts.map(p => p[1]), lo = Math.min(...vs), hi = Math.max(...vs);
+    const y = ckScale(lo, hi === lo ? lo + 1 : hi, H - 4, 4), xa = x(Math.max(a, wa)), xb = x(Math.min(b, wb)), g = [];
+    at.x = x;
+    g.push(el("svg:rect", {class: "zm-bed", x: at.L, y: 0.5, width: at.R - at.L, height: H - 1, rx: 3}));
+    if (pts.length > 1) g.push(el("svg:path", {class: "zm-line", d: ckDecimate(pts.map(p => [x(p.ts), y(p[1])]), q => q[0], 1, {ends: true}).map((q, i) => (i ? "L" : "M") + q[0].toFixed(1) + "," + q[1].toFixed(1)).join("")}));
+    g.push(el("svg:rect", {class: "zm-win", x: xa, y: 0.5, width: Math.max(1, xb - xa), height: H - 1, rx: 3}));
+    for (const [px, c] of [[xa, "zm-a"], [xb, "zm-b"]]) g.push(el("svg:rect", {class: "zm-grip " + c, x: px - 4, y: 3, width: 8, height: H - 6, rx: 2}));
+    svg.setAttribute("viewBox", `0 0 ${w} ${H}`); svg.setAttribute("height", H);
+    svg.replaceChildren(...g);
+    ins.forEach((inp, i) => { const t = i ? Math.min(b, wb) : Math.max(a, wa); inp.max = day(b); inp.value = day(t); inp.setAttribute("aria-valuetext", fmtD(t)); });
+  };
+  if (chart) chart._after = () => { if (!drag) box._draw(); };
+  const go = (wa, wb, done) => { [wa, wb] = clamp(wa, wb); set(wa, wb, done); box._draw(); };
+  ins.forEach((inp, i) => {
+    inp.oninput = () => { const t = a + inp.valueAsNumber * DAY, [wa, wb] = win(); go(i ? Math.min(wa, t - MIN) : t, i ? t : Math.max(wb, t + MIN), false); };
+    inp.onchange = () => { const [wa, wb] = win(); set(wa, wb, true); };
+  });
+  const px = ev => { const r = box.getBoundingClientRect(); return (ev.clientX - r.left) * at.w / r.width; };
+  // what a press at p takes: an edge ("a", "b": 12 px either side, 22 on a touch screen, inside only while the
+  // window's wide enough to leave its middle 8 px), the window ("mid"), or "beside" it
+  const grab = (p, touch) => {
+    const xa = at.x(win()[0]), xb = at.x(win()[1]), r = touch ? 22 : 12, inn = Math.max(0, Math.min(r, (xb - xa - 8) / 2));
+    if (p >= xa - r && p <= xa + inn && Math.abs(p - xa) <= Math.abs(p - xb)) return "a";
+    if (p >= xb - inn && p <= xb + r) return "b";
+    return p > xa && p < xb ? "mid" : "beside";
+  };
+  box.addEventListener("pointerdown", ev => {
+    if (!at?.x || ev.button) return;
+    const p = px(ev), [wa, wb] = win();
+    drag = {grab: grab(p, ev.pointerType !== "mouse"), t: at.x.inv(p), wa, wb, was: [wa, wb], moved: false, id: ev.pointerId};
+    box.setPointerCapture(ev.pointerId); box.dataset.drag = drag.grab; hideTip(); ev.preventDefault();
+  });
+  box.addEventListener("pointermove", ev => {
+    if (!at?.x) return;
+    const d = drag;
+    if (!d) { box.dataset.grab = grab(px(ev), ev.pointerType !== "mouse"); return; }
+    const t = at.x.inv(px(ev));
+    if (d.id !== ev.pointerId || (!d.moved && Math.abs(at.x(t) - at.x(d.t)) < 4)) return;
+    d.moved = true;
+    if (d.grab === "beside") { const half = (d.wb - d.wa) / 2; [d.wa, d.wb] = clamp(d.t - half, d.t + half); d.grab = "mid"; }
+    const dt = t - d.t, c = Math.max(a, Math.min(b, t));
+    if (d.grab === "a") go(Math.min(c, d.wb - MIN), d.wb, false);
+    else if (d.grab === "b") go(d.wa, Math.max(c, d.wa + MIN), false);
+    else { const w = d.wb - d.wa, s = Math.max(a, Math.min(b - w, d.wa + dt)); go(s, s + w, false); }
+  });
+  const up = ev => {
+    const d = drag; if (!d || d.id !== ev.pointerId) return;
+    drag = null; delete box.dataset.drag;
+    if (ev.type !== "pointerup") return d.moved ? go(...d.was, true) : undefined;   // the browser took the gesture (a finger's scroll), or the capture was lost: as it was
+    if (!d.moved && d.grab === "beside") { const half = (d.wb - d.wa) / 2; return go(d.t - half, d.t + half, true); }
+    const [wa, wb] = win(); set(wa, wb, true); box._draw();
+  };
+  box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up); box.addEventListener("lostpointercapture", up);
+  ckSoloRO.observe(box);
+  return box;
 }
 
 /* ---- decimation (#292): a series with more points than its marks have room for is drawn with fewer, the extremes kept.
