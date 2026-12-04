@@ -303,7 +303,7 @@ function viewSeg(key, what, redraw, graphic = "Chart") {
   const table = state.tables.has(key);
   const pick = want => {
     if (want === table) return;
-    const top = seg.getBoundingClientRect().top;   // where it was, for once the charts are drawn (store.js keepSight, #720)
+    const top = seg.children[+want].getBoundingClientRect().top;   // where the button pressed was, for once the charts are drawn (store.js keepSight, #720); its own top, not the pair's, which has a padding round it (#1316)
     if (want) state.tables.add(key); else state.tables.delete(key);
     hideTip(); redraw();
     const b = [...document.querySelectorAll(".view-seg")].find(s => s.dataset.key === key)?.querySelector("[aria-pressed=true]");

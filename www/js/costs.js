@@ -262,9 +262,11 @@ function drawCosts() {
     [...buckets].reverse().map(([k, m]) => [when(k),
       usd(m.paid), usd(m.owe), usd(m.billed), m.n.toLocaleString("en-US")]))));
   else {
+    // its key under it, as the Overview's featured trend's (.ov-feat-key, the approved design's): the finding right over
+    // the plots, so the share plot is all on a 1400 × 900 window's first screen under the figures (#1303)
     const leg = ckLegend([["var(--measure)", "Your share"], [OTHER, "Paid by insurance"], ["var(--stay)", "Hospital stay", "stay-key"]]);   // a stay's edge too (#450)
-    leg.classList.add("mb-2"); mc.append(leg);
-    const svg = chartSvg(by === "year" ? "Yearly insurance costs" : "Monthly insurance costs", {id: "costChart"}); mc.append(svg);   // a tab stop as it's made (#652)
+    const svg = chartSvg(by === "year" ? "Yearly insurance costs" : "Monthly insurance costs", {id: "costChart"});   // a tab stop as it's made (#652)
+    leg.classList.add("mt-2"); mc.append(svg, leg);
     requestAnimationFrame(() => drawCostBars(svg, rows, by));
   }
   // category + provider breakdowns
@@ -519,7 +521,7 @@ function renderPaid(box, claimRows) {
     } else {
       const svg = chartSvg("Your share and the bills you paid, running totals. Table lists them by month.", {id: "paidChart", height: 210});   // its height from the start, so what's under it doesn't move when it's drawn a frame later (#473); a tab stop (#652)
       const leg = ckLegend([["var(--measure)", "Your share per insurers, running total", "line"], [SERIES2, "Medical bills you paid, running total", "line"]]);
-      leg.classList.add("mb-2"); cum.append(leg, svg);
+      leg.classList.add("mt-2"); cum.append(svg, leg);   // its key under it, as the claims chart's (#1303)
       requestAnimationFrame(() => drawPaidCum(svg, claimRows, bills));
     }
   }

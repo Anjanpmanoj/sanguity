@@ -2971,7 +2971,7 @@ FORMS298_JS = r"""() => {
     const on = vs.filter(([x, y]) => dots.some(([cx, cy]) => Math.abs(cx - x) < .6 && Math.abs(cy - y) < .6)).length;
     return {dots: dots.length, line: vs.length, on: +(on / vs.length).toFixed(2)};
   });
-  // steps: a pale tint under the ink of its average
+  // steps: a pale tint under the line of its average
   const st = svgOf('#h-activity'), bars = st.querySelector('path[fill="var(--measure)"]'), avg = st.querySelector('path[stroke]');
   out.steps = {tint: bars && +bars.getAttribute('fill-opacity'), avg: avg && avg.getAttribute('stroke'), target: st.querySelectorAll('.tgt-edge').length};
   // sleep: stacked bars in the plot, a week's each over 150 days (#1284) and a night's under, with 2 px gaps
@@ -9145,8 +9145,9 @@ def main():
                   cal561 and all(re.match(r"^[A-Z][a-z]{2} ’\d\d$", t) for t in cal561), cal561)
             # #298: each chart in its form, on All (the demo's 20 months: over 150 days) and on 90 days. Resting heart rate
             # on its own scale, without the day's low–high, which a toggle adds and remembers; body fat and lean mass as
-            # dots under a 14-day average, not joined into a sawtooth; steps a pale tint under the ink of its average, with
-            # a target of the person's own as a line (#234); sleep stacked bars in the plot, a week's each over 150 days
+            # dots under a 14-day average, not joined into a sawtooth; steps a pale tint under the line of its average, with
+            # a target of the person's own as a line (#234) (#1316: that line in --measure, data's colour, not --ink, #1265,
+            # and the tint .22 so it keeps 3:1 over it, #1264); sleep stacked bars in the plot, a week's each over 150 days
             # (#1284) and a night's under, with 2 px between bars and between a stack's parts; the tiles'
             # changes ↑ or ↓, or "no change"; no BMI heading over nothing
             js("""window._was298 = CFG.person; CFG.person = {...(CFG.person || {}), targets: {...targetsOf(), steps: {low: 8000, high: null, by: "", on: ""}}}""")
@@ -9167,11 +9168,11 @@ def main():
             settle(300)
             f298a, f298b = forms298["all"], forms298["90d"]
             check("Body and activity's charts in their forms (#298): resting heart rate on its own scale, the day's low–high a toggle away and remembered; "
-                  "body composition as dots under a 14-day average; steps a pale tint under an ink average, with a target's line",
+                  "body composition as dots under a 14-day average; steps a pale tint under its average's line, with a target's line",
                   all(f["hr"]["band"] == 0 and f["hr"]["top"] < 100 and f["hr"]["toggle"] for f in forms298.values())
                   and on298[0] == 1 and on298[1] >= 100 and on298[2] is True and on298[3] == "hrDay" and off298 == [False, 0]
                   and all(len(f["comp"]) == 2 and all(c["dots"] > 10 and c["on"] < .5 for c in f["comp"]) for f in forms298.values())
-                  and all(f["steps"] == {"tint": .3, "avg": "var(--ink)", "target": 1} for f in forms298.values()), [forms298, on298, off298])
+                  and all(f["steps"] == {"tint": .22, "avg": "var(--measure)", "target": 1} for f in forms298.values()), [forms298, on298, off298])
             check("…sleep as stacked bars, a week's each over 150 days (#1284) and a night's under, with 2 px between bars and between a stack's parts",
                   f298a["sleep"]["long"] and not f298a["sleep"]["line"] and f298a["sleep"]["inPlot"]
                   and not f298b["sleep"]["long"] and not f298b["sleep"]["line"] and f298b["sleep"]["inPlot"] and f298b["sleep"]["bars"] >= 3 and f298b["sleep"]["minGap"] >= 1.8 and f298b["sleep"]["minSeg"] >= 1.8,
@@ -9342,9 +9343,13 @@ def main():
             seg278 = js("(s => s && [s.getAttribute('role'), [...s.children].map(b => [b.textContent, b.getAttribute('aria-pressed')])])(document.getElementById('costView'))")
             claims278 = [seg278, js(figs), js(more), js("document.activeElement.textContent")]
             js("window.scrollTo(0, 0)")
-            # (#1303) with the finding over it and the milestones named, the share plot is what's on the first screen
-            chart278 = js("""(() => { const s = document.getElementById('costChart'), r = s && s.getBoundingClientRect();
-                return r && [Math.round(r.top), Math.round(r.top + s._geom.B1 * r.height / s.viewBox.baseVal.height), innerHeight]; })()""")
+            # (#1303) with the finding over it and the milestones named, the share plot is what's on the first screen: under the
+            # page-wide top bar and the headline (#1301) and the figures' tiles with their sparklines (#1302), the chart starts on
+            # it with its finding, which says the share's peak, and the share plot all on it, the key under the plots as the
+            # featured trend's (#1316): [the chart's top, the finding's foot, the share plot's top, its foot, the window's height]
+            chart278 = js("""(() => { const s = document.getElementById('costChart'), r = s && s.getBoundingClientRect(), k = r && r.height / s.viewBox.baseVal.height;
+                const f = s?.closest('.card').querySelector('.ov-feat-find')?.getBoundingClientRect();
+                return r && [Math.round(r.top), f ? Math.round(f.bottom) : null, Math.round(r.top + s._geom.T * k), Math.round(r.top + s._geom.B1 * k), innerHeight]; })()""")
             js("costState.limit = 1e9; renderCosts()")   # every claim listed, not the first 25 (#1304): the denied ones may be further down
             settle(200)
             money278 = js("""(() => { const t = document.querySelector('#costTable table'), money = [...t.querySelectorAll('th.num, td.num')];
@@ -9358,7 +9363,8 @@ def main():
             check("Costs (#278, #1163): Summary | Claims | Payments and bills, pick one, on Claims, focus on it; three figures, your share, paid by insurance and billed, the rest under More figures, shut",
                   claims278 == [["group", [["Summary", "false"], ["Claims", "true"], ["Payments and bills", "false"]]], ["Your share", "Paid by insurance", "Billed by providers"], [False, 3, "More figures"], "Claims"],
                   claims278)
-            check("…at 1400 px the claims' chart starts on the first screen, its share plot all on it", chart278 and chart278[0] > 0 and chart278[1] <= chart278[2], chart278)
+            check("…at 1400 px the claims' chart starts on the first screen, its finding over it and its share plot all on it",
+                  chart278 and 0 < chart278[0] < chart278[2] and chart278[1] is not None and chart278[1] <= chart278[2] < chart278[3] <= chart278[4], chart278)
             check("…money right-aligned in tabular figures, billed, insurance paid and your share",
                   money278[0] == ["Billed", "Ins. paid", "Your share"] and money278[1] == 3 * (status278[0] + 1) and money278[2], money278)
             check("…a status only when it isn't processed: no row says processed, the denied ones say so",
@@ -9381,7 +9387,8 @@ def main():
             # period): its four figures the server's sums for that year (premiums apart, on a line of their own, never in
             # what you paid for care), four in a row at 1400 px, two by two at 412, one under another at 320 and at 200%
             # text; another year picked, its figures, focus kept on the picker; the figures and the plan card's heading on
-            # a phone's first screen; and no Costs text, in any view, its ⓘs, a payment's editor and More figures open,
+            # a phone's first screen (#1316: its heading, as the page-wide headline and the tiles' sparklines, #1301/#1302,
+            # put the year's first meter a scroll under it); and no Costs text, in any view, its ⓘs, a payment's editor and More figures open,
             # says "account", "bank" or "export", but the empty page's line that nothing connects to a bank
             SUM1163 = """() => { const ts = [...document.querySelectorAll('#sumCard .stats.four .tile')], top = t => Math.round(t.getBoundingClientRect().top),
                 low = innerHeight - parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom || 0);   // (over a phone's bottom bar, #1163)
@@ -9389,7 +9396,7 @@ def main():
                   [...document.querySelectorAll('#sumLines .ov-row')].map(r => [r.querySelector('.n').textContent, r.querySelector('.v').textContent]),
                   document.querySelector('label[for=sumYear] span')?.textContent, document.getElementById('sumYear')?.selectedOptions[0]?.value,
                   (r => r && Math.round(r.bottom) <= low)(document.querySelector('#sumCard .stats.four')?.getBoundingClientRect()),
-                  (r => r && Math.round(r.bottom) <= low)(document.querySelector('#planCard h4.sub')?.nextElementSibling?.getBoundingClientRect()), document.documentElement.scrollWidth]; }"""
+                  (r => r && Math.round(r.bottom) <= low)(document.querySelector('#planCard h3')?.getBoundingClientRect()), document.documentElement.scrollWidth]; }"""
             js("applyPreset('30d'); summaryState.year = null; costState.view = 'summary'; renderCosts(); scrollTo(0, 0)")   # (a short period: the Summary's year isn't it)
             sum1163 = {}
             for w, h in ((1400, 900), (412, 915), (320, 800)):
@@ -9414,7 +9421,7 @@ def main():
                   and y1163["premiums"] > 0 and abs(y1163["outOfPocket"] - y1163["unpaidShares"] - y1163["paid"]) < 0.01
                   and [sum1163[1400][1], sum1163[412][1], sum1163[320][1], big1163[412][1]] == [1, 2, 4, 4] and big1163[1400][1] in (1, 2)
                   and all(v[7] <= w for w, v in big1163.items()), [sum1163, big1163, y1163])
-            check("…on a phone (412×915) its figures and the year's first meter (or its line) on the first screen, clear of the bottom bar", sum1163[412][5] and sum1163[412][6], sum1163[412])
+            check("…on a phone (412×915) its figures and the plan card's heading (Deductible and out-of-pocket max) on the first screen, clear of the bottom bar", sum1163[412][5] and sum1163[412][6], sum1163[412])
             other1163 = js("() => { const ys = DATA.oop.years, y = ys.find(x => x.start !== summaryYears()[1].start && x.claimCount); return y && y.start; }")
             page.focus("#sumYear")
             page.select_option("#sumYear", other1163)

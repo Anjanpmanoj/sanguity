@@ -128,7 +128,10 @@ function drawerDock(on) {
   // button in it (#473: a claim's name at the window's edge, its date and amounts cut off), then the button clear of a
   // table's sticky headers
   const r = on ? drawerBack() : document.activeElement;
-  if (r?.closest?.("main")) { r.closest("tr")?.scrollIntoView({block: "nearest"}); r.scrollIntoView({block: "nearest"}); }
+  // (the page scrolls by whole pixels: a row whose foot is at 900.9 px was left that fraction past the window's, #1316)
+  const tr = r?.closest?.("main") && r.closest("tr");
+  if (tr) { tr.scrollIntoView({block: "nearest"}); const past = tr.getBoundingClientRect().bottom - innerHeight + (parseFloat(getComputedStyle(root).scrollPaddingBottom) || 0); if (past > 0 && past < 1) scrollBy(0, 1); }
+  if (r?.closest?.("main")) r.scrollIntoView({block: "nearest"});
   return true;
 }
 // the page moving over puts something else under a pointer that hasn't moved: no tooltip for it (util.js, by hover,
