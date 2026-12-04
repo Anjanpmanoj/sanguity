@@ -3424,8 +3424,11 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
    guide) is .page-hd-sm: a group's name rather than a sentence, so a step smaller where there's room, the same on a
    phone. Laid out in flow, not a grid, so an empty status line in it (#pageMsg) adds no gap */
 .page-hd{margin:var(--sp-2) 0 var(--sp-5)}
-.page-title{margin:0;font-family:var(--font-headline);font-size:clamp(var(--fs-6),3.1vw,var(--fs-7));line-height:1.08;font-weight:var(--fw-semibold);letter-spacing:-.02em;text-wrap:balance;max-width:24ch;
+.page-title{margin:0;font-family:var(--font-headline);font-size:clamp(var(--fs-6),3.1vw,var(--fs-7));line-height:1.08;font-weight:var(--fw-semibold);letter-spacing:-.02em;text-wrap:balance;max-width:15.85em;
   min-width:0;overflow-wrap:break-word}   /* a word wider than the screen ("(experimental)" at 320 px with 200% text, #1048) broken, not past it (#1315) */
+/* its measure in em, not ch (#1316): 24ch in Inter, 15.85em, but a ch is a zero's width, and in base.css's fallback a
+   semibold zero is 15% narrower than Inter's, so the headline took three lines there and two in Inter and the page
+   under it moved 36 px when the font arrived */
 .page-lead{margin:var(--sp-2) 0 0;color:var(--ink2);font-size:var(--fs-4);line-height:1.5}
 /* the records page's header (#1316, index.html #tabHd): a bar on the page's ground first, the tab's name (its h1) at
    its left, the Overview's period and Add (nav.js, beside the sidebar and its rail) at its right; on the Overview it
@@ -3584,7 +3587,6 @@ main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
 .lab-spark .refedge{display:none}   /* a ledger row's trend: its band tinted, with no rules at its edges */
 @media (max-width:640px){
   .lab-cols{display:none}
-  .ov-cal-key .hint{margin:0;flex-basis:100%}   /* the ranges on a line of their own, at the card's edge */
   .tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;grid-template-areas:"lbl val" "lbl orig" "lbl delta" "pos spark";row-gap:0}   /* name | value, then the range bar | the trend */
   .tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){width:110px;justify-self:end}
   .tiles.lab-list .lab-row>svg:not(.icon){margin-top:var(--sp-2)}
@@ -3649,6 +3651,9 @@ svg.ck-cal text{font-size:var(--fs-1);fill:var(--muted)}
 .ov-cal-key i{width:11px;height:11px;border-radius:2px;display:inline-block}
 .ov-cal-key .l0{background:var(--grid)}.ov-cal-key .l1{background:var(--seq3)}.ov-cal-key .l2{background:var(--seq2)}.ov-cal-key .l3{background:var(--seq1)}
 .ov-cal-key .hint{margin:0 0 0 var(--sp-2)}
+/* on a phone the ranges on a line of their own, at the card's edge: after the rule above, whose margin pushed them 8 px in,
+   so a line that fit in base.css's fallback by a pixel went onto two in Inter and Body's workouts card moved (#1316) */
+@media (max-width:640px){ .ov-cal-key .hint{margin:0;flex-basis:100%} }
 }   /* end of @layer pages */
 
 @layer utilities {
