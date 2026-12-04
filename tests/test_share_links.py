@@ -441,7 +441,10 @@ class ShareLinks(unittest.TestCase):
         for nick, want in (({"Fictional Marker Q": "Marker Q"}, [("Eosinophils (%)", None), ("Glucose", None), ("Glucose, Blood", None),
                                                                   ("Platelets", None)]),
                            ({"Platelet Count": "Thrombocytes", "Eosinophils %": "Eosinophils %"},
-                            [("Eosinophils %", None), ("Glucose", None), ("Glucose, Blood", None), ("Thrombocytes", True)])):
+                            [("Eosinophils %", None), ("Glucose", None), ("Glucose, Blood", None), ("Thrombocytes", True)]),
+                           # (#1335) a name that reads as Sanguity's (the default "Platelets", one only recased) is no rename
+                           ({"Platelet Count": "Platelets", "Eosinophils %": "eosinophils (%)", "Glucose, Blood": "Blood glucose"},
+                            [("Blood glucose", True), ("eosinophils (%)", None), ("Glucose", None), ("Platelets", None)])):
             r = self.c["robin"].put(path, json={"value": nick}, headers=H)
             self.assertEqual(r.status_code, 200, r.text)
             token, _ = self.make(pid=pid, sections=["results"])

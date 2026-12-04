@@ -686,11 +686,18 @@ def display_name(name, nicknames=None, shown=None):
     return name
 
 
-def renamed(name, nicknames=None):
-    """Whether the user gave the lab series named name a name of its own, other than the name in the records: one that
-    reads as it, letter case and punctuation aside, is that name (_loose, as the page's labRenamed has it)."""
+def renamed(name, nicknames=None, shown=None):
+    """Whether the user gave the lab series named name a name of its own, other than the name in the records or
+    Sanguity's name for it: one that reads as either, letter case and punctuation aside (_loose, as the page's
+    labRenamed has it), is no rename, so the six default names ("Platelet Count": "Platelets") say nothing of the
+    name in the records for a profile that never touched Names. Sanguity's name is shown's (the records' "labNames",
+    which the page has too: lab_names' guard may have left it out there) or, with no records at hand (shown None),
+    sanguity_name's."""
     own = _nickname(nicknames, name)
-    return own is not None and _loose(own) != _loose(name)
+    if own is None or _loose(own) == _loose(name):
+        return False
+    built = _name_text(shown.get(name)) if isinstance(shown, dict) else sanguity_name(name) if shown is None else None
+    return built is None or _loose(own) != _loose(built)
 
 
 def sanguity_name(name):

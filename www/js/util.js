@@ -641,12 +641,16 @@ function labBuiltName(n, nick, built) {
   const k = looseKey(b), others = nick && typeof nick === "object" ? Object.keys(nick).filter(x => x !== n) : [];
   return others.some(x => { const v = ownText(nick, x); return v !== null && looseKey(v) === k; }) ? null : b;
 }
-/* (#1335) whether the user renamed lab series n: nick (labNicknames) has a name of its own for it that doesn't read as n
-   (looseSame). Sanguity's name isn't a rename: only a user's rename puts the name in the records beside the name, in
-   a tip or in screen-reader text (the chart's header, its tooltip, a tile, the heatmap, Labs' list, Settings' lists);
-   the lab panel, the rename form, the drawer and the palette say it for Sanguity's names too, where it helps. As the
-   server's importers/common.py renamed has it (a share link's "renamed") */
-const labRenamed = (n, nick) => { const own = ownText(nick, n); return own !== null && !looseSame(own, n); };
+/* (#1335) whether the user renamed lab series n: nick (labNicknames) has a name of its own for it that reads neither as
+   n nor as Sanguity's name for it (looseSame; built: the records' labNames), so a default Names entry ("Platelet
+   Count": "Platelets") is no rename. Sanguity's name isn't a rename: only a user's rename puts the name in the records
+   beside the name, in a tip or in screen-reader text (the chart's header, its tooltip, a tile, the heatmap, Labs'
+   list, Settings' lists); the lab panel, the rename form, the drawer and the palette say it for Sanguity's names too,
+   where it helps. As the server's importers/common.py renamed has it (a share link's "renamed") */
+const labRenamed = (n, nick, built) => {
+  const own = ownText(nick, n), b = ownText(built, n);
+  return own !== null && !looseSame(own, n) && (b === null || !looseSame(own, b));
+};
 /* (#1335) the name a drawer row is shown by: the row reported as n, a result of series sn (its chart, which the row
    opens and its pencil renames; sn is n for a row with no series), named as that chart is (labNameShown's for sn).
    One exception, as the drawer showed before: with no name of the user's for sn, the user's name for n, a Names entry

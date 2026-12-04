@@ -128,7 +128,7 @@ const SgPalette = (() => {
     const nick = s && s.labNicknames && typeof s.labNicknames === "object" ? s.labNicknames : {}, by = new Map(), ts = new Map(), title = new Map(), lab = [];
     for (const x of d.labs || []) if (x && x.name && (x.pts || []).length) {
       const have = by.get(x.name);
-      if (have) have.n += x.pts.length; else by.set(x.name, {name: x.name, shown: labNameShown(x.name, nick, d.labNames), renamed: labRenamed(x.name, nick), panel: x.panel || "", n: x.pts.length});   // (#1332, #1335)
+      if (have) have.n += x.pts.length; else by.set(x.name, {name: x.name, shown: labNameShown(x.name, nick, d.labNames), renamed: labRenamed(x.name, nick, d.labNames), panel: x.panel || "", n: x.pts.length});   // (#1332, #1335)
       if (x.panel !== "Vitals") { lab.push(x); x.pts.forEach((p, n) => { p.off = x.unlisted?.[n] ? [x.imp] : null; }); }   // (#950, as same.js joinSeries)
     }
     const imp = new Map(), folded = new Map();
@@ -285,7 +285,7 @@ const SgPalette = (() => {
     const seen = new Map();
     for (const s of SERIES) if (!s.watch && s.pts.length) {
       const have = seen.get(s.name);
-      if (have) have.n += s.pts.length; else seen.set(s.name, {name: s.name, shown: nice(s.name), renamed: labRenamed(s.name, CFG.labNicknames), panel: s.panel || "", n: s.pts.length});
+      if (have) have.n += s.pts.length; else seen.set(s.name, {name: s.name, shown: nice(s.name), renamed: labRenamed(s.name, CFG.labNicknames, DATA && DATA.labNames), panel: s.panel || "", n: s.pts.length});
     }
     return [...seen.values()];
   }

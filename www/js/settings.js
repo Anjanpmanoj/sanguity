@@ -340,7 +340,7 @@ const labLatest = n => labsRead().filter(s => s.name === n).reduce((a, s) => !a 
 const nick = n => labNameShown(n, NICK, LAB_SHOWN);   // (the user's name, else Sanguity's, #1332: util.js labNameShown)
 /* (#1335) a lab's name in the records, muted beside the name it's shown by, where the user renamed it (util.js
    labRenamed): " · Platelet Count" beside "Thrombocytes", nothing beside Sanguity's "Platelets" */
-const nickBeside = n => labRenamed(n, NICK) ? el("small", {class: "muted", text: ` · ${n}`}) : null;
+const nickBeside = n => labRenamed(n, NICK, LAB_SHOWN) ? el("small", {class: "muted", text: ` · ${n}`}) : null;
 /* the lab a name typed in means (#458): its name in the records or the one it's shown by, in any letter case; null
    when this profile has none by it, the name as typed when its labs aren't known here. #labShown suggests the names
    shown, each with its name in the records when that's another */
@@ -384,7 +384,7 @@ function tilesEditor(value, changed, ro, setting) {
     preview.replaceChildren(...gs.flatMap(g => [gs.length > 1 ? el("h5", {class: "lab-panel", text: g.panel}) : null, ...g.labs.map(n => {
       const s = labLatest(n), last = s.pts.at(-1), st = statusOf(last);   // its status as the Overview's tile says it (#845)
       return el("div", {class: "tile", "data-lab": n},
-        el("span", {class: "lbl"}, el("span", {text: nick(n), "data-tip": labRenamed(n, NICK) ? n : null}), labRenamed(n, NICK) ? el("span", {class: "vh", text: ` (${n})`}) : null,   // #358 (a rename's alone, #1335)
+        el("span", {class: "lbl"}, el("span", {text: nick(n), "data-tip": labRenamed(n, NICK, LAB_SHOWN) ? n : null}), labRenamed(n, NICK, LAB_SHOWN) ? el("span", {class: "vh", text: ` (${n})`}) : null,   // #358 (a rename's alone, #1335)
           ...(st && st.cls !== "ok" ? [el("span", {class: "st " + st.cls, "data-tip": st.title}, st.text), st.title ? el("span", {class: "vh", text: `, ${st.title.toLowerCase()}`}) : null] : [])),
         el("span", {class: "val"}, last[5] || String(last[1]), el("small", {text: unitSaid(s.unit) || ""})));
     })]).filter(Boolean));

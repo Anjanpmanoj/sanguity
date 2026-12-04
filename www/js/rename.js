@@ -9,7 +9,7 @@
 const canRename = () => !!PROFILE && (PROFILE.role === "owner" || PROFILE.role === "editor");
 /* what each kind of name is: the name shown now, the name in the records, and how a new one is saved */
 const RENAME = {
-  lab: {what: "lab", shown: n => nice(n), original: n => n, renamed: n => labRenamed(n, CFG.labNicknames),   // (#1335: the user's own rename)
+  lab: {what: "lab", shown: n => nice(n), original: n => n, renamed: n => labRenamed(n, CFG.labNicknames, DATA && DATA.labNames),   // (#1335: the user's own rename)
     built: n => labBuiltName(n, CFG.labNicknames, DATA && DATA.labNames),   // Sanguity's name for it (#1333), or null
     others: n => SERIES.filter(s => s.name !== n && !s.watch).map(s => nice(s.name)),   // the other labs' names as shown
     save: (n, to) => api(`profiles/${PROFILE.id}/settings/labNicknames/name`, {method: "PUT", body: JSON.stringify({name: n, to})}),

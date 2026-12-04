@@ -25,7 +25,8 @@ section of its own, offered only when the profile has some, shown only when tick
 the link. Cycle tracking (#183) is never offered here, whatever the profile's setting. Labs go by the names the profile
 gives them (Settings → Names, labNicknames; #289), else Sanguity's name for them (lab-aliases.json's, #1332: the
 records' labNames, worked out over the whole profile), each with its report's name and the panel it came in, and
-"renamed" where the name is the owner's rename (so the page says the report's name only then, #1335). The owner's form
+"renamed" where the name is the owner's rename (so the page says the report's name only then, #1335; a Names entry
+that reads as Sanguity's name, a default one's "Platelets", is none). The owner's form
 lists them by the same names (lab_names: {name, label}, its boxes' values the series' names, #1335).
 
   sections   chosen from SECTIONS; each says plainly what it shows (the owner's page repeats it)
@@ -229,8 +230,8 @@ def lab_names(db, pid, uid):
     body = records.served(db, pid)
     data = json.loads(body) if body else {}
     names = {s["name"] for s in data.get("labs") or [] if isinstance(s, dict) and isinstance(s.get("name"), str) and s["name"] and not s.get("watch")}
-    nick, shown = settings.merged(db, pid, uid).get("labNicknames") or {}, data.get("labNames")
-    labs = [{"name": n, "label": _text(common.display_name(n, nick, shown), 200), **({"renamed": True} if common.renamed(n, nick) else {})}
+    nick, shown = settings.merged(db, pid, uid).get("labNicknames") or {}, data.get("labNames") or {}   # (#1335: renamed reads Sanguity's names from it)
+    labs = [{"name": n, "label": _text(common.display_name(n, nick, shown), 200), **({"renamed": True} if common.renamed(n, nick, shown) else {})}
             for n in names]
     return sorted(labs, key=lambda x: (x["label"].lower(), x["name"].lower()))
 
@@ -353,7 +354,7 @@ def _build(db, link, today, section):
         return cfg
 
     if "results" in want:   # (#289) each lab by the profile's name for it (Settings → Names, else Sanguity's: #1332), with its panel; v: the number, lo and hi its range's, for a sparkline (#299)
-        pick, nick, shown = set(scope["labs"]), owners().get("labNicknames") or {}, data.get("labNames")
+        pick, nick, shown = set(scope["labs"]), owners().get("labNicknames") or {}, data.get("labNames") or {}
         panel = {}
         for s in data.get("labs") or []:
             if isinstance(s, dict) and s.get("name") and s.get("panel") and not s.get("watch"):
@@ -368,7 +369,7 @@ def _build(db, link, today, section):
                    for p in s["pts"] if _in(p["d"], scope)]   # (edge: "<" where its range is "<5", leaving 5 out, #780)
             if pts:
                 labs.append({"name": name, "label": _text(common.display_name(name, nick, shown), 200), "panel": panel.get(name, ""),
-                             "unit": s["unit"], **({"renamed": True} if common.renamed(name, nick) else {}),   # (#1332: the owner's rename)
+                             "unit": s["unit"], **({"renamed": True} if common.renamed(name, nick, shown) else {}),   # (#1332: the owner's rename, #1335: not Sanguity's name)
                              "results": pts[::-1]})
         out["results"] = sorted(labs, key=lambda x: x["label"].lower())
     if "appointments" in want:

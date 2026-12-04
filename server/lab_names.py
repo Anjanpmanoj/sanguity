@@ -183,7 +183,7 @@ def pieces(db, pid, peppered=True, nick=None):
         else:
             origin = "name"
         raw = as_charted[sid]
-        unlisted = raw not in other and not common._known(raw) and not common.renamed(raw, nick)   # (#1336)
+        unlisted = raw not in other and not common._known(raw) and not common.renamed(raw, nick, sanguity)   # (#1336)
         masked = collections.Counter()
         reported, charted = _unsourced(reported, sources), _unsourced(charted, sources, masked)
         said = None

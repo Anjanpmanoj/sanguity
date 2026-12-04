@@ -6789,6 +6789,15 @@ def main():
         # token untouched. Printed, it's light whatever the theme, without the bar or the buttons. With every history
         # open: axe at 1400, 375 and 320 px in light and dark, fitting 375 and 320 px and WCAG's text spacing, and the
         # keyboard's stops each shown and clear of the two sticky bars, at 1400 and 375 px
+        # (#1335) a Names entry that reads as Sanguity's name (each of the demo's defaults, "Neutrophils (absolute)") is no
+        # rename, so a link's page names no report for it: three of the demo's labs are renamed for the links below, as
+        # an owner would (#289's "Named “…” on its reports", #514's tests named otherwise), and put back after them
+        nicks1335 = strict.evaluate("""() => fetch('api/profiles/1/settings/sections').then(r => r.json())
+          .then(j => j.sections.flatMap(s => s.settings).find(x => x.key === 'labNicknames')).then(x => [x.value, x.from])""")
+        RENAMES1335 = {"Platelet Count": "Thrombocytes (browser check)", "Total Bilirubin": "Bilirubin, all (browser check)",
+                       "Lymphocytes Absolute": "Lymphs, absolute (browser check)"}
+        put1335 = strict.evaluate("""v => fetch('api/profiles/1/settings/labNicknames', {method: 'PUT', headers: {'X-Sanguity': '1', 'Content-Type': 'application/json'},
+          body: JSON.stringify({value: v})}).then(r => r.status)""", {**nicks1335[0], **RENAMES1335})
         made289 = strict.evaluate("""() => fetch('api/profiles/1/links', {method: 'POST', headers: {'X-Sanguity': '1', 'Content-Type': 'application/json'},
           body: JSON.stringify({sections: ['visits', 'results', 'medications'], label: 'Clinician (browser check)', hours: 1})}).then(r => r.json())""")
         hp.set_viewport_size({"width": 1400, "height": 900})
@@ -6838,11 +6847,12 @@ def main():
         every = hp.locator("#share-results .share-tools button", has_text="Open every history")
         every.click()
         all_open = hp.evaluate("[...document.querySelectorAll('#share-results .share-hist')].every(h => !h.hidden) && [...document.querySelectorAll('#share-results .share-open')].every(b => b.getAttribute('aria-expanded') === 'true')")
-        check("…a test's name opens its history under it, a row per result as many as its count, the report's name above them; again "
-              "closes it; Open every history opens every one",
+        named1335 = hp.evaluate(HIST289, RENAMES1335["Platelet Count"])["named"]
+        check("…a test's name opens its history under it, a row per result as many as its count, the report's name above them for the "
+              "owner's rename only (#1335: not for Sanguity's name, “Neutrophils (absolute)”); again closes it; Open every history opens every one",
               opened["expanded"] == "true" and opened["shown"] and opened["next"] and opened["rows"] == int(re.match(r"\d+", opened["count"]).group()) > 1
-              and "“Automated Abs Neutrophil Cnt”" in opened["named"] and closed["expanded"] == "false" and not closed["shown"]
-              and all_open and every.get_attribute("aria-pressed") == "true", [opened, closed, all_open])
+              and opened["named"] == "" and "“Platelet Count”" in named1335 and closed["expanded"] == "false" and not closed["shown"]
+              and all_open and every.get_attribute("aria-pressed") == "true", [opened, closed, all_open, named1335])
         # #491: Open every history follows the histories: one closed by hand and it's no longer pressed, so the next press
         # opens them all again (it closed them); every one opened by hand and it's pressed
         ALL491 = "[...document.querySelectorAll('#share-results .share-hist')].map(h => h.hidden ? 0 : 1).join('')"
@@ -7409,7 +7419,8 @@ def main():
         hp.locator("#share-results .share-tools button", has_text="Open every history").click()
         # #514: a test its lab names otherwise (its history starts "Named “…” on its reports.") printed with its row and
         # that line on one page and its history from the next (Total Bilirubin, Platelet Count, every time): the page of
-        # each such test's row, and of its history's head (“Platelets (K/uL): every result”)
+        # each such test's row, and of its history's head (“Platelets (K/uL): every result”). (#1335) Since a default name
+        # that reads as Sanguity's is no rename, the tests named otherwise are the three renamed above (RENAMES1335)
         RENAMED514 = "() => [...document.querySelectorAll('#share-results .share-hist')].filter(h => h.querySelector('.hint')).map(h => document.querySelector(`[aria-controls=${h.id}]`).textContent)"
         apart514 = lambda pages, names: [(t, r, h) for t in names for r, h in [[next((i for i, pg in enumerate(pages) for ln in pg if ln.startswith(t) and ": every result" not in ln), None),
                                                                                  next((i for i, pg in enumerate(pages) for ln in pg if re.match(re.escape(t) + r"( \(.*\))?: every result$", ln)), None)]] if r is None or r != h]
@@ -7484,6 +7495,11 @@ def main():
               and all(bool(h) == bool(rs) and (not rs or h[0] < rs[0]) for h, _, rs in pages505)
               and max(p[1] for p in pages505[:-1]) <= 792 / 4, [head505, back509, pages505])
         strict.evaluate("id => fetch('api/profiles/1/links/' + id, {method: 'DELETE', headers: {'X-Sanguity': '1'}})", made289["link"]["id"])
+        back1335 = strict.evaluate("""([v, from]) => fetch('api/profiles/1/settings/labNicknames', from === 'profile'
+          ? {method: 'PUT', headers: {'X-Sanguity': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({value: v})}
+          : {method: 'DELETE', headers: {'X-Sanguity': '1'}}).then(r => r.status)""", nicks1335)
+        check("share links: …(#1335) the three labs renamed for these links, and their names put back after",
+              [put1335, back1335] == [200, 200], [put1335, back1335, nicks1335[1]])
         hp.goto("about:blank")
         hp.goto(share_url)   # back to the first link, which is revoked below
         hp.wait_for_selector("#share-visits", timeout=10000)
@@ -12468,20 +12484,27 @@ def main():
                   [seen1335, pal1335])
             # util.js labRenamed as the server's common.renamed (a share link's "renamed"), and labRowShown, the drawer's row
             from server.importers import common as common1335
-            cases1335 = [["Platelet Count", {}], ["Platelet Count", {"Platelet Count": "Platelet Count"}], ["D-Dimer", {"D-Dimer": "D-dimer"}],
-                         ["Platelet Count", {"Platelet Count": "Thrombocytes"}], ["constructor", {}], ["Platelet Count", {"Platelet Count": "  "}],
-                         ["Platelet Count", {"Platelet Count": "\ufeff"}], ["Platelet Count", {"Platelet Count": "\x1f"}]]   # (blank as String.trim has it, both)
-            v1335 = js("""c => [c.map(([n, k]) => labRenamed(n, k)), [
+            # (a third, Sanguity's names: the records' labNames; a Names entry that reads as Sanguity's name is no rename either,
+            # the six defaults' "Platelets" among them, unless the guard left Sanguity's name out of labNames)
+            cases1335 = [["Platelet Count", {}, {}], ["Platelet Count", {"Platelet Count": "Platelet Count"}, {}], ["D-Dimer", {"D-Dimer": "D-dimer"}, {}],
+                         ["Platelet Count", {"Platelet Count": "Thrombocytes"}, {}], ["constructor", {}, {}], ["Platelet Count", {"Platelet Count": "  "}, {}],
+                         ["Platelet Count", {"Platelet Count": "\ufeff"}, {}], ["Platelet Count", {"Platelet Count": "\x1f"}, {}],   # (blank as String.trim has it, both)
+                         ["Platelet Count", {"Platelet Count": "Platelets"}, {"Platelet Count": "Platelets"}],
+                         ["Platelet Count", {"Platelet Count": "platelets!"}, {"Platelet Count": "Platelets"}],
+                         ["Platelet Count", {"Platelet Count": "Platelets"}, {}], ["Platelet Count", {"Platelet Count": "Thrombocytes"}, {"Platelet Count": "Platelets"}],
+                         ["Platelet Count", {"Platelet Count": "Platelets"}, {"Platelet Count": "\ufeff"}], ["constructor", {"constructor": "Platelets"}, {}]]
+            v1335 = js("""c => [c.map(([n, k, b]) => labRenamed(n, k, b)), [
                 labRowShown('Chloride, Blood', 'CHLORIDE', {}, {'Chloride, Blood': 'Chloride'}), labRowShown('Chloride, Blood', 'CHLORIDE', {'CHLORIDE': 'Cl'}, {'Chloride, Blood': 'Chloride'}),
                 labRowShown('Chloride, Blood', 'CHLORIDE', {'Chloride, Blood': 'Chlor', 'CHLORIDE': 'Cl'}, {}), labRowShown('COLOR', 'COLOR', {}, {'COLOR': 'Color'}),
                 labRowShown('Chloride, Blood', 'CHLORIDE', {'Other lab': 'chloride'}, {'Chloride, Blood': 'Chloride'}), labRowShown('constructor', 'constructor', {}, {}),
                 labRowShown('Creatinine', 'CREATININE SERUM', {}, {'CREATININE SERUM': 'Creatinine serum'}),
                 labRowShown('Glucose, Blood', 'Glucose', {'Glucose': 'Sugar (home meter)'}, {'Glucose, Blood': 'Glucose'}, n => n === 'Glucose')]]""", cases1335)
-            check("…(#1335) util.js labRenamed says what the server's renamed does (the user's own name, not one that reads as the records'), and a "
+            check("…(#1335) util.js labRenamed says what the server's renamed does (the user's own name, not one that reads as the records' or "
+                  "as Sanguity's in the records' labNames), and a "
                   "drawer row is named by its series: the user's name for it, else for the row (not when that's another lab charted here), else "
                   "Sanguity's for the series (not one the user gave another lab, nor the row's own)",
-                  v1335 == [[common1335.renamed(n, k) for n, k in cases1335], ["Chloride", "Cl", "Chlor", "Color", "Chloride, Blood", "constructor", "Creatinine", "Glucose"]]
-                  and v1335[0] == [False, False, False, True, False, False, False, True], v1335)
+                  v1335 == [[common1335.renamed(n, k, b) for n, k, b in cases1335], ["Chloride", "Cl", "Chlor", "Color", "Chloride, Blood", "constructor", "Creatinine", "Glucose"]]
+                  and v1335[0] == [False, False, False, True, False, False, False, True, False, False, True, True, True, True], v1335)
             if not had1333:
                 js("n => { state.sel.delete(n); renderLabs(); }", plt)
             # an import, from the drawer's Source line
@@ -24623,7 +24646,7 @@ def main():
             # order to set (it did nothing: Labs' charts follow the list), so Remove is a lab's one control
             # (#1335: " · " and the name in the records beside a user's rename only, not Sanguity's name for a lab)
             dl451 = js("""[...document.querySelectorAll("[data-key='trends.defaultLabs'] li[data-lab]")].map(li => [li.dataset.lab, li.querySelector('.set-name').textContent,
-              nick(li.dataset.lab), [...li.querySelectorAll('button')].map(b => b.getAttribute('aria-label')), labRenamed(li.dataset.lab, NICK)])""")
+              nick(li.dataset.lab), [...li.querySelectorAll('button')].map(b => b.getAttribute('aria-label')), labRenamed(li.dataset.lab, NICK, LAB_SHOWN)])""")
             check("…each by its nickname, its name in the records beside it, and Remove its one control: no order that does nothing (#451)",
                   dl451 and all(t == (f"{k} · {n}" if ren else k) and b == [f"Remove {k}"] for n, t, k, b, ren in dl451) and any(k != n for n, _, k, _, _ in dl451)
                   and js("!document.querySelector(\"[data-key='trends.defaultLabs'] ol\")"), dl451)

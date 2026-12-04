@@ -1392,6 +1392,20 @@ class LabMapping(unittest.TestCase):
         self.assertEqual([common.renamed("Platelet Count", {"Platelet Count": v}) for v in ("﻿", " ", "\x1f")], [False, False, True])
         self.assertEqual(common.display_name("Glucose, Blood", {"Fictional Sugar": "﻿"}, {"Glucose, Blood": "﻿"}), "Glucose, Blood",
                          "Sanguity's name blank as the page has it is none either")
+        # (#1335) nor is one that reads as Sanguity's name for the lab: the six default names ("Platelet Count":
+        # "Platelets") are no rename. Sanguity's name is the records' labNames' (shown), which lab_names' guard may have
+        # left out (then the default name is a rename: two series both read "Platelets"); with no records at hand
+        # (shown None), sanguity_name's
+        self.assertEqual([common.renamed(n, k, built) for n, k in (
+            ("Platelet Count", {"Platelet Count": "Platelets"}), ("Platelet Count", {"Platelet Count": "PLATELETS."}),
+            ("Platelet Count", {"Platelet Count": "Thrombocytes"}), ("Glucose, Blood", {"Glucose, Blood": "glucose"}),
+            ("Fictional Marker Q", {"Fictional Marker Q": "Platelets"}), ("constructor", {"constructor": "Platelets"}))],
+            [False, False, True, False, True, True], "the records' labNames given")
+        self.assertEqual([common.renamed("Platelet Count", {"Platelet Count": "Platelets"}, x) for x in ({}, {"Platelet Count": "﻿"}, None, [])],
+                         [True, True, False, True], "Sanguity's name left out of the records' labNames, or none given")
+        self.assertEqual([common.renamed(n, {n: v}) for n, v in (("SPECIMEN TYPE:", "Specimen type"), ("SPECIMEN TYPE:", "Sample"),
+                                                                 ("Automated Abs Neutrophil Cnt", "Neutrophils (absolute)"))],
+                         [False, True, False], "no records at hand: lab-aliases.json's display, or the tidied name")
 
     def test_the_records_carry_sanguitys_names(self):
         """the records the page reads have "labNames" (records._assemble), worked out from their labs (a watch's metrics

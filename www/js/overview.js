@@ -155,7 +155,7 @@ function labTile(s, since, lastDraw) {
   // the tile's name for screen readers, and the tile's own tip, shown when it has focus (#358). The user's rename
   // only: a lab shown by Sanguity's name says nothing of the name in the records (#1335, util.js labRenamed). The
   // series' name in data-lab, as Settings' preview of these tiles has it (#1335: not in a tip on every tile now)
-  const real = labRenamed(n, CFG.labNicknames) ? n : null, about = [real, st && st.title].filter(Boolean).join("\n");
+  const real = labRenamed(n, CFG.labNicknames, DATA && DATA.labNames) ? n : null, about = [real, st && st.title].filter(Boolean).join("\n");
   const own = prev && isoDay(prev.ts) !== since;
   const tile = el("button", {class: "tile lab-row", "data-lab": n, "data-tip": about || null, onclick: () => goSeries(n)},
     el("span", {class: "lbl"}, el("span", {text: nice(n), "data-tip": real}), real ? el("span", {class: "vh", text: ` (${real})`}) : null,
