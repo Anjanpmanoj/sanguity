@@ -6575,10 +6575,12 @@ def main():
         check("share links: the form says plainly what a holder of the link can see",
               all(w in sees for w in ("Anyone who has this link", "My records", "Visits and hospital stays", f"only {lab}", "of any date",
                                       "no documents", "nothing can be changed", "logged")) and "Medications" not in sees, sees[:400])
-        # #288: what a holder will see beside the choices at 1200 px and wider, with Make the link under it; one under the
-        # other, fitting, on a phone; an option changed changes it
+        # #288: what a holder will see beside the choices where there's room, with Make the link under it; one under the
+        # other, fitting, narrower and on a phone; an option changed changes it. #1275: by the panel's own width (810 px,
+        # about 1400 px beside the sidebar), measured well clear of the switch so a pixel more or less of the shell
+        # doesn't break it: beside at 1440 px, under at 1340
         side288 = {}
-        for w in (1400, 1200, 375, 320):
+        for w in (1440, 1340, 375, 320):
             strict.set_viewport_size({"width": w, "height": 900})
             strict.wait_for_timeout(150)
             side288[w] = strict.evaluate("""w => { scrollTo(0, 0);   // (the side is sticky: at the top, level with the choices)
@@ -6591,8 +6593,8 @@ def main():
         form.locator("input[value=journal]").check()
         sees288 = form.locator(".share-sees").inner_text()
         form.locator("input[value=journal]").uncheck()
-        check("share links: what a holder will see is beside the choices at 1400 and 1200 px, under them and fitting at 375 and 320 px, "
-              "and follows a section ticked (#288)", side288 == {1400: [True, False, True, True], 1200: [True, False, True, True],
+        check("share links: what a holder will see is beside the choices at 1440 px, under them at 1340, and fitting at 375 and "
+              "320 px, and follows a section ticked (#288, #1275)", side288 == {1440: [True, False, True, True], 1340: [False, True, True, True],
                                                                  375: [False, True, True, True], 320: [False, True, True, True]}
               and "Journal" in sees288 and "Journal" not in form.locator(".share-sees").inner_text(), [side288, sees288[:200]])
         # #492: what a holder will see isn't a live region (drawn again at each key typed in Name, it was all read out
@@ -25475,16 +25477,22 @@ def main():
             check("…with the questions and the notice", "Should the next draw be fasting?" in js("document.getElementById('preview').textContent")
                   and "isn't medical advice" in js("document.getElementById('preview').textContent"))
             check("…and Ferritin among the trends", "Ferritin" in js("document.getElementById('preview').textContent"))
-            # #288: the options and a live preview side by side at 1200 px and wider, one under the other below; an option
-            # changed draws the preview again, with no button to press (Preview is gone), busy meanwhile
+            # #288: the options and a live preview side by side where there's room, one under the other narrower; an option
+            # changed draws the preview again, with no button to press (Preview is gone), busy meanwhile. #1275: by the
+            # panes' own width (860 px, about 1400 px beside the sidebar), measured well clear of the switch: side by side
+            # at 1440 px, one under the other at 1340
             panes = lambda: js("""(() => { const b = document.getElementById('build').getBoundingClientRect(),
                 p = document.getElementById('preview').getBoundingClientRect();
                 return {beside: b.right <= p.left && Math.abs(b.top - p.top) < 2, under: p.top >= b.bottom}; })()""")
-            pn = {1400: panes()}
-            page.set_viewport_size({"width": 1200, "height": 900})
+            pn = {}
+            for w in (1440, 1340):
+                page.set_viewport_size({"width": w, "height": 900})
+                settle(200)
+                pn[w] = panes()
+            page.set_viewport_size({"width": 1400, "height": 900})
             settle(200)
-            pn[1200] = panes()
-            check("…the options on the left and the preview beside them at 1400 and 1200 px (#288)", pn[1400]["beside"] and pn[1200]["beside"]
+            check("…the options on the left and the preview beside them at 1440 px, under them at 1340 (#288, #1275)",
+                  pn[1440]["beside"] and pn[1340]["under"]
                   and js("!document.getElementById('previewBtn')") and re.fullmatch(r"[12] pages?", js("document.getElementById('prevMsg').textContent")), [pn, js("document.getElementById('prevMsg').textContent")])   # (one or two: a Then naming its own range, #752, and the notes can take a page's last lines)
             page.uncheck("#sumSections input[value=medications]")
             busy288 = js("document.getElementById('preview').getAttribute('aria-busy')")
@@ -25525,12 +25533,13 @@ def main():
                       .map(t => [t.tHead.rows[0].textContent.slice(0, 30), Math.round(t.getBoundingClientRect().right - pane.right)]); })()""")
             check("…and at 1100, 900 and 768 px, beside the sidebar, no preview table goes past its pane (#523)",
                   not any(past523.values()) and js("document.querySelectorAll('#prevBody table').length") >= 3, past523)
-            # #527: and at 1200-1230 px (the pane 496-510 px), a test's name with a long unbroken word, as a lab feed can
-            # give it, breaks in its cell: Trends went 27 px past the pane, and its last column was cut ("13.5–1…")
+            # #527: and at 1400-1430 px (the preview at its narrowest beside the options, #1275), a test's name with a long
+            # unbroken word, as a lab feed can give it, breaks in its cell: Trends went 27 px past the pane, and its last
+            # column was cut ("13.5–1…")
             long527 = js("""(() => { const t = [...document.querySelectorAll('#prevBody table')].find(t => t.tHead.rows[0].cells.length === 7), c = t?.tBodies[0].rows[0]?.cells[0];
                 if (!c) return null; const was = c.firstChild.textContent; c.firstChild.textContent = 'Cholesterol.in LDL/Cholesterol.in HDL (mass ratio)'; return was; })()""")
             past527 = {}
-            for w in (1200, 1215, 1230):
+            for w in (1400, 1415, 1430):
                 page.set_viewport_size({"width": w, "height": 900})
                 settle(200)
                 past527[w] = js("""(() => { const pane = document.getElementById('prevBody').getBoundingClientRect();
@@ -25538,7 +25547,7 @@ def main():
                       || e.matches('td, th') && e.scrollWidth > e.clientWidth + 1)).map(e => [e.tagName, e.textContent.slice(0, 30)]); })()""")
             if long527 is not None:
                 js("w => { document.querySelector('#prevBody table:has(th:nth-child(7)) tbody td').firstChild.textContent = w; }", long527)
-            check("…and at 1200, 1215 and 1230 px a test's name with a long unbroken word breaks in its cell, nothing past the pane or cut (#527)",
+            check("…and at 1400, 1415 and 1430 px a test's name with a long unbroken word breaks in its cell, nothing past the pane or cut (#527)",
                   long527 is not None and not any(past527.values()), [long527, past527])
             page.set_viewport_size({"width": 1400, "height": 900})
             # #571: Download PDF, pressed from the keyboard, keeps focus on itself while the PDF is made (held here a

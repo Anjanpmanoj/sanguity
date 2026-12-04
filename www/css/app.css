@@ -1630,9 +1630,17 @@ dialog.ins-desk:not([open]){display:none}
 .jshot-frame .jshot-top{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--at, 50%)) 0 0)}
 .jshot-line{position:absolute;top:0;bottom:0;left:calc(var(--at, 50%) - 1px);width:0;border-left:2px solid var(--surface);outline:1px solid var(--ink)}
 .ec-img{display:block;width:min(100%, 220px);height:auto;border:1px solid}   /* the lock-screen image's preview (emergency.js) */
-/* the card's editor beside its previews (#1162), in the sidebar's 1280 px shell (#266): the previews under it below 75rem */
+/* the card's editor beside its previews (#1162), by the card's own width (#1275: by the window's, beside the app's
+   sidebar they went under it up to 1447 px): beside it from 810 px (a column of 860, as the visit summary's panes),
+   the previews 318 px there, kept in sight as the editor scrolls (no taller than the window, so their foot, Download
+   image, is in reach on a short one); under it narrower */
+#ecBody{container:ec-body / inline-size}
 .ec-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-4);align-items:start}
-@media (min-width:75rem){.ec-wrap{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
+@container ec-body (width >= 810px){
+  .ec-wrap{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+  .ec-out{position:sticky;top:calc(var(--bar-h,0px) + var(--sp-4));max-height:calc(100dvh - var(--bar-h,0px) - 2 * var(--sp-4));overflow:auto;
+    padding:var(--sp-1);margin:calc(-1 * var(--sp-1))}   /* (room for a control's focus ring inside its scroll box) */
+}
 .ec-sec{border:1px solid var(--grid);border-radius:var(--r-md);padding:var(--sp-1) var(--sp-3) var(--sp-2);margin:0 0 var(--sp-3);min-width:0}
 .ec-sec>legend{font-weight:var(--fw-semibold);padding:0 var(--sp-1)}
 .ec-place,.ec-pick,.ec-lines>li,.ec-addrow,.ec-sugs li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-3)}
@@ -1823,10 +1831,13 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
 }
 .acct .share-form{max-width:640px;margin-top:var(--sp-3)}
 .acct :is(.share-opts,.share-side){display:grid;gap:var(--sp-2);align-content:start;min-width:0}
-/* #288: what a holder will see beside the choices at 1200 px and wider, kept in sight under the top bar as they scroll */
-@media (min-width:1200px){
+/* #288: what a holder will see beside the choices where the panel is 810 px or wider (#1275: the panel's width, not the
+   window's, as the app's sidebar takes 248 px of it; a column of 860 less the card's padding, each side 393 px), kept in
+   sight under the top bar as they scroll */
+.acct .share-links{container:share-links / inline-size}
+@container share-links (width >= 810px){
   .acct .share-form{max-width:none;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--sp-5);align-items:start}
-  .acct .share-side{position:sticky;top:calc(var(--bar-h,0px) + var(--sp-3))}
+  .acct .share-side{position:sticky;top:calc(var(--bar-h,0px) + var(--sp-4))}
 }
 .acct .share-form fieldset{border:1px solid var(--grid);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);margin:0;display:grid;gap:2px;min-width:0}
 .acct .share-form fieldset[hidden]{display:none}
@@ -2787,16 +2798,9 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
   header.topbar :is(.tabs>a,.tab-more,.side-manage>a,.bar-search,.bar-menus .menu-btn){min-height:44px;padding-block:2px;gap:0}
   header.topbar .brand-name{padding-bottom:var(--sp-1)}
 }
-/* the page's own layouts for a wide window (1200 px: the visit summary's panes, #288's Sharing form, the emergency card's
-   editor; 1500 px: the page beside the docked drawer, #395) take the room beside the sidebar as the room they had: so
-   from the sidebar's 248 px more */
-@media (min-width:1100px) and (max-width:1447px){
-  body:has(>header.topbar) .sum-panes{display:block}
-  body:has(>header.topbar) .sum-panes:has(#prevBody .sum-notice) #notice{display:block}
-  body:has(>header.topbar) .acct .share-form{max-width:640px;grid-template-columns:minmax(0,1fr)}
-  body:has(>header.topbar) .acct .share-side{position:static}
-  body:has(>header.topbar) .ec-wrap{grid-template-columns:minmax(0,1fr)}
-}
+/* the page beside the docked drawer (1500 px, #395) takes the room beside the sidebar as the room it had: so from the
+   sidebar's 248 px more. (The visit summary's panes, the Sharing form and the emergency card's editor go by their own
+   width, #1275.) */
 @media (min-width:1501px) and (max-width:1748px){
   html.sg-docked body:has(>header.topbar) :is(.layout,.ov-cols){grid-template-columns:minmax(0,1fr)}
   html.sg-docked body:has(>header.topbar) .series-list{max-height:300px}

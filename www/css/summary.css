@@ -6,8 +6,8 @@
 .sum .form.inline label{min-width:0;max-width:100%}
 .sum-sections{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4);margin:var(--sp-2) 0 var(--sp-3)}
 .sum-notice{margin:var(--sp-3) 0 0}
-/* the options and the preview (#288): side by side at 1200 px and wider; dimmed while it's drawn again. The preview's
-   cells wrap in its pane above a phone's width too (#523: at 768-1100 px, beside the sidebar, its tables ran past it) */
+/* the options and the preview (#288): side by side where there's room (#1275, below); dimmed while it's drawn again.
+   The preview's cells wrap in its pane above a phone's width too (#523: at 768-1100 px, beside the sidebar, its tables ran past it) */
 @media (min-width:641px){
   .sum-panes .sum-preview .tbl :is(td,th){white-space:normal}
   .sum-panes .sum-preview .tbl td:first-child:not(.wrap){overflow-wrap:anywhere;min-width:7em}   /* a name's long word broken, not the pane overrun; a usual one whole (#527) */
@@ -17,9 +17,14 @@
   .sum-panes .sum-dot{display:none}
   .sum-panes .sum-preview .spark{width:40px}
 }
-@media (min-width:1200px){
-  .sum-panes{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);column-gap:var(--sp-5);align-items:start}
+/* #1275: by the panes' own width, not the window's (beside the app's sidebar they went one under the other up to 1447
+   px): side by side from 860 px (at 1400 px beside the sidebar), the preview 502 px there, kept in sight as the options
+   scroll; narrower, each across both columns */
+.sum-panes{container:sum-panes / inline-size;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);column-gap:var(--sp-5);align-items:start}
+@container sum-panes (width < 860px){ .sum-panes>*{grid-column:1 / -1} }
+@container sum-panes (width >= 860px){
   .sum-panes:has(#prevBody .sum-notice) #notice{display:none}   /* the notice said once, at the preview's foot (#492) */
+  .sum-preview{position:sticky;top:calc(var(--bar-h,0px) + var(--sp-4))}
 }
 .sum-pv-hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--sp-3)}
 .sum-preview:is([aria-busy=true],[data-stale]) #prevBody{opacity:.55;transition:opacity var(--dur-2)}   /* stale: not drawn again (#492) */
@@ -41,7 +46,7 @@
 /* #523: and so where the pane is too narrow for a table's columns (beside the sidebar at 768-800 px, the trends' seven
    ran 50 px past it): a row a card there too, its cells named (labelCells, util.js); a measure's table stays one (#225) */
 #prevBody{container-type:inline-size}
-@container (width < 496px){   /* (at 1200 px, 496: the trends' fit) */
+@container (width < 496px){   /* (496: the trends' fit) */
   .sum-preview .tbl:not(.measures) thead{display:none}
   .sum-preview .tbl:not(.measures) tr{display:grid;grid-template-columns:1fr auto;gap:2px var(--sp-2);border-top:1px solid var(--grid);padding:var(--sp-1) 0}
   .sum-preview .tbl:not(.measures) td{border:0;padding:0;overflow-wrap:anywhere}
