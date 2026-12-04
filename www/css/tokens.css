@@ -76,7 +76,7 @@
   --brand:light-dark(#8a2438,#b4485e); --brand-ink:light-dark(#fbf4f1,#1c1a19);
   /* the data: each kind of record in its own colour everywhere, eight at most, in the Timeline's order (#301:
      tests/test_palette.py checks them as one palette in light and dark, docs/accessibility.md has the figures) */
-  --c-visit:#008300; --c-lab:light-dark(#2a78d6,#3987e5); --c-imaging:light-dark(#eb6834,#d95926);
+  --c-visit:#008300; --c-lab:light-dark(#2a78d6,#4890ea); --c-imaging:light-dark(#eb6834,#d95926);
   --c-procedure:light-dark(#1baf7a,#199e70); --c-study:light-dark(#eda100,#c98500); --c-message:light-dark(#6250d6,#9085e9);
   --c-journal:light-dark(#a02192,#9840b7); --c-cycle:light-dark(#b26fa4,#d55181);
   /* the other kinds (chart activity, letters, medications, claims, the watch's...: CATS, util.js) in one neutral data
