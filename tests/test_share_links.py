@@ -449,6 +449,12 @@ class ShareLinks(unittest.TestCase):
             self.assertEqual([(s["label"], s.get("renamed")) for s in j["results"]], want, f"{nick}: beside a series named Glucose, "
                              "Glucose, Blood keeps its own name")
             self.assertNotIn("labNames", json.dumps(j), "Sanguity's names for the profile's labs aren't sent whole")
+            # (#1335) the link's form lists them as the link will show them, by the same names in the same order, each
+            # with its series' name (what the link keeps), "renamed" where it's the owner's rename
+            listed = self.c["robin"].get(f"/api/profiles/{pid}/links").json()["labs"]
+            self.assertEqual([(x["label"], x.get("renamed")) for x in listed], want, f"{nick}: the form's labs")
+            self.assertEqual(sorted(x["name"] for x in listed), ["Eosinophils %", "Glucose", "Glucose, Blood", "Platelet Count"])
+            self.assertEqual({x["name"] for x in listed if x["label"] in ("Platelets", "Thrombocytes")}, {"Platelet Count"})
 
     def test_no_end_date_and_no_start(self):
         token, _ = self.make(sections=["visits"])
@@ -509,7 +515,7 @@ class ShareLinks(unittest.TestCase):
             db.close()
         listed = self.c["robin"].get(f"/api/profiles/{self.pid}/links").json()
         self.assertNotIn(token, json.dumps(listed))
-        self.assertIn("Hemoglobin", listed["labs"])
+        self.assertIn({"name": "Hemoglobin", "label": "Hemoglobin"}, listed["labs"])
         self.assertEqual([s["id"] for s in listed["sections"]], [s for s in share_links.SECTION_IDS if s not in measures.IDS and s not in ("journal_photos", "insurance")],
                          "every section, but a measure, the journal's photos (#161) or insurance cards (#1137), only when the profile has some (#225)")
 

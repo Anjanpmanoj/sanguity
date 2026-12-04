@@ -23,15 +23,21 @@ async function lmCall(path, method = "GET", body) {
 }
 /* the picker: o.title; o.name, the test as charted now (null: picked here too, Add); o.tests [{name, unit}] the
    profile's; o.current, the test it goes to now (null kept as its own, undefined none yet); o.results, how many saved
-   results it covers (null: not known); o.shown(name), a name as the page shows it (Labs': its nickname). -> {name, target (null: kept as its own), move} or null if cancelled */
-async function lmPick({title, name = null, tests, current, results = null, action = "Save", shown = n => n}) {
+   results it covers (null: not known); o.shown(name), a test's name as the page shows it (Labs' nice, Settings' nick:
+   the user's name, else Sanguity's, #1335), the option's value its name; o.named(name), o.name as said, shown's unless
+   it's a name as a lab reported it (Lab name matches' Change…: never another's name for it). -> {name, target (null:
+   kept as its own), move} or null if cancelled */
+async function lmPick({title, name = null, tests, current, results = null, action = "Save", shown = n => n, named = shown}) {
   const id = "lmPick" + (lmPick.n = (lmPick.n || 0) + 1);
   const opt = (t, sel) => el("option", {value: t.name, text: shown(t.name) + lmUnit(t.unit), selected: sel || null});
-  const from = name == null ? el("select", {id: id + "f"}, tests.map(t => opt(t, false))) : null;
+  // (#1335) listed by the names shown, letter case aside, as they're read: the tests come by their series' names
+  // ("Automated Abs Neutrophil Cnt", shown "Neutrophils (absolute)", isn't among the A's)
+  const sorted = tests.map(t => ({t, k: shown(t.name).toLowerCase()})).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0).map(x => x.t);
+  const from = name == null ? el("select", {id: id + "f"}, sorted.map(t => opt(t, false))) : null;
   const to = el("select", {id: id + "t"});
   const fill = () => {   // every test but the one it's for, then Keep as its own test
     const of = from ? from.value : name, was = to.value || (current === undefined ? null : current ?? LM_KEEP);
-    to.replaceChildren(...tests.filter(t => t.name !== of).map(t => opt(t, t.name === was)),
+    to.replaceChildren(...sorted.filter(t => t.name !== of).map(t => opt(t, t.name === was)),
       el("option", {value: LM_KEEP, text: "Keep as its own test", selected: was === LM_KEEP || null}));
   };
   fill();
@@ -41,15 +47,16 @@ async function lmPick({title, name = null, tests, current, results = null, actio
   const saved = results == null ? "Its results already saved" : `Its ${lmPlural(results, "result")} already saved`;
   const yes = await ask({title, action, field: from || to, message: [
     from ? el("label", {for: from.id, text: "Lab name, as charted now"}) : null, from,
-    el("label", {for: to.id, text: name == null ? "Same test as" : `Chart ${shown(name)} with`}), to,
+    el("label", {for: to.id, text: name == null ? "Same test as" : `Chart ${named(name)} with`}), to,
     results === 0 ? null : el("label", {for: move.id, text: saved}), results === 0 ? null : move,
     el("p", {class: "hint", text: "Later imports, pulls and results typed in follow it either way. Each result keeps the name its lab gave it; you can undo this."})]});
   if (!yes) return null;
   return {name: from ? from.value : name, target: to.value === LM_KEEP ? null : to.value, move: results !== 0 && !!move.value};
 }
-/* what a change did, in words: "“Plt Count” now goes to Platelet Count; its 14 saved results moved." */
-function lmSaid(name, target, moved, move) {
-  const goes = target == null ? `“${name}” is kept as its own test` : `“${name}” is now charted with ${target}`;
+/* what a change did, in words: "“Plt Count” now goes to Platelets; its 14 saved results moved.", the test by shown's
+   name for it (#1335) */
+function lmSaid(name, target, moved, move, shown = n => n) {
+  const goes = target == null ? `“${name}” is kept as its own test` : `“${name}” is now charted with ${shown(target)}`;
   return `${goes}${move ? `; ${lmPlural(moved, "saved result")} moved` : "; results already saved stay where they are"}.`;
 }
 
@@ -88,8 +95,15 @@ async function drawLabMatches(p, focus) {
     const [t, change, short] = got;
     sayIn(msg, t); undoable(short || t, change, f, all);
   };
+  // (#1335) the test it's charted with by the name it's shown by (settings.js nick: the user's, else Sanguity's), its
+  // series' name muted after it where the user renamed it, as Settings' lists have it (settings.js nickBeside); the
+  // name it came in by (m.name) as the lab reported it
   const arrow = m => [el("span", {"aria-hidden": "true", text: " → "}), el("span", {class: "vh", text: ", "}),
-    m.target == null ? "kept as its own test" : el("span", {}, el("span", {class: "vh", text: "charted with "}), m.target)];
+    m.target == null ? "kept as its own test" : el("span", {}, el("span", {class: "vh", text: "charted with "}), nick(m.target), nickBeside(m.target))];
+  const asIs = n => n;
+  // (#1335) the profile's names for its tests as they are as a change is made (nick's), for what's said once it's
+  // answered: in this profile's names though another is shown by then (#367; settings.js load() replaces NICK, LAB_SHOWN)
+  const namesNow = () => { const k = NICK, b = LAB_SHOWN; return n => labNameShown(n, k, b); };
   const row = (m, i) => {
     const hd = "lm" + m.id;
     const who = [`From ${m.label}, ${fmtD(m.created * 1000)}${m.created_by ? `, by ${m.created_by}` : ""}`,
@@ -98,14 +112,14 @@ async function drawLabMatches(p, focus) {
     const btn = (text, label, run) => el("button", {class: "btn small", type: "button", text, "aria-label": label, onclick: run});
     const acts = !edit ? null : m.check ? [
       btn("Keep", `Keep the match for ${m.name}`, () => act(m.id, false, async () => {
-        const r = await lmCall(`profiles/${p.id}/labmaps/${m.id}`, "PATCH", {target: m.target, keep: true});
-        return [`Kept: “${m.name}” is charted with ${m.target ?? "its own test"} from now on.`, r.change, "Kept the match."]; })),
+        const to = m.target == null ? "its own test" : nick(m.target), r = await lmCall(`profiles/${p.id}/labmaps/${m.id}`, "PATCH", {target: m.target, keep: true});
+        return [`Kept: “${m.name}” is charted with ${to} from now on.`, r.change, "Kept the match."]; })),
       btn("Forget", `Forget the match for ${m.name}`, () => remove(m, "Forgot"))] : [
       btn("Change…", `Change the match for ${m.name}`, async () => {
-        const got = await lmPick({title: `Change the match for ${m.name}`, name: m.name, tests: d.tests, current: m.target, results: m.results});
+        const got = await lmPick({title: `Change the match for ${m.name}`, name: m.name, tests: d.tests, current: m.target, results: m.results, shown: nick, named: asIs});
         if (!got) return;
-        await act(m.id, false, async () => { const r = await lmCall(`profiles/${p.id}/labmaps/${m.id}`, "PATCH", {target: got.target, move: got.move});
-          return [lmSaid(m.name, got.target, r.results, got.move), r.change]; }); }),
+        await act(m.id, false, async () => { const said = namesNow(), r = await lmCall(`profiles/${p.id}/labmaps/${m.id}`, "PATCH", {target: got.target, move: got.move});
+          return [lmSaid(m.name, got.target, r.results, got.move, said), r.change]; }); }),
       btn("Remove", `Remove the match for ${m.name}`, () => remove(m, "Removed"))];
     return setRow([el("h3", {class: "sub", id: hd}, m.name, lmUnit(m.unit), ...arrow(m)), el("p", {class: "muted", text: who})],
       acts ? el("div", {class: "acts", onclick: () => { LM_AT = i; }}, ...acts) : null, {tag: "section", "aria-labelledby": hd, "data-labmatch": m.id});
@@ -122,15 +136,15 @@ async function drawLabMatches(p, focus) {
       return [`${verb} the match for “${m.name}” for every profile: the next import with that name asks again.`, r.change]; });
     const acts = !d.can_change_every ? null : m.check ? [
       btn("Keep", `Keep the match for ${m.name}`, () => act(f, true, async () => {
-        const r = await lmCall(at, "PATCH", {target: m.target, keep: true});
-        return [`Kept: “${m.name}” is charted with ${m.target ?? "its own test"} for every profile from now on.`, r.change, "Kept the match."]; })),
+        const to = m.target == null ? "its own test" : nick(m.target), r = await lmCall(at, "PATCH", {target: m.target, keep: true});
+        return [`Kept: “${m.name}” is charted with ${to} for every profile from now on.`, r.change, "Kept the match."]; })),
       btn("Forget", `Forget the match for ${m.name}`, () => drop("Forgot"))] : [
       btn("Change…", `Change the match for ${m.name}`, async () => {
         const tests = m.target == null || d.tests.some(t => t.name === m.target) ? d.tests : [...d.tests, {name: m.target, unit: ""}];
-        const got = await lmPick({title: `Change the match for ${m.name}, for every profile`, name: m.name, tests, current: m.target, results: 0});
+        const got = await lmPick({title: `Change the match for ${m.name}, for every profile`, name: m.name, tests, current: m.target, results: 0, shown: nick, named: asIs});
         if (!got) return;
-        await act(f, true, async () => { const r = await lmCall(at, "PATCH", {target: got.target});
-          return [lmSaid(m.name, got.target, 0, false).replace(";", " for every profile;"), r.change]; }); }),
+        await act(f, true, async () => { const said = namesNow(), r = await lmCall(at, "PATCH", {target: got.target});
+          return [lmSaid(m.name, got.target, 0, false, said).replace(";", " for every profile;"), r.change]; }); }),
       btn("Remove", `Remove the match for ${m.name}`, () => drop("Removed"))];
     return setRow([el("h3", {class: "sub", id: hd}, m.name, lmUnit(m.unit), ...arrow(m)), el("p", {class: "muted", text: who})],
       acts ? el("div", {class: "acts", onclick: () => { LM_AT = list.length + i; }}, ...acts) : null, {tag: "section", "aria-labelledby": hd, "data-every": m.id});
@@ -141,14 +155,14 @@ async function drawLabMatches(p, focus) {
     ...every.map(allRow)) : null;
   // removed at once, no question: an Undo puts it back as it was
   function remove(m, verb) {
-    return act(m.id, false, async () => { const r = await lmCall(`profiles/${p.id}/labmaps/${m.id}`, "DELETE");
-      return [`${verb} the match for “${m.name}”: its saved results stay ${m.target == null ? "as its own test" : `with ${m.target}`}, and the next import with that name asks again.`, r.change]; });
+    return act(m.id, false, async () => { const to = m.target == null ? "as its own test" : `with ${nick(m.target)}`, r = await lmCall(`profiles/${p.id}/labmaps/${m.id}`, "DELETE");
+      return [`${verb} the match for “${m.name}”: its saved results stay ${to}, and the next import with that name asks again.`, r.change]; });
   }
   const add = edit && d.tests.length > 1 ? el("button", {class: "btn small", type: "button", id: "lmAdd", text: "Add a match…", onclick: async () => {
-    const got = await lmPick({title: "Add a match", tests: d.tests});
+    const got = await lmPick({title: "Add a match", tests: d.tests, shown: nick});
     if (!got) return;
-    await act("lmAdd", false, async () => { const r = await lmCall(`profiles/${p.id}/labmaps`, "POST", {name: got.name, target: got.target, move: got.move});
-      return [lmSaid(got.name, got.target, r.results, got.move), r.change]; }); }}) : null;
+    await act("lmAdd", false, async () => { const said = namesNow(), r = await lmCall(`profiles/${p.id}/labmaps`, "POST", {name: got.name, target: got.target, move: got.move});
+      return [lmSaid(said(got.name), got.target, r.results, got.move, said), r.change]; }); }}) : null;
   const check = list.filter(m => m.check), rest = list.filter(m => !m.check);
   const find = list.length > 10 ? el("input", {type: "search", id: "lmFind", value: LM_FIND, autocomplete: "off", spellcheck: "false"}) : null;
   const rows = el("div", {}, ...check.length ? [el("h3", {class: "sub", text: `${check.length} to check`}),
@@ -193,9 +207,10 @@ async function lmSameAs(s) {
     if (t) openLab(t); else labAgain();
   };
   try {
+    const from = nice(s.name), to = got.target == null ? null : nice(got.target);   // (as asked, #1335)
     const r = await lmCall(`profiles/${PROFILE.id}/labmaps?records=1`, "POST", {name: s.name, target: got.target, move: got.move});
     show(r, got.move ? got.target : null);
-    toast(lmSaid(s.name, got.target, r.results, got.move), {action: "Undo", onAction: async () => {
+    toast(lmSaid(from, got.target, r.results, got.move, () => to), {action: "Undo", onAction: async () => {
       try { show(await lmCall(`profiles/${PROFILE.id}/labmaps/undo/${r.change}?records=1`, "POST"), null); announce("Undone: back as it was."); }
       catch (e) { toast(e.message); }
     }});

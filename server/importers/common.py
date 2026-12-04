@@ -649,9 +649,20 @@ def lab_names(names, rows=()):
     return out
 
 
+# (#1335) the white space JavaScript's String.prototype.trim takes off (ECMAScript's WhiteSpace and LineTerminator:
+# Unicode's Zs, tab, the line ends, U+FEFF), for the one test of a blank name both sides make (util.js ownText): str.strip
+# alone also takes U+001C-U+001F and U+0085 off and leaves U+FEFF, so a name the page showed nothing for was a rename here
+_JS_SPACE = ("\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+             "\u2028\u2029\u202f\u205f\u3000\ufeff")
+
+
+def _name_text(v):
+    """v when it's text that isn't blank as the page has it (util.js ownText: String.trim), else None."""
+    return v if isinstance(v, str) and v.strip(_JS_SPACE) else None
+
+
 def _nickname(nicknames, name):
-    v = nicknames.get(name) if isinstance(nicknames, dict) else None
-    return v if isinstance(v, str) and v.strip() else None
+    return _name_text(nicknames.get(name) if isinstance(nicknames, dict) else None)
 
 
 def _loose(s):
@@ -667,10 +678,10 @@ def display_name(name, nicknames=None, shown=None):
     a name the user gave another lab, else the name itself."""
     if (own := _nickname(nicknames, name)) is not None:
         return own
-    s = shown.get(name) if isinstance(shown, dict) else None
-    if isinstance(s, str) and s.strip():
+    s = _name_text(shown.get(name) if isinstance(shown, dict) else None)
+    if s is not None:
         others = (v for k, v in nicknames.items() if k != name) if isinstance(nicknames, dict) else ()
-        if not any(isinstance(v, str) and v.strip() and _loose(v) == _loose(s) for v in others):
+        if not any(_name_text(v) is not None and _loose(v) == _loose(s) for v in others):
             return s
     return name
 

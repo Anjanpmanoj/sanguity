@@ -292,6 +292,7 @@ class Settings(unittest.TestCase):
                ("overview.keyLabs", ["  "]),
                ("overview.keyLabs", [f"Lab {i}" for i in range(51)]),
                ("labNicknames", ["not", "a", "map"]),
+               ("labNicknames", {"Platelet Count": "﻿"}), ("labNicknames", {"Platelet Count": " ﻿　"}),   # blank on the page (#1335)
                ("overview.homeTiles", ["bp", "steps"]), ("overview.homeTiles", "bp"),   # #225: home readings as tiles
                ("sources", {"EXT": ""})]
         before = self.merged(1)

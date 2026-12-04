@@ -641,6 +641,22 @@ function labBuiltName(n, nick, built) {
   const k = looseKey(b), others = nick && typeof nick === "object" ? Object.keys(nick).filter(x => x !== n) : [];
   return others.some(x => { const v = ownText(nick, x); return v !== null && looseKey(v) === k; }) ? null : b;
 }
+/* (#1335) whether the user renamed lab series n: nick (labNicknames) has a name of its own for it that doesn't read as n
+   (looseSame). Sanguity's name isn't a rename: only a user's rename puts the name in the records beside the name, in
+   a tip or in screen-reader text (the chart's header, its tooltip, a tile, the heatmap, Labs' list, Settings' lists);
+   the lab panel, the rename form, the drawer and the palette say it for Sanguity's names too, where it helps. As the
+   server's importers/common.py renamed has it (a share link's "renamed") */
+const labRenamed = (n, nick) => { const own = ownText(nick, n); return own !== null && !looseSame(own, n); };
+/* (#1335) the name a drawer row is shown by: the row reported as n, a result of series sn (its chart, which the row
+   opens and its pencil renames; sn is n for a row with no series), named as that chart is (labNameShown's for sn).
+   One exception, as the drawer showed before: with no name of the user's for sn, the user's name for n, a Names entry
+   for a report's own name, unless n is itself a lab charted here (charted(n)), whose name is another chart's. Never
+   the row's own Sanguity name in its chart's place ("Creatinine serum" for a row "CREATININE SERUM" in Creatinine):
+   the drawer says the report's name beside it instead */
+function labRowShown(sn, n, nick, built, charted = () => false) {
+  const theirs = n !== sn && ownText(nick, sn) === null && !charted(n) ? ownText(nick, n) : null;
+  return theirs ?? labNameShown(sn, nick, built);
+}
 /* a panel's name as it's read wherever it's shown (#441), the panel given by labGroups, the Timeline and the drawer:
    one that came in capitals in sentence case, its abbreviations kept (#451, #458): a word of four letters or fewer is
    kept as written unless it's one of LAB_WORDS (the common short words: "TYPE AND SCREEN" -> "Type and screen"), and

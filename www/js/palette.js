@@ -128,7 +128,7 @@ const SgPalette = (() => {
     const nick = s && s.labNicknames && typeof s.labNicknames === "object" ? s.labNicknames : {}, by = new Map(), ts = new Map(), title = new Map(), lab = [];
     for (const x of d.labs || []) if (x && x.name && (x.pts || []).length) {
       const have = by.get(x.name);
-      if (have) have.n += x.pts.length; else by.set(x.name, {name: x.name, shown: labNameShown(x.name, nick, d.labNames), panel: x.panel || "", n: x.pts.length});   // (#1332)
+      if (have) have.n += x.pts.length; else by.set(x.name, {name: x.name, shown: labNameShown(x.name, nick, d.labNames), renamed: labRenamed(x.name, nick), panel: x.panel || "", n: x.pts.length});   // (#1332, #1335)
       if (x.panel !== "Vitals") { lab.push(x); x.pts.forEach((p, n) => { p.off = x.unlisted?.[n] ? [x.imp] : null; }); }   // (#950, as same.js joinSeries)
     }
     const imp = new Map(), folded = new Map();
@@ -285,7 +285,7 @@ const SgPalette = (() => {
     const seen = new Map();
     for (const s of SERIES) if (!s.watch && s.pts.length) {
       const have = seen.get(s.name);
-      if (have) have.n += s.pts.length; else seen.set(s.name, {name: s.name, shown: nice(s.name), panel: s.panel || "", n: s.pts.length});
+      if (have) have.n += s.pts.length; else seen.set(s.name, {name: s.name, shown: nice(s.name), renamed: labRenamed(s.name, CFG.labNicknames), panel: s.panel || "", n: s.pts.length});
     }
     return [...seen.values()];
   }
@@ -362,6 +362,10 @@ const SgPalette = (() => {
      words hold comes after that group (#532: “rename profile” found Delete this profile, “rename” only in “Settings ›
      Rename or delete”, before Rename or delete) */
   const where = x => x.at ? `${x.ctx} ${x.at}` : x.ctx;
+  /* (#1335) whether a lab found says its name in the records: when the user renamed it, or when a word typed is in that
+     name and not in the one it's shown by (“neutrophil cnt” finds Neutrophils (absolute), in the records Automated Abs
+     Neutrophil Cnt); never for Sanguity's name alone, nor a name that reads as it but for letter case (util.js looseSame) */
+  const recordSaid = (s, words) => !looseSame(s.shown, s.name) && (s.renamed || kept(words).some(w => at(flat(s.name), w) && !at(flat(s.shown), w)));
   function scored(x, words) {
     const s = score(x.title, x.words || "", words, where(x)), n = s >= 0 && x.later ? s + 1.5 : s, g = x.up, own = flat(x.title) + flat(x.words || "");
     if (n < 0 || !g || !kept(words).some(w => !at(own, w) && at(flat(g.title) + flat(g.words || ""), w))) return n;
@@ -381,7 +385,7 @@ const SgPalette = (() => {
     const groups = [["Actions", ranked(acts, words, 8)], ["Records tabs", ranked(tabs(true), words, 8)], ["Pages and settings", ranked(pgs(true), words, 10, nearer(words))]];
     const L = labs(), E = events();
     if (L) groups.push(["Labs", ranked(L.map(s => ({icon: "test-tube-diagonal", title: s.shown, n: s.n, s: score(s.shown, [s.name, s.panel].join(" "), words),
-      ctx: [s.shown !== s.name && "In the records: " + s.name, `${s.n} result${s.n === 1 ? "" : "s"}`].filter(Boolean).join(" · "), go: () => openLab(s.name)})),
+      ctx: [recordSaid(s, words) && "In the records: " + s.name, `${s.n} result${s.n === 1 ? "" : "s"}`].filter(Boolean).join(" · "), go: () => openLab(s.name)})),
       words, 8, (a, b) => b.n - a.n)]);
     const O = owned();   // (#1201) follow-ups and records requests, done ones too
     if (O?.length) groups.push(["Follow-ups and requests", ranked(O.map(x => ({...x, go: () => openOwn(x.kind, x.id)})), words, 6)]);

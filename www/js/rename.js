@@ -9,7 +9,7 @@
 const canRename = () => !!PROFILE && (PROFILE.role === "owner" || PROFILE.role === "editor");
 /* what each kind of name is: the name shown now, the name in the records, and how a new one is saved */
 const RENAME = {
-  lab: {what: "lab", shown: n => nice(n), original: n => n,
+  lab: {what: "lab", shown: n => nice(n), original: n => n, renamed: n => labRenamed(n, CFG.labNicknames),   // (#1335: the user's own rename)
     built: n => labBuiltName(n, CFG.labNicknames, DATA && DATA.labNames),   // Sanguity's name for it (#1333), or null
     others: n => SERIES.filter(s => s.name !== n && !s.watch).map(s => nice(s.name)),   // the other labs' names as shown
     save: (n, to) => api(`profiles/${PROFILE.id}/settings/labNicknames/name`, {method: "PUT", body: JSON.stringify({name: n, to})}),
@@ -21,8 +21,11 @@ const RENAME = {
     save: (i, to) => api(`profiles/${PROFILE.id}/imports/${i}/name`, {method: "PUT", body: JSON.stringify({name: to || null})}),
     done: (j, i) => { const s = sourceOf(i); if (s) { if (j.name) s.name = j.name; else delete s.name; } }},
 };
-/* "Platelets", with "In the records: Platelet Count" on hover when it's been renamed */
-const renamedTitle = (kind, key) => { const r = RENAME[kind], o = r.original(key); return r.shown(key) !== o ? `In the records: ${o}` : o; };
+/* "Thrombocytes", with "In the records: Platelet Count" on hover when it's been renamed; else the name it's shown by.
+   (#1335) A lab only when the user renamed it (util.js labRenamed): a lab shown by Sanguity's name ("Platelets") isn't
+   renamed, and its tip says nothing of the name in the records */
+const renamedOf = (kind, key) => { const r = RENAME[kind]; return r.renamed ? r.renamed(key) : r.shown(key) !== r.original(key); };
+const renamedTitle = (kind, key) => renamedOf(kind, key) ? `In the records: ${RENAME[kind].original(key)}` : RENAME[kind].shown(key);
 
 /* the pencil (✎) beside a name (nothing for someone who can't rename) */
 function renameButton(kind, key) {

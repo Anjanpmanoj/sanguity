@@ -98,7 +98,9 @@ async function summaryLoad() {
   $("#keyHint").textContent = OPTS.keyLabs.length
     ? "Your key labs are trended; add others here."   // (one line in the pane, #280, #288)
     : "No key labs have results; add labs here.";
-  $("#sumLabs").replaceChildren(...OPTS.labs.map(l => el("option", {value: l.label})));
+  // each lab by its name as shown, its name in the records the suggestion's hint where that reads otherwise (#1335:
+  // typing it finds the lab too, addLab)
+  $("#sumLabs").replaceChildren(...OPTS.labs.map(l => el("option", {value: l.label, label: looseSame(l.label, l.name) ? null : l.name})));
   PICKED = []; drawPicked();
   $("#questions").value = qSaved = OPTS.questions || ""; sayIn($("#qMsg"), ""); qMark();
   $("#notice").textContent = OPTS.notice;

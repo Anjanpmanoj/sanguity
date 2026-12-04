@@ -107,7 +107,8 @@ def get_def(key):
 # ---------------------------------------------------------------- checks (each returns the cleaned value)
 
 def _text(v, what, most=120):
-    if not isinstance(v, str) or not v.strip():
+    # blank as Python has it or as the page does (#1335, common._name_text: "﻿" alone is nothing on the page)
+    if not isinstance(v, str) or not v.strip() or _common._name_text(v) is None:
         raise SettingError(f"{what} must be some text.")
     v = " ".join(v.split())
     if len(v) > most:

@@ -337,16 +337,21 @@ function resultTable(d, ev) {
       // its series' chart (the series it's a result of, #782). Its range is the one its strip is drawn on: a range from
       // settings is written as that and named so on a line under it ("3.9–5.5", "(settings range)"), the report's as
       // printed kept under the value ("Reported ref …", #1295). A row whose report printed no range, its result's from
-      // another copy of it (#825), names that range and, on a line under it, where it came from (#834: "rangeFrom")
-      const f = rowFlag(d, i, ev, at[i]), p = at[i]?.p, s = at[i]?.s, sn = s?.name ?? n, chart = SERIES.some(x => x.name === sn && x.n), own = p?.rs === "settings";
+      // another copy of it (#825), names that range and, on a line under it, where it came from (#834: "rangeFrom").
+      // (#1335) Named by its series (sn: its point's, else the one the server matched it to, a text result's too), as its
+      // chart is, "Chloride" for a row "CHLORIDE" in "Chloride, Blood" (util.js labRowShown), the report's own name muted
+      // beside it where that reads otherwise (not for letter case or punctuation alone: looseSame); renamed by its series.
+      // The name shown stays the cell's first node (#905)
+      const f = rowFlag(d, i, ev, at[i]), p = at[i]?.p, s = at[i]?.s, sn = s?.name ?? d.series?.[i] ?? n, chart = SERIES.some(x => x.name === sn && x.n), own = p?.rs === "settings";
+      const shown = labRowShown(sn, n, CFG.labNicknames, DATA && DATA.labNames, x => SERIES.some(y => y.name === x && !y.watch));
       const words = p && (p[2] != null || p[3] != null) ? rangeWords(p) : null, printed = String(rr ?? "").trim(), copied = !own && !printed && words && p.rangeFrom != null;
       const range = words || rangeDash(printed), out = flagOut(f);
       // its place, value and 6 months up to this draw, as every ledger row draws them (lab-ledger.js, #1268)
       const c = p ? labLedgerCells(s, p, s.pts.findLast(q => q.ts < p.ts) || null, {upTo: p.ts}) : null;
       c?.val.querySelector("small")?.before(" ");   // "14.1 g/dL" to a screen reader too, not "14.1g/dL"
       return el("tr", {class: chart ? "link" : "", onclick: () => { if (chart) showSeries(sn); }},
-        el("td", {}, chart ? el("button", {class: "cell-btn", type: "button", text: nice(n)}) : nice(n), nice(n) !== n ? el("small", {class: "muted", text: ` (${n})`}) : null,   // #38
-          SERIES.some(x => x.name === n && x.n) ? renameButton("lab", n) : null, testLink(n, true)),
+        el("td", {}, chart ? el("button", {class: "cell-btn", type: "button", text: shown}) : shown, !looseSame(shown, n) ? el("small", {class: "muted", text: ` · ${n}`}) : null,   // #38
+          SERIES.some(x => x.name === sn && x.n) ? renameButton("lab", sn) : null, testLink(sn, true)),
         el("td", {class: out ? "abn" : ""}, c ? c.val : el("span", {class: "val", text: `${v ?? ""} ${u || ""}`.trim()}),   // a value kept with its unit (#270)
           ...rowOrig(rows[i], words && !copied ? p : null, c?.orig?.textContent)),
         el("td", {class: "rng"}, range ? el("span", {class: "rng-t", text: range}) : null,

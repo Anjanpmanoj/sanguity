@@ -25,7 +25,8 @@ section of its own, offered only when the profile has some, shown only when tick
 the link. Cycle tracking (#183) is never offered here, whatever the profile's setting. Labs go by the names the profile
 gives them (Settings → Names, labNicknames; #289), else Sanguity's name for them (lab-aliases.json's, #1332: the
 records' labNames, worked out over the whole profile), each with its report's name and the panel it came in, and
-"renamed" where the name is the owner's rename (so the page says the report's name only then).
+"renamed" where the name is the owner's rename (so the page says the report's name only then, #1335). The owner's form
+lists them by the same names (lab_names: {name, label}, its boxes' values the series' names, #1335).
 
   sections   chosen from SECTIONS; each says plainly what it shows (the owner's page repeats it)
   labs       for "results": the lab series to show, by name; empty = every lab
@@ -220,12 +221,18 @@ def offered(db, pid, uid):
             if (i not in measures.IDS or i in have) and (i != "journal_photos" or photos) and (i != "insurance" or plans)]
 
 
-def lab_names(db, pid):
-    """The profile's lab series names, to pick from (watch metrics aren't labs)."""
+def lab_names(db, pid, uid):
+    """The profile's lab series, to pick from (watch metrics aren't labs): [{name, label}], name the series' (what a link
+    keeps), label the name the owner making the link sees it by (#1335: their own rename, else Sanguity's name, else the
+    series', as _build labels it), with "renamed" where it's their rename (the form says the series' name beside it
+    then), sorted by label."""
     body = records.served(db, pid)
     data = json.loads(body) if body else {}
-    return sorted({s["name"] for s in data.get("labs") or [] if isinstance(s, dict) and s.get("name") and not s.get("watch")},
-                  key=str.lower)
+    names = {s["name"] for s in data.get("labs") or [] if isinstance(s, dict) and isinstance(s.get("name"), str) and s["name"] and not s.get("watch")}
+    nick, shown = settings.merged(db, pid, uid).get("labNicknames") or {}, data.get("labNames")
+    labs = [{"name": n, "label": _text(common.display_name(n, nick, shown), 200), **({"renamed": True} if common.renamed(n, nick) else {})}
+            for n in names]
+    return sorted(labs, key=lambda x: (x["label"].lower(), x["name"].lower()))
 
 
 # ---------------------------------------------------------------- the holder's side

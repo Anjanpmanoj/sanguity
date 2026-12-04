@@ -63,7 +63,7 @@ function labsEditor(value, changed, ro, st, opts = {}) {
   };
   const put = n => { if (!list.includes(n)) { list = tidy([...list, n]); draw(); changed(); pick?.sync(); } };
   const row = n => el("li", {"data-lab": n},
-    el("span", {class: "set-name"}, nick(n), nick(n) !== n ? el("small", {class: "muted", text: ` (${n})`}) : null),
+    el("span", {class: "set-name"}, nick(n), nickBeside(n)),
     ro ? null : el("span", {class: "set-acts"}, small("Remove", `Remove ${nick(n)}`, () => take(n, true))));
   function draw() {
     const gs = labGroups(list, LABS);
@@ -114,7 +114,7 @@ function labPicker(find, chosen, toggle, fold) {
   find.setAttribute("aria-describedby", count.id);
   const row = n => { const m = meta.get(n);
     return el("label", {class: "check", "data-lab": n}, el("input", {type: "checkbox", value: n, onchange: ev => toggle(n, ev.target.checked)}),
-      el("span", {}, nick(n), nick(n) !== n ? el("small", {class: "muted", text: ` (${n})`}) : null,
+      el("span", {}, nick(n), nickBeside(n),
         el("small", {class: "muted", text: m ? ` · ${plural(m.n, "result")}, latest ${fmtD(m.last)}` : " · no results here"}))); };
   const set = (panel, labs) => el("fieldset", {class: "pre-sys"}, el("legend", {text: panel}), ...labs.map(row));
   const missing = set("Not in these records", []);
@@ -338,12 +338,15 @@ function labsRead() {
 }
 const labLatest = n => labsRead().filter(s => s.name === n).reduce((a, s) => !a || s.pts.at(-1).ts > a.pts.at(-1).ts ? s : a, null);
 const nick = n => labNameShown(n, NICK, LAB_SHOWN);   // (the user's name, else Sanguity's, #1332: util.js labNameShown)
+/* (#1335) a lab's name in the records, muted beside the name it's shown by, where the user renamed it (util.js
+   labRenamed): " · Platelet Count" beside "Thrombocytes", nothing beside Sanguity's "Platelets" */
+const nickBeside = n => labRenamed(n, NICK) ? el("small", {class: "muted", text: ` · ${n}`}) : null;
 /* the lab a name typed in means (#458): its name in the records or the one it's shown by, in any letter case; null
    when this profile has none by it, the name as typed when its labs aren't known here. #labShown suggests the names
    shown, each with its name in the records when that's another */
 const labNamed = t => { const low = t.toLowerCase();
   return !LABS.length ? t : LAB_NAMES.find(n => n === t) || LAB_NAMES.find(n => nick(n) === t) || LAB_NAMES.find(n => n.toLowerCase() === low || nick(n).toLowerCase() === low) || null; };
-const labShownList = () => $("#labShown").replaceChildren(...LAB_NAMES.map(n => el("option", {value: nick(n), label: nick(n) !== n ? n : null})));
+const labShownList = () => $("#labShown").replaceChildren(...LAB_NAMES.map(n => el("option", {value: nick(n), label: looseSame(nick(n), n) ? null : n})));   // (#1335: not for letter case alone)
 
 /* #36 the Overview's key-lab tiles: the profile's own labs, picked, ordered, and previewed as the Overview shows them:
    by panel (#279, labGroups in util.js), in order within each. A saved order whose panels are mixed is the same
@@ -372,7 +375,7 @@ function tilesEditor(value, changed, ro, setting) {
     });
   };
   const ol = orderList(value, {ro, changed: update, name: nick, group: groups,
-    body: n => { const s = labInfo(n); return [el("span", {class: "set-name"}, nick(n), nick(n) !== n ? el("small", {class: "muted", text: ` (${n})`}) : null),
+    body: n => { const s = labInfo(n); return [el("span", {class: "set-name"}, nick(n), nickBeside(n)),
       el("span", {class: "set-count muted", text: s ? `${s.pts.length} result${s.pts.length === 1 ? "" : "s"}` : "no results here"})]; },
     extra: n => [el("button", {class: "btn small", type: "button", text: "Remove", "aria-label": `Remove ${nick(n)}`, onclick: () => take(n, "row")})],
     more: n => [{text: "Remove", run: () => take(n, "menu")}]});
@@ -381,7 +384,7 @@ function tilesEditor(value, changed, ro, setting) {
     preview.replaceChildren(...gs.flatMap(g => [gs.length > 1 ? el("h5", {class: "lab-panel", text: g.panel}) : null, ...g.labs.map(n => {
       const s = labLatest(n), last = s.pts.at(-1), st = statusOf(last);   // its status as the Overview's tile says it (#845)
       return el("div", {class: "tile", "data-lab": n},
-        el("span", {class: "lbl"}, el("span", {text: nick(n), "data-tip": nick(n) !== n ? n : null}), nick(n) !== n ? el("span", {class: "vh", text: ` (${n})`}) : null,   // #358
+        el("span", {class: "lbl"}, el("span", {text: nick(n), "data-tip": labRenamed(n, NICK) ? n : null}), labRenamed(n, NICK) ? el("span", {class: "vh", text: ` (${n})`}) : null,   // #358 (a rename's alone, #1335)
           ...(st && st.cls !== "ok" ? [el("span", {class: "st " + st.cls, "data-tip": st.title}, st.text), st.title ? el("span", {class: "vh", text: `, ${st.title.toLowerCase()}`}) : null] : [])),
         el("span", {class: "val"}, last[5] || String(last[1]), el("small", {text: unitSaid(s.unit) || ""})));
     })]).filter(Boolean));

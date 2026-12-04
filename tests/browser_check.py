@@ -1811,7 +1811,7 @@ def lab_matches_check(browser, base, cookies, check):
         "body: b == null ? undefined : JSON.stringify(b)}).then(async r => [r.status, await r.json().catch(() => null)])", [path, method, body])
     names = lambda: pg.evaluate("fetch('api/profiles/1/data').then(r => r.json()).then(d => [...new Set(d.labs.map(s => s.name))])")  # noqa: E731
     rows = lambda: pg.evaluate("[...document.querySelectorAll('#labmatchesBody [data-labmatch]')].map(r => [r.querySelector('h3').textContent, "  # noqa: E731
-                               "r.querySelector('.muted')?.textContent || '', [...r.querySelectorAll('button')].map(b => b.textContent).join('|')])")
+                               "r.querySelector('p.muted')?.textContent || '', [...r.querySelectorAll('button')].map(b => b.textContent).join('|')])")   # (p: #1335's muted series name is in the h3)
     msg = lambda: pg.evaluate("document.getElementById('labmatchesMsg').textContent")  # noqa: E731
     undo = lambda: pg.locator(".sg-toast").last.get_by_role("button", name="Undo").click()  # noqa: E731
 
@@ -1856,18 +1856,19 @@ def lab_matches_check(browser, base, cookies, check):
         # Add a match, through the picker: its saved result moved, with an Undo
         pg.click("#lmAdd")
         opts = pg.evaluate("[...document.querySelectorAll('dialog.sg-ask select:not([id$=m])')].map(s => [...s.options].map(o => o.textContent))")
+        to_shown = pg.evaluate("n => nick(n)", to["name"])   # (#1335) the tests by the names they're shown by, their values their names
         pick(name, to["name"])
         pg.wait_for_function("document.getElementById('labmatchesMsg').textContent.includes('now charted with')", timeout=10000)
-        pg.wait_for_function("([n, t]) => [...document.querySelectorAll('#labmatchesBody h3')].some(h => h.textContent.startsWith(n) && h.textContent.endsWith(t))",
-                             arg=[name, to["name"]], timeout=10000)   # (drawn again)
+        pg.wait_for_function("([n, t]) => [...document.querySelectorAll('#labmatchesBody h3')].some(h => h.textContent.startsWith(n) && (h.textContent.endsWith(t) || h.textContent.endsWith(nick(t))))",
+                             arg=[name, to["name"]], timeout=10000)   # (drawn again; #1335: by its name as shown, the series' beside it if renamed)
         added = [rows(), name in names(), msg()]
         undo()
         pg.wait_for_function("document.getElementById('labmatchesMsg').textContent.startsWith('Undone')", timeout=10000)
         pg.wait_for_function("[...document.querySelectorAll('#labmatchesBody h3')].some(h => h.textContent.endsWith('kept as its own test'))", timeout=10000)
         check("…Add a match: the picker lists the profile's tests with their units, and Keep as its own test; saved, the result is charted "
               "with the test (re-filed), the message saying so; Undo puts it back as its own test",
-              opts and f"{to['name']} ({unit_said(to['unit'])})" in opts[0] and opts[-1][-1] == "Keep as its own test" and name not in opts[-1]
-              and any(r[0].startswith(name) and r[0].endswith(to["name"]) for r in added[0]) and not added[1] and "1 saved result moved" in added[2]
+              opts and f"{to_shown} ({unit_said(to['unit'])})" in opts[0] and opts[-1][-1] == "Keep as its own test" and name not in opts[-1]
+              and any(r[0].startswith(name) and (r[0].endswith(to["name"]) or r[0].endswith(to_shown)) for r in added[0]) and not added[1] and "1 saved result moved" in added[2]
               and name in names(), [opts and opts[-1][-3:], added])
         # Change with re-file, and Undo (the match made again: Change → the test, then Keep as its own test)
         row = lambda: pg.locator("#labmatchesBody [data-labmatch]", has_text=name)  # noqa: E731
@@ -6581,7 +6582,8 @@ def main():
         form.locator("input[value=medications]").uncheck()
         form.locator("input[aria-label=From]").fill("")
         form.locator(".share-labs input[type=radio]").nth(1).check()
-        lab = form.locator(".share-labpick input").first.get_attribute("value")
+        # (#1335) a lab by the name the owner sees it by, its series' name the box's value
+        lab = form.locator(".share-labpick label").first.evaluate("l => l.childNodes[1].textContent.trim()")
         form.locator(".share-labpick input").first.check()
         sees = form.locator(".share-sees").inner_text()
         check("share links: the form says plainly what a holder of the link can see",
@@ -7863,7 +7865,7 @@ def main():
               const flagged = keys.filter(n => seriesBy(n).pts.at(-1)[4]).map(n => [nice(n), seriesBy(n).pts.at(-1).ts < lastDraw - 2 * DAY]);
               const rows = [...v.querySelectorAll('#ovOut .ov-row')].map(r => [r.querySelector('.n').textContent, r.querySelector('.s').textContent]);
               const groups = typeof labGroups === 'function' ? labGroups(keys) : null, multi = groups && groups.length > 1;
-              const tiles = [...v.querySelectorAll('.tiles:not(.ov-read) .tile .lbl > span:first-child')].map(s => s.dataset.tip || s.textContent);
+              const tiles = [...v.querySelectorAll('.tiles:not(.ov-read) .tile[data-lab]')].map(t => t.dataset.lab);   // (#1335: its series' name)
               return {since, keys, tiles, want: multi ? groups.flatMap(g => g.labs) : keys, panels: [...v.querySelectorAll('.ov-panel')].map(h => h.textContent),
                 wantPanels: multi ? groups.map(g => g.panel) : [], flagged, rows, say: v.querySelector('#ovOut .ov-out-say').textContent,
                 ok: v.querySelectorAll('.tiles .st.ok').length, inRange: [...v.querySelectorAll('.tiles .tile')].filter(t => /In range/.test(t.textContent)).length,
@@ -12367,8 +12369,8 @@ def main():
             rid = js("async n => { await loadDetails(DATA.events.map(e => e.id)); const e = EV.find(e => (DATA.details[e.id] || {}).type === 'result' && (DATA.details[e.id].rows || []).some(r => r[0] === n)); return e && e.id; }", lab)
             js("id => openEvent(byId.get(id))", rid)
             settle(200)
-            cell = js("n => { const td = [...document.querySelectorAll('#dbody table.data td')].find(td => td.querySelector('small.muted')?.textContent === ` (${n})`); return td && td.textContent; }", lab)
-            check("…and the drawer's results, with the name in the records beside it", cell and "Hgb (renamed)" in cell and f"({lab})" in cell, cell)
+            cell = js("n => { const td = [...document.querySelectorAll('#dbody table.data td')].find(td => td.querySelector('small.muted')?.textContent === ` · ${n}`); return td && td.textContent; }", lab)
+            check("…and the drawer's results, with the name in the records beside it (“ · Hemoglobin”, #1335)", cell and "Hgb (renamed)" in cell and f" · {lab}" in cell, cell)
             page.keyboard.press("Escape")
             page.click(row)
             page.wait_for_selector(".rename-box", timeout=5000)
@@ -12409,6 +12411,77 @@ def main():
             check("rename (#1333): a lab Sanguity names says so; Use the original name keeps the name in the records, Use Sanguity's name brings Sanguity's back, each offered only where it changes what's shown",
                   f1333 == [["Platelets", ["Save", "Use the original name", "Cancel"], hint1333], [plt, plt],
                             [plt, ["Save", "Use Sanguity's name", "Cancel"], hint1333], ["Platelets", "Platelets"], False], f1333)
+            # (#1335) the name in the records beside a lab's name is for the user's rename. Platelet Count, shown now by
+            # Sanguity's name (no name of the user's), says nothing of it in its chart's header, Labs' list's tip, its
+            # Overview tile (tip and screen-reader text) or the heatmap's table (its row's tip and description); its lab
+            # panel says it, and so does the palette, where what's typed matched that name and not "Platelets". Renamed
+            # (for this check only: CFG, not saved), the header, the tile and the heatmap say it again
+            SAID1335 = """n => { const out = {}, hd = document.querySelector(`#charts .chart .hd [data-key='${n}']`)?.parentElement;
+                const nm = [...document.querySelectorAll('#series label .nm')].find(x => x.textContent === nice(n));
+                out.header = hd ? hd.querySelector('.unit').textContent : null; out.list = nm ? nm.dataset.tip : null;
+                return out; }"""
+            TILE1335 = """n => { const t = [...document.querySelectorAll('#view-overview .tiles .tile')].find(t => t.querySelector('.lbl > span')?.textContent === nice(n));
+                return t ? [t.querySelector('.lbl > span').dataset.tip || null, [...t.querySelectorAll('.lbl .vh')].map(v => v.textContent).join('')] : null; }"""
+            HM1335 = """n => { const th = [...document.querySelectorAll('#hmTable tbody th[scope=row]')].find(th => th.firstChild.textContent.startsWith(nice(n)));
+                return th ? [th.dataset.tip, th.querySelector('.vh [id]')?.textContent || ''] : null; }"""
+            PAL1335 = """q => new Promise(done => { SgPalette.open(q); setTimeout(() => {
+                const got = [...document.querySelectorAll('#palList [role=group]')].filter(g => g.firstChild.textContent === 'Labs')
+                  .flatMap(g => [...g.querySelectorAll('[role=option]')].map(o => [o.querySelector('.pal-t').textContent, (o.querySelector('.pal-c')?.textContent || '').replace(/^, /, '')]));
+                document.querySelector('dialog.palette').close(); done(got); }, 800); })"""
+            hm_had1335 = js("state.tables.has('#hm')")
+            seen1335 = {"built": {}, "renamed": {}}
+            for how in ("built", "renamed"):
+                if how == "renamed":
+                    js("n => { CFG.labNicknames[n] = 'Thrombocytes 1335'; renderAll(); }", plt)
+                js("() => { switchTab('labs', 'chart'); renderLabs(); }")
+                settle(400)
+                seen1335[how]["labs"] = js(SAID1335, plt)
+                js("switchTab('overview')")
+                settle(300)
+                seen1335[how]["tile"] = js(TILE1335, plt)
+                js("state.tables.add('#hm'); switchTab('labs', 'heatmap')")
+                settle(500)
+                seen1335[how]["heatmap"] = js(HM1335, plt)
+            js("n => { delete CFG.labNicknames[n]; renderAll(); }", plt)
+            if not hm_had1335:
+                js("state.tables.delete('#hm')")
+            js("switchTab('labs', 'chart')")
+            settle(300)
+            js("n => openLab(SERIES.find(s => s.name === n && !s.watch))", plt)
+            settle(300)
+            seen1335["built"]["panel"] = js("document.querySelector('#drawer dd[data-k=name]')?.textContent ?? null")
+            js("closeDrawer()")
+            seen1335["built"]["palette"] = [js(PAL1335, "platelet count"), js(PAL1335, "platelets")]
+            b1335, r1335 = seen1335["built"], seen1335["renamed"]
+            pal1335 = [dict(b1335["palette"][0]).get("Platelets", ""), dict(b1335["palette"][1]).get("Platelets", "")]
+            check("…(#1335) a lab shown by Sanguity's name isn't “renamed”: nothing of its name in the records in its chart's header, Labs' list's tip, its "
+                  "Overview tile's tip and screen-reader text or the heatmap table's row; its lab panel says it, and the palette does where "
+                  "“count” matched it alone; the user's rename says it in each again",
+                  b1335["labs"]["header"] is not None and "in the records" not in b1335["labs"]["header"] and "In the records" not in (b1335["labs"]["list"] or "")
+                  and (b1335["tile"] is None or (b1335["tile"][0] is None and plt not in b1335["tile"][1]))
+                  and (b1335["heatmap"] is None or ("In the records" not in b1335["heatmap"][0] and "In the records" not in b1335["heatmap"][1]))
+                  and b1335["panel"] == plt and f"In the records: {plt}" in pal1335[0] and "In the records" not in pal1335[1]
+                  and f"in the records: {plt}" in (r1335["labs"]["header"] or "") and f"In the records: {plt}" in (r1335["labs"]["list"] or "")
+                  and (r1335["tile"] is None or (r1335["tile"][0] == plt and f"({plt})" in r1335["tile"][1]))
+                  and (r1335["heatmap"] is None or (f"In the records: {plt}" in r1335["heatmap"][0] and f"In the records: {plt}" in r1335["heatmap"][1]))
+                  and (b1335["heatmap"] is None) == (r1335["heatmap"] is None),
+                  [seen1335, pal1335])
+            # util.js labRenamed as the server's common.renamed (a share link's "renamed"), and labRowShown, the drawer's row
+            from server.importers import common as common1335
+            cases1335 = [["Platelet Count", {}], ["Platelet Count", {"Platelet Count": "Platelet Count"}], ["D-Dimer", {"D-Dimer": "D-dimer"}],
+                         ["Platelet Count", {"Platelet Count": "Thrombocytes"}], ["constructor", {}], ["Platelet Count", {"Platelet Count": "  "}],
+                         ["Platelet Count", {"Platelet Count": "\ufeff"}], ["Platelet Count", {"Platelet Count": "\x1f"}]]   # (blank as String.trim has it, both)
+            v1335 = js("""c => [c.map(([n, k]) => labRenamed(n, k)), [
+                labRowShown('Chloride, Blood', 'CHLORIDE', {}, {'Chloride, Blood': 'Chloride'}), labRowShown('Chloride, Blood', 'CHLORIDE', {'CHLORIDE': 'Cl'}, {'Chloride, Blood': 'Chloride'}),
+                labRowShown('Chloride, Blood', 'CHLORIDE', {'Chloride, Blood': 'Chlor', 'CHLORIDE': 'Cl'}, {}), labRowShown('COLOR', 'COLOR', {}, {'COLOR': 'Color'}),
+                labRowShown('Chloride, Blood', 'CHLORIDE', {'Other lab': 'chloride'}, {'Chloride, Blood': 'Chloride'}), labRowShown('constructor', 'constructor', {}, {}),
+                labRowShown('Creatinine', 'CREATININE SERUM', {}, {'CREATININE SERUM': 'Creatinine serum'}),
+                labRowShown('Glucose, Blood', 'Glucose', {'Glucose': 'Sugar (home meter)'}, {'Glucose, Blood': 'Glucose'}, n => n === 'Glucose')]]""", cases1335)
+            check("…(#1335) util.js labRenamed says what the server's renamed does (the user's own name, not one that reads as the records'), and a "
+                  "drawer row is named by its series: the user's name for it, else for the row (not when that's another lab charted here), else "
+                  "Sanguity's for the series (not one the user gave another lab, nor the row's own)",
+                  v1335 == [[common1335.renamed(n, k) for n, k in cases1335], ["Chloride", "Cl", "Chlor", "Color", "Chloride, Blood", "constructor", "Creatinine", "Glucose"]]
+                  and v1335[0] == [False, False, False, True, False, False, False, True], v1335)
             if not had1333:
                 js("n => { state.sel.delete(n); renderLabs(); }", plt)
             # an import, from the drawer's Source line
@@ -19295,7 +19368,7 @@ def main():
               // the key labs run from the flags (#ovOut) to the range note: an h3.ov-panel per panel, then its tiles (#274)
               for (let x = document.getElementById('ovOut')?.nextElementSibling; x && !x.matches('.range-note'); x = x.nextElementSibling)
                 if (x.matches('.ov-panel')) g = x.textContent;
-                else for (const t of x.querySelectorAll('.tile')) { const s = t.querySelector('.lbl > span:first-child'); out.push([s.dataset.tip || s.textContent, g]); }
+                else for (const t of x.querySelectorAll('.tile')) out.push([t.dataset.lab, g]);   // (its series' name, #1335)
               return out; })()""")
             check("…the Overview's key-lab tiles under the same panels, in the order chosen within each",
                   ov279 and all(want279.get(n) == g for n, g in ov279)
@@ -19463,7 +19536,7 @@ def main():
             js("state.tables.delete('#hm'); renderHeatmap()")
             open_tab("overview")
             settle(400)
-            ov_tp = js("""[...document.querySelectorAll('#view-overview .tiles .tile')].filter(t => t.querySelector('.lbl > span')).map(t => [(s => s.dataset.tip || s.textContent)(t.querySelector('.lbl > span')),
+            ov_tp = js("""[...document.querySelectorAll('#view-overview .tiles .tile')].filter(t => t.dataset.lab).map(t => [t.dataset.lab,
               t.parentElement.classList.contains('tile-tq') ? t.parentElement.querySelector('a.test-page').getAttribute('href') : null])""")
             check("…each Overview lab tile with a page has a ? beside it, outside the tile's own button",
                   ov_tp and all((u is not None) == js("n => !!testPage(n)", n) for n, u in ov_tp) and any(u for _, u in ov_tp)
@@ -22614,7 +22687,7 @@ def main():
             page.wait_for_function("typeof EV !== 'undefined' && EV.length > 0 && PROFILE.name === 'My records'", timeout=20000)
 
             # ---- Settings (#35): change settings on the screen, and the dashboard follows; reset a section
-            tiles = "[...document.querySelectorAll('#view-overview .tiles .tile .lbl > span:first-child')].map(s => [s.dataset.tip || s.textContent, s.textContent])"   # its name in the records: its tooltip when nicknamed (#261)
+            tiles = "[...document.querySelectorAll('#view-overview .tiles .tile[data-lab]')].map(t => [t.dataset.lab, t.querySelector('.lbl > span:first-child').textContent])"   # its name in the records (#261: data-lab, #1335) and the name shown
             js("switchTab('overview')")
             settle(300)
             before = js(tiles)
@@ -23983,7 +24056,7 @@ def main():
             set279 = js("""(() => { const out = [], sel = '#sec-overview [data-key="overview.keyLabs"] .set-groups'; let g = null;
               for (const x of document.querySelectorAll(`${sel} > h4, ${sel} li[data-i]`))
                 if (x.matches('h4')) g = x.textContent;
-                else { const n = x.querySelector('.set-name'), sm = n.querySelector('small'); out.push([sm ? sm.textContent.slice(2, -1) : n.firstChild.textContent, g]); }
+                else { const t = x.querySelector('.set-name').firstChild.textContent; out.push([LAB_NAMES.find(n => nick(n) === t) ?? t, g]); }   // (the lab it's shown for, #1335)
               return out; })()""")
             prev279 = js("""(() => { const out = []; let g = null;
               for (const x of document.querySelectorAll('#sec-overview .set-preview > .lab-panel, #sec-overview .set-preview > .tile')) if (x.matches('.lab-panel')) g = x.textContent; else out.push([x.dataset.lab, g]);
@@ -24548,10 +24621,11 @@ def main():
                   len(dl441) > 1 and all(want279.get(n) == g for n, g in dl441) and len({g for _, g in dl441}) > 1, dl441)
             # #451: each by the name it's shown by, a nickname with its name in the records beside it as Key labs has; no
             # order to set (it did nothing: Labs' charts follow the list), so Remove is a lab's one control
+            # (#1335: " · " and the name in the records beside a user's rename only, not Sanguity's name for a lab)
             dl451 = js("""[...document.querySelectorAll("[data-key='trends.defaultLabs'] li[data-lab]")].map(li => [li.dataset.lab, li.querySelector('.set-name').textContent,
-              nick(li.dataset.lab), [...li.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))])""")
+              nick(li.dataset.lab), [...li.querySelectorAll('button')].map(b => b.getAttribute('aria-label')), labRenamed(li.dataset.lab, NICK)])""")
             check("…each by its nickname, its name in the records beside it, and Remove its one control: no order that does nothing (#451)",
-                  dl451 and all(t == (k if k == n else f"{k} ({n})") and b == [f"Remove {k}"] for n, t, k, b in dl451) and any(k != n for n, _, k, _ in dl451)
+                  dl451 and all(t == (f"{k} · {n}" if ren else k) and b == [f"Remove {k}"] for n, t, k, b, ren in dl451) and any(k != n for n, _, k, _, _ in dl451)
                   and js("!document.querySelector(\"[data-key='trends.defaultLabs'] ol\")"), dl451)
             # #458: within a panel, in Labs' order (the most measured first, then by the name shown); Add takes a nickname as
             # the lab it names, suggests the names shown, and refuses a name this profile has no lab by, as Key labs does
@@ -24566,14 +24640,15 @@ def main():
             page.press(add458, "Enter")
             got458 = js("""n => [[...document.querySelectorAll("[data-key='trends.defaultLabs'] li[data-lab]")].filter(li => li.dataset.lab === n).map(li => li.closest('ul').previousElementSibling?.textContent),
               [...document.querySelectorAll("[data-key='trends.defaultLabs'] h4.lab-panel")].map(h => h.textContent), SET_ITEMS['trends.defaultLabs'].value().at(-1),
-              document.querySelector("[data-key='trends.defaultLabs'] .set-add input").getAttribute('list'), [...document.querySelectorAll('#labShown option')].some(o => o.value === nick(n) && o.label === n)]""", nick458[0])
+              document.querySelector("[data-key='trends.defaultLabs'] .set-add input").getAttribute('list'), [...document.querySelectorAll('#labShown option')].some(o => o.value === nick(n) && o.getAttribute('label') === (looseSame(nick(n), n) ? null : n))]""", nick458[0])
             remove_lab(nick458[0])
             page.fill(add458, "Not a lab in this profile")
             page.press(add458, "Enter")
             bad458 = js("""[document.querySelector("[data-key='trends.defaultLabs'] .msg").textContent, SET_ITEMS['trends.defaultLabs'].value(),
               document.querySelector("[data-key='trends.defaultLabs'] .set-add input").value, document.getElementById('sec-trends').hasAttribute('data-dirty')]""")
             page.fill(add458, "")
-            check("…a nickname added is the lab it names, under that lab's panel, no “Other” of its own; the names shown suggested, its name in the records beside",
+            check("…a nickname added is the lab it names, under that lab's panel, no “Other” of its own; the names shown suggested, its name in the records "
+                  "beside where it reads otherwise (#1335)",
                   nick458 and len(got458[0]) == 1 and got458[0][0] == want279.get(nick458[0]) and "Other" not in got458[1] and got458[2] == nick458[0]
                   and got458[3] == "labShown" and got458[4], [nick458, got458])
             check("…and a name the profile has no lab by is refused, said so, the list as it was (#458)",
@@ -28926,7 +29001,8 @@ def main():
             # under a search naming a test too, and in the drawer each day's finding (#1295: its Out of range fact), its result's badge and each row's
             # flag as Labs shows it, a value flagged against a range from settings naming it (the badge was the importer's
             # stored count, the drawer's the rows' own flags or Labs' by the row's name, leaving out Settings' flags, and a
-            # row the report names otherwise, "CHLORIDE" and "CREAT", found no series); each row a link to its series' chart
+            # row the report names otherwise, "CHLORIDE" and "CREAT", found no series); each row a link to its series' chart,
+            # named by it (#1335: "Creatinine", the report's "CREAT" muted beside it; "Chloride", not "CHLORIDE")
             out782 = {M752.day(d)[:10]: [(n, j) for n, j in M752.day_results(d) if M752.JUDGED[n][j][0]] for d in M752.draw_days()}
             TL782 = """() => [document.getElementById('tlSum').textContent, Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')]
               .map(r => [byId.get(+r.dataset.id), r.querySelector('.tl-abn')?.textContent || null]).filter(([e]) => e.k === 'lab').map(([e, b]) => [e.t.slice(0, 10), b]))]"""
@@ -28952,7 +29028,8 @@ def main():
                 const find = document.querySelector('#drawer .res-find')?.textContent || null;
                 out[e.t.slice(0, 10)] = [find, document.querySelector('#drawer details.res .badge.abn')?.firstChild.textContent || null,
                   [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[0].firstChild.textContent, r.cells[1].textContent, r.cells[3].textContent,
-                    r.cells[2].querySelector('.orig')?.textContent === '(settings range)' ? `(settings range ${r.cells[2].querySelector('.rng-t').textContent})` : '', r.classList.contains('link')]),
+                    r.cells[2].querySelector('.orig')?.textContent === '(settings range)' ? `(settings range ${r.cells[2].querySelector('.rng-t').textContent})` : '', r.classList.contains('link'),
+                    r.cells[0].querySelector('small.muted')?.textContent || '']),
                   document.querySelector('#drawer details.res .badge.abn .vh')?.textContent || null];   // (its words, #819)
               }
               closeDrawer(); return out; }"""
@@ -28961,7 +29038,11 @@ def main():
                 k, got = M752.day(d)[:10], dr782.get(M752.day(d)[:10])
                 # (a range from settings named so in the range's cell, flagged or not: the range its strip is drawn on, #1295)
                 judged = [(n, *M752.JUDGED[n][j]) for n, j in M752.day_results(d)]
-                rows = [[M752.ROW_NAMES.get(n, n), FLAG752[f], f"(settings range {words752(lo, hi)})" if src == "settings" and (lo is not None or hi is not None) else "", True]
+                # (#1335) each row by its series' name as Labs shows it ("CHLORIDE" in Chloride, Blood: "Chloride"), the
+                # report's own name muted beside it where it reads otherwise (" · CREAT"), not for letter case alone
+                loose782 = lambda x: re.sub(r"[^a-z0-9]", "", x.lower())
+                rows = [[M752.SHOWN.get(n, n), FLAG752[f], f"(settings range {words752(lo, hi)})" if src == "settings" and (lo is not None or hi is not None) else "", True,
+                         "" if loose782(M752.ROW_NAMES.get(n, n)) == loose782(M752.SHOWN.get(n, n)) else " · " + M752.ROW_NAMES.get(n, n)]
                         for n, f, lo, hi, src in judged]
                 bare = sum(1 for _, f, lo, hi, _ in judged if lo is None and hi is None and not f)
                 want, head, tail = [str(len(out782[k])) if out782[k] else None, rows], *find1295(fl782[k], len(rows), bare)
@@ -29002,7 +29083,7 @@ def main():
                 if got != "Reported " + want782.get("Creatinine", [""])[-1]:
                     bad782.append(f"the Overview's Creatinine tile in SI units: {got}")
                 got = js(DRAWER782)[M752.day(100)[:10]][2]
-                if not any(r[0] == "CREAT" and "mol/L" in r[1] and "Reported 1.5 mg/dL" in r[1] and r[2] == "▲ High" and r[3].startswith("(settings range ") for r in got):
+                if not any(r[0] == "Creatinine" and r[5] == " · CREAT" and "mol/L" in r[1] and "Reported 1.5 mg/dL" in r[1] and r[2] == "▲ High" and r[3].startswith("(settings range ") for r in got):   # (by its series, #1335)
                     bad782.append(f"the drawer's CREAT row in SI units: {got}")
             finally:
                 js(put782, units782)   # (the units as they were)
@@ -29328,7 +29409,7 @@ def main():
                 # (a ◆ among a day's flags: its badge "… out of range or flagged", its finding "…; 1 is flagged on its report", #819, #1295;
                 # a day whose rows have no range to be within, "… none with a reference range", #1316)
                 want = {f"{i} {d}": [f"{k} {M752.flagged([f for _, f in rows], 'short')}" if k else None,
-                                     find1295([f for _, f in rows], len(rows), (bare or {}).get((i, d), 0)), [[n, FLAG752[f]] for n, f in rows]]
+                                     find1295([f for _, f in rows], len(rows), (bare or {}).get((i, d), 0)), [[M752.SHOWN.get(n, n), FLAG752[f]] for n, f in rows]]   # (#1335)
                         for (i, d), rows in days.items() for k in [sum(1 for _, f in rows if f)]}
                 got = {k: [v[0], want[k][1] if k in want and (v[1] or "").startswith(want[k][1][0]) and v[1].endswith(want[k][1][1]) else v[1], v[2]] for k, v in got.items()}   # (its day between)
                 if got != want:
@@ -29462,7 +29543,7 @@ def main():
                   }
                   closeDrawer(); return out; }""", M752.day(2))
                 # (each row's range in Labs' words, its report's printed one not again under the value: it says the same, #1295)
-                want825 = {f"{i}": [f"{sum(1 for _, f in rows if f)} out of range", [[n, r, FLAG752[f], ""] for (n, f), r in zip(rows, day_ranges[(i, d)])]]
+                want825 = {f"{i}": [f"{sum(1 for _, f in rows if f)} out of range", [[M752.SHOWN.get(n, n), r, FLAG752[f], ""] for (n, f), r in zip(rows, day_ranges[(i, d)])]]   # (#1335)
                            for (i, d), rows in days.items()}
                 if dr825 != want825:
                     bad825.append(f"each import's lab day of the latest, its Timeline badge and drawer rows: {dr825} not {want825}")
@@ -33443,7 +33524,7 @@ def main():
             for n in ("Ferritin 528", "Glucose 528", "Iron 528"):   # (#528's: Iron beside the one removed elsewhere)
                 every1114(n, "Hemoglobin")
             every1114("Hemoglobin Lvl", "Hemoglobin", importer="csv")   # (#1097: a review's of that name is its profile's own)
-            EVERY = "[...document.querySelectorAll('#lmEvery [data-every]')].map(r => [r.querySelector('h3').textContent, r.querySelector('.muted').textContent, [...r.querySelectorAll('button')].map(b => b.textContent).join('|')])"
+            EVERY = "[...document.querySelectorAll('#lmEvery [data-every]')].map(r => [r.querySelector('h3').textContent, r.querySelector('p.muted').textContent, [...r.querySelectorAll('button')].map(b => b.textContent).join('|')])"
             lmrow528 = lambda n: page.locator("#lmEvery [data-every]", has_text=n)  # noqa: E731
             LMMSG = "document.getElementById('labmatchesMsg').textContent"
 

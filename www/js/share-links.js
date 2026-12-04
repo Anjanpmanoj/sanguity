@@ -86,8 +86,11 @@ function shareLinksPanel(p, {open = false} = {}) {
     const checks = info.sections.map(s => ({s, input: el("input", {type: "checkbox", value: s.id, checked: ["visits", "results", "medications"].includes(s.id)})}));
     const allLabs = el("input", {type: "radio", name: `sl-labs-${p.id}`, checked: true});
     const someLabs = el("input", {type: "radio", name: `sl-labs-${p.id}`});
-    const labChecks = info.labs.map(n => ({n, input: el("input", {type: "checkbox", value: n})}));
-    const labBox = el("div", {class: "share-labpick", hidden: true}, ...labChecks.map(c => el("label", {class: "check"}, c.input, " " + c.n)));
+    // (#1335) each lab by the name you see it by (the server's label: your rename, else Sanguity's name, as the link
+    // shows it), its series' name the box's value, and muted beside it where you renamed it (the server's "renamed")
+    const labChecks = info.labs.map(x => ({n: x.name, label: x.label || x.name, renamed: !!x.renamed, input: el("input", {type: "checkbox", value: x.name})}));
+    const labBox = el("div", {class: "share-labpick", hidden: true}, ...labChecks.map(c => el("label", {class: "check"}, c.input, " " + c.label,
+      c.renamed ? el("small", {class: "muted", text: ` · ${c.n}`}) : null)));
     const labsPart = el("fieldset", {class: "share-labs"}, el("legend", {text: "Which labs"}),
       el("label", {class: "check"}, allLabs, " Every lab"),
       el("label", {class: "check"}, someLabs, " Only these:", info.labs.length ? null : el("span", {class: "muted", text: " (this profile has no lab results yet)"})), labBox);
@@ -111,7 +114,7 @@ function shareLinksPanel(p, {open = false} = {}) {
       const ends = when(Date.now() / 1000 + c.hours * 3600);
       const items = checks.filter(x => x.input.checked).map(x => el("li", {},
         el("b", {text: x.s.label}), x.s.id === "results" && someLabs.checked
-          ? ` (only ${c.labs.length ? c.labs.join(", ") : "the labs you tick"}): ${x.s.what}` : `: ${x.s.what}`));
+          ? ` (only ${c.labs.length ? c.labs.map(n => labChecks.find(l => l.n === n)?.label ?? n).join(", ") : "the labs you tick"}): ${x.s.what}` : `: ${x.s.what}`));   // (by their names as shown, #1335)
       go.disabled = !c.sections.length || (c.sections.includes("results") && someLabs.checked && !c.labs.length);
       sees.replaceChildren(el("p", {}, el("b", {text: "Anyone who has this link"}),
         ` can read, without signing in, the name “${p.name}” and these records ${slRange(c.from, c.to)}` +

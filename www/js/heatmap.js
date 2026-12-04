@@ -236,7 +236,7 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
     if (!at) { hideTip(); return; }
     const s = rows[at.i], ps = cellPts[at.i].get(at.k) || [], p = ps[at.j]; if (!p) return;
     const st = statusOf(p);
-    showTip([el("div", {class: "v", text: `${p[5] || fmtNum(p[1])} ${s.unit}`}), el("div", {class: "s", text: nice(s.name) + (nice(s.name) !== s.name ? ` (${s.name})` : "")}), el("div", {class: "s", text: [fmtDT(p.ts), refText(p)].filter(Boolean).join(" · ")}),
+    showTip([el("div", {class: "v", text: `${p[5] || fmtNum(p[1])} ${s.unit}`}), el("div", {class: "s", text: nice(s.name) + (renamedOf("lab", s.name) ? ` · ${s.name}` : "")}), el("div", {class: "s", text: [fmtDT(p.ts), refText(p)].filter(Boolean).join(" · ")}),
       ucOrig(s, p) ? el("div", {class: "s", text: "Reported as " + ucOrig(s, p)}) : null,   // #41
       st ? el("div", {class: "s", style: {color: st.cls === "ok" ? "var(--good-text)" : "var(--crit)"}}, st.icon ? [icon(st.icon), " "] : null, st.text) : null,
       pointSources(s, p) ? el("div", {class: "s", text: "From " + pointSources(s, p)}) : null,   // with any linked as the same (#96)
@@ -344,7 +344,7 @@ function hmTable(rows, cols, grp) {
     }
     const byDay = hmDays(s);
     const differ = rowRanges(s), ranged = [...byDay.values()].flat().find(p => p[2] != null || p[3] != null);
-    const about = [nice(s.name) !== s.name ? renamedTitle("lab", s.name) : null,
+    const about = [renamedOf("lab", s.name) ? renamedTitle("lab", s.name) : null,   // (the user's rename, not Sanguity's name: #1335)
       differ ? differ.trim() : ranged ? `ref ${rangeWords(ranged)}${s.unit ? " " + s.unit : ""}${ranged.rs === "settings" ? ` (${RANGE_FROM_SETTINGS})` : ""}` : null].filter(Boolean).join("; ");
     const aboutId = about ? "hmAbout" + (++hmAbout) : null, edit = renameButton("lab", s.name), tq = testLink(s.name, true);   // #163
     const name = labOpener(s, "", `${nice(s.name)}${s.unit ? ` (${s.unit})` : ""}`);   // its name opens its panel (lab-panel.js, #296)

@@ -67,6 +67,16 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
   never changed, a name with brackets anywhere else or unpaired is left as it is, "Abs" is never spelled out, and a
   tidied name that would read like a lab in the list or another of the profile's tests keeps the name in its records.
   Renaming one to its own name keeps that name (#1334).
+- The name in the records is said beside a lab's name only where it helps: a chart's header, its tooltip, a tile, the
+  heatmap (on screen, in its tips and for screen readers), Labs' list and Settings' lab lists say it for a name the lab
+  has in Settings → Names (yours, or one Names starts with), not for Sanguity's name for it, and never for a name that
+  differs only in letter case or punctuation. The lab's panel, the rename form, the drawer and the command palette
+  (when what you typed matched the name in the records) say it for Sanguity's names too. The drawer names each result
+  by its chart ("Chloride" for a report's "CHLORIDE"), the report's own name beside it where that reads otherwise, and
+  renames it by its chart. The share-link form, Lab name matches and its picker list labs by the names they're shown
+  by, in that order; the visit summary's lab suggestions give the name in the records beside; and a share link's page
+  says "Named … on its reports" only for the owner's own rename. A name of nothing but a byte-order mark or other
+  spacing is no name, on the server as on the page (#1335).
 
 ### Fixed
 - Buttons whose spoken name didn't hold the words they show now start with them, so a person using voice control can

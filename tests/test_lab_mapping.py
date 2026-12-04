@@ -1385,6 +1385,13 @@ class LabMapping(unittest.TestCase):
                                                                          {"Platelet Count": ""}, None, {"Platelet Count": "platelet count"},
                                                                          {"Platelet Count": "PLATELET-COUNT"})],
                          [True, False, False, False, False, False], "a name that reads as the records' (looseSame) is no rename")
+        # (#1335) blank as the page has it (util.js ownText, String.trim), not as str.strip does: "﻿" alone is no
+        # name, "\x1f" is one (settings refuses both)
+        self.assertEqual([common.display_name("Platelet Count", {"Platelet Count": v}, built) for v in ("﻿", " 　﻿", "\x1f")],
+                         ["Platelets", "Platelets", "\x1f"])
+        self.assertEqual([common.renamed("Platelet Count", {"Platelet Count": v}) for v in ("﻿", " ", "\x1f")], [False, False, True])
+        self.assertEqual(common.display_name("Glucose, Blood", {"Fictional Sugar": "﻿"}, {"Glucose, Blood": "﻿"}), "Glucose, Blood",
+                         "Sanguity's name blank as the page has it is none either")
 
     def test_the_records_carry_sanguitys_names(self):
         """the records the page reads have "labNames" (records._assemble), worked out from their labs (a watch's metrics
