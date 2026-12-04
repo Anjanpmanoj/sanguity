@@ -23745,10 +23745,16 @@ def main():
             check("…the address gives an iCalendar feed with the upcoming visit, titles only",
                   ics.startswith("BEGIN:VCALENDAR\r\n") and "SUMMARY:Appointment\r\n" in ics and "Follow-up" not in ics and cache.startswith("private"), ics[:200])
             check("…the owner sees it among the profile's feeds", USER in page.inner_text("#calList"))
-            # medication reminders (#162): the one set on the records page, as a repeating event in its own time zone
+            # medication reminders (#162): the one set on the records page, as a repeating event in its own time zone.
+            # #1316: the demo's own schedule lines (#1286: daily, no zone) can be in the feed too, so the line set earlier is
+            # picked out by its own events, one for each of its times (08:00 and 20:00), each weekly on weekdays from
+            # DTSTART;TZID with an alarm; the feed's medication events are what's printed (its tail showed only the demo's)
+            meds162 = [e for e in re.findall(r"BEGIN:VEVENT\r\n.*?END:VEVENT\r\n", ics, re.S) if "\r\nSUMMARY:Medication\r\n" in e]
+            mine162 = sorted(re.search(r"\r\nDTSTART;TZID=[^:\r]+:\d{8}T(\d{4})00\r\n", e).group(1) for e in meds162
+                             if "\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=" in e and "\r\nBEGIN:VALARM\r\n" in e and "\r\nDTSTART;TZID=" in e)
             check("…with the medication reminder set earlier, repeating on weekdays in its own zone, minimal ('Medication')",
-                  "SUMMARY:Medication\r\n" in ics and "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=" in ics and "BEGIN:VTIMEZONE" in ics
-                  and "DTSTART;TZID=" in ics and "BEGIN:VALARM" in ics and page.is_checked("#calMedsNow") and page.is_checked("#calLabsNow"), ics[-900:])
+                  mine162 == ["0800", "2000"] and "BEGIN:VTIMEZONE" in ics and page.is_checked("#calMedsNow") and page.is_checked("#calLabsNow"),
+                  [mine162, [" ".join(ln for ln in e.split("\r\n") if ln.startswith(("UID:", "DTSTART", "RRULE:"))) for e in meds162]])
             page.set_viewport_size({"width": 375, "height": 800})
             settle(200)
             check("the calendar feed's setup panel fits 375 px", js("document.documentElement.scrollWidth") <= 375, js("document.documentElement.scrollWidth"))
