@@ -13,7 +13,9 @@ thresholds and colour-blindness model, so a palette passing here passes there):
                    its words, its icon and a list or table beside it; cycle tracking 3:1 against the page too (#183)
 and with every pair, not only neighbours, for the four colours that meet on a Labs chart: the lab's line, procedures'
 and imaging's marks and the journal's row. Then: chart activity, immunizations, letters and ECGs are in a neutral ink, and claims in one 3:1 on the card (#612);
---measure (a value over time that isn't a kind of record) is not one of the kinds' colours; --warn (a warning, status
+--measure (a value over time that isn't a kind of record) is not one of the kinds' colours, sits in their lightness band
+3:1 on the card, and stays 8 from the labs' colour for colour-blind eyes (#1318); the steps calendar's levels (--grid,
+then --seq3 to --seq1) are a monotone sequential ramp, each step further from the card and told apart from the next (#1318); --warn (a warning, status
 and not data, #1263) is 3:1 or more on the card in both themes and 15 or more from every kind's colour, so a warning
 never reads as a record; and Body and activity and Costs draw none of the kinds' colours but the Labs colour, on lab
 results.
@@ -62,9 +64,9 @@ def contrast(a, b):
 
 
 def tokens():
-    """{name: (light, dark)} for each --c-*, --measure and --warn in tokens.css"""
+    """{name: (light, dark)} for each --c-*, --measure, --warn, --seq1 to --seq3 and --grid in tokens.css"""
     out = {}
-    for name, val in re.findall(r"--((?:c-[a-z]+)|measure|warn):\s*([^;]+);", read("www", "css", "tokens.css")):
+    for name, val in re.findall(r"--((?:c-[a-z]+)|measure|warn|seq[1-3]|grid):\s*([^;]+);", read("www", "css", "tokens.css")):
         m = re.fullmatch(r"light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)", val.strip())
         out[name] = (m[1], m[2]) if m else (val.strip(), val.strip())
     return out
@@ -117,10 +119,27 @@ def main():
         print(f"{mode}: on a Labs chart, every pair: worst CVD {cvd4:.1f}, normal vision {nv4:.1f}")
         if cvd4 < 8 or nv4 < 15:
             fail(f"{mode}: the colours on a Labs chart ({', '.join(ON_A_LAB_CHART)}) don't pass with every pair")
-        m = tok["measure"][i]
+        m = tok["measure"][i]   # a measure's line (#1318): in the kinds' lightness band, 3:1 on the card, none of theirs
         near = min((delta(m, tok[t][i]), t) for t in order)
+        print(f"{mode}: --measure {m} is {near[0]:.1f} from the nearest kind's colour ({near[1][2:]})")
         if near[0] < 8:
             fail(f"{mode}: --measure {m} is {near[0]:.1f} from {near[1]}: too like a kind of record")
+        if not lo <= oklab(lin(m))[0] <= hi or contrast(m, SURFACE[mode]) < 3:
+            fail(f"{mode}: --measure {m} outside the lightness band {lo}-{hi} or under 3:1 against the card")
+        lab = min(delta(m, tok["c-lab"][i], k) for k in MACHADO)   # Body and activity and a watched lab's ledger draw both
+        if lab < 8:
+            fail(f"{mode}: --measure {m} and the labs' colour {lab:.1f} apart for colour-blind eyes, under 8")
+        # the sequential steps (#1318): the steps calendar's levels 1 to 3 are --seq3, --seq2, --seq1 on the empty level's
+        # --grid (chartkit.js ckCalendar), so each step is further from the card than the one before, apart from it and
+        # from the empty level for every eye (15 in normal vision, 8 colour-blind)
+        steps = [tok["grid"][i]] + [tok[f"seq{n}"][i] for n in (3, 2, 1)]
+        far = [contrast(h, SURFACE[mode]) for h in steps]
+        print(f"{mode}: the calendar's levels against the card " + ", ".join(f"{c:.2f}" for c in far))
+        if far != sorted(set(far)):
+            fail(f"{mode}: --grid, --seq3, --seq2, --seq1 aren't each further from the card than the one before")
+        for a, b in zip(steps, steps[1:]):
+            if delta(a, b) < 15 or min(delta(a, b, k) for k in MACHADO) < 8:
+                fail(f"{mode}: the calendar's steps {a} and {b} too close to tell apart")
         w = tok["warn"][i]   # a warning's colour (#1263): an edge to see, and no kind's, the reports' amber included
         if contrast(w, SURFACE[mode]) < 3:
             fail(f"{mode}: --warn {w} {contrast(w, SURFACE[mode]):.2f}:1 against the card, under 3:1")

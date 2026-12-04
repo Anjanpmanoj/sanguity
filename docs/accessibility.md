@@ -212,7 +212,7 @@ that meet on a Labs chart (the lab's line, procedures, imaging, the journal) as 
 (procedures) and yellow (reports) are under it, so their marks have a shape, the lane's name, an icon and a list or
 table beside them. Cycle tracking's lane stays 3:1 against the page in both (#183). Chart activity, immunizations, letters and ECGs are in neutral ink
 with their icons, and insurance claims in `--muted` with theirs, 3:1 or more on the card (#612). A measure that isn't a kind of record (weight, heart rate, money) is in `--measure`, a teal apart
-from all eight, never in a kind's colour. A warning or a caution (a key to keep, a late backup, being offline, who a share shows) is in
+from all eight, never in a kind's colour (and 8 or more from the labs' colour for colour-blind eyes, as the two meet on Body and activity). The steps calendar's levels, `--grid` then `--seq3` to `--seq1`, each sit further from the card than the one before, 15 apart in normal vision and 8 for colour-blind eyes; `tests/test_palette.py` checks both (#1318). A warning or a caution (a key to keep, a late backup, being offline, who a share shows) is in
 `--warn`, an ochre that's status, not data (#1263): 3:1 or more on the card in both themes and 15 or more (OKLab ×100)
 from every kind's colour, the reports' amber included, so a warning never reads as a record in normal vision (under deuteranopia it nears the visits' green and --crit; a warning always has its words). A mark in a colour is never the only way to tell what it is, and text about
 it is in ink. Labs compared (#297) are all lab results, so only the first is the Labs blue: the second is

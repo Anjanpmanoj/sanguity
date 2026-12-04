@@ -1167,6 +1167,7 @@ details.res[open]>summary>.icon{transform:rotate(180deg)}
 /* the kit's keys (chartkit.js ckLegend, #291) mirror the marks: a line's a short stroke, a point a dot, a visit's reading
    a ring, a band a wash; a swatch for bars and areas */
 .legend i.line{height:2px}
+.legend i.lab-key{background:var(--c-lab);height:3px}   /* the Labs chart's key to a value's line */
 .legend i:is(.dot,.ring){width:8px;height:8px;border-radius:var(--r-pill)}
 .legend i.ring{border:2px solid}
 .legend i.band{opacity:.2}
@@ -2988,7 +2989,7 @@ main.acct.guide{max-width:640px}
 .guide-skip{text-align:center;margin:var(--sp-1) 0 var(--sp-5)}
 .linkish{border:0;background:none;padding:var(--sp-1);color:var(--ink2);text-decoration:underline;cursor:pointer;font-size:var(--fs-3)}
 .linkish:hover{color:var(--ink)}
-.guide-back{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-3);margin:0 0 var(--sp-4);padding:var(--sp-2) var(--sp-4);border:1px solid var(--accent);border-radius:var(--r-md);background:var(--range);font-size:var(--fs-3)}
+.guide-back{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-3);margin:0 0 var(--sp-4);padding:var(--sp-2) var(--sp-4);border:1px solid var(--ring);border-radius:var(--r-md);background:var(--hover);font-size:var(--fs-3)}   /* a neutral banner: --range is a reference band's and --accent a control's (#1318) */
 .card.empty-state{text-align:center;padding:var(--sp-5) var(--sp-5);color:var(--ink2)}
 .empty-state p{margin:0 auto var(--sp-3);max-width:60ch}
 .empty-state:not(.card){padding:var(--sp-1) 0;color:var(--ink2);list-style:none}
