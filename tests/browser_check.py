@@ -6767,7 +6767,7 @@ def main():
         # Latest results table, a row per test by the profile's name for it (Settings → Names: the demo's "Neutrophils
         # (absolute)"), under its panel, flagged in words, whose name opens its history under it (a row per result, the
         # report's name above them); Open every history opens them all. The sections' bar sticks under the header, its
-        # chips scrolling to a section, focus on its heading, and marking it (underlined, which forced colours keep), the
+        # chips scrolling to a section, focus on its heading, and marking it (pressed, in Highlight in forced colours: #1277), the
         # token untouched. Printed, it's light whatever the theme, without the bar or the buttons. With every history
         # open: axe at 1400, 375 and 320 px in light and dark, fitting 375 and 320 px and WCAG's text spacing, and the
         # keyboard's stops each shown and clear of the two sticky bars, at 1400 and 375 px
@@ -6845,20 +6845,20 @@ def main():
           return {chips: [...b.querySelectorAll('.chip')].map(c => c.textContent), sticky: getComputedStyle(b).position, top: parseFloat(getComputedStyle(b).top),
             head: document.querySelector('body>header').offsetHeight, current: b.querySelector('[aria-current=true]')?.textContent || '',
             focus: h.tagName + ' ' + h.textContent, in: h.closest('section')?.id || '', bottom: b.getBoundingClientRect().bottom,
-            h2: document.querySelector('#share-results h2').getBoundingClientRect().top, hash: location.hash.length, line: getComputedStyle(b.querySelector('[aria-current]')).textDecorationLine}; }"""
+            h2: document.querySelector('#share-results h2').getBoundingClientRect().top, hash: location.hash.length, marked: getComputedStyle(b.querySelector('[aria-current]')).backgroundColor !== getComputedStyle(b.querySelector('.chip:not([aria-current])')).backgroundColor}; }"""
         bar_at = hp.evaluate(BAR289)
         hp.locator("#shareBar .chip", has_text="Lab results").click()
         hp.wait_for_timeout(1200)
         bar_went = hp.evaluate(BAR289)
         hp.emulate_media(forced_colors="active")
-        bar_forced = hp.evaluate(BAR289)["line"]
+        bar_forced = hp.evaluate(BAR289)["marked"]
         hp.emulate_media(forced_colors="none")
         check("…the sections' bar: a chip each, sticky under the header, the first marked; Lab results scrolls there, its heading "
-              "just under the bar with focus, marked (underlined, in forced colours too), the token kept",
+              "just under the bar with focus, marked (pressed, in forced colours too), the token kept",
               bar_at["chips"] == ["Visits and hospital stays", "Lab results", "Medications"] and bar_at["sticky"] == "sticky"
               and abs(bar_at["top"] - bar_at["head"]) < 1 and bar_at["current"] == "Visits and hospital stays"
               and bar_went["focus"] == "H2 Lab results" and bar_went["in"] == "share-results" and bar_went["bottom"] <= bar_went["h2"] < bar_went["bottom"] + 60
-              and bar_went["current"] == "Lab results" and bar_went["hash"] == bar_at["hash"] == 44 and bar_forced == "underline", [bar_at, bar_went, bar_forced])
+              and bar_went["current"] == "Lab results" and bar_went["hash"] == bar_at["hash"] == 44 and bar_went["marked"] and bar_forced is True, [bar_at, bar_went, bar_forced])
         hp.set_viewport_size({"width": 760, "height": 1000})   # about a letter page's width
         hp.emulate_media(media="print", color_scheme="dark")
         printed = hp.evaluate("""() => ({gone: ['#shareBar', '#theme', '#shareHead .btn', '#share-results .share-tools .btn', '#share-results .share-open .icon']

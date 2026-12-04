@@ -92,7 +92,8 @@ is one token in `www/css/tokens.css`, declared once as a `light-dark()` pair: th
 unless the person chose one (`data-theme` on `<html>`), and `tests/browser_check.py` checks that both ways give the
 same colours. A card is white on the pale grey page in light; in dark each step up (page, card, a field or menu on a card)
 is lighter. The app's bar (the sidebar, the top bar and a phone's tabs, #1271) is the brand's wine in both themes, its
-words and icons light on it (`--side-ink`, `--side-mut`), the tab shown on a lighter ground (`--side-sel`).
+words and icons light on it (`--side-ink`, `--side-mut`), the tab shown on a lighter ground (`--side-sel`). A share
+link's header uses the same pairs on the same wine (#1277), so the bar's rows below hold for it too.
 
 This table is measured, not estimated: `python3 tools/contrast.py` resolves the tokens in Chromium in the system's
 light and dark and in a chosen light and dark theme, lays a translucent token over the surface it's on, and prints

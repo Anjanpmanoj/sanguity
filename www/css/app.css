@@ -1830,7 +1830,22 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
 .acct .tbl>thead>tr.share-printed{display:none}
 .share .share-more{margin-top:var(--sp-2)}
 .share-bar .chip{flex:none}
-.share-bar .chip[aria-current]{border-color:var(--accent);color:var(--accent);text-decoration:underline;text-underline-offset:.3em}   /* underlined: forced colours keep it */
+.share-bar .chip[aria-current]{border-color:var(--accent);color:var(--ink);background:color-mix(in srgb,var(--accent) 15%,var(--raised))}   /* the section in view, pressed in ink as the app's chips are (#1277) */
+@media (forced-colors:active){ .share-bar .chip[aria-current]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight} }
+/* the share link's header in the sidebar's wine (#1277): no sidebar without a session, but its identity. The brand in
+   --side-ink, "Shared read-only" as the profile's role is drawn, and the theme button as the bar's icon buttons are,
+   its focus ring in the wine's ink. On screen only: printed, the header keeps the page's colours (a printer drops the
+   wine and would leave light words on white paper) */
+@media screen{
+  .share-page>header{border-bottom:0;background:var(--side);color:var(--side-ink)}
+  .share-page>header :focus-visible{outline-color:var(--side-ink)}
+  .share-page>header .brand-drop{fill:color-mix(in srgb,var(--side-mut) 60%,var(--side-ink))}
+  .share-page>header .brand-dot{fill:var(--side)}
+  .share-page>header .brand-line{stroke:var(--side)}
+  .share-page>header .meta{color:var(--side-mut);border:1px solid var(--side-line);border-radius:var(--r-pill);padding:0 var(--sp-2)}
+  .share-page>header .iconbtn{border-color:var(--side-line);background:none;color:var(--side-ink)}
+  .share-page>header .iconbtn:not(:disabled):is(:hover,:active){background:var(--side-hov);color:var(--side-ink)}
+}
 .share .share-hd,.share .share-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2)}
 .share :is(.share-hd,.share-tools)>*{margin:0}
 .share .share-count{color:var(--ink2);font-weight:var(--fw-medium)}
