@@ -137,6 +137,8 @@
   --side:light-dark(#3a0f1b,#1b0a10); --side-ink:#f6e9ec; --side-mut:#caa0ab;
   --side-sel:color-mix(in srgb,var(--side-ink) 12%,transparent); --side-hov:color-mix(in srgb,var(--side-ink) 7%,transparent);
   --side-line:color-mix(in srgb,var(--side-ink) 18%,transparent);
+  /* (#1316) a row not shown, a little quieter than the one shown; the profile's initials on their circle */
+  --side-dim:color-mix(in srgb,var(--side-ink) 60%,var(--side-mut)); --side-avatar:#e9b9c4;
   /* spacing (#256), a 4-point scale with one rule: 12 px or less between what belongs together, 16 to 24 between
      cards, 32 to 48 between sections */
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --sp-7:48px;

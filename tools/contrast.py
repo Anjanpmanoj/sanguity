@@ -78,11 +78,13 @@ PAIRS = TEXT + [
     # the app's bar on its wine (#1271): the sidebar and its rail (a share link's header too), words and icons alike 4.5:1
     (fg, bg, 4.5, what) for fg, bg, what in (
     ("--side-ink", "--side", "the bar's words and icons, its focus ring"),
-    ("--side-mut", "--side", "the bar's quieter words and icons (a tab's icon, Search)"),
+    ("--side-mut", "--side", "the bar's quieter words and icons (Search, a group's name, the watch's sync)"),
+    ("--side-dim", "--side", "a tab not shown in the sidebar, its words and icon (#1316)"),
+    ("--side", "--side-avatar", "the profile's initials on their circle (#1316)"),
     ("--side-ink", "--side-sel/--side", "the tab shown, and the profile's name, on their ground"),
     ("--side-mut", "--side-sel/--side", "the profile's role and caret on its ground"),
     ("--side-ink", "--side-hov/--side", "a tab or button under the pointer"),
-    ("--side-mut", "--side-hov/--side", "a tab's icon under the pointer"),
+    ("--side-mut", "--side-hov/--side", "Search's icon under the pointer"),
     ("--side-ink", ("--side-ink", 16, "--side"), "the profile's name with its menu open or under the pointer"),
     ("--side-mut", ("--side-ink", 16, "--side"), "the profile's role and caret on that ground"),
     ("--side", "--side-ink", "Add's words, the bar's one filled control"),

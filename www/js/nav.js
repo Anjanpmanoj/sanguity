@@ -107,10 +107,11 @@ const sgNothing = j => j.new === false && !j.stale && !(j.possible || []).length
 /* the top bar's Search (#273): opens the command palette (palette.js wires it, and puts the keys that open it too in
    its tip). An icon, its name said. Hidden with the rest of the bar by lock() */
 function barSearch() {
-  // its word and keys are shown only in the sidebar (SIDE, below), the name staying "Search" (the word it shows)
+  // its word and keys are shown only in the sidebar (SIDE, below: "Search records") and the rail ("Search"); its name the
+  // longer, holding either word it shows
   const mac = /Mac|iP(hone|ad|od)/.test(navigator.platform || "");
-  return el("button", {class: "iconbtn bar-search", type: "button", id: "barSearch", "aria-label": "Search", "aria-haspopup": "dialog", "data-tip": "Search"},
-    icon(sgIcon("search")), el("span", {class: "bar-search-word", "aria-hidden": "true", text: "Search"}),
+  return el("button", {class: "iconbtn bar-search", type: "button", id: "barSearch", "aria-label": "Search records", "aria-haspopup": "dialog", "data-tip": "Search"},
+    icon(sgIcon("search")), el("span", {class: "bar-search-word", "aria-hidden": "true", text: "Search"}, el("span", {class: "bar-search-more", text: " records"})),
     el("kbd", {class: "bar-search-key", "aria-hidden": "true", text: mac ? "⌘K" : "Ctrl K"}));
 }
 /* ---- phones (#268, #269): at 700 px or narrower the top bar's menus, the records bar's period and the Timeline's
@@ -188,7 +189,7 @@ function menuSheet(m, title, ...extra) {
 const sgMayNew = me => me?.may_create_profiles === true;
 const SgNav = (() => {
   const header = document.querySelector("header.topbar");
-  if (!header) return {sync() {}, lock() {}, profiles() { return null; }, profile() { return null; }, layout() { return {}; }, fit() {}, waited() {}, menu: menuWire, TABS: []};
+  if (!header) return {sync() {}, lock() {}, profiles() { return null; }, profile() { return null; }, layout() { return {}; }, fit() {}, waited() {}, synced() {}, menu: menuWire, TABS: []};
   const svgLogo = header.querySelector(".brand-name");
   const onRecords = !!document.getElementById("view-overview"), page = location.pathname.split("/").pop() || "index.html";
 
@@ -284,9 +285,14 @@ const SgNav = (() => {
     empty = new Set(Array.isArray(p.empty) ? p.empty : []);   // (#1103) its tabs with nothing in them, as GET me says (phoneSlots)
     const role = x => ROLE[x.role] || x.role;
     const name = el("span", {class: "profile-name", text: p.name});
-    // (#1272) its initial, shown in the rail in place of the name and role (app.css), which are still its name
-    const init = el("span", {class: "profile-init", "aria-hidden": "true", text: ([...p.name.trim()][0] || "?").toUpperCase()});
-    prof.btn.replaceChildren(el("span", {class: "vh", text: "Profile: "}), init, name, " ", el("span", {class: "profile-role", text: role(p)}), caret());
+    // (#1272) its initials, a circle before the name in the sidebar and the rail's button in place of the name and role
+    // (app.css), which are still its name: drawn from data-i, so they're no part of its words
+    const words = p.name.trim().split(/\s+/).filter(Boolean), initials = (words.length > 1 ? [words[0], words.at(-1)] : words).map(w => [...w][0]).join("");
+    const init = el("span", {class: "profile-init", "aria-hidden": "true", "data-i": (initials || "?").toUpperCase()});
+    // the name over its role in the sidebar ("owner · switch" there while there's another profile to switch to)
+    prof.btn.classList.toggle("profile-many", known.length > 1);
+    prof.btn.replaceChildren(el("span", {class: "vh", text: "Profile: "}), init,
+      el("span", {class: "profile-txt"}, name, " ", el("span", {class: "profile-role", text: role(p)})), caret());
     nameSeen.disconnect(); nameSeen.observe(name);
     radios.replaceChildren(...(known.length < 2 ? [] : [head("Switch profile"), ...known.map(x => el("button", {class: "menu-item", role: "menuitemradio",
       type: "button", tabindex: "-1", "data-pid": x.id}, icon("check"), x.name, el("span", {class: "menu-note", text: role(x)})))]));
@@ -474,7 +480,17 @@ const SgNav = (() => {
   if (inst) inst.before(el("span", {class: "spacer"}));
   else header.append(el("span", {class: "spacer"}));
   // in one box, so where the bar wraps on a phone the two go to the next row together, never your menu alone (#319)
-  const search = barSearch(), menus = el("div", {class: "bar-menus"}, search, add.wrap, user.wrap);
+  /* the watch's last sync, in the sidebar over your menu (#1316): "Watch and scale synced today, 6:55 AM", its dot in
+     --good. The records page says when (synced, from app.js once the watch's data is in); none without a watch, and
+     none elsewhere, which doesn't load it */
+  const syncLine = el("p", {class: "side-sync", hidden: ""}, el("span", {class: "side-sync-dot", "aria-hidden": "true"}), el("span"));
+  function synced(t) {
+    const ms = t ? (typeof t === "string" ? zParse(t) : +t) : NaN;
+    syncLine.hidden = !isFinite(ms);
+    if (syncLine.hidden) return;
+    syncLine.lastChild.textContent = "Watch and scale synced " + (isoDay(ms) === zToday() ? "today, " + fmtTime(ms) : fmtDT(ms));
+  }
+  const search = barSearch(), menus = el("div", {class: "bar-menus"}, syncLine, search, add.wrap, user.wrap);
   header.append(menus);
   /* the sidebar's Manage (SIDE, and its rail: RAIL, #1272): the profile's Sources and its page, and your Settings, in
      sight there as the tabs are; the profile menu and your menu keep theirs. Not on a phone (app.css), where More has
@@ -497,7 +513,7 @@ const SgNav = (() => {
   const pageAdd = document.getElementById("pageAdd");
   function sideMode() {   // Search where it's seen, so focus meets it in that order too
     if (barSide()) { if (search.previousElementSibling !== wrap) wrap.after(search); }
-    else if (search.parentNode !== menus) menus.prepend(search);
+    else if (search.parentNode !== menus) syncLine.after(search);
     if (pageAdd && barSide()) { if (add.wrap.parentNode !== pageAdd) pageAdd.append(add.wrap); }
     else if (add.wrap.parentNode !== menus) user.wrap.before(add.wrap);
     railTips();
@@ -767,5 +783,5 @@ const SgNav = (() => {
   phoneBar();
   /* the profile shown, {id, name, role}, or null (a drop anywhere uploads to it: drop.js, #281) */
   const profile = () => locked ? null : known.find(x => String(x.id) === pick.value) || null;
-  return {sync, lock, profiles, profile, layout, fit, waited, menu: menuWire, TABS: TABS.map(([t]) => t)};
+  return {sync, lock, profiles, profile, layout, fit, waited, synced, menu: menuWire, TABS: TABS.map(([t]) => t)};
 })();

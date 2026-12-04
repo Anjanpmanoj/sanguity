@@ -222,7 +222,7 @@ document.addEventListener("sg:imports", ev => {
       d.focus =[$("#tab-" + state.tab), ...document.querySelectorAll(`#view-${state.tab} h2:not(.vh)`)].find(h => h.checkVisibility());
     } else if (r.status === 204) {
       if (drawer.classList.contains("open")) closeDrawer();
-      DATA = null; WATCH = null; firstDrawn = null; booted = false;   // (#526: its watch data drawn again with the next records)
+      DATA = null; WATCH = null; firstDrawn = null; booted = false; SgNav.synced(null);   // (#526: its watch data drawn again with the next records)
       $("#meta").textContent = "";
       emptyProfile();
       doseOffer();
@@ -338,6 +338,7 @@ async function recordsDraw(data) {
   const nb = d => d.replace(/ /g, "\u00a0").replace(/,\u00a0(?=\d{1,2}:)/, ", ");
   $("#meta").textContent = [PROFILE?.demo && DATA.source, DATA.built && "records imported " + nb(fmtD(DATA.built)), WATCH && WATCH.last_payload && "watch synced " + nb(fmtDT(WATCH.last_payload))]
     .filter(Boolean).join(" · ");
+  SgNav.synced(WATCH && WATCH.last_payload);   // and in the sidebar's foot (nav.js)
   restore();   // a saved period naming a milestone that's since gone is All (setPeriod)
   // Labs opens on Latest till a view's picked (#997, #1160), whatever was shown last; #labs
   // alone opens it there too, and each view's own address that view (#1026)
