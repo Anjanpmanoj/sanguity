@@ -112,7 +112,9 @@ function barSearch() {
   const mac = /Mac|iP(hone|ad|od)/.test(navigator.platform || "");
   return el("button", {class: "iconbtn bar-search", type: "button", id: "barSearch", "aria-label": "Search records", "aria-haspopup": "dialog", "data-tip": "Search"},
     icon(sgIcon("search")), el("span", {class: "bar-search-word", "aria-hidden": "true", text: "Search"}, el("span", {class: "bar-search-more", text: " records"})),
-    el("kbd", {class: "bar-search-key", "aria-hidden": "true", text: mac ? "⌘K" : "Ctrl K"}));
+    // the keys drawn from data-key by app.css, not as the button's text: axe counts even hidden text as what the button
+    // shows (label-content-name-mismatch), and the keys aren't its name; they're said by aria-keyshortcuts (palette.js)
+    el("kbd", {class: "bar-search-key", "aria-hidden": "true", "data-key": mac ? "⌘K" : "Ctrl K"}));
 }
 /* ---- phones (#268, #269): at 700 px or narrower the top bar's menus, the records bar's period and the Timeline's
    filters open as sheets from the foot of the screen (openDialog's, util.js: #262), in reach of a thumb, the screen's

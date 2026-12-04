@@ -3310,6 +3310,7 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
    open from their button's left edge, over it where there's no room under (Add and your menu). From 701 to 1099 px
    the same column narrowed to a rail (below, #1272); on a phone none of this: the top bar, and the tabs at its foot. */
 .side-manage,.bar-search-word,.bar-search-more,.bar-search-key,.side-sync{display:none}
+.bar-search-key::before{content:attr(data-key)}   /* its keys (nav.js barSearch: drawn, not the button's text) */
 @media (min-width:1100px){
   :root{--side-w:248px}
   body:has(>header.topbar){padding-left:calc(var(--side-w) + env(safe-area-inset-left,0px))}
