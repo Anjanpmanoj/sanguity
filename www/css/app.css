@@ -791,6 +791,12 @@ svg text.ck-ref{stroke:var(--surface);stroke-width:3px;stroke-linejoin:round;pai
 .ck-foot>svg{width:100%;display:block}
 html:has(#view-labs:not([hidden]) #labsChart:not([hidden]) .ck-foot){scroll-padding-bottom:calc(var(--sg-room,var(--tabbar,0px)) + var(--foot-h,42px) + 8px)}   /* its height, trends.js (#651) */
 .ck-solo{display:block;width:100%;height:0}.ck-solo.drawn{height:auto}   /* a lab's chart on its own, at its box's width, its viewBox's height once drawn (chartkit.js ckSolo, #302) */
+/* a result's place in its own range (chartkit.js ckPosStrip, #1268): the track, the range its middle half, the dot red only out of it */
+svg.ck-pos{display:block;width:100%;height:20px;overflow:visible}
+.ck-pos-track{fill:var(--grid)}
+.ck-pos-band{fill:var(--range);stroke:color-mix(in srgb,var(--c-lab) 45%,transparent);stroke-width:1.5}
+.ck-pos-dot{fill:var(--c-lab);stroke:var(--surface);stroke-width:2}
+.ck-pos-dot.out{fill:var(--crit)}
 .pt{fill:var(--c-lab);stroke:var(--surface);stroke-width:2}
 .pt.abn{fill:var(--crit)}
 .stayband{fill:var(--stay)}
@@ -2737,18 +2743,14 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
 .tiles.lab-list .lab-row>.val{grid-area:val;justify-content:flex-end;font-size:var(--fs-5);font-weight:var(--fw-semibold);margin:0;white-space:nowrap}
 .tiles.lab-list .lab-row:has(.st.hi,.st.lo,.st.flag)>.val{color:var(--crit)}
 .tiles.lab-list .lab-row>.orig{grid-area:orig;text-align:right;margin:0}
-.tiles.lab-list .lab-row>svg.lab-pos{grid-area:pos;display:block;width:100%;height:20px;margin:0;overflow:visible}
+.tiles.lab-list .lab-row>svg.ck-pos{grid-area:pos;display:block;width:100%;height:20px;margin:0;overflow:visible}
 .tiles.lab-list .lab-row>.delta{grid-area:delta;text-align:right;font-size:var(--fs-1);color:var(--muted);margin:0;min-height:0}
-.tiles.lab-list .lab-row>svg:not(.icon,.lab-pos){grid-area:spark;width:120px;height:30px;margin:0}
-.lab-pos-track{fill:var(--grid)}
-.lab-pos-band{fill:var(--range);stroke:color-mix(in srgb,var(--c-lab) 45%,transparent);stroke-width:1.5}
-.lab-pos-dot{fill:var(--c-lab);stroke:var(--surface);stroke-width:2}
-.lab-pos-dot.out{fill:var(--crit)}
+.tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){grid-area:spark;width:120px;height:30px;margin:0}
 @media (max-width:640px){
   .lab-cols{display:none}
   .ov-cal-key .hint{margin:0;flex-basis:100%}   /* the ranges on a line of their own, at the card's edge */
   .tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;grid-template-areas:"lbl val" "pos orig" "pos delta" "spark spark";row-gap:var(--sp-1)}
-  .tiles.lab-list .lab-row>svg:not(.icon,.lab-pos){width:100%}
+  .tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){width:100%}
 }
 /* up next: a date badge beside each appointment */
 .ov-row.up-row{display:grid;grid-template-columns:52px minmax(0,1fr);gap:2px var(--sp-3);align-items:start}

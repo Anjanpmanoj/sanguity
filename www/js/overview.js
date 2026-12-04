@@ -152,38 +152,24 @@ function ovNewest() {
 function labTile(s, since, lastDraw) {
   const n = s.name, last = s.pts.at(-1), prev = ovPrev(s);
   const st0 = statusOf(last), st = st0 && st0.cls !== "ok" ? st0 : null;
-  // the change, never from a value given as "<5" or ">90" (#718: "<5" then 6 was "↑ 1"): said not worked out, as the
-  // lab panel says it (labSure)
-  const d = prev ? last[1] - prev[1] : null, sure = !prev || labSure(prev) && labSure(last);
-  const recent = s.pts.filter(p => p.ts >= last.ts - 182 * DAY);
+  // its place in its range, value, 6 months and change, as every ledger row draws them (lab-ledger.js, #1268)
+  const c = labLedgerCells(s, last, prev);
   // a nickname's name in the records and "Against a range from settings": the name's and the status's tips, said in
   // the tile's name for screen readers, and the tile's own tip, shown when it has focus (#358)
   const real = nice(n) !== n ? n : null, about = [real, st && st.title].filter(Boolean).join("\n");
-  // the latest's place in its own range (chartkit.js ckPos): the range the middle half of the track, a value past it
-  // toward either end (at the end beyond half a range again); none without a low and a high. Decorative: the value
-  // and its status say it in words
-  const pos = ckPos(last), place = pos == null ? null : 25 + Math.max(-50, Math.min(150, pos)) / 2;
   const tile = el("button", {class: "tile lab-row", "data-tip": about || null, onclick: () => goSeries(n)},
     el("span", {class: "lbl"}, el("span", {text: nice(n), "data-tip": real}), real ? el("span", {class: "vh", text: ` (${real})`}) : null,
       st ? el("span", {class: "st " + st.cls, "data-tip": st.title}, st.text) : null,
       st && st.title ? el("span", {class: "vh", text: `, ${st.title.toLowerCase()}`}) : null,
       refWords(last) ? el("span", {class: "lab-ref", "aria-hidden": "true", text: `${refWords(last)} ${s.unit}`}) : null),   // one-sided too ("≤ 5"), and a range from settings said so (#752)
-    // drawn as an SVG, so the dot is placed by an attribute, not a style from the script
-    el("svg:svg", {class: "lab-pos", "aria-hidden": "true"}, ...(place == null ? [] : [el("svg:rect", {class: "lab-pos-track", x: 0, y: 6, width: "100%", height: 8, rx: 4}),
-      el("svg:rect", {class: "lab-pos-band", x: "25%", y: 6, width: "50%", height: 8}),
-      el("svg:circle", {class: "lab-pos-dot" + (st ? " out" : ""), cx: place.toFixed(1) + "%", cy: 10, r: 5})])),
-    el("span", {class: "val"}, last[5] || fmtNum(last[1]), el("small", {text: s.unit})),
-    ucOrig(s, last) ? el("span", {class: "orig", text: "Reported " + ucOrig(s, last)}) : null,   // #41
+    c.pos, c.val, c.orig,
     // "as of" (a value older than the latest draw) on a line of its own, with no "·" to start a line (#389, #338); a
     // date of its own for the change ("since Sep 10, 2026": not the header's) on the next line, in either font, so the
     // tile is as tall in the fallback as in Inter
-    // the change as ↑ / ↓ or "no change", never ▲ / ▼, a result's own flags (#623), in the words and places Latest says it
-    // (lab-panel.js labChgWords, #1201: fmtNum's 2 places made 0.018 to 0.021 "no change")
-    el("span", {class: "delta"}, ...(d == null ? [] : !sure ? ["change not worked out"] : [...keepDates(labChgWords(prev, last)
+    el("span", {class: "delta"}, ...(!prev ? [] : !c.sure ? [c.chg] : [...keepDates(c.chg
       + (isoDay(prev.ts) === since ? "" : "\u00a0since")), ...(isoDay(prev.ts) === since ? [] : [" ", el("br"), ...keepDates(fmtD(prev.ts))])]),
-      ...(last.ts < (lastDraw || 0) - 2 * DAY ? [...(d == null ? [] : [" ", el("br")]), ...keepDates(`as of ${fmtD(last.ts)}`)] : [])),
-    // (#1103) none under two results: a lone dot in a band says nothing about a trend (its room kept, the tiles level)
-    spark(s, recent.filter(p => Number.isFinite(p[1])).length < 2 ? [] : recent));
+      ...(last.ts < (lastDraw || 0) - 2 * DAY ? [...(!prev ? [] : [" ", el("br")]), ...keepDates(`as of ${fmtD(last.ts)}`)] : [])),
+    c.spark);
   // "What is this test?" (#163, test-pages.js): a link can't be inside the tile's button, so beside it in one card
   const tq = testLink(n, true);
   return tq ? el("div", {class: "tile-tq"}, tile, tq) : tile;
@@ -235,10 +221,7 @@ function ovKeyLabs(lastDraw) {
    next appointment under it. Words from the records only: what's flagged against the reports' own ranges, never a
    judgement of it */
 function ovHero(lastDraw) {
-  const drawn = lastDraw ? SERIES.filter(s => !s.watch && s.pts.length && s.pts.at(-1).ts >= lastDraw - 2 * DAY) : [];
-  const out = drawn.filter(s => s.pts.at(-1)[4]).length, day = lastDraw ? fmtD(lastDraw).replace(/, \d{4}$/, "") : "";
-  const find = !drawn.length ? null : out ? `${out} of ${drawn.length} results from the ${day} draw ${out === 1 ? "is" : "are"} outside ${out === 1 ? "its" : "their"} reference range`
-    : `Nothing from the ${day} draw is outside its reference range`;
+  const find = drawFinding(lastDraw);   // lab-ledger.js (#1268)
   const today = zToday(), up = upFrom(today);
   const first = up.filter(u => upDay(u) === upDay(up[0]));
   const past = MILESTONES.filter(m => m.date <= today).at(-1), months = past ? Math.round((dayTs(today) - dayTs(past.date)) / DAY / 30.44) : 0;
@@ -270,23 +253,15 @@ function ovFeatured() {
     el("button", {type: "button", class: "chip", "aria-pressed": String(c === s), onclick: () => { ovFeat = c.name; draw().querySelector(".ov-feat-pick [aria-pressed=true]")?.focus(); }}, nice(c.name))));
   const seg = el("div", {class: "seg ov-feat-span", role: "group", "aria-label": "Period shown"}, ...SPANS.map(([k, t]) =>
     el("button", {type: "button", "aria-pressed": String(k === ovFeatSpan), onclick: () => { ovFeatSpan = k; draw().querySelector(".ov-feat-span [aria-pressed=true]")?.focus(); }}, t)));
-  // the finding: the latest outside its range; else since when it's been in it, after how many outside it here; else in it throughout
-  // "within" only for results that have a range to be within (a flag counts as one: a report's own H or L)
-  const flagged = pts.filter(p => p[4]), last = s.pts.at(-1), lastOut = flagged.at(-1), back = lastOut && pts.find(p => p.ts > lastOut.ts);
-  const hasRange = p => p[2] != null || p[3] != null || !!p[4], ranged = pts.some(hasRange);
-  const after = pts.filter(p => !lastOut || p.ts > lastOut.ts), bare = after.filter(p => !hasRange(p)).length, nRes = n => `${n} result${n === 1 ? "" : "s"}`;
-  const name = nice(s.name), words = last[4] ? `${name} is ${FLAG_OF(last[4]).word} at ${last[5] || fmtNum(last[1])} ${s.unit}, as of ${fmtD(last.ts)}`
-    : !ranged ? `${name}: ${nRes(pts.length)} in this period, none with a reference range`
-    : bare ? `${name}: ${bare} of the ${nRes(after.length)} ${lastOut ? "since its last one outside its reference range" : "in this period"} came with no reference range`
-    : back ? `${name} has been within its reference range since ${zdate(back.ts).toLocaleDateString(undefined, {month: "long", year: "numeric"})}, after ${flagged.length} result${flagged.length === 1 ? "" : "s"} outside it in this period`
-    : `${name} stayed within its reference range over this period`;
+  // the finding in words (lab-ledger.js labFinding, #1268); the foot counts the results outside a range where any has one
+  const name = nice(s.name), words = labFinding(s, pts), flagged = pts.filter(p => p[4]), ranged = pts.some(labHasRange);
   const say = p => `${fmtD(p.ts)}: ${p[5] || fmtNum(p[1])} ${s.unit}${p[4] ? ", " + FLAG_OF(p[4]).word : ""}`;
   card.append(el("div", {class: "ov-card-h"}, el("h3", {text: "Featured trend"}), chips),
     el("p", {class: "ov-feat-find", text: words + "."}),
     el("div", {class: "ov-feat-bar"}, seg),
-    ckSolo(pts, {h: 230, unit: s.unit, label: `${name}, ${nRes(pts.length)}: ${words}.`, say, from, to: end + 7 * DAY,
+    ckSolo(pts, {h: 230, unit: s.unit, label: `${name}, ${nResults(pts.length)}: ${words}.`, say, from, to: end + 7 * DAY,
       marks: MILESTONES.map(m => [dayTs(m.date), m.label])}),
-    el("div", {class: "ov-feat-foot"}, el("span", {class: "hint", text: nRes(pts.length) + (ranged ? ` · ${flagged.length} outside the reference range` : "")}),
+    el("div", {class: "ov-feat-foot"}, el("span", {class: "hint", text: nResults(pts.length) + (ranged ? ` · ${flagged.length} outside the reference range` : "")}),
       ovGo("labs", `Open ${name} on Labs`, () => goSeries(s.name))));
   return [card];
 }

@@ -1,0 +1,58 @@
+/* Sanguity · the shared lab pieces (#1268): a lab's ledger row's cells and the finding sentences, said and drawn one
+   way wherever a lab's latest is shown (the Overview's Key labs and its headline and featured trend today; Labs'
+   Latest, the lab drawer, the lab panel, the visit summary and a share link's page can call them, not copy them).
+   Words from the records only: what's flagged against the reports' own ranges, never a judgement of it.
+   Loaded by index.html after chartkit.js and before overview.js; plain script, all files share one global scope. */
+"use strict";
+/* "1 result", "3 results" */
+const nResults = n => `${n} result${n === 1 ? "" : "s"}`;
+/* a result with a range to be within: a low, a high, or a flag (a report's own H or L counts as one) */
+const labHasRange = p => p[2] != null || p[3] != null || !!p[4];
+
+/* ---- a ledger row's cells for a lab's result `last` in its series s, against the result before it, prev (null for
+   none): -> {pos, val, orig, spark, chg, sure}
+   - pos: the result's place in its own range (chartkit.js ckPosStrip), in red when it's outside it;
+   - val: the value as the report gave it ("<5" too), its unit beside it; orig: "Reported 5.2 mmol/L" where it was
+     converted (#41), else null;
+   - spark: the 6 months up to it (chartkit.js ckSpark), or up to upTo (a time) where given, as a visit summary would
+     end at its visit; its room kept but nothing drawn under two results (#1103: a lone dot in a band says nothing
+     about a trend);
+   - chg: the change since prev as ↑ / ↓ or "no change", in the words Latest says it (lab-panel.js labChgWords, #1201),
+     never from a value given as "<5" or ">90" (#718: "<5" then 6 was "↑ 1"): "change not worked out", as the lab
+     panel says it (labSure), and sure false; null without prev. Never ▲ / ▼, a result's own flags (#623) */
+function labLedgerCells(s, last, prev, {upTo = null} = {}) {
+  const st = statusOf(last), end = upTo ?? last.ts, sure = !prev || labSure(prev) && labSure(last);
+  const recent = s.pts.filter(p => p.ts >= end - 182 * DAY && p.ts <= end);
+  return {
+    pos: ckPosStrip(last, {out: !!st && st.cls !== "ok"}),
+    val: el("span", {class: "val"}, last[5] || fmtNum(last[1]), el("small", {text: s.unit})),
+    orig: ucOrig(s, last) ? el("span", {class: "orig", text: "Reported " + ucOrig(s, last)}) : null,
+    spark: ckSpark(recent.filter(p => Number.isFinite(p[1])).length < 2 ? [] : recent, {band: true, color: s.watch ? "var(--measure)" : "var(--c-lab)"}),
+    chg: !prev ? null : sure ? labChgWords(prev, last) : "change not worked\u00a0out", sure,
+  };
+}
+
+/* ---- a draw's finding (the Overview's headline, #ovHero): how many of the results from the draw at time `draw` are
+   outside their reference range, or that none is. A lab's result is the draw's when its latest is within two days of
+   it. -> the sentence, without its full stop; null with no draw or nothing from it */
+function drawFinding(draw) {
+  const drawn = draw ? SERIES.filter(s => !s.watch && s.pts.length && s.pts.at(-1).ts >= draw - 2 * DAY) : [];
+  if (!drawn.length) return null;
+  const out = drawn.filter(s => s.pts.at(-1)[4]).length, day = fmtD(draw).replace(/, \d{4}$/, "");
+  return out ? `${out} of ${drawn.length} results from the ${day} draw ${out === 1 ? "is" : "are"} outside ${out === 1 ? "its" : "their"} reference range`
+    : `Nothing from the ${day} draw is outside its reference range`;
+}
+
+/* ---- a lab's finding over its results pts (the Overview's featured trend, #ovFeatured): its latest outside its range;
+   else since when it's been in it, after how many outside it in pts; else in it throughout. "Within" only for results
+   that have a range to be within (labHasRange), so results with none are said as such. -> the sentence, without its
+   full stop */
+function labFinding(s, pts) {
+  const flagged = pts.filter(p => p[4]), last = s.pts.at(-1), lastOut = flagged.at(-1), back = lastOut && pts.find(p => p.ts > lastOut.ts);
+  const after = pts.filter(p => !lastOut || p.ts > lastOut.ts), bare = after.filter(p => !labHasRange(p)).length, name = nice(s.name);
+  return last[4] ? `${name} is ${FLAG_OF(last[4]).word} at ${last[5] || fmtNum(last[1])} ${s.unit}, as of ${fmtD(last.ts)}`
+    : !pts.some(labHasRange) ? `${name}: ${nResults(pts.length)} in this period, none with a reference range`
+    : bare ? `${name}: ${bare} of the ${nResults(after.length)} ${lastOut ? "since its last one outside its reference range" : "in this period"} came with no reference range`
+    : back ? `${name} has been within its reference range since ${zdate(back.ts).toLocaleDateString(undefined, {month: "long", year: "numeric"})}, after ${flagged.length} result${flagged.length === 1 ? "" : "s"} outside it in this period`
+    : `${name} stayed within its reference range over this period`;
+}

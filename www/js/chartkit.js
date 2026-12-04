@@ -22,7 +22,8 @@
    - ckStripBins, ckStripBars, ckStripH, ckStripDates, ckStripWindow: the overview strip, every year's records with the
      period a window on them (#295, charts.js stripDraw), its dates' row as tall as the text (#641);
    - ckPos, ckPosSpan, ckPosTicks, CK_SERIES, ckSeriesKey, ckDumbbell: labs compared on one scale, each result's place
-     in its own range, and a lab's medians before and after a date (#297, compare.js);
+     in its own range, and a lab's medians before and after a date (#297, compare.js); ckPosStrip, that place as a
+     strip in a lab's ledger row (#1268);
    - ckHour, ckHourTicks, ckSpread: a day's hours as an axis, and a value's spread at each point, its median and
      percentile bands (#303, the glucose card's 24-hour profile, health.js).
    CHART_LAYERS (trends.js) and TL_LANES (timeline.js) stay the plug-ins of Labs' event track and the Timeline.
@@ -718,6 +719,17 @@ function ckCalendar(days, a, b, {level, tip, label = ""}) {
    at its high, so labs of any units share one axis (never a second y-scale). ckPos(p): that place, or null for a
    result whose report gives no low and high (a one-sided "≤ 5", or none) */
 const ckPos = p => p[2] != null && p[3] != null && p[3] > p[2] ? (p[1] - p[2]) / (p[3] - p[2]) * 100 : null;
+/* a result's place in its own range as a strip (#1268, a lab's ledger row, lab-ledger.js): the range the middle half
+   of the track, a value past it toward either end (at the end beyond half a range again), its dot in red when out;
+   an empty strip, its room kept, without a low and a high. Drawn as an SVG, so the dot is placed by an attribute, not
+   a style from the script. Decorative: the value and its status say it in words */
+function ckPosStrip(p, {out = false} = {}) {
+  const pos = ckPos(p), place = pos == null ? null : 25 + Math.max(-50, Math.min(150, pos)) / 2;
+  return el("svg:svg", {class: "ck-pos", "aria-hidden": "true"}, ...(place == null ? [] : [
+    el("svg:rect", {class: "ck-pos-track", x: 0, y: 6, width: "100%", height: 8, rx: 4}),
+    el("svg:rect", {class: "ck-pos-band", x: "25%", y: 6, width: "50%", height: 8}),
+    el("svg:circle", {class: "ck-pos-dot" + (out ? " out" : ""), cx: place.toFixed(1) + "%", cy: 10, r: 5})]));
+}
 /* the axis's ends for places ps: the range, 0 to 100, always in it; a far value widens it to -100 or 300 at most (one
    past that is drawn at the edge, its mark saying which way), with room at either end */
 function ckPosSpan(ps) {
