@@ -2809,6 +2809,7 @@ details.more code{overflow-wrap:anywhere}
 .skip-link{position:fixed;left:12px;top:8px;z-index:100;padding:var(--sp-2) var(--sp-4);border-radius:var(--r-sm);background:var(--raised);color:var(--ink);border:2px solid var(--accent);font-weight:var(--fw-semibold);font-size:var(--fs-3);text-decoration:none;transform:translateY(calc(-100% - 16px))}
 .skip-link:focus{transform:none;outline:none;box-shadow:var(--shadow-2)}   /* its shadow only when it's shown: hidden, it reached the screen's top (#247) */
 main[tabindex="-1"]:focus{outline:none}
+.sg-quiet:focus-visible{outline:none}   /* a heading given focus on arriving by a pointer's click (nav.js focusOn): said, not ringed */
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important;animation-duration:1ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
 }

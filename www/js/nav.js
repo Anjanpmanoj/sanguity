@@ -628,7 +628,10 @@ const SgNav = (() => {
     if (!t || t.classList.contains("vh")) t = document.getElementById("groupTitle");   // a card alone in its group: the h1 says it
     return t && t.checkVisibility() ? t : null;
   }
-  function focusOn(id, wait) {
+  /* quiet: the link was clicked with a pointer, not taken from the keyboard: focus still moves to the heading, for a screen
+     reader, but with no ring (a page just opened takes a script's focus as a keyboard's, so a click left a ring round the
+     h1 until the next click). Its class goes once focus leaves it */
+  function focusOn(id, wait, quiet = false) {
     const go = () => {
       if (wait && document.activeElement !== document.body) return true;
       const modal = document.querySelector("dialog:modal");   // a phone's sheet the link was in: once it's closed, and has given focus back
@@ -636,6 +639,7 @@ const SgNav = (() => {
       const t = headingOf(id);
       if (!t) return false;
       if (!t.hasAttribute("tabindex")) t.tabIndex = -1;
+      if (quiet) { t.classList.add("sg-quiet"); t.addEventListener("blur", () => t.classList.remove("sg-quiet"), {once: true}); }
       focusDrawn(t, {preventScroll: true});   // (the sidebar has scrolled to it; its part drawn first: util.js)
       return true;
     };
@@ -650,17 +654,19 @@ const SgNav = (() => {
     if (!a || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
     const u = new URL(a.href), file = u.pathname.split("/").pop() || "index.html", id = decodeURIComponent(u.hash.slice(1));
     if (!id || !sidePage(file)) return;
-    if (file !== page) { try { sessionStorage.setItem(ARRIVE, file + "#" + id); } catch (e) {} return; }
+    const quiet = ev.detail > 0;   // a pointer's click (a link taken with Enter is a click with detail 0)
+    if (file !== page) { try { sessionStorage.setItem(ARRIVE, file + "#" + id + (quiet ? "|quiet" : "")); } catch (e) {} return; }
     ev.preventDefault();   // the same page: the address only, the profile shown kept
-    addEventListener("hashchange", () => focusOn(id), {once: true});
+    addEventListener("hashchange", () => focusOn(id, 0, quiet), {once: true});
     if (location.hash !== u.hash) location.hash = u.hash;
     else dispatchEvent(new HashChangeEvent("hashchange", {oldURL: location.href, newURL: location.href}));   // (the page's own listeners read newURL)
   });
   document.addEventListener("DOMContentLoaded", () => {   // (groups.js is there by then)
     let w = null;
     try { w = sessionStorage.getItem(ARRIVE); sessionStorage.removeItem(ARRIVE); } catch (e) {}
-    const id = decodeURIComponent(location.hash.slice(1));
-    if (w && id && w === page + "#" + id) focusOn(id, 10000);
+    const id = decodeURIComponent(location.hash.slice(1)), quiet = !!w && w.endsWith("|quiet");
+    if (quiet) w = w.slice(0, -"|quiet".length);
+    if (w && id && w === page + "#" + id) focusOn(id, 10000, quiet);
   });
   /* for an admin, "backups late" beside Settings (#200; beside Admin before #991: Settings → Backups says why, in
      Install): once the page's own scripts have asked who's signed in; and on a page that isn't about a profile, the
