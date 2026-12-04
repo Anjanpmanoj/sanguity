@@ -63,7 +63,13 @@ function inSight(x, whole) {
 function keepFocus(draw, was) {
   const a = document.activeElement, key = a && a !== document.body ? focusKey(a) : null, open = aboutOpen();
   const seen = key && (was === undefined ? inSight(a) : was?.[0] === a), top = seen ? (was ? was[1] : a.getBoundingClientRect().top) : 0;
+  // focus off the page (in the drawer over it, a dialog, or nowhere): the page's scroll kept as it was (#271). Left to
+  // the browser, its scroll anchoring picked a node as the page was drawn, its charts placeholders, and followed it down
+  // as they took their heights (150 px, a dose logged from the drawer over the Overview): no anchoring till they're drawn
+  const held = was === undefined && (!key || a.closest("dialog")) ? scrollY : null;
+  if (held !== null) { scrollHold(1); requestAnimationFrame(() => requestAnimationFrame(() => { keepY(held); scrollHold(-1); })); }
   draw();
+  if (held !== null) keepY(held);
   aboutWire();   // the ⓘ drawn with it, there now to be found (util.js, #280)
   // one shown: a tab not shown keeps its controls, and a twin of the same name there can't take focus (#455)
   if (key && !a.isConnected) [...document.querySelectorAll(a.tagName)].find(x => focusKey(x) === key && x.checkVisibility())?.focus({preventScroll: true});
@@ -77,6 +83,11 @@ function keepFocus(draw, was) {
   drawerBack();   // and what opened the drawer, found again (drawer.js, #404)
   if (was !== undefined) { sightHeld = 0; sightNote(); }
 }
+/* the page's scroll anchoring off while held (keepFocus: a redraw, focus off the page, and its charts drawn after) */
+let scrollHeld = 0;
+const scrollHold = n => document.documentElement.classList.toggle("scroll-held", (scrollHeld += n) > 0);
+/* the page back at y, scrolled there at once */
+function keepY(y) { if (Math.abs(scrollY - y) >= 1) scrollTo({top: y, left: scrollX, behavior: "instant"}); }
 /* f back where it was (top, its box's top before), then into sight if it isn't wholly */
 function keepAt(f, top) {
   const d = f.getBoundingClientRect().top - top;

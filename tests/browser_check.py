@@ -14220,11 +14220,15 @@ def main():
                 settle(200)
                 # (once the drawer is open: docked at 1400 px, the page is laid out for the room it leaves, #395)
                 at271 = js("({y: scrollY, week: document.querySelector('#ovDoses .dose-week').textContent})")
-                n271 = page.locator("#dbody .dose-item").count()
+                # (the log's length: its 10 newest are listed and "Show all N" says the rest, #1290, so a long log's
+                # rows alone don't change when one is logged; the demo's doses make it long, #1316)
+                logged271 = """() => { const b = document.querySelector('#dbody .doselist + [data-whole]');
+                    return b && !b.hidden && b.dataset.whole !== '1' ? +b.textContent.match(/\\d+/)[0] : document.querySelectorAll('#dbody .dose-item').length; }"""
+                n271 = js(logged271)
                 page.click("#dbody button:text-is('Log a dose')")
                 settle(200)
                 page.click("#dbody button:text-is('Log dose')")
-                page.wait_for_function("n => document.querySelectorAll('#dbody .dose-item').length === n + 1", arg=n271, timeout=20000)
+                page.wait_for_function(f"n => ({logged271})() === n + 1", arg=n271, timeout=20000)
                 got271 = js("""({same: window.sg271 === 1, open: drawer.classList.contains('open'), title: document.getElementById('dtitle').textContent,
                     y: scrollY, week: document.querySelector('#ovDoses .dose-week')?.textContent, tab: state.tab})""")
                 check("a dose logged in the drawer: no reload, the drawer still open on the medication, the Overview's count changed and its scroll kept (#271)",
@@ -14232,7 +14236,7 @@ def main():
                       and got271["week"] != at271["week"] and abs(got271["y"] - at271["y"]) <= 2, [at271, got271])
                 page.locator("#dbody .dose-item button:text-is('Remove')").first.click()
                 answer_ask(page)
-                page.wait_for_function("n => document.querySelectorAll('#dbody .dose-item').length === n", arg=n271, timeout=20000)
+                page.wait_for_function(f"n => ({logged271})() === n", arg=n271, timeout=20000)
                 check("…removed the same way: no reload, the drawer open, the Overview's count back",
                       js("w => window.sg271 === 1 && drawer.classList.contains('open') && document.querySelector('#ovDoses .dose-week').textContent === w", at271["week"]))
                 page.keyboard.press("Escape")
@@ -27616,13 +27620,14 @@ def main():
             settle()
             # its Since button, or its item in More… where the row has no room for it (#656; #1316: beside the sidebar,
             # #1271, the bar at 1400 px holds the demo's three Since buttons, and a fourth goes in More…)
-            since = "#presets button:text-is('Since browser check milestone')"
-            in_more = page.locator(since).count() == 0
+            # (not named "since": that's main's own, which check() times each check by, #1316)
+            since_btn = "#presets button:text-is('Since browser check milestone')"
+            in_more = page.locator(since_btn).count() == 0
             if in_more:
                 page.click("#periodMoreBtn")
                 page.click("#periodMoreList [data-period]:has-text('Since browser check milestone')")
             else:
-                page.click(since)
+                page.click(since_btn)
             settle()
             check("…and is a “since” period in the records bar, on Body and activity (its button, or More… naming it)",
                   js("isoDay(hRange()[0])") == "2026-08-01" and (not in_more or js("document.getElementById('periodMoreBtn').textContent") == "Since browser check milestone"),
