@@ -96,8 +96,12 @@
 :root{
   --fs-1:11.5px; --fs-2:12.5px; --fs-3:14px; --fs-4:15.5px; --fs-5:19px; --fs-6:26px; --fs-7:34px;
   --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700;
-  /* the desktop sidebar (app.css, at 1100 px and wider): the brand's wine, its text light on it in either theme */
+  /* the app's bar (app.css): the sidebar at 1100 px and wider, the top bar and a phone's tab bar narrower (#1271), the
+     brand's wine, its text light on it in either theme. The current row's ground, a row's under the pointer and a rule
+     on it are its ink over the wine, so the three keep to it in both themes */
   --side:light-dark(#3a0f1b,#1b0a10); --side-ink:#f6e9ec; --side-mut:#c79aa6;
+  --side-sel:color-mix(in srgb,var(--side-ink) 12%,transparent); --side-hov:color-mix(in srgb,var(--side-ink) 7%,transparent);
+  --side-line:color-mix(in srgb,var(--side-ink) 18%,transparent);
   /* spacing (#256), a 4-point scale with one rule: 12 px or less between what belongs together, 16 to 24 between
      cards, 32 to 48 between sections */
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --sp-7:48px;

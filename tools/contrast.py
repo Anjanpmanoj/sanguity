@@ -44,6 +44,15 @@ PAIRS = TEXT + [
     ("--c-visit", "a visit's colour"), ("--c-lab", "a lab's"), ("--c-imaging", "imaging's"), ("--c-procedure", "a procedure's"),
     ("--c-study", "a study's"), ("--c-message", "a message's"), ("--c-journal", "the journal's"), ("--c-cycle", "the cycle's"),
     ("--measure", "a measure's"), ("--div-lo", "the heatmap's strongest low cell"), ("--div-hi", "the heatmap's strongest high cell"))] + [
+    # the app's bar on its wine (#1271): the sidebar, the top bar and a phone's tabs, words and icons alike 4.5:1
+    (fg, bg, 4.5, what) for fg, bg, what in (
+    ("--side-ink", "--side", "the bar's words and icons, its focus ring"),
+    ("--side-mut", "--side", "the bar's quieter words and icons (a tab's icon, Search)"),
+    ("--side-ink", "--side-sel/--side", "the tab shown, and the profile's name, on their ground"),
+    ("--side-mut", "--side-sel/--side", "the profile's role and caret on its ground"),
+    ("--side-ink", "--side-hov/--side", "a tab or button under the pointer"),
+    ("--side-mut", "--side-hov/--side", "a tab's icon under the pointer"),
+    ("--side", "--side-ink", "Add's words, the bar's one filled control"))] + [
     ("--surface", "--page", None, "a card against the page"),
     ("--ring", "--page", None, "a card's edge against the page"),
     ("--grid", "--surface", None, "a divider, a chart's grid"),
@@ -56,6 +65,8 @@ READ = """names => Object.fromEntries(names.map(n => { const s = document.create
 
 def rgba(css):
     n = [float(x) for x in re.findall(r"[\d.]+", css)]
+    if css.startswith("color(srgb"):   # a color-mix() with an alpha (--side-sel) comes back as color(srgb r g b / a), 0 to 1
+        n[:3] = [v * 255 for v in n[:3]]
     return (n[0], n[1], n[2], n[3] if len(n) > 3 else 1.0)
 
 

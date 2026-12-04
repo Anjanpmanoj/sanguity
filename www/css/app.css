@@ -470,6 +470,38 @@ main.sets.with-nav>.set-nav{grid-column:1;grid-row:1 / span 50;position:sticky;t
 header.topbar{flex-wrap:nowrap;gap:var(--sp-3);padding:var(--sp-2) var(--sp-5)}
 header.topbar .tabs{flex:none;overflow-x:auto;scrollbar-width:none}
 header.topbar .tabs::-webkit-scrollbar{display:none}
+/* the top bar in the sidebar's look at every width (#1271): the brand's wine, its words in --side-ink and the quieter
+   ones in --side-mut, a row or button under the pointer on --side-hov and the tab shown on --side-sel as the sidebar's
+   row is, the focus ring in the wine's ink (the accent is too dark on it), and Add the one filled control. So passing
+   1100 px moves things and changes nothing else (the sidebar, below). Its menus keep the page's colours: they set
+   their own */
+header.topbar{border-bottom:0;background:var(--side);color:var(--side-ink)}
+header.topbar :focus-visible:not(.menu-list *){outline-color:var(--side-ink)}
+header.topbar .brand-drop{fill:color-mix(in srgb,var(--side-mut) 60%,var(--side-ink))}
+header.topbar .brand-dot{fill:var(--side)}
+header.topbar .brand-line{stroke:var(--side)}
+header.topbar .tabs{background:none}
+header.topbar :is(.tabs>a,.tab-more){color:var(--side-ink)}
+header.topbar :is(.tabs>a,.side-manage>a)>.icon,header.topbar .tab-more>.menu-ico{color:var(--side-mut)}
+header.topbar :is(.tabs>a,.tab-more,.side-manage>a):hover{background:var(--side-hov);color:var(--side-ink)}
+header.topbar :is(.tabs>[aria-current="page"],.tab-more.tab-cur,.side-manage>[aria-current="page"]){background:var(--side-sel);color:var(--side-ink);box-shadow:none;font-weight:var(--fw-semibold)}
+header.topbar :is(.tabs>[aria-current="page"],.side-manage>[aria-current="page"])>.icon,header.topbar .tab-cur>.menu-ico{color:var(--side-ink)}
+@media (forced-colors:active){   /* the one shown in the system's Highlight (#415) */
+  header.topbar :is(.tabs>[aria-current="page"],.tab-more.tab-cur,.side-manage>[aria-current="page"]):is(*,:hover){forced-color-adjust:none;background:Highlight;color:HighlightText}
+  header.topbar :is(.tabs>[aria-current="page"],.side-manage>[aria-current="page"])>.icon,header.topbar .tab-cur>:is(.menu-ico,.menu-caret){color:inherit} }
+/* its buttons drawn on the wine, none filled but Add; the profile shown on the current row's ground, as the sidebar
+   has it */
+header.topbar :is(.iconbtn,.menu-btn){border-color:var(--side-line);background:none;color:var(--side-ink)}
+header.topbar :is(.iconbtn,.menu-btn):not(:disabled):is(:hover,:active,[aria-expanded="true"]){background:var(--side-hov);color:var(--side-ink)}
+header.topbar .profile-btn.menu-btn{border-color:transparent;background:var(--side-sel)}
+header.topbar .profile-btn.menu-btn:not(:disabled):is(:hover,:active,[aria-expanded="true"]){background:color-mix(in srgb,var(--side-ink) 16%,transparent)}   /* open: as bright as hovered, not dimmer */
+header.topbar .profile-role{color:var(--side-mut);border-color:var(--side-line)}
+header.topbar .menu-caret,header.topbar #userMenuBtn>.menu-ico,header.topbar .bar-search{color:var(--side-mut)}
+header.topbar .profile-btn:is(:hover,:active,[aria-expanded="true"]) :is(.profile-role,.menu-caret){color:var(--side-ink)}   /* (--side-mut is 4.44:1 on that ground in light) */
+header.topbar #userMenuBtn{border-color:transparent}
+header.topbar #addMenuBtn{border-color:transparent;background:var(--side-ink);color:var(--side);font-weight:var(--fw-semibold)}
+header.topbar #addMenuBtn>.menu-caret{color:inherit}
+header.topbar #addMenuBtn:is(:hover,:active,[aria-expanded="true"]){background:color-mix(in srgb,var(--side-ink) 86%,var(--side));color:var(--side)}
 .brand-link{display:flex;align-items:center;gap:var(--sp-2);color:inherit;text-decoration:none;border-radius:var(--r-sm)}
 .brand-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .menu{position:relative;flex:none}
@@ -514,16 +546,18 @@ header.topbar.prof-row .profile-pick{order:4;flex-basis:100%;max-width:none}
 @media (max-width:480px){ header .brand-name{gap:0} }
 @media (max-width:700px) and (min-height:501px){
   html:has(header.topbar>.tabs:not([hidden])){--tabbar:calc(57px + env(safe-area-inset-bottom,0px));--tabbar-room:calc(var(--tabbar) + 8px)}   /* (focus's ring clear of it, #767) */
-  header.topbar .tabs{position:fixed;inset:auto 0 0;z-index:20;width:auto;gap:0;padding:0 0 env(safe-area-inset-bottom,0px);border-radius:0;border-top:1px solid var(--grid);
-    background:var(--surface);overflow:visible}
+  header.topbar .tabs{position:fixed;inset:auto 0 0;z-index:20;width:auto;gap:0;padding:0 0 env(safe-area-inset-bottom,0px);border-radius:0;
+    background:var(--side);border-top:1px solid var(--side-line);overflow:visible}   /* the top bar's wine, edged as the sidebar's rules are (#1271) */
   header.topbar .tabs>:is(a,.menu){flex:1 1 0;min-width:0}
   header.topbar :is(.tabs>a,.tab-more){flex-direction:column;justify-content:center;gap:2px;width:100%;min-height:56px;padding:var(--sp-1) 0;border-radius:0;font-size:var(--fs-1)}
   .tabs>a>.icon,.tab-more>.menu-ico{display:block;box-sizing:content-box;padding:var(--sp-1) var(--sp-4);border-radius:var(--r-pill);font-size:var(--fs-5)}
   .tab-more>.menu-caret{display:none}
-  header.topbar .tabs>[aria-current="page"]{background:none;box-shadow:none;font-weight:var(--fw-semibold)}
-  .tabs>[aria-current="page"]>.icon{background:color-mix(in srgb,var(--accent) 18%,transparent)}
+  header.topbar :is(.tabs>a,.tabs>.menu>.tab-more):is(*,:hover){background:none}   /* (More's cell too: only its pill takes the hover or current ground, #1271) */
+  header.topbar .tabs>a:hover>.icon,header.topbar .tab-more:hover>.menu-ico{background:var(--side-hov)}
+  header.topbar :is(.tabs>[aria-current="page"]>.icon,.tab-cur>.menu-ico){background:var(--side-sel)}   /* the sidebar's current row, as a pill round its icon (#1271) */
   .tabs>a[data-short]::after{content:attr(data-short) / ""}
-  @media (forced-colors:active){ header.topbar .tabs>[aria-current="page"]{color:CanvasText} header.topbar .tabs>[aria-current="page"]>.icon{forced-color-adjust:none;background:Highlight;color:HighlightText} }
+  @media (forced-colors:active){ header.topbar .tabs>[aria-current="page"]:is(*,:hover),header.topbar .tabs .tab-more.tab-cur:is(*,:hover){forced-color-adjust:auto;background:none;color:CanvasText}
+    header.topbar :is(.tabs>[aria-current="page"]>.icon,.tab-cur>.menu-ico){forced-color-adjust:none;background:Highlight;color:HighlightText} }
 }
 /* what's said but not shown there: Add's and your menu's words, the brand's and the profile's role at 480 px or
    narrower, a tab's whole name beside its short one */
@@ -2584,55 +2618,41 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
 }
 .sets .pre-def p{margin:2px 0;font-size:var(--fs-3)}
 
-/* ---- the sidebar (nav.js SIDE): at 1100 px or wider the top bar is a column fixed down the left, the brand's deep
-   wine in both themes: the brand, the profile menu, Search (its word and keys shown), the records tabs one under
-   another with their icons, Manage (the profile's Sources and page, your Settings), then Add and your menu at its
-   foot. The page moves over by its width, and the bar is over none of it (--bar-h 0, nav.js). Its words are 4.5:1 on
-   the wine at least, the muted ones too; its focus ring is the wine's ink, the accent being too dark on it. Its menus
-   are the bar's, in the page's colours (they set their own), opening from their button's left edge, over it where
-   there's no room under (Add and your menu). Narrower, none of this: the top bar, and a phone's tabs at its foot. */
+/* ---- the sidebar (nav.js SIDE): at 1100 px or wider the top bar is a column fixed down the left, in the top bar's
+   colours (the brand's wine, above, #1271): the brand, the profile menu, Search (its word and keys shown), the records
+   tabs one under another with their icons, Manage (the profile's Sources and page, your Settings), then Add and your
+   menu at its foot. The page moves over by its width, and the bar is over none of it (--bar-h 0, nav.js). Its menus
+   open from their button's left edge, over it where there's no room under (Add and your menu). Narrower, none of
+   this: the top bar, and a phone's tabs at its foot. */
 .side-manage,.bar-search-word,.bar-search-key{display:none}
 @media (min-width:1100px){
   :root{--side-w:248px}
   body:has(>header.topbar){padding-left:calc(var(--side-w) + env(safe-area-inset-left,0px))}
-  header.topbar{--side-sel:color-mix(in srgb,var(--side-ink) 12%,transparent);
-    --side-hov:color-mix(in srgb,var(--side-ink) 7%,transparent);--side-line:color-mix(in srgb,var(--side-ink) 18%,transparent);
-    position:fixed;inset:0 auto 0 0;width:calc(var(--side-w) + env(safe-area-inset-left,0px));flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:var(--sp-1);
-    padding:var(--sp-4) var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-left,0px));border:0;background:var(--side);color:var(--side-ink);
+  header.topbar{position:fixed;inset:0 auto 0 0;width:calc(var(--side-w) + env(safe-area-inset-left,0px));flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:var(--sp-1);
+    padding:var(--sp-4) var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-left,0px));border:0;
     overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--side-line) transparent;scroll-padding-bottom:120px}   /* (focus clear of its foot) */
-  header.topbar :focus-visible:not(.menu-list *){outline-color:var(--side-ink)}
   header.topbar .brand-name{padding:var(--sp-1) var(--sp-2) var(--sp-3)}
-  header.topbar .brand-drop{fill:color-mix(in srgb,var(--side-mut) 60%,var(--side-ink))}
-  header.topbar .brand-dot{fill:var(--side)}
-  header.topbar .brand-line{stroke:var(--side)}
-  /* the profile shown, a raised row; its name cut short in it, its role and caret kept */
+  /* the profile shown, a row on the current one's ground (above); its name cut short in it, its role and caret kept */
   header.topbar .profile-pick>.menu{flex:1 1 auto}
   header.topbar .profile-btn.menu-btn{width:100%;max-width:none;justify-content:flex-start;min-height:44px;padding:var(--sp-2) var(--sp-3);border:0;
-    border-radius:var(--r-md);background:var(--side-sel);color:var(--side-ink)}
+    border-radius:var(--r-md)}
   header.topbar .profile-name{min-width:0}
-  header.topbar .profile-role{color:var(--side-mut);border-color:var(--side-line)}
-  header.topbar .menu-caret{margin-left:auto;color:var(--side-mut)}
+  header.topbar .menu-caret{margin-left:auto}
   /* Search, a field's look (the palette it opens is the field) */
   header.topbar .bar-search{justify-content:flex-start;gap:var(--sp-2);width:100%;min-height:40px;margin:var(--sp-2) 0 var(--sp-1);padding:var(--sp-2) var(--sp-3);
-    border:1px solid var(--side-line);border-radius:var(--r-md);background:none;color:var(--side-mut);font-weight:var(--fw-regular)}
-  header.topbar .bar-search:hover{background:var(--side-hov);color:var(--side-ink)}
+    border-radius:var(--r-md);font-weight:var(--fw-regular)}
   .bar-search-word{display:inline}
   .bar-search-key{display:inline;margin-left:auto;padding:0 var(--sp-1);border:1px solid var(--side-line);border-radius:var(--r-sm);font:var(--fw-medium) var(--fs-1)/1.6 var(--font-ui)}
-  /* the tabs and Manage: rows of an icon and a name, the one shown on a lighter ground; a group's name over each */
-  header.topbar .tabs{flex:none;flex-direction:column;gap:2px;padding:0;background:none;border-radius:0;overflow:visible}
+  /* the tabs and Manage: rows of an icon and a name, the one shown on a lighter ground (above); a group's name over each */
+  header.topbar .tabs{flex:none;flex-direction:column;gap:2px;padding:0;border-radius:0;overflow:visible}
   header.topbar .tabs::before,.side-hd{margin:var(--sp-3) var(--sp-3) var(--sp-1);color:var(--side-mut);font-size:var(--fs-2);font-weight:var(--fw-medium)}
   header.topbar .tabs::before{content:"Records" / ""}   /* (the nav's own name already says it) */
   .side-manage{display:flex;flex-direction:column;gap:2px}
   .side-manage[hidden]{display:none}
   header.topbar :is(.tabs>a,.tab-more,.side-manage>a){display:flex;align-items:center;justify-content:flex-start;gap:var(--sp-3);min-height:40px;padding:var(--sp-2) var(--sp-3);
     border-radius:var(--r-md);color:var(--side-ink);font-weight:var(--fw-medium);text-decoration:none;white-space:normal}
-  header.topbar :is(.tabs>a,.side-manage>a)>.icon,header.topbar .tab-more>.menu-ico{display:inline-block;font-size:var(--fs-5);color:var(--side-mut)}
-  header.topbar :is(.tabs>a,.tab-more,.side-manage>a):hover{background:var(--side-hov);color:var(--side-ink)}
-  header.topbar :is(.tabs>[aria-current="page"],.tab-more.tab-cur,.side-manage>[aria-current="page"]){background:var(--side-sel);color:var(--side-ink);box-shadow:none;font-weight:var(--fw-semibold)}
-  header.topbar :is(.tabs>[aria-current="page"],.side-manage>[aria-current="page"])>.icon{color:var(--side-ink)}
-  @media (forced-colors:active){   /* the one shown in the system's Highlight, as the top bar's is (#415) */
-    header.topbar :is(.tabs>[aria-current="page"],.side-manage>[aria-current="page"]):is(*,:hover){forced-color-adjust:none;background:Highlight;color:HighlightText}
-    header.topbar :is(.tabs>[aria-current="page"],.side-manage>[aria-current="page"])>.icon{color:inherit} }
+  header.topbar :is(.tabs>a,.side-manage>a)>.icon,header.topbar .tab-more>.menu-ico{display:inline-block;font-size:var(--fs-5)}
+  header.topbar :is(.tabs>[aria-current="page"],.tab-more.tab-cur,.side-manage>[aria-current="page"]){font-weight:var(--fw-semibold)}
   header.topbar .tabs>.menu{flex:none}
   header.topbar .spacer{flex:1 0 var(--sp-4)}
   header.topbar #installBtn{width:100%;margin:0}
@@ -2642,14 +2662,8 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
     border-top:1px solid var(--side-line);background:var(--side)}
   header.topbar .bar-menus>.menu{display:flex}
   header.topbar :is(#addMenuBtn,#userMenuBtn){flex:1;max-width:none;justify-content:flex-start;gap:var(--sp-3);min-height:40px;padding:var(--sp-2) var(--sp-3);border:0;
-    border-radius:var(--r-md);background:none;color:var(--side-ink)}
-  header.topbar #addMenuBtn{background:var(--side-ink);color:var(--side);font-weight:var(--fw-semibold)}
-  header.topbar #addMenuBtn>.menu-caret{color:inherit}
-  header.topbar #addMenuBtn:is(:hover,[aria-expanded="true"]){background:color-mix(in srgb,var(--side-ink) 86%,var(--side))}
-  header.topbar #userMenuBtn:is(:hover,[aria-expanded="true"]){background:var(--side-hov)}
-  header.topbar .profile-btn:is(:hover,[aria-expanded="true"]){background:color-mix(in srgb,var(--side-ink) 16%,transparent)}   /* open: as bright as hovered, not dimmer */
-  header.topbar .profile-btn:is(:hover,[aria-expanded="true"]) :is(.profile-role,.menu-caret){color:var(--side-ink)}   /* (--side-mut is 4.44:1 on that ground in light) */
-  header.topbar #userMenuBtn>.menu-ico{display:inline;color:var(--side-mut)}
+    border-radius:var(--r-md)}
+  header.topbar #userMenuBtn>.menu-ico{display:inline}
   header.topbar .menu-ico{font-size:var(--fs-5)}
   header.topbar .menu-list{left:anchor(left);right:auto;min-width:max(210px,anchor-size(width));position-try-fallbacks:flip-block,--menu-edge}
   /* the page beside it: toasts clear of it, and Settings' own sidebar stuck at the top, no bar over it */

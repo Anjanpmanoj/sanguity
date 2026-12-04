@@ -91,7 +91,8 @@ colour (#1266), since every hue already names a kind of record. Each
 is one token in `www/css/tokens.css`, declared once as a `light-dark()` pair: the system's theme picks the colour
 unless the person chose one (`data-theme` on `<html>`), and `tests/browser_check.py` checks that both ways give the
 same colours. A card is white on the pale grey page in light; in dark each step up (page, card, a field or menu on a card)
-is lighter.
+is lighter. The app's bar (the sidebar, the top bar and a phone's tabs, #1271) is the brand's wine in both themes, its
+words and icons light on it (`--side-ink`, `--side-mut`), the tab shown on a lighter ground (`--side-sel`).
 
 This table is measured, not estimated: `python3 tools/contrast.py` resolves the tokens in Chromium in the system's
 light and dark and in a chosen light and dark theme, lays a translucent token over the surface it's on, and prints
@@ -158,6 +159,13 @@ reference: a card stands off the page by its white and its edge, not by contrast
 | `--mark-sel` | `--measure` | the same, on a mark in a measure's | 5.07 (#000000 on #06899d) | 3.24 (#ffffff on #0b9db3) | 3:1 |
 | `--mark-sel` | `--div-lo` | the same, on a mark in the heatmap's strongest low cell | 4.76 (#000000 on #2a78d6) | 3.64 (#ffffff on #3987e5) | 3:1 |
 | `--mark-sel` | `--div-hi` | the same, on a mark in the heatmap's strongest high cell | 5.31 (#000000 on #e34948) | 3.23 (#ffffff on #e66767) | 3:1 |
+| `--side-ink` | `--side` | the bar's words and icons, its focus ring | 14.07 (#f6e9ec on #3a0f1b) | 16.21 (#f6e9ec on #1b0a10) | 4.5:1 |
+| `--side-mut` | `--side` | the bar's quieter words and icons (a tab's icon, Search) | 6.80 (#c79aa6 on #3a0f1b) | 7.84 (#c79aa6 on #1b0a10) | 4.5:1 |
+| `--side-ink` | `--side-sel` on `--side` | the tab shown, and the profile's name, on their ground | 10.37 (#f6e9ec on #512934) | 12.28 (#f6e9ec on #35252a) | 4.5:1 |
+| `--side-mut` | `--side-sel` on `--side` | the profile's role and caret on its ground | 5.01 (#c79aa6 on #512934) | 5.94 (#c79aa6 on #35252a) | 4.5:1 |
+| `--side-ink` | `--side-hov` on `--side` | a tab or button under the pointer | 11.93 (#f6e9ec on #471e2a) | 14.07 (#f6e9ec on #2a1a1f) | 4.5:1 |
+| `--side-mut` | `--side-hov` on `--side` | a tab's icon under the pointer | 5.77 (#c79aa6 on #471e2a) | 6.80 (#c79aa6 on #2a1a1f) | 4.5:1 |
+| `--side` | `--side-ink` | Add's words, the bar's one filled control | 14.07 (#3a0f1b on #f6e9ec) | 16.21 (#1b0a10 on #f6e9ec) | 4.5:1 |
 | `--surface` | `--page` | a card against the page | 1.10 (#ffffff on #f4f4f5) | 1.06 (#121214 on #09090b) | – |
 | `--ring` | `--page` | a card's edge against the page | 1.15 (#e4e4e7 on #f4f4f5) | 1.20 (#1f1f21 on #09090b) | – |
 | `--grid` | `--surface` | a divider, a chart's grid | 1.23 (#e7e7ea on #ffffff) | 1.19 (#232327 on #121214) | – |
