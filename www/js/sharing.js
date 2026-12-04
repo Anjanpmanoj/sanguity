@@ -21,7 +21,7 @@
 let shrFill = null;   // the profile, else the page's note: after a profile is deleted (profile-card.js)
 
 (() => {
-  let P = null, MEMBERS = [], MEMBERS_OF = null, LINKS_OF = null;   // MEMBERS_OF: the profile MEMBERS are of; LINKS_OF: the profile and role the share links are drawn for
+  let P = null, MEMBERS = [], MEMBERS_OF = null, LINKS_OF = null, PEOPLE_KNOWN = false;   // MEMBERS_OF: the profile MEMBERS are of; LINKS_OF: the profile and role the share links are drawn for
   const sel = $("#profile");
   $("#logout").onclick = logOut;   // util.js: asks first about what isn't saved (#391)
 
@@ -46,6 +46,16 @@ let shrFill = null;   // the profile, else the page's note: after a profile is d
     if (!P) return;
     const w = whoOf(g), [a, b] = SAYS[P.role], name = (ME.profiles.find(x => x.id === P.id) || P).name;   // (renamed here: its name now)
     $("#introHint").replaceChildren(...q ? [`Matching “${q}”, from every group.`] : w ? [el("strong", {text: w[0]}), w[1]] : [el("strong", {text: a}), b(name)]);
+  }
+  /* the group's state in a sentence under its title (#1311): People's, who else has access, once they're drawn; Share
+     links' (share-links.js) and Calendar feed's (calendar-feed.js) */
+  function found(g) {
+    if (!P) return null;
+    if (g.id === "links") return slFound(P.id);
+    if (g.id === "calendar") return calFound(P.id);
+    if (g.id !== "people" || MEMBERS_OF !== P.id || !PEOPLE_KNOWN) return null;
+    const n = MEMBERS.filter(m => m.user_id !== ME.user.id).length;
+    return n ? `Shared with ${n === 1 ? "one other person" : `${n} other people`}.` : "Only you have access to this profile.";
   }
   // the bar's parts: the profile's settings and About this person's (settings.js), the Emergency card (emergency.js), or the
   // visit summary's questions (summary.js, #272)
@@ -72,7 +82,7 @@ let shrFill = null;   // the profile, else the page's note: after a profile is d
       if (g.id === "activity") drawActivity(); if (g.id === "emergency") drawEmergency(P);   // fresh each time it's opened (the card: #1126, emergency.js)
     },
     label: g => { const w = whoOf(g); return g.title + (w ? " · " + w[0] : ""); },
-    intro,
+    intro, found,
     watch: [$("#sections")],   // the profile's sections arrive later (the server's list, settings.js)
     bar: {save: async (parts, msg, had) => {
       const own = parts.filter(isSet);
@@ -138,12 +148,13 @@ let shrFill = null;   // the profile, else the page's note: after a profile is d
     if (P !== p) return;   // another profile was picked meanwhile
     ready = true;
     showAllowed();
-    let got = [];
+    let got = null;
     try { got = await call(`profiles/${p.id}/members`); }
     catch (e) { sayIn($("#peopleMsg"), e.message, true); }
     if (P !== p) return;   // another profile was picked meanwhile
-    MEMBERS = got; MEMBERS_OF = p.id;
+    MEMBERS = got || []; MEMBERS_OF = p.id; PEOPLE_KNOWN = !!got;   // (not loaded: no sentence that says no one has access)
     drawPeople(p);
+    sideFound();
     busyPart($("#people"), false);
     $("#people").dataset.profile = p.id;   // whose people are drawn (the browser check waits for it)
     if (nav.current()?.id === "activity") drawActivity();

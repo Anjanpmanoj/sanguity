@@ -70,6 +70,18 @@ $("#pwForm").onsubmit = async ev => {
   } catch (e) { pwSay(e.message, true); }
 };
 
+/* ---------------------------------------------------------------- the group's state (#1311) */
+/* Sign-in and security's sentence under its title (sidebar.js o.found): whether a second step is asked for (an
+   authenticator app or a passkey, as the server counts one: accounts.has_second_factor), a warning while it isn't,
+   and how many devices are signed in. Each part said once its card has loaded, drawn again as the card is */
+const ACCT_NOW = {app: null, keys: null, devices: null};
+function acctFound() {
+  const {app, keys, devices} = ACCT_NOW, on = app || keys > 0, known = on || app === false && keys === 0;
+  return [known ? on ? "Two-factor sign-in is on." : {warn: "Two-factor sign-in is off."} : "",
+    devices == null ? "" : devices > 1 ? `Signed in on ${devices} devices.` : "Signed in on this device only."];
+}
+const acctNow = what => { Object.assign(ACCT_NOW, what); sideFound(); };
+
 /* ---------------------------------------------------------------- sessions */
 /* how long a sign-in lasts, as the admins set it (#1001: Accounts and sign-in → Sign-in rules, which tells it again on a change), read-only */
 const sessLasts = () => { $("#sessLasts").textContent = signInLasts(ME.session, "You stay signed in on a device until you log out") + " This server's admins set it."; };
@@ -97,6 +109,7 @@ async function loadSessions() {
           sessFocus(at);
         }})))))));
   $("#sessOthers").disabled = list.length < 2;
+  acctNow({devices: list.length});
 }
 /* its button gone with the device signed out (#493): focus on the next device's Sign out, else the one before's, else
    (none left but this one) on the card's heading (util.js) */
@@ -132,6 +145,7 @@ function tfFocus(to) {
 async function loadTwoFactor(focus = false) {
   const st = await call("me/2fa"), body = $("#tfBody");
   say("#tfMsg", "");
+  acctNow({app: st.on, keys: st.passkeys});   // (passkeys: how many; the list's load says it again after a change there)
   if (!st.on) {
     tfHint(`Ask for a code from an authenticator app as well as your password, so a stolen password alone can't open your records.` +
       (st.required ? " This server requires it." : ""));
@@ -192,6 +206,8 @@ async function startTwoFactor(password) {
 function showRecoveryCodes(codes, justTurnedOn) {
   const text = "Sanguity recovery codes for " + ME.user.username + "\nEach works once, in place of a code from your app.\n\n" + codes.join("\n") + "\n";
   say("#tfMsg", "");   // (#502: a wrong code's "doesn't match" stayed under them)
+  // the headline says it's on as the codes show, not once they're saved (#1311); turning it on signs nobody out
+  if (justTurnedOn) acctNow({app: true});
   tfHint((justTurnedOn ? "Two-factor sign-in is on. " : "") +
     "Save these recovery codes somewhere safe, away from your phone. Each one signs you in once if you lose your phone. " +
     "They won't be shown again.", true);
@@ -228,6 +244,7 @@ async function loadPasskeys() {
   let st;
   try { st = await call("me/passkeys?origin=" + encodeURIComponent(location.origin)); }
   catch (e) { $("#pkWhy").hidden = true; $("#pkBody").replaceChildren(); pkUnloaded(e); return; }
+  acctNow({keys: st.passkeys.length});
   say("#pkMsg", "");
   // the server's list, whatever this browser can do; Add where it can make one, else why not
   const usable = passkeysWork() && !st.problem;

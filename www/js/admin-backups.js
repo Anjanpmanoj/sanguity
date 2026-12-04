@@ -24,6 +24,14 @@ function bkMark() {
   const link = document.querySelector("#setNav a[data-group=backups]"), late = !!BK?.late;
   if (link && !!link.querySelector(".bk-late") !== late) late ? link.append(el("span", {class: "tag bk-late", text: "late"})) : link.querySelector(".bk-late").remove();
 }
+/* Backups' sentence under its title (#1311, sidebar.js o.found): how long ago the newest was made, a warning while
+   there's none, or they're late, or the last failed */
+function bkFound() {
+  if (!BK) return null;
+  const ago = BK.newest ? `The last backup was ${bkAgo(Date.now() / 1000 - BK.newest.at)}.` : "";
+  return BK.state === "none" ? {warn: "No backups yet."} : BK.state === "failed" ? [{warn: "The last backup failed."}, ago.replace("last", "newest")]
+    : BK.state === "late" ? {warn: ago} : ago;
+}
 async function loadBackups() {
   try { drawBackups(await call("backups")); }
   catch (e) { $("#bkStatus").replaceChildren(el("p", {class: "msg bad", text: e.message})); }
@@ -55,6 +63,7 @@ function drawBackups(st) {
   notice.replaceChildren(...(st.late ? [el("b", {text: "Backups need attention. "}), st.warning + " ",
     el("a", {href: "#backups", text: "Go to Backups"})] : []));
   bkMark();
+  sideFound();
   drawSchedule(st);
   drawList(st);
   drawReplaced(st);
