@@ -288,8 +288,9 @@ function ckSparkSpan(vs, lo, hi) {
 }
 /* trend: a smoothed series over the same times (the watch's readings, a 14-day average: rolling in health.js), drawn
    in color over the readings, which go faint; the latest's dot sits on the trend's last point. color: the labs' blue
-   unless it's given (#1264: a lab's, the visit summary's and a share link's, not the controls' ink) */
-function ckSpark(pts, {band = true, r = 3, color = "var(--fc-ink,var(--c-lab))", cls = "", trend = null} = {}) {
+   unless it's given (#1264: a lab's, the visit summary's and a share link's, not the controls' ink). flags: each
+   earlier result outside its range marked on the line too, a small ▲/▼/◆ (the Overview's Key labs, #1316) */
+function ckSpark(pts, {band = true, r = 3, color = "var(--fc-ink,var(--c-lab))", cls = "", trend = null, flags = false} = {}) {
   const svg = el("svg:svg", {class: ("spark " + cls).trim(), "aria-hidden": "true"});
   pts = pts.filter(p => Number.isFinite(p[1]));
   if (!pts.length) return svg;
@@ -306,9 +307,11 @@ function ckSpark(pts, {band = true, r = 3, color = "var(--fc-ink,var(--c-lab))",
   if (trend) g.push(el("svg:path", {class: "spark-trend", d: path(trend), fill: "none", stroke: color, "stroke-width": 2}));
   for (const e of g) e.setAttribute("vector-effect", "non-scaling-stroke");
   const at = {x: x(last.ts) + "%", y: y(trend ? trend.at(-1)[1] : last[1]) + "%"};
-  svg.append(el("svg:svg", {viewBox: "0 0 100 100", preserveAspectRatio: "none", width: "100%", height: "100%"}, ...g),
-    last[4] ? el("svg:svg", {...at, overflow: "visible"}, abnMark(0, 0, last[4], r * 1.15, "spark-abn"))   // ▲ or ▼, not only red (#60)
-      : el("svg:circle", {cx: at.x, cy: at.y, r, fill: color}));
+  svg.append(el("svg:svg", {viewBox: "0 0 100 100", preserveAspectRatio: "none", width: "100%", height: "100%"}, ...g));
+  if (flags && line) for (const p of pts.slice(0, -1)) if (p[4])   // at its own size, as the latest's is: never stretched
+    svg.append(el("svg:svg", {x: x(p.ts) + "%", y: y(p[1]) + "%", overflow: "visible"}, abnMark(0, 0, p[4], r * .85, "spark-abn")));
+  svg.append(last[4] ? el("svg:svg", {...at, overflow: "visible"}, abnMark(0, 0, last[4], r * 1.15, "spark-abn"))   // ▲ or ▼, not only red (#60)
+    : el("svg:circle", {cx: at.x, cy: at.y, r, fill: color}));
   return svg;
 }
 

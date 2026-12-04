@@ -997,10 +997,12 @@ svg text.ck-ref{stroke:var(--surface);stroke-width:3px;stroke-linejoin:round;pai
 .ck-foot>svg{width:100%;display:block}
 html:has(#view-labs:not([hidden]) #labsChart:not([hidden]) .ck-foot){scroll-padding-bottom:calc(var(--sg-room,var(--tabbar,0px)) + var(--foot-h,42px) + 8px)}   /* its height, trends.js (#651) */
 .ck-solo{display:block;width:100%;height:0}.ck-solo.drawn{height:auto}   /* a lab's chart on its own, at its box's width, its viewBox's height once drawn (chartkit.js ckSolo, #302) */
-/* a result's place in its own range (chartkit.js ckPosStrip, #1268): the track, the range its middle half, the dot red only out of it */
+/* a result's place in its own range (chartkit.js ckPosStrip, #1268): an 8 px pill of a track, the range its tinted middle
+   half, its ends a tick each (lab-ledger.js labPosStrip), the dot red only out of it, and then its ▲, ▼ or ◆ */
 svg.ck-pos{display:block;width:100%;height:20px;overflow:visible}
 .ck-pos-track{fill:var(--grid)}
-.ck-pos-band{fill:var(--range);stroke:color-mix(in srgb,var(--c-lab) 45%,transparent);stroke-width:1.5}
+.ck-pos-band{fill:var(--range)}
+.ck-pos-edge{fill:color-mix(in srgb,var(--c-lab) 45%,transparent)}
 .ck-pos-dot{fill:var(--c-lab);stroke:var(--surface);stroke-width:2}
 .ck-pos-dot.out{fill:var(--crit)}
 .pt{fill:var(--c-lab);stroke:var(--surface);stroke-width:2}
@@ -3542,31 +3544,42 @@ main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
 @media (forced-colors:active){ .ov-feat-pick .chip[aria-pressed="true"]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight} }
 /* key labs as a ledger: a row each, lab | latest | where in its range | 6 months | change. Still a .tile in .tiles
    (the tests and the tile's own rules find it), laid out as a row */
-.lab-cols,.tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(88px,auto) minmax(64px,1fr) 120px minmax(9em,.8fr);
+.lab-cols,.tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{display:grid;grid-template-columns:minmax(0,1.3fr) 112px minmax(80px,1fr) 128px 64px;
   grid-template-areas:"lbl val pos spark delta" "lbl orig pos spark delta";column-gap:var(--sp-4);row-gap:0;align-items:center}
-.lab-cols{font-size:var(--fs-1);color:var(--muted);padding:0 var(--sp-2) var(--sp-2);margin-top:var(--sp-2)}
+.lab-cols{font-size:var(--fs-2);color:var(--muted);padding:0 var(--sp-2) var(--sp-2);margin-top:var(--sp-3)}
+.card:has(>.tiles.lab-list>.tile-tq)>.lab-cols{padding-right:calc(var(--sp-2) + var(--sp-1) + var(--sp-5))}   /* the ? beside each row's change: the column's name over the change, not over the ? */
 .lab-cols>:nth-child(1){grid-area:lbl}.lab-cols>:nth-child(2){grid-area:val;text-align:right}.lab-cols>:nth-child(3){grid-area:pos}
 .lab-cols>:nth-child(4){grid-area:spark}.lab-cols>:nth-child(5){grid-area:delta;text-align:right}
 .tiles.lab-list{display:block;margin:0 0 var(--sp-3)}
 .tiles.lab-list>:is(.tile,.tile-tq){display:block;grid-row:auto;margin:0;border:0;border-top:1px solid var(--ring);border-radius:0;background:none}
 .tiles.lab-list>.tile-tq{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .tiles.lab-list>.tile-tq>.test-page{margin:0 var(--sp-1) 0 0;align-self:center}
-.tiles.lab-list .tile.lab-row{width:100%;padding:var(--sp-2);border-radius:var(--r-sm)}
+.tiles.lab-list .tile.lab-row{width:100%;padding:var(--sp-3) var(--sp-2);border-radius:0}
 .tiles.lab-list .tile.lab-row:hover{background:var(--hover)}
 .tiles.lab-list .lab-row>.lbl{grid-area:lbl;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--sp-2);font-size:var(--fs-3);color:var(--ink);font-weight:var(--fw-medium);margin:0}
 .tiles.lab-list .lab-row>.lbl .st{margin-left:0}
-.lab-ref{flex-basis:100%;font-size:var(--fs-1);color:var(--muted);font-weight:var(--fw-regular)}
-.tiles.lab-list .lab-row>.val{grid-area:val;justify-content:flex-end;font-size:var(--fs-5);font-weight:var(--fw-semibold);margin:0;white-space:nowrap}
+.lab-ref{flex-basis:100%;font-size:var(--fs-2);color:var(--muted);font-weight:var(--fw-regular)}
+.tiles.lab-list .lab-row>.val{grid-area:val;justify-content:flex-end;font-size:var(--fs-4);font-weight:var(--fw-semibold);letter-spacing:normal;margin:0;white-space:nowrap}
+.tiles.lab-list .lab-row>.val small{font-weight:var(--fw-regular)}
+.lab-row>.val>.asof{flex-basis:100%;text-align:right;font-size:var(--fs-1);font-weight:var(--fw-regular);color:var(--muted);line-height:1.2}   /* "as of Sep 4": a value older than the latest draw, under it */
 .tiles.lab-list .lab-row:has(.st.hi,.st.lo,.st.flag)>.val{color:var(--crit)}
 .tiles.lab-list .lab-row>.orig{grid-area:orig;text-align:right;margin:0}
 .tiles.lab-list .lab-row>svg.ck-pos{grid-area:pos;margin:0}
-.tiles.lab-list .lab-row>.delta{grid-area:delta;text-align:right;font-size:var(--fs-1);color:var(--muted);margin:0;min-height:0}
-.tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){grid-area:spark;width:120px;height:30px;margin:0}
+.tiles.lab-list .lab-row>.delta{grid-area:delta;text-align:right;font-size:var(--fs-1);color:var(--muted);margin:0;min-height:0;font-variant-numeric:tabular-nums}
+.tiles.lab-list .lab-row>.delta>.sgn{font-size:var(--fs-2);white-space:nowrap}   /* the change, "+0.4": the column's figure, its date under it smaller */
+.tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){grid-area:spark;width:128px;height:30px;margin:0}
+.lab-spark .refedge{display:none}   /* a ledger row's trend: its band tinted, with no rules at its edges */
+/* Key labs' heading as every card's title, the latest draw's line under it, the ⓘ beside the title */
+#ovKeyLabs>.ov-h{flex-wrap:wrap;align-items:center;row-gap:2px}
+#ovKeyLabs>.ov-h>h2{font-size:var(--fs-4);font-weight:var(--fw-semibold)}
+#ovKeyLabs>.ov-h>.hint{flex-basis:100%}
 @media (max-width:640px){
   .lab-cols{display:none}
   .ov-cal-key .hint{margin:0;flex-basis:100%}   /* the ranges on a line of their own, at the card's edge */
-  .tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;grid-template-areas:"lbl val" "pos orig" "pos delta" "spark spark";row-gap:var(--sp-1)}
-  .tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){width:100%}
+  .tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;grid-template-areas:"lbl val" "lbl orig" "lbl delta" "pos spark";row-gap:0}   /* name | value, then the range bar | the trend */
+  .tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){width:110px;justify-self:end}
+  .tiles.lab-list .lab-row>svg:not(.icon){margin-top:var(--sp-2)}
+  .tiles.lab-list .tile.lab-row>.delta{min-height:0}
 }
 /* …and the same wherever its card is too narrow for the row, by the card's own width (#1272: beside the rail with text
    at 200%, a change ran 62 px past the page). The row's least width is about 368 px and 9.2em (its fixed columns, and
@@ -3574,8 +3587,14 @@ main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
 .card:has(>.tiles.lab-list){container-type:inline-size}
 @container (width < calc(384px + 9.5em)){
   .lab-cols{display:none}
-  .tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;grid-template-areas:"lbl val" "pos orig" "pos delta" "spark spark";row-gap:var(--sp-1)}
-  .tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){width:100%}
+  .tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;grid-template-areas:"lbl val" "lbl orig" "lbl delta" "pos spark";row-gap:0}   /* name | value, then the range bar | the trend */
+  .tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){width:110px;justify-self:end}
+  .tiles.lab-list .lab-row>svg:not(.icon){margin-top:var(--sp-2)}
+  .tiles.lab-list .tile.lab-row>.delta{min-height:0}
+}
+@media (max-width:640px),(pointer:coarse){   /* each row's ? a 44 px target on a touch screen, over the row's last 12 px so a name keeps its room; the column names over it kept clear */
+  .tiles.lab-list>.tile-tq>.test-page{min-width:44px;min-height:44px;margin:0 0 0 calc(-1 * var(--sp-3))}
+  .card:has(>.tiles.lab-list>.tile-tq)>.lab-cols{padding-right:calc(var(--sp-2) + var(--sp-6))}   /* 8 + 44 − 12 */
 }
 /* up next: a date badge beside each appointment */
 .ov-row.up-row{display:grid;grid-template-columns:52px minmax(0,1fr);gap:2px var(--sp-3);align-items:start}

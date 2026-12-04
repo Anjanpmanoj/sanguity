@@ -7720,8 +7720,9 @@ def main():
                     check(f"{tab} ({width} px, #330, #374, #379): no tile's change line ends in a short fragment, breaks a date, has only the change on its first line or starts a line with its \"·\""
                           + (", and a row's sparklines line up" if tab == "overview" else ""),
                           got["n"] > 0 and not got["bad"] and not got["uneven"], got)
-            # #389: with a lab dated today (a draw later than each key lab's latest value, so each one says "as of"), no
-            # key lab's change line starts a line with "·", ends in a short fragment or breaks a date, at 1400, 375 and 320 px.
+            # #389: with a lab dated today (a draw later than each key lab's latest value, so each one says "as of", under
+            # its value now), no key lab's change line starts a line with "·", ends in a short fragment or breaks a date, at
+            # 1400, 375 and 320 px.
             # The day's draw is the latest lab's event again, today, for the Overview only; put back after
             js("switchTab('overview')")
             js("() => { window._was389 = EV.length; EV.push({...EV.filter(e => e.k === 'lab').at(-1), ts: Date.now()}); renderOverview(); }")
@@ -7730,7 +7731,7 @@ def main():
                 page.set_viewport_size({"width": width, "height": 900 if width > 400 else 800})
                 settle(300)
                 got = js(TILE_LINES_JS)
-                asof389[width] = [js("[...document.querySelectorAll('#view-overview .tile .delta')].filter(e => / as of /.test(e.textContent)).length"), got["bad"], got["uneven"]]
+                asof389[width] = [js("[...document.querySelectorAll('#view-overview .lab-row .asof')].filter(e => /^as of /.test(e.textContent)).length"), got["bad"], got["uneven"]]
             js("() => { EV.length = window._was389; renderOverview(); }")
             check("…and with a lab dated today, each key lab saying “as of”, none starts a line with “·” at 1400, 375 or 320 px (#389)",
                   all(r[0] > 5 and not r[1] and not r[2] for r in asof389.values()), asof389)
@@ -18365,13 +18366,19 @@ def main():
               switchTab(w[3], w[4]); renderAll(); }""", was658)
             check("With a 60-character milestone chosen, at 320, 360 and 412 px, as usual and with text at 200%, on Labs, Body and activity and the "
                   "Timeline (#658): the page no wider than the screen, the period's pill's caret on it, the pill named by the whole period", not bad658, bad658)
-            # …and the Overview's tiles (#623): a key lab's change since the result before, the weight's since the first
-            # milestone, the watch's against the 4 weeks before, as ↑ or ↓ and its size, or "no change"; none ▲ / ▼ or a sign
+            # …and the Overview's tiles (#623): the weight's change since the first milestone, the watch's against the 4
+            # weeks before, as ↑ or ↓ and its size, or "no change"; none ▲ / ▼ or a sign. Key labs' rows say theirs as the
+            # ledger's Change column does, a signed figure ("+0.4", "−15", "±0"), in words for a screen reader (↑ / ↓ or
+            # "no change"); never ▲ / ▼, a result's own flags
             open_tab("overview")
             settle(300)
-            ov623 = js("[...document.querySelectorAll('#view-overview .tile .delta')].map(d => d.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean)")
+            ov623 = js("[...document.querySelectorAll('#view-overview .tile:not(.lab-row) .delta')].map(d => d.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean)")
+            lab623 = js("[...document.querySelectorAll('#view-overview .lab-row .delta')].filter(d => d.querySelector('.sgn')).map(d => [d.querySelector('.sgn').textContent, d.querySelector('.vh').textContent])")
             check("…and the Overview's tiles say a change with ↑ or ↓, or “no change”, never ▲ / ▼, a result's own flags (#623)",
                   any(re.match(r"^(↑ \d|↓ \d|no change)", t) for t in ov623) and not any(re.search(r"[▲▼±]|^[+−-]", t) for t in ov623), ov623)
+            check("…and Key labs' rows a signed figure, said as ↑ or ↓ or “no change” in words, never ▲ / ▼ (#623)",
+                  bool(lab623) and all(re.fullmatch(r"[+−]\d[\d.,]*|±0", g) and re.fullmatch(r"[↑↓] \d[\d.,]*|no change", w)
+                                       and (g == "±0") == (w == "no change") and (g[0] == "+") == (w[:1] == "↑") for g, w in lab623), lab623)
             # ---- #621: a lab chart's header on a phone, at 360 and 412 px, light and dark, every lab of the demo charted:
             # Chart | Table and ✕ together at the end of the name's line (or, a name too long to share it, together under it,
             # the name one line, #615); the unit, counts and a 24 px "?" in one muted line under it; Latest last, one line;

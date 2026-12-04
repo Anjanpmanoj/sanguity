@@ -148,22 +148,25 @@ function labTile(s, since, lastDraw) {
   const st0 = statusOf(last), st = st0 && st0.cls !== "ok" ? st0 : null;
   // its place in its range, value, trend and change, as every ledger row draws them (lab-ledger.js, #1268); the trend
   // over the page's period (ovSpan), up to its latest result
-  const c = labLedgerCells(s, last, prev, {from: ovFrom(last.ts, s.pts[0].ts, lastDraw)});
+  const c = labLedgerCells(s, last, prev, {from: ovFrom(last.ts, s.pts[0].ts, lastDraw), flags: true});
+  // a date said without its year where it's the latest draw's (the header says that year once)
+  const day = t => lastDraw && zdate(t).getFullYear() === zdate(lastDraw).getFullYear() ? fmtD(t).replace(/, \d{4}$/, "") : fmtD(t);
+  // "as of" (a value older than the latest draw) under the value, on a line of its own (#389, #338)
+  if (last.ts < (lastDraw || 0) - 2 * DAY) c.val.append(el("span", {class: "asof"}, ...keepDates(`as of ${day(last.ts)}`)));
   // a nickname's name in the records and "Against a range from settings": the name's and the status's tips, said in
   // the tile's name for screen readers, and the tile's own tip, shown when it has focus (#358)
   const real = nice(n) !== n ? n : null, about = [real, st && st.title].filter(Boolean).join("\n");
+  const own = prev && isoDay(prev.ts) !== since;
   const tile = el("button", {class: "tile lab-row", "data-tip": about || null, onclick: () => goSeries(n)},
     el("span", {class: "lbl"}, el("span", {text: nice(n), "data-tip": real}), real ? el("span", {class: "vh", text: ` (${real})`}) : null,
       st ? el("span", {class: "st " + st.cls, "data-tip": st.title}, st.text) : null,
       st && st.title ? el("span", {class: "vh", text: `, ${st.title.toLowerCase()}`}) : null,
       refWords(last) ? el("span", {class: "lab-ref", "aria-hidden": "true", text: `${refWords(last)} ${s.unit}`}) : null),   // one-sided too ("≤ 5"), and a range from settings said so (#752)
     c.pos, c.val, c.orig,
-    // "as of" (a value older than the latest draw) on a line of its own, with no "·" to start a line (#389, #338); a
-    // date of its own for the change ("since Sep 10, 2026": not the header's) on the next line, in either font, so the
-    // tile is as tall in the fallback as in Inter
-    el("span", {class: "delta"}, ...(!prev ? [] : !c.sure ? [c.chg] : [...keepDates(c.chg
-      + (isoDay(prev.ts) === since ? "" : "\u00a0since")), ...(isoDay(prev.ts) === since ? [] : [" ", el("br"), ...keepDates(fmtD(prev.ts))])]),
-      ...(last.ts < (lastDraw || 0) - 2 * DAY ? [...(!prev ? [] : [" ", el("br")]), ...keepDates(`as of ${fmtD(last.ts)}`)] : [])),
+    // the change as a signed figure ("+0.4", "−15", "±0"), said in words for a screen reader ("↑ 0.4", "no change",
+    // labChgWords); a date of its own ("since Sep 10": not the header's) on the next line
+    el("span", {class: "delta"}, ...(!prev ? [] : !c.sure ? [c.chg] : [el("span", {class: "sgn", "aria-hidden": "true", text: c.signed}),
+      el("span", {class: "vh", text: c.chg}), ...(own ? ["\u00a0since", " ", el("br"), ...keepDates(day(prev.ts))] : [])])),
     c.spark);
   // "What is this test?" (#163, test-pages.js): a link can't be inside the tile's button, so beside it in one card
   const tq = testLink(n, true);
@@ -171,7 +174,9 @@ function labTile(s, since, lastDraw) {
 }
 /* Key labs: the header says the latest draw, the date the changes are from (once), and what's outside its range at its
    latest result: every key lab, however long ago it was last tested ("not repeated since"), and any other lab in the
-   last two weeks of draws. Then the tiles, in the person's order, grouped by panel (labGroups, trends.js: #279) */
+   last two weeks of draws. Then the tiles, in the person's order, grouped by panel (labGroups, trends.js: #279). from:
+   the start of the page's period (a time; -Infinity for All), each row's trend over it, headed "Trend in period"; the
+   last 6 months without one */
 function ovKeyLabs(lastDraw) {
   const keyLabs = keyLabTiles(CFG.overview.keyLabs, SERIES, JSON.stringify(CFG.overview.keyLabs) === JSON.stringify(DEFAULT_SETTINGS.overview.keyLabs));
   // a lab kept in two units is two series of one name (#438): its tile is the one with the latest result (#451)

@@ -9,8 +9,27 @@
 const nResults = n => `${n} result${n === 1 ? "" : "s"}`;
 /* a result with a range to be within: a low, a high, or a flag (a report's own H or L counts as one) */
 const labHasRange = p => p[2] != null || p[3] != null || !!p[4];
-/* a series' sparkline (chartkit.js ckSpark) in its colour: the labs' blue, a watch's or the scale's --measure */
-const labSpark = (s, pts, {band = true} = {}) => ckSpark(pts, {band, color: s.watch ? "var(--measure)" : "var(--c-lab)"});
+/* a series' sparkline (chartkit.js ckSpark) in its colour: the labs' blue, a watch's or the scale's --measure; its line
+   in that colour too, not the chart kit's grey (the ledger's "trend in period", as the Overview's design draws it) */
+const labSpark = (s, pts, {band = true, flags = false} = {}) => {
+  const color = s.watch ? "var(--measure)" : "var(--c-lab)", svg = ckSpark(pts, {band, color, cls: "lab-spark", flags});
+  svg.querySelector("path:not([class])")?.setAttribute("stroke", color);
+  return svg;
+};
+/* a result's place in its range as a ledger row draws it (chartkit.js ckPosStrip): the tinted band's ends marked by a
+   tick each, the dot 12 px in a ring of the card's colour, and a result outside its range its ▲, ▼ or ◆ (abnMark) in
+   that ring, never a red dot alone (#60) */
+function labPosStrip(p, out) {
+  const svg = ckPosStrip(p, {out}), dot = svg.querySelector(".ck-pos-dot");
+  if (!dot) return svg;
+  const tick = x => el("svg:svg", {x, y: 0, overflow: "visible"}, el("svg:rect", {class: "ck-pos-edge", x: -0.75, y: 5, width: 1.5, height: 10}));
+  svg.querySelector(".ck-pos-band").after(tick("25%"), tick("75%"));
+  if (out && p[4]) dot.replaceWith(el("svg:svg", {x: dot.getAttribute("cx"), y: 10, overflow: "visible"}, abnMark(0, 0, p[4], 7, "ck-pos-dot out")));
+  else dot.setAttribute("r", 6);
+  return svg;
+}
+/* a change in labChgWords' words as a signed figure, as the ledger's Change column says it: "+0.4", "−15", "±0" */
+const labChgSigned = w => w === "no change" ? "\u00b10" : w.replace(/^↑ /, "+").replace(/^↓ /, "\u2212");
 
 /* ---- a ledger row's cells for a lab's result `last` in its series s, against the result before it, prev (null for
    none): -> {pos, val, orig, spark, chg, sure}
@@ -19,20 +38,23 @@ const labSpark = (s, pts, {band = true} = {}) => ckSpark(pts, {band, color: s.wa
      converted (#41), else null;
    - spark: the 6 months up to it (chartkit.js ckSpark), or up to upTo (a time) where given, as a visit summary would
      end at its visit; from (a time) where given, from it instead of 6 months before (a share link's page: every
-     result in the link's dates, #1314); its room kept but nothing drawn under two results (#1103: a lone dot in a band says nothing
+     result in the link's dates, #1314); flags: each earlier result out of its range marked on it too (ckSpark); its room kept but nothing drawn under two results (#1103: a lone dot in a band says nothing
      about a trend);
    - chg: the change since prev as ↑ / ↓ or "no change", in the words Latest says it (lab-panel.js labChgWords, #1201),
      never from a value given as "<5" or ">90" (#718: "<5" then 6 was "↑ 1"): "change not worked out", as the lab
-     panel says it (labSure), and sure false; null without prev. Never ▲ / ▼, a result's own flags (#623) */
-function labLedgerCells(s, last, prev, {upTo = null, from = null} = {}) {
+     panel says it (labSure), and sure false; null without prev. Never ▲ / ▼, a result's own flags (#623). signed: the
+     same change as a signed figure ("+0.4", "−15", "±0", labChgSigned), the ledger's Change column's; null where chg
+     isn't a figure */
+function labLedgerCells(s, last, prev, {upTo = null, from = null, flags = false} = {}) {
   const st = statusOf(last), end = upTo ?? last.ts, sure = !prev || labSure(prev) && labSure(last);
   const recent = s.pts.filter(p => p.ts >= (from ?? end - 182 * DAY) && p.ts <= end);
   return {
-    pos: ckPosStrip(last, {out: !!st && st.cls !== "ok"}),
+    pos: labPosStrip(last, !!st && st.cls !== "ok"),
     val: el("span", {class: "val"}, last[5] || fmtNum(last[1]), el("small", {text: s.unit})),
     orig: ucOrig(s, last) ? el("span", {class: "orig", text: "Reported " + ucOrig(s, last)}) : null,
-    spark: labSpark(s, recent.filter(p => Number.isFinite(p[1])).length < 2 ? [] : recent),
+    spark: labSpark(s, recent.filter(p => Number.isFinite(p[1])).length < 2 ? [] : recent, {flags}),
     chg: !prev ? null : sure ? labChgWords(prev, last) : "change not worked\u00a0out", sure,
+    signed: prev && sure ? labChgSigned(labChgWords(prev, last)) : null,
   };
 }
 

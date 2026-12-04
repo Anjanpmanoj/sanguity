@@ -149,8 +149,9 @@ class PageFigures(unittest.TestCase):
         js = {n: open(os.path.join(ROOT, "www", "js", n), encoding="utf-8").read() for n in ("overview.js", "latest.js", "lab-panel.js", "lab-ledger.js")}
         tile = re.search(r"^function labTile\(.*?^}", js["overview.js"], re.S | re.M).group()
         cells = re.search(r"^function labLedgerCells\(.*?^}", js["lab-ledger.js"], re.S | re.M).group()
-        self.assertIn("labLedgerCells(s, last, prev)", tile)
+        self.assertIn("labLedgerCells(s, last, prev", tile)
         self.assertIn("labChgWords(prev, last)", cells)
+        self.assertIn("labChgSigned(labChgWords(prev, last))", cells, "the ledger's signed figure is the same change, signed")
         self.assertNotIn("fmtNum(Math.abs(d)", tile + cells)
         self.assertIn("labChgWords(prev, q)", re.search(r"^function ltChange\(.*?^}", js["latest.js"], re.S | re.M).group())
         self.assertEqual(sum(t.count("toFixed(Math.max(labDec") for t in js.values()), 1, "lab-panel.js labChgAmt only")

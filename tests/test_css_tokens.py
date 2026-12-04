@@ -590,10 +590,10 @@ RANGE = re.compile(r"var\(\s*--range\s*[,)]")
 # way of --hm-in)
 RANGE_RULES = {".refband", ".legend i.refband", ".ck-pos-band", "#hm", ".hm-legend"}
 KIND = re.compile(r"var\(\s*--c-[a-z]+\s*[,)]")
-# the rules that draw a kind in its colour: a lab's line, points and range strip, a procedure's shape on the heatmap, the
-# journal's severity bar and slider and its body map's regions, the Labs chart's key to a value's line; the featured
-# trend's ring (.pt.hollow, #1316)
-KIND_RULES = {".line", ".pt", ".pt.hollow", ".ck-pos-band", ".ck-pos-dot", "#hm .hm-proc", ".jsev-bar span", ".jsev-in input",
+# the rules that draw a kind in its colour: a lab's line, points and range strip (its band, the band's end ticks and its dot), a
+# procedure's shape on the heatmap, the journal's severity bar and slider and its body map's regions, the Labs chart's key to a
+# value's line; the featured trend's ring (.pt.hollow, #1316)
+KIND_RULES = {".line", ".pt", ".pt.hollow", ".ck-pos-band", ".ck-pos-edge", ".ck-pos-dot", "#hm .hm-proc", ".jsev-bar span", ".jsev-in input",
               ".jbody .jreg.on", ".jbmap .jreg.has", ".legend i.lab-key"}
 # the scripts and pages that show the records by kind (#611): the Timeline's kinds (util.js), the chart kit, Labs and its
 # ledger, the journal, cycle tracking, Body and activity's lab results, an import's review of what it found
