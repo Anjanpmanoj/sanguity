@@ -30,6 +30,11 @@
     <h1 class="page-title" id="tabTitle">Overview</h1>
     <p class="page-title" id="tabHead" hidden></p>
     <p class="page-lead" id="tabLead" hidden></p>
+    <!-- the Timeline's view (#277), on its headline's row (#1292), the period's pill beside it on a phone (#696, core.js
+         phoneBar); shown only with the Timeline tab (app.css), and only when there's a journal to switch to (timeline.js) -->
+    <div class="toolbar chart-bar tl-head" hidden>
+      <div class="seg" id="tlView" role="group" aria-label="Show the records as"><button type="button" data-view="timeline" aria-pressed="true">Timeline</button><button type="button" data-view="journal" aria-pressed="false">Journal</button></div>
+    </div>
   </div>
   <div class="filters" role="region" aria-label="Period shown">   <!-- a landmark of its own (#1061), under the page header (#1270) -->
     <!-- on a phone, the period as one pill opening a sheet (#269, core.js) -->
@@ -54,27 +59,28 @@
   <section id="view-health" hidden></section>
   <section id="view-medications" hidden></section>
   <section id="view-timeline" hidden>
-    <!-- the timeline or the journal, as Labs is a chart or a heatmap (#277) -->
-    <div class="toolbar tl-head">
-      <div class="seg" id="tlView" role="group" aria-label="Show the records as"><button type="button" data-view="timeline" aria-pressed="true">Timeline</button><button type="button" data-view="journal" aria-pressed="false">Journal</button></div>
-    </div>
+    <!-- the timeline or the journal, as Labs is a chart or a heatmap (#277); the switch is in the page header (#1292).
+         The tab's headline says what the period holds (timeline.js tlHeadline); its cards' titles are h3s under one h2,
+         unseen, as the Overview's are (#1292) -->
     <div id="tlMain">
+      <h2 class="vh">The records in this period</h2>
       <div class="card">
-        <h2>Timeline</h2>
-        <p class="hint">Click or tap any mark for details. Shaded columns are hospital stays.</p>
+        <h3>Timeline</h3>
+        <p class="hint">Each record on its day, a lane for each kind; shaded columns are hospital stays.</p>
         <svg id="tl" role="img" aria-label="Timeline of medical events"></svg>
       </div>
       <div class="card" id="tlEvents">
-        <div class="list-hd"><h2 id="listTitle">Events</h2><span class="spacer"></span>
+        <div class="list-hd"><h3 id="listTitle">Events</h3><span class="spacer"></span>
           <label class="toggle"><input type="checkbox" id="tlWork"> List workouts</label>
           <div class="seg" id="sortSeg" role="group" aria-label="Sort events"><button type="button" data-sort="desc" aria-pressed="true">Newest first</button><button type="button" data-sort="asc" aria-pressed="false">Oldest first</button></div>
           <button class="iconbtn ftoggle" id="ftoggle" type="button" aria-haspopup="dialog" aria-expanded="false">Filters</button></div>
+        <!-- its one-line hint: the period's draws, results and workouts, or what the list is (timeline.js tlSum, #1292) -->
+        <p class="hint tl-sum" id="tlSum"></p>
         <!-- the kinds and the search, for the chart and the list; on a phone in the Filters sheet (#269, core.js) -->
         <div class="tl-filters"><div class="chips" id="chips" role="group" aria-label="Kinds of records shown"></div>
           <span class="search-box" id="qBox"><svg class="icon" aria-hidden="true" focusable="false"><use href="icons/sprite.svg#i-search"/></svg><input class="search" id="q" type="search" placeholder="Search events…" aria-label="Search events"></span></div>
         <!-- what the filters leave out, with Reset filters; still shown on a phone with the sheet closed (#190, filters.js) -->
         <p class="fsum" id="fsum" hidden></p>
-        <p class="tl-sum" id="tlSum" hidden></p>
         <div class="list" id="list"></div>
       </div>
     </div>

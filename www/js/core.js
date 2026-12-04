@@ -246,8 +246,9 @@ function barOrSheet() {
 }
 PHONE.addEventListener("change", barOrSheet);
 barOrSheet();
-/* ---- Body's and Labs' top on a phone (#615): one row, the period's pill moved from the records bar (hidden then, with
-   nothing left in it) into the charts' header, then Labs' Chart | Heatmap and Show. Show (.show-btn) opens what the
+/* ---- Body's, Labs' and the Timeline's top on a phone (#615, #696): one row, the period's pill moved from the records
+   bar (hidden then, with nothing left in it) into the charts' header (the Timeline's: its Timeline | Journal, in the
+   page header, #1292), then Labs' Chart | Heatmap and Show. Show (.show-btn) opens what the
    charts also show, the legend and the ⓘ under the row, a disclosure; Labs' list of labs is folded under "Choose labs
    (6)", the charts first; Body's source line goes under its sections. Wider, all of them are as they were: the period
    in the records bar, Show's parts in the row (app.css: display: contents), the list beside the charts. The Reset chip
@@ -257,7 +258,8 @@ barOrSheet();
    focus on the pill stays through a redraw */
 function phoneBar() {
   const pick = $(".period-pick"), filters = $(".filters"), v = $(`#view-${state.tab}`);
-  const bar = PHONE.matches && v && !v.hidden && v.querySelector(".chart-bar"), to = bar && !bar.closest("[hidden]") ? bar : filters;
+  const bar = PHONE.matches && v && !v.hidden && (v.querySelector(".chart-bar") || state.tab === "timeline" && $("#tabHd .tl-head")),   // (the Timeline's, in the page header: #696, #1292)
+    to = bar && !bar.closest("[hidden]") ? bar : filters;
   if (pick && pick.parentNode !== to) to.prepend(pick);
   const reset = $("#periodReset"), after = PHONE.matches ? pick : $("#dates"), strip = $("#strip");
   if (reset && after && reset.previousElementSibling !== after) after.after(reset);

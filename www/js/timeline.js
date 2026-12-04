@@ -198,21 +198,58 @@ function renderTimelineTab() {
   const has = !!$("#journalHome");
   if (!has) state.tlView = "timeline";
   const j = state.tlView === "journal";
-  $(".tl-head").hidden = !has;
+  $(".tl-head").hidden = !has;   // (in the page header, beside the headline: #1292)
   for (const b of $("#tlView").children) b.setAttribute("aria-pressed", b.dataset.view === state.tlView);
   $("#tlMain").hidden = j; $("#tlJournal").hidden = !j;
-  if (j) return jHomeDraw?.();   // "Only the dates shown" and the body map follow the period
+  if (j) { tlJournalHead(); return jHomeDraw?.(); }   // "Only the dates shown" and the body map follow the period
   // nothing on any day it draws (#1207: a profile of problems, an upcoming appointment, family history or payments
   // alone): what would be here, as Labs says it (#199), not an empty chart saying "No categories selected" over "No
   // events in this period match these filters"
   const none = !CATS.some(hasLane), main = $("#tlMain");
   $("#tlNothing")?.remove();
   for (const c of main.children) c.hidden = none;
-  if (!none) { renderTimeline(); renderList(); return; }
+  if (!none) { renderTimeline(); renderList(); tlHeadline(); return; }
   const e = emptyState("Visits, lab draws, medications, stays and the rest appear here, each on its day, from the records or typed in.",
     canEdit() ? {href: `sources.html?profile=${PROFILE.id}#manual`, text: "Type records in"} : null);
   e.id = "tlNothing";
   main.append(e);
+}
+/* ---- the tab's headline, in the page header (app.js tabHead, #1292): what the period holds in one sentence, from the
+   records the chart and the list show (the period, the kinds and the search: "14 visits, 9 lab draws and a hospital
+   stay in the last 2 years"), and under it how many of those draws' results are outside their reference range, then
+   the other visits and tests. Counts and the records' own words only, never a judgement of them */
+const TL_SAY = [["visit", "visit"], ["lab", "lab draw"], ["stay", "hospital stay"], ["imaging", "imaging study", "imaging studies"],
+  ["procedure", "procedure"], ["immunization", "immunization"]];
+/* n of a kind in words: "a hospital stay", "an imaging study", "14 visits" */
+const tlSay = (n, one, many = one + "s") => n === 1 ? (/^[aeiou]/.test(one) ? "an " : "a ") + one : tlN(n, one, many);
+/* the period as the end of a sentence: "in the last 2 years", "in 2025", "since the transplant", "on file" */
+function tlWhen() {
+  const p = state.preset, m = msOf(p);
+  return m ? `since ${lcLabel(m.label)}` : p === "all" ? "on file" : isYearKey(p) ? "in " + p : PRESET_TEXT[p] ? "in " + PRESET_TEXT[p]
+    : `from ${fmtD(state.from)} to ${fmtD(state.to)}`;
+}
+function tlHeadline() {
+  const all = EV.filter(visible), by = k => all.filter(e => CAT_OF[e.k]?.k === k).length, f = timelineFilters().n ? ", with these filters" : "";
+  const said = TL_SAY.map(([k, ...w]) => [by(k), w]).filter(([n]) => n), named = said.slice(0, 3).map(([n, w]) => tlSay(n, ...w));
+  const rest = all.filter(e => !isWork(e)).length, work = all.length - rest;
+  const head = named.length ? `${listOf(named)} ${tlWhen()}${f}` : rest ? `${tlN(rest, "record")} ${tlWhen()}${f}`
+    : work ? `${tlN(work, "workout")} ${tlWhen()}${f}` : `Nothing ${tlWhen()}${f}`;
+  // the draws' results, as the hint over the list counts them (tlSum: a search's tests' only), and the kinds not named
+  const labs = all.filter(e => e.k === "lab"), tests = tlTestsHit(), [res, abn, flags] = tlLabValues(labs, tests.length ? new Set(tests) : null);
+  const what = tests.length && new Set(tests.map(s => nice(s.name))).size === 1 ? nice(tests[0].name) + " result" : "result";
+  const its = abn === 1 ? "its" : "their", odd = flags.some(flagSaysNeither) ? ` or flagged on ${its} report` : "";   // (a ◆: flagged, neither way)
+  const out = !res ? null : abn ? `${abn.toLocaleString("en-US")} of ${tlN(res, what)} ${abn === 1 ? "is" : "are"} outside ${its} reference range${odd}.`
+    : `None of the ${tlN(res, what)} ${res === 1 ? "is" : "are"} outside ${res === 1 ? "its" : "their"} reference range.`;
+  const more = said.slice(3).map(([n, w]) => tlSay(n, ...w));
+  tabHead(capFirst(head) + ".", ...present(out, more.length ? `${out ? " " : ""}Also ${listOf(more)}.` : null));   // ("An imaging study …": tlSay's "a" or "an" can start it)
+}
+/* the Journal view's (#1292): its entries in the period, as its body map counts them, and of which kinds */
+function tlJournalHead() {
+  const v = JOURNAL.filter(e => e.ts >= state.from && e.ts <= state.to && visibleJournal(e));
+  if (!JOURNAL.length) return tabHead();   // none written: the tab's name, the card saying what goes there
+  const kinds = J_KINDS.map(([k, t]) => [v.filter(e => e.j.kind === k).length, t.toLowerCase()]).filter(([n]) => n);
+  tabHead(capFirst(`${v.length ? tlSay(v.length, "journal entry", "journal entries") : "No journal entries"} ${tlWhen()}.`),
+    ...present(kinds.length > 1 ? capFirst(listOf(kinds.map(([n, t]) => tlSay(n, t)))) + "." : null));
 }
 $("#tlView").onclick = ev => {
   const b = ev.target.closest("button[data-view]"); if (!b || b.dataset.view === state.tlView) return;
@@ -271,8 +308,8 @@ const tlAbnFlags = e => e.k === "lab" && (tlAbnDay || e.res?.length) ? (e.res ||
 const tlAbn = e => tlAbnFlags(e)?.length ?? e.abn;
 /* its count in words, as its badge and tip say it (#819): "2 out of range", "2 out of range or flagged" where one is a ◆ */
 const tlAbnSaid = e => `${tlAbn(e)} ${flaggedWords(tlAbnFlags(e) || [], "short")}`;
-/* the line over the list: "The last year: 9 lab draws, 31 results, 3 out of range · 97 workouts, not listed". Under a
-   search that names tests, the draws' results are those tests' only ("23 lab draws, 23 PSA results": not the 598 values
+/* the line under the list's title, its hint (#1292): "The last year: 9 lab draws, 31 results, 3 out of range · 97
+   workouts, not listed". Under a search that names tests, the draws' results are those tests' only ("23 lab draws, 23 PSA results": not the 598 values
    of the draws that have a PSA, 8 of them out of range, read as PSA's), and it says which */
 function tlSum(v, listed) {
   const labs = v.filter(e => e.k === "lab"), tests = tlTestsHit(), [res, abn, flags] = tlLabValues(labs, tests.length ? new Set(tests) : null);
@@ -281,9 +318,8 @@ function tlSum(v, listed) {
     : `${tlN(res, "result")} of the ${names.length} tests matching “${timelineFilters().q || state.q}”`;
   if (labs.length) parts.push(`${tlN(labs.length, "lab draw")}, ${what}${abn ? `, ${abn.toLocaleString("en-US")} ${flaggedWords(flags, "short")}` : ""}`);
   if (work) parts.push(tlN(work, "workout") + (listed ? "" : ", not listed"));
-  const p = $("#tlSum");
-  p.hidden = !parts.length;
-  p.textContent = parts.length ? `${when[0].toUpperCase() + when.slice(1)}${timelineFilters().n ? ", with these filters" : ""}: ${parts.join(" · ")}` : "";
+  // the Events card's one-line hint (#1292): with no draws or workouts, what the list is
+  $("#tlSum").textContent = `${when[0].toUpperCase() + when.slice(1)}${timelineFilters().n ? ", with these filters" : ""}: ${parts.length ? parts.join(" · ") : "each record the chart shows, by day"}`;
 }
 let tlOpen = new Set(), tlList = null;   // the days whose workouts are open ("YYYY-MM-DD"); the list as drawn so far
 function renderList() {

@@ -17033,9 +17033,9 @@ def main():
                     phone295[f"{t} {w}"] = {"in": g["in"], "shown": g["shown"], "shares": shares, "fits": phone_fits(page, f"{t} at {w} px")}
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(300)
-            check("…on a phone it's in the charts' header (Labs, Body), the Timeline's in its bar, sharing a row wherever one has room for it, nothing "
-                  "sticking out at 412, 375, 360 and 320 px (#295)",
-                  all(v["shown"] and not v["fits"] and v["in"] == ("filters" if k.startswith("timeline") else "toolbar chart-bar") and v["shares"] for k, v in phone295.items()), phone295)
+            check("…on a phone it's in the charts' header (Labs, Body; the Timeline's: its Timeline | Journal row in the page header, #1292), sharing a "
+                  "row wherever one has room for it, nothing sticking out at 412, 375, 360 and 320 px (#295)",
+                  all(v["shown"] and not v["fits"] and v["in"] == ("toolbar chart-bar tl-head" if k.startswith("timeline") else "toolbar chart-bar") and v["shares"] for k, v in phone295.items()), phone295)
             # ---- #656: on a phone's touch screen (412 px), a finger's scroll that starts on the strip beside its window scrolls
             # the page and leaves the period as it was (the window went there as the finger landed, and stayed when the
             # browser took the scroll); a tap there still brings the window there. On Labs, Body and activity and the Timeline

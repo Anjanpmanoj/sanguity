@@ -671,7 +671,18 @@ svg text{fill:var(--muted);font-size:var(--fs-1)}
    the events by day under month headings, each month skipped by the browser while off screen. A day's date once, its
    number over its weekday; each row its kind's icon, the title with its kind small beside it, and what it's about */
 .tl-filters{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:var(--sp-2) 0 var(--sp-3)}
-.tl-sum{margin:0;color:var(--ink2);font-size:var(--fs-3)}
+#tlEvents>.tl-sum{margin:0}   /* the card's hint (#1292), under its title's row (on a phone, under the row of List workouts and the sort that wraps under the title) */
+/* the Timeline | Journal switch (#1292): in the page header, which every tab shares, so shown only with the Timeline
+   tab; at the headline's right where there's room, under it on a phone, the period's pill beside it there (#696) */
+main:not(:has(>#view-timeline:not([hidden]))) #tabHd>.tl-head{display:none}
+#tabHd>.tl-head{margin:var(--sp-3) 0 0}
+@media (min-width:701px){
+  main:has(>#view-timeline:not([hidden])) #tabHd:has(>.tl-head:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 var(--sp-5);align-items:start}
+  #tabHd>:not(.tl-head){grid-column:1}
+  #tabHd>.tl-head{grid-column:2;grid-row:1 / span 2;margin:var(--sp-1) 0 0}
+}
+/* on the narrowest phones (320 px) the switch's buttons a little narrower, so the pill and it still share one row (#696) */
+@media (max-width:340px){ #tabHd>.tl-head>#tlView>button{padding-inline:var(--sp-2)} }
 .tl-month{content-visibility:auto;contain-intrinsic-size:auto 800px}
 .tl-day{position:relative;padding-left:2.75em;border-bottom:1px solid var(--grid)}
 .tl-day>.dd{position:absolute;left:0;top:var(--sp-2);width:2.5em;text-align:center;line-height:1.2;color:var(--muted);font-size:var(--fs-1)}
@@ -1035,8 +1046,8 @@ details.res > div{padding:0 var(--sp-3) var(--sp-2)}
   header .spacer{display:none}
   main{padding:var(--sp-3) var(--sp-3) var(--sp-7)}
   .filters{padding:var(--sp-2) var(--sp-3);gap:var(--sp-2);position:relative}
-  .ftoggle{display:inline-block;margin-left:auto;order:-1}   /* beside the Events heading (#tlEvents h2, below) */
-  #tlEvents h2{order:-2;flex:1 0 calc(100% - 7em)}   /* Filters beside it, the rest under them */
+  .ftoggle{display:inline-block;margin-left:auto;order:-1}   /* beside the Events heading (#tlEvents h3, below) */
+  #tlEvents h3{order:-2;flex:1 0 calc(100% - 7em)}   /* Filters beside it, the rest under them */
   #tlEvents .spacer{display:none}
   .tl-filters{display:none}   /* the kinds and the search: in the Filters sheet (core.js) */
   .search,.search-box{min-width:0;width:100%}
