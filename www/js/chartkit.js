@@ -611,17 +611,19 @@ function ckStripWindow(g, xa, xb, h, B) {
 /* ---- names over marks (#294, the event track): items [{x, text, cls, rank}] in time order, each mark named in one of
    `rows` rows over it, a leader line from its name down to it. Marks within 6 px share a name: the first by rank, then
    time, with "+N" for how many more; a name with no room takes its marks to its nearest neighbour's, until every name
-   fits. A name stays inside L..R, 6 px off the next in its row, and no leader runs through a name. Laid out twice, from
-   the right (an earlier name over a later one) and by rank first, keeping the one with more names, then with more of
-   the first rank. -> [{items, head, x (its leader's), text, cls, row (0 the lowest), a, b}] */
+   fits. A name stays inside L..R, 6 px off the next in its row, and no leader runs through a name. Laid out four ways,
+   from the right (an earlier name over a later one) and by rank first, each with a name after its leader in any row
+   before it's tried before its leader, or in the lowest row first either side; keeping the one with more names, then
+   with more of the first rank, then in fewer rows (two close milestones side by side, "Diagnosis⎸ ⎸Treatment start",
+   rather than stacked tight). -> [{items, head, x (its leader's), text, cls, row (0 the lowest), a, b}] */
 function ckFlagRows(items, L, R, rows = 3) {
   ckK();
   const start = [], top = Math.min(...items.map(i => i.rank ?? 9));
   for (const it of items) { const g = start.at(-1); if (g && it.x - g[0].x < 6) g.push(it); else start.push([it]); }
-  const score = p => p.length * 1e3 + p.filter(f => (f.head.rank ?? 9) === top).length;
-  return [false, true].map(byRank => ckFlagLay(start, L, R, rows, byRank)).reduce((a, b) => score(b) > score(a) ? b : a);
+  const score = p => p.length * 1e6 + p.filter(f => (f.head.rank ?? 9) === top).length * 1e3 - Math.max(0, ...p.map(f => f.row));
+  return [false, true].flatMap(byRank => [false, true].map(low => ckFlagLay(start, L, R, rows, byRank, low))).reduce((a, b) => score(b) > score(a) ? b : a);
 }
-function ckFlagLay(groups, L, R, rows, byRank) {
+function ckFlagLay(groups, L, R, rows, byRank, low = false) {
   const box = (a, w) => Math.max(L, Math.min(R - w, a));
   for (;;) {
     const placed = [], failed = new Set(), heads = groups.map(g => g.reduce((h, it) => (it.rank ?? 9) < (h.rank ?? 9) ? it : h));
@@ -631,8 +633,12 @@ function ckFlagLay(groups, L, R, rows, byRank) {
       const w = labelW(text, head.cls) + 4;
       let at = null;
       // after its leader in the lowest row with room, else before it (one before it in a lower row would stop any
-      // name to its left going over it)
-      for (const a of new Set([box(x, w), box(x - w, w)])) for (let row = 0; row < rows && !at; row++) {
+      // name to its left going over it); low: the lowest row with room either side, after its leader first
+      const sides = [...new Set([box(x, w), box(x - w, w)])], tries = [];
+      for (let row = 0; row < rows; row++) for (const a of sides) tries.push([a, row]);
+      if (!low) tries.sort((p, q) => sides.indexOf(p[0]) - sides.indexOf(q[0]));   // (a stable sort: by side, then row)
+      for (const [a, row] of tries) {
+        if (at) break;
         const b = a + w;
         if (!placed.some(p => p.row === row ? a < p.b + 6 && b > p.a - 6 : p.row < row ? x >= p.a - 3 && x <= p.b + 3 : p.x >= a - 3 && p.x <= b + 3))
           at = {items: g, head, x, text, cls: head.cls, row, a, b};
@@ -679,10 +685,11 @@ function ckCalendar(days, a, b, {level, tip, label = ""}) {
     if (!W || (W === svg._w && K === svg._k)) return;
     svg._w = W; svg._k = K;
     const start = zdate(a); start.setHours(12, 0, 0, 0); start.setDate(start.getDate() - (start.getDay() + 6) % 7);
-    const weeks = Math.ceil((b - start.getTime()) / (7 * DAY)) + 1, L = 30 * K, top = 16 * K;
+    // its weeks by the cells' own half-day rule (no empty column after a last Sunday); the day names' gutter only where they're drawn
+    const weeks = Math.floor((b + DAY / 2 - start.getTime()) / (7 * DAY)) + 1, top = 16 * K, L = Math.min(16, (W - 30 * K) / weeks) >= 10 * K ? 30 * K : 0;
     const col = Math.min(16, (W - L) / weeks), gap = col > 8 ? 2.5 : 1, cs = Math.max(1, col - gap), row = Math.max(cs + gap, 6), hh = top + 7 * row;
     const g = [], months = [], fills = ["var(--grid)", "var(--seq3)", "var(--seq2)", "var(--seq1)"];
-    ["Mon", "", "Wed", "", "Fri", "", ""].forEach((d, i) => d && row >= 10 * K && g.push(el("svg:text", {x: 0, y: top + i * row + row - gap - 2, text: d})));
+    ["Mon", "", "Wed", "", "Fri", "", ""].forEach((d, i) => d && L && row >= 10 * K && g.push(el("svg:text", {x: 0, y: top + i * row + row - gap - 2, text: d})));
     let lastM = -1;
     for (let wk = 0; wk < weeks; wk++) for (let dd = 0; dd < 7; dd++) {
       const t = start.getTime() + (wk * 7 + dd) * DAY; if (t < a - DAY / 2 || t > b + DAY / 2) continue;
@@ -693,7 +700,8 @@ function ckCalendar(days, a, b, {level, tip, label = ""}) {
       g.push(r);
     }
     const mw = Math.max(0, ...months.map(c => labelW(c.text, ""))) + 8 * K, step = [1, 2, 3, 6, 12].find(s => s * 4.35 * col >= mw) || 12;
-    months.forEach((c, i) => i % step === 0 && c.x + labelW(c.text, "") <= W && g.push(el("svg:text", {x: c.x, y: top - 5 * K, text: c.text})));
+    let prevB = -Infinity;   // a partial first month is a column or two wide: the next name is left out where it would touch it
+    months.forEach((c, i) => { const w = labelW(c.text, ""); if (i % step === 0 && c.x >= prevB + 6 * K && c.x + w <= W) { g.push(el("svg:text", {x: c.x, y: top - 5 * K, text: c.text})); prevB = c.x + w; } });
     svg.setAttribute("viewBox", `0 0 ${W} ${hh}`);
     svg.setAttribute("height", hh);
     svg.replaceChildren(...g);

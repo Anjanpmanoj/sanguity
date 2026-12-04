@@ -699,7 +699,7 @@ svg text{fill:var(--muted);font-size:var(--fs-1)}
 .msflag{stroke:var(--milestone);stroke-width:1.25}
 .msflag-head{fill:var(--milestone)}
 .ev-name[data-ti]{cursor:pointer}
-.ev-more{fill:var(--ink);font-weight:var(--fw-semibold)}
+.ev-more{font-weight:var(--fw-semibold)}   /* in its name's colour (a tspan takes its text's fill): a milestone's or an event's, never ink as a control is */
 .tip .ev-tip>svg,.ev-track td>.icon{vertical-align:-2px;margin-right:var(--sp-1)}   /* a tooltip's mark, a table row's icon */
 /* chart labels are placed by their width (labelW in charts.js, #312): laid out at their own size, not the screen's, so
    the width measured is the width drawn whatever the chart's scale (#253) */
@@ -713,7 +713,7 @@ svg text{fill:var(--muted);font-size:var(--fs-1)}
 .ov-out-say{margin:0 0 var(--sp-1);font-weight:var(--fw-semibold)}
 .ov-out{margin-bottom:var(--sp-4)}
 .lab-panel{font-size:var(--fs-2);font-weight:var(--fw-semibold);color:var(--ink2);margin:0 0 var(--sp-2)}   /* a panel's name over its labs, as everywhere they're grouped (labGroups, #279, #441) */
-.tiles.ov-read{--tile:min(150px,calc(50% - var(--sp-3)))}   /* one row at 1400 px (and as .tiles on a phone, #722) */
+.tiles.ov-read{--tile:min(140px,calc(50% - var(--sp-3)));--tile-fill:auto-fit}   /* five a row where there's room (and as .tiles on a phone, #722); auto-fit, so a wide card leaves no empty track */
 .st{display:inline-flex;align-items:center;gap:3px;font-size:var(--fs-1);font-weight:var(--fw-semibold);white-space:nowrap}
 .st.hi,.st.lo,.st.flag{color:var(--crit)}
 .ov-cols{display:grid;grid-template-columns:1.2fr 1fr;gap:0 var(--sp-5);align-items:start}
@@ -772,12 +772,13 @@ svg text.db-name{fill:var(--ink);font-size:var(--fs-2)}
 @media (max-width:900px){.ov-cols{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:600px){ .ov-h{flex-wrap:wrap} }
 .line{fill:none;stroke:var(--c-lab);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-/* the reference band (#293, chartkit.js ckBand): ink, never a status colour, its edges solid, 3:1 on the card as a
-   boundary is (#671: --field-line, not the grid's faint line); its numbers (.ck-ref) and the unit (.ck-unit) in ink.
+/* the reference band (#293, chartkit.js ckBand): the labs' blue wash (--range, a data colour: never the accent nor a
+   status colour), its edges solid, 3:1 on the card as a boundary is (#671: --field-line, not the grid's faint line); its
+   numbers (.ck-ref) and the unit (.ck-unit) in ink.
    Labs' stack has one time axis (.ck-foot), kept in view, and focus clear of it */
-.refband{fill:var(--ink);fill-opacity:.06}
+.refband{fill:var(--range)}
 .refedge{stroke:var(--field-line)}
-.legend i.refband{background:color-mix(in srgb,var(--ink) 6%,transparent);border-block:1px solid var(--field-line)}
+.legend i.refband{background:var(--range);border-block:1px solid var(--field-line)}
 svg text:is(.ck-ref,.ck-unit){fill:var(--ink2)}
 svg text.ck-ref{stroke:var(--surface);stroke-width:3px;stroke-linejoin:round;paint-order:stroke}
 .charts>.ck-foot{position:sticky;bottom:var(--tabbar,0px);z-index:1;margin:0;padding-block:0 var(--sp-1)}
@@ -794,7 +795,7 @@ svg text.ck-yr{fill:var(--ink2);font-weight:var(--fw-medium)}   /* the time axis
    ring (.ck-ring: Labs', Compare's and a lab's panel's, #1035) among them */
 @media (forced-colors:active){.msmark,.msflag,.evlead,.ck-ring{stroke:CanvasText}.mslabel,.msflag-head,.ev-more{fill:CanvasText}.cross{stroke:Highlight}
   svg text:not([class]),.evlabel,.lane-label,svg text:is(.ck-yr,.ck-unit,.ck-ref){fill:CanvasText}
-  .refedge{stroke:CanvasText}.refband{fill:CanvasText}:root{--stay:color-mix(in srgb,CanvasText 7%,transparent);--surface:Canvas;--fc-ink:CanvasText}svg text.ck-ref{stroke:Canvas}}
+  .refedge{stroke:CanvasText}.refband{fill:CanvasText;fill-opacity:.06}:root{--stay:color-mix(in srgb,CanvasText 7%,transparent);--surface:Canvas;--fc-ink:CanvasText}svg text.ck-ref{stroke:Canvas}}
   /* a chart's own text too (#346, and #657 below); the band's edges (#293), the band and a stay's in a share of the
      system's text (#983: in the app's ink they vanished on its black); the event track (#294). A mark's rim or hollow
      in the surface the system's background (#1013: Labs' dots kept the app's, a light ring on black, as Body's, #975) */
@@ -1835,7 +1836,7 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
 /* the medication timeline (#50, meds.js): spans, dose changes, stops and pharmacy fills */
 svg text.medname{fill:var(--ink2);font-size:var(--fs-1)}
 .medbar.ev:hover,.medbar.ev.sel{stroke:var(--ink);stroke-width:1.5}
-.medchange{stroke:var(--ink);stroke-width:1.5}
+.medchange{stroke:var(--ink2);stroke-width:1.5}   /* data in a secondary ink, as .medstop and .medfill: --ink is the accent's colour (controls) */
 .medstop{stroke:var(--ink2);stroke-width:2;stroke-linecap:round}
 .medsupply{stroke:var(--muted);stroke-width:2;stroke-opacity:.5}
 .medfill{fill:var(--ink2);stroke:var(--surface);stroke-width:.75}
@@ -1870,8 +1871,8 @@ svg text.medname{fill:var(--ink2);font-size:var(--fs-1)}
 .mr-add{align-self:flex-start}
 /* ---- the medication log (#235, medlog.js): marks by shape (● taken, ◆ taken late, ○ skipped), the drawer's list,
    the Overview's today's doses */
-.dosemark{fill:var(--ink);stroke:var(--surface);stroke-width:1}
-.dosemark.skipped{fill:var(--surface);stroke:var(--ink);stroke-width:1.3}
+.dosemark{fill:var(--ink2);stroke:var(--surface);stroke-width:1}   /* data in a secondary ink, not the accent's (controls) */
+.dosemark.skipped{fill:var(--surface);stroke:var(--ink2);stroke-width:1.3}
 .doseicon{flex:none;vertical-align:-1px}
 .doselist{list-style:none;margin:var(--sp-2) 0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
 .dose-item{display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--sp-2);border-bottom:1px solid var(--grid);padding:var(--sp-1) 0}
@@ -2619,8 +2620,9 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
   header.topbar #addMenuBtn{background:var(--side-ink);color:var(--side);font-weight:var(--fw-semibold)}
   header.topbar #addMenuBtn>.menu-caret{color:inherit}
   header.topbar #addMenuBtn:is(:hover,[aria-expanded="true"]){background:color-mix(in srgb,var(--side-ink) 86%,var(--side))}
-  header.topbar #userMenuBtn:is(:hover,[aria-expanded="true"]),header.topbar .profile-btn[aria-expanded="true"]{background:var(--side-hov)}
-  header.topbar .profile-btn:hover{background:color-mix(in srgb,var(--side-ink) 16%,transparent)}
+  header.topbar #userMenuBtn:is(:hover,[aria-expanded="true"]){background:var(--side-hov)}
+  header.topbar .profile-btn:is(:hover,[aria-expanded="true"]){background:color-mix(in srgb,var(--side-ink) 16%,transparent)}   /* open: as bright as hovered, not dimmer */
+  header.topbar .profile-btn:is(:hover,[aria-expanded="true"]) :is(.profile-role,.menu-caret){color:var(--side-ink)}   /* (--side-mut is 4.44:1 on that ground in light) */
   header.topbar #userMenuBtn>.menu-ico{display:inline;color:var(--side-mut)}
   header.topbar .menu-ico{font-size:var(--fs-5)}
   header.topbar .menu-list{left:anchor(left);right:auto;min-width:max(210px,anchor-size(width));position-try-fallbacks:flip-block,--menu-edge}
@@ -2662,10 +2664,15 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
 .ov-side-rec{grid-column:2;grid-row:2}
 .ov-grid .ov-today{grid-template-columns:minmax(0,1fr)}
 .ov-grid .ov-side>.ov-h:first-child{margin-top:0}
-@media (max-width:1180px){
+@media (max-width:1299px){   /* two columns only where the main one has room beside the sidebar: narrower, Key labs' names broke letter by letter */
   .ov-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
   .ov-main,.ov-side-top,.ov-side-rec{grid-column:1;grid-row:auto}
   .ov-grid .ov-today{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+}
+@media (max-width:1899px){   /* docked, the drawer takes up to 600 px more: one column until there's the room 1300 px has undocked */
+  html.sg-docked .ov-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  html.sg-docked :is(.ov-main,.ov-side-top,.ov-side-rec){grid-column:1;grid-row:auto}
+  html.sg-docked .ov-grid .ov-today{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
 }
 /* a card of its own heading (Key labs, Readings, the featured trend): the group's h2 at its top */
 .ov-card>.ov-h:first-child{margin-top:0}
@@ -2676,13 +2683,20 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
 .ov-feat-bar{display:flex;justify-content:flex-end;margin-bottom:var(--sp-2)}
 .ov-feat-bar .seg{overflow-x:auto;scrollbar-width:none}
 .ov-feat-bar .seg>button{white-space:nowrap;padding-inline:var(--sp-3)}
+@media (max-width:700px){   /* on a phone a fixed grid, the same whichever period is pressed (wrapped, it re-flowed with the pressed one's weight) */
+  .ov-feat-bar .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+  .ov-feat-bar .seg>button{white-space:normal;padding-inline:var(--sp-2)}
+  .ov-feat-bar .seg>button:nth-child(4):last-child{grid-column:span 3}   /* no milestone: All alone */
+  .ov-feat-bar .seg>button:nth-child(5){grid-column:span 2}
+}
 #ovFeatured .ck-solo{margin-top:var(--sp-1)}
 .ov-feat-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-3)}
 .ov-feat-foot .hint{margin:0}
-.ov-feat-pick .chip[aria-pressed="true"]{border-color:var(--c-lab);color:var(--c-lab);background:color-mix(in srgb,var(--c-lab) 10%,transparent)}
+.ov-feat-pick .chip[aria-pressed="true"]{border-color:var(--accent);color:var(--ink);background:color-mix(in srgb,var(--accent) 15%,var(--raised))}   /* a control: pressed in ink, as .btn and .seg are, never the labs' blue */
+@media (forced-colors:active){ .ov-feat-pick .chip[aria-pressed="true"]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight} }
 /* key labs as a ledger: a row each, lab | latest | where in its range | 6 months | change. Still a .tile in .tiles
    (the tests and the tile's own rules find it), laid out as a row */
-.lab-cols,.tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(88px,auto) minmax(80px,1fr) 120px minmax(84px,.8fr);
+.lab-cols,.tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(88px,auto) minmax(64px,1fr) 120px minmax(9em,.8fr);
   grid-template-areas:"lbl val pos spark delta" "lbl orig pos spark delta";column-gap:var(--sp-4);row-gap:0;align-items:center}
 .lab-cols{font-size:var(--fs-1);color:var(--muted);padding:0 var(--sp-2) var(--sp-2);margin-top:var(--sp-2)}
 .lab-cols>:nth-child(1){grid-area:lbl}.lab-cols>:nth-child(2){grid-area:val;text-align:right}.lab-cols>:nth-child(3){grid-area:pos}
@@ -2708,14 +2722,15 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
 .lab-pos-dot.out{fill:var(--crit)}
 @media (max-width:640px){
   .lab-cols{display:none}
-  .tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"lbl val" "pos orig" "pos delta" "spark spark";row-gap:var(--sp-1)}
+  .ov-cal-key .hint{margin:0;flex-basis:100%}   /* the ranges on a line of their own, at the card's edge */
+  .tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;grid-template-areas:"lbl val" "pos orig" "pos delta" "spark spark";row-gap:var(--sp-1)}
   .tiles.lab-list .lab-row>svg:not(.icon,.lab-pos){width:100%}
 }
 /* up next: a date badge beside each appointment */
-.ov-row.up-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:2px var(--sp-3);align-items:start}
-.up-row>.up-date{grid-row:span 2;display:grid;justify-items:center;line-height:1.1;padding:var(--sp-1) 0;border-radius:var(--r-md);background:var(--hover)}
+.ov-row.up-row{display:grid;grid-template-columns:52px minmax(0,1fr);gap:2px var(--sp-3);align-items:start}
+.up-row>.up-date{grid-row:1 / span 3;display:grid;justify-items:center;line-height:1.1;padding:var(--sp-1) 0;border-radius:var(--r-md);background:var(--hover)}
 .up-row>.up-date b{font-size:var(--fs-5);font-weight:var(--fw-bold)}.up-row>.up-date small{font-size:var(--fs-1);color:var(--muted);font-weight:var(--fw-medium)}
-.up-row>.n{grid-column:2}.up-row>.r{grid-column:3;margin:0}.up-row>.s{grid-column:2 / -1;flex-basis:auto}
+.up-row>.n{grid-column:2 / -1}.up-row>.r{grid-column:2 / -1;margin:0}.up-row>.s{grid-column:2 / -1;flex-basis:auto}   /* the title the whole width, when it is under it: in the narrow column a date beside it wrapped it word by word */
 /* readings: the watch's steps as a calendar */
 .ov-steps-h{font-size:var(--fs-3);font-weight:var(--fw-semibold);margin:var(--sp-4) 0 var(--sp-2)}
 svg.ck-cal{display:block;width:100%}
