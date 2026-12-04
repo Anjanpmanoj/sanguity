@@ -2973,7 +2973,7 @@ FORMS298_JS = r"""() => {
   // steps: a pale tint under the ink of its average
   const st = svgOf('#h-activity'), bars = st.querySelector('path[fill="var(--measure)"]'), avg = st.querySelector('path[stroke]');
   out.steps = {tint: bars && +bars.getAttribute('fill-opacity'), avg: avg && avg.getAttribute('stroke'), target: st.querySelectorAll('.tgt-edge').length};
-  // sleep: a weekly line with the stages' strip under the plot over 150 days; bars with 2 px gaps under
+  // sleep: stacked bars in the plot, a week's each over 150 days (#1284) and a night's under, with 2 px gaps
   const sl = svgOf('#h-sleep'), G = g(sl), ps = [...sl.querySelectorAll('path[fill^="var(--seq"]')];
   const all = ps.map(p => rects(p.getAttribute('d')));
   const xs = [...new Set(all.flat().map(r => r[0]))].sort((a, b) => a - b), w = all.flat()[0]?.[2];
@@ -2981,7 +2981,7 @@ FORMS298_JS = r"""() => {
   for (let i = 1; i < xs.length; i++) gaps.push(+(xs[i] - xs[i - 1] - w).toFixed(1));
   // a stack's parts: the second's foot 2 px over the first's top
   const deep = new Map(all[0]?.map(r => [r[0], r[1]]) || []), seg = (all[1] || []).filter(r => deep.has(r[0])).map(r => +(deep.get(r[0]) - (r[1] + r[3])).toFixed(1));
-  out.sleep = {long: hRange()[1] - hRange()[0] > 150 * DAY, line: !!sl.querySelector('path[stroke]:not(.refedge)'), strip: ps.length && all.flat().every(r => r[1] > G.B),
+  out.sleep = {long: hRange()[1] - hRange()[0] > 150 * DAY, line: !!sl.querySelector('path[stroke]:not(.refedge)'), inPlot: ps.length === 3 && all.flat().every(r => r[1] + r[3] <= G.B + .5),
     bars: ps.length, minGap: gaps.length ? Math.min(...gaps) : null, minSeg: seg.length ? Math.min(...seg) : null};
   // the tiles' changes: ↑ / ↓ or "no change", never ▲ / ▼ or a sign
   out.tiles = [...document.querySelectorAll('#view-health .tile .delta')].map(d => d.textContent).filter(t => / (this|previous) period/.test(t));
@@ -9099,8 +9099,8 @@ def main():
             # #298: each chart in its form, on All (the demo's 20 months: over 150 days) and on 90 days. Resting heart rate
             # on its own scale, without the day's low–high, which a toggle adds and remembers; body fat and lean mass as
             # dots under a 14-day average, not joined into a sawtooth; steps a pale tint under the ink of its average, with
-            # a target of the person's own as a line (#234); sleep over 150 days a weekly line with the stages as a strip
-            # under the plot, shorter periods stacked bars with 2 px between bars and between a stack's parts; the tiles'
+            # a target of the person's own as a line (#234); sleep stacked bars in the plot, a week's each over 150 days
+            # (#1284) and a night's under, with 2 px between bars and between a stack's parts; the tiles'
             # changes ↑ or ↓, or "no change"; no BMI heading over nothing
             js("""window._was298 = CFG.person; CFG.person = {...(CFG.person || {}), targets: {...targetsOf(), steps: {low: 8000, high: null, by: "", on: ""}}}""")
             forms298 = {}
@@ -9125,9 +9125,9 @@ def main():
                   and on298[0] == 1 and on298[1] >= 100 and on298[2] is True and on298[3] == "hrDay" and off298 == [False, 0]
                   and all(len(f["comp"]) == 2 and all(c["dots"] > 10 and c["on"] < .5 for c in f["comp"]) for f in forms298.values())
                   and all(f["steps"] == {"tint": .3, "avg": "var(--ink)", "target": 1} for f in forms298.values()), [forms298, on298, off298])
-            check("…sleep over 150 days a weekly line with the stages as a strip under the plot, under it bars with 2 px between them and between a stack's parts",
-                  f298a["sleep"]["long"] and f298a["sleep"]["line"] and f298a["sleep"]["strip"]
-                  and not f298b["sleep"]["long"] and not f298b["sleep"]["line"] and f298b["sleep"]["bars"] >= 3 and f298b["sleep"]["minGap"] >= 1.8 and f298b["sleep"]["minSeg"] >= 1.8,
+            check("…sleep as stacked bars, a week's each over 150 days (#1284) and a night's under, with 2 px between bars and between a stack's parts",
+                  f298a["sleep"]["long"] and not f298a["sleep"]["line"] and f298a["sleep"]["inPlot"]
+                  and not f298b["sleep"]["long"] and not f298b["sleep"]["line"] and f298b["sleep"]["inPlot"] and f298b["sleep"]["bars"] >= 3 and f298b["sleep"]["minGap"] >= 1.8 and f298b["sleep"]["minSeg"] >= 1.8,
                   [f298a["sleep"], f298b["sleep"]])
             check("…the tiles say a change with ↑ or ↓, or “no change”, never ▲ / ▼ or a sign; no BMI heading without a BMI",
                   all(f["tiles"] and all(re.match(r"^(↑ \d|↓ \d|no change )", t) for t in f["tiles"]) for f in forms298.values())
@@ -15537,7 +15537,7 @@ def main():
             # ---- #984: …and Body and activity's coloured steps, either theme: the steps' bars (the measure's teal at 30%) were
             # about 1.5:1 on the system's black, sleep's deep stage (--seq1) 2.5:1 on it and the dark theme's 1.8:1 on white.
             # In forced colours, the system dark and light, the app light and dark, in 90 days (a bar a night, a bar a day) and
-            # All (the stages' strip, a bar a week): every steps bar, sleep stage and workout calendar day (a --seq* fill) and
+            # All (a stacked bar a week, #1284): every steps bar, sleep stage and workout calendar day (a --seq* fill) and
             # its legend key, as it shows over the system's background (its alpha, fill-opacity and opacity), 3:1 or more on it
             SEQ984 = r"""() => { const probe = c => { const s = document.createElement('span'); s.style.forcedColorAdjust = 'none'; s.style.color = c; document.body.append(s);
                 const v = getComputedStyle(s).color; s.remove(); return v; };

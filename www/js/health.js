@@ -112,7 +112,7 @@ function hWeeks(n, of, days, unit) {
   return listOf([`${many(w, "week")} of ${of} (${many(days, unit)})`, home && `${many(home, "reading")} at home`, n.length - w - home && `${many(n.length - w - home, "reading")} at visits`]);
 }
 
-/* one chart: x = time [a, b]; layers: bars (stacked), band, line, dots, strip (a stack's shares under the plot, #298);
+/* one chart: x = time [a, b]; layers: bars (stacked), band, line, dots;
    drawn with the kit (chartkit.js): its scales, axes and grid, and its crosshair, at one date on every chart of the tab,
    with the readout pinned above it. The milestones (Settings) are a faint line in each chart, named once, over the
    tab's first (hNamed, #298), as Labs' are on its event track (#294) */
@@ -132,12 +132,12 @@ function hChart(host, a, b, {h = 190, layers, fmtY = ckNum, unit = "", zero = fa
   const a0 = a, b0 = b, say = (a, b, n = nav.filter(p => hIn(p, a, b))) => { const ms = msSay(a, b), f = find && a === a0 && b === b0 ? ` ${find}.` : "";
     return `${label}: ${n.length && count ? count(n, a, b) : `${n.length} ${noun}${n.length === 1 ? "" : "s"}`}${n.length ? ` from ${fmtD(Math.max(a, n[0][0]))} to ${fmtD(Math.min(b, n.at(-1)[0]))}` : " in this period"}.${f} Left and right arrow keys step through them.${ms ? " " + ms : ""}`; };
   const svg = chartSvg(say(a, b), {class: "pz ck"}); host.append(svg);
-  const named = !hNamed && (hNamed = true), SH = layers.some(l => l.type === "strip") ? 18 : 0;   // the strip's room, under the plot
+  const named = !hNamed && (hNamed = true);
   svg._draw = (a, b, live) => {   // also called live while dragging, with the new window: at the width it had, so the
     svg._hover = null;             // charts drawn before it aren't laid out again to measure it (#292)
     if (!svg.isConnected) return;   // re-rendered before this frame came round
     let lo = Infinity, hi = -Infinity;   // the values in the window, then the value axis's ends
-    for (const l of layers) for (const p of l.type === "strip" ? [] : l.data || []) {
+    for (const l of layers) for (const p of l.data || []) {
       if (!hIn(p, a, b, l)) continue;
       const vs = l.type === "bars" ? [l.keys.reduce((s, _, i) => s + (p[i + 1] || 0), 0)] : l.type === "band" || l.type === "pairs" ? [p[1], p[2]] : [p[1]];
       for (const v of vs) if (v != null && isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
@@ -154,13 +154,13 @@ function hChart(host, a, b, {h = 190, layers, fmtY = ckNum, unit = "", zero = fa
     const L = Math.max((w < 480 ? 36 : 44) * ckK(), ...ticks.map(v => labelW(String(fmtY(v)), "") + 10)), R = w - 8, x = ckScale(a, b, L, R);
     const names = [], ms = named ? MILESTONES.map(m => [dayTs(m.date), m.label]).filter(([t]) => t >= a && t <= b) : [];
     const T = ms.length ? ckFlagNames(names, ms.map(([t, n]) => ({x: x(t), text: n, title: `${n} · ${fmtD(t)}`})), L, R, 0) : 8 * ckK();
-    const tk = ckTimeTicks(a, b, x, w), AX = ckAxisH(tk.rows), hh = h - 22 + AX + SH + Math.max(0, T - 22), B = hh - AX - SH;   // (a second row of names taller)
+    const tk = ckTimeTicks(a, b, x, w), AX = ckAxisH(tk.rows), hh = h - 22 + AX + Math.max(0, T - 22), B = hh - AX;   // (a second row of names taller)
     svg.setAttribute("viewBox", `0 0 ${w} ${hh}`); svg.setAttribute("height", hh); svg.style.width = "100%"; svg._geom = {L, R, T, B, w};
     const navIn = nav.filter(p => hIn(p, a, b));   // the keyboard's points (#60)
     chartKeys(svg, say(a, b, navIn), () => navIn.map(p => p[0]), () => "", () => {});   // until it's drawn (below)
     if (!some) {   // nothing in the window: its plot and time axis kept, to drag back and double-click (#382)
       const g = [el("svg:rect", {x: L, y: T, width: R - L, height: B - T, fill: "transparent"}), el("svg:text", {x: (L + R) / 2, y: (T + B) / 2, "text-anchor": "middle", text: "No data in this period"}), ...names];
-      ckAxis(g, tk, L, R, B, B + SH / ckK() + 16); svg.replaceChildren(...g); return;
+      ckAxis(g, tk, L, R, B, B + 16); svg.replaceChildren(...g); return;
     }
     const y = ckScale(lo, hi, B, T), g = [];
     if (hState.stays) for (const s of STAYS) if (s.te >= a && s.ts <= b) g.push(el("svg:rect", {x: x(Math.max(a, s.ts)), y: T, width: Math.max(2, x(Math.min(b, s.te)) - x(Math.max(a, s.ts))), height: B - T, fill: "var(--stay)"}));
@@ -168,7 +168,7 @@ function hChart(host, a, b, {h = 190, layers, fmtY = ckNum, unit = "", zero = fa
     { const at = g.length; msMarks(g, x, a, b, T, B, R, null);   // a faint line at each (#298), their names in its words (say, #312)
       for (const m of g.slice(at)) m.classList.add("faint");
       g.push(...names); }
-    ckAxis(g, tk, L, R, B, B + SH / ckK() + 16);
+    ckAxis(g, tk, L, R, B, B + 16);
     const slot = l => (R - L) / ((b - a) / (l.every || DAY));   // a bar's room: a day's or a week's
     for (const l of layers) {
       const pts = (l.data || []).filter(p => hIn(p, a, b, l)).map(p => p[0] < a || p[0] > b ? [Math.min(b, Math.max(a, p[0])), ...p.slice(1)] : p);   // a week at an end, at that end
@@ -184,12 +184,6 @@ function hChart(host, a, b, {h = 190, layers, fmtY = ckNum, unit = "", zero = fa
         for (const p of ckDecimate(pts, p => x(p[0]), 1, {lo: null, hi: tot})) { let acc = 0; l.keys.forEach((k, i) => { const v = p[i + 1] || 0; if (v <= 0) return;
           d[i] += `M${(x(p[0]) - bw / 2).toFixed(1)},${y(acc + v).toFixed(1)}h${bw.toFixed(1)}v${Math.max(0.5, y(acc) - y(acc + v) - (acc > 0 ? 2 : 0)).toFixed(1)}h${(-bw).toFixed(1)}Z`; acc += v; }); }
         d.forEach((d, i) => d && g.push(el("svg:path", {class: l.opacity ? "tint" : null, d, fill: l.colors[i], "fill-opacity": l.opacity})));   // (a tint: full in forced colours, #984)
-      } else if (l.type === "strip") {   // each point's parts as shares of a thin strip under the plot, B to the axis's labels (#298)
-        const sw = Math.max(1, slot(l) + .5), d = l.colors.map(() => "");   // (touching: one strip)
-        for (const p of pts) { const parts = p.slice(1, l.colors.length + 1), sum = parts.reduce((s, v) => s + (v || 0), 0); if (!(sum > 0)) continue;
-          let acc = 0; parts.forEach((v, i) => { if (!(v > 0)) return; const h = 12 * v / sum;
-            d[i] += `M${(x(p[0]) - sw / 2).toFixed(1)},${(B + 4 + acc).toFixed(1)}h${sw.toFixed(1)}v${h.toFixed(2)}h${(-sw).toFixed(1)}Z`; acc += h; }); }
-        d.forEach((d, i) => d && g.push(el("svg:path", {d, fill: l.colors[i]})));
       } else if (l.type === "band") {
         const ok = ckDecimate(pts.filter(p => p[1] != null && p[2] != null), p => x(p[0]), 1, {lo: p => p[1], hi: p => p[2], ends: true});   // its edges at each pixel (#292)
         if (ok.length > 1) g.push(el("svg:path", {d: "M" + ok.map(p => `${x(p[0])},${y(p[2])}`).join("L") + "L" + ok.slice().reverse().map(p => `${x(p[0])},${y(p[1])}`).join("L") + "Z", fill: l.color, opacity: l.opacity || .16}));
@@ -543,18 +537,17 @@ function renderHealth() {
   // Sleep
   if (H.sleep.length) {
     const sl = el("div", {class: "card", id: "h-sleep"}, head("Sleep by stage", "#h-sleep"), hFind(F.sleep),
-      el("p", {class: "hint", text: long ? "Weekly averages: the line is the hours asleep a night, the strip under it each stage's share of them." : "Each bar is one night, split by stage. Nights without stage data show total sleep."}));
+      el("p", {class: "hint", text: long ? "Each bar is one week: a night's average, split by stage. Nights without stage data show as total sleep." : "Each bar is one night, split by stage. Nights without stage data show as total sleep."}));
     S.sleep.append(sl);
     const nights = H.sleep.map(p => { const st = p[2] + p[3] + p[4]; return [p[0], p[2], p[3], p[4], st > 0 ? 0 : p[1]]; });
     const sBars = long ? weekly(nights) : nights;
     const mins = v => v ? String(Math.round(v * 60)) : "";
     if (state.tables.has("#h-sleep")) sl.append(...hTable("#h-sleep", [long ? "Week" : "Night", long ? "Asleep (h, average a night)" : "Asleep (h)", "Deep (min)", "REM (min)", "Light (min)"],
       byDay(sBars).map(({t, v: [p]}) => [long ? weekOf(t) : fmtD(t), (p[1] + p[2] + p[3] + p[4]).toFixed(1), mins(p[1]), mins(p[2]), mins(p[3])])));
-    else sl.append(legend(long ? [[C.w, "Asleep, a night", "line"], [C.deep, "Deep"], [C.rem, "REM"], [C.light, "Light"]] : [[C.deep, "Deep"], [C.rem, "REM"], [C.light, "Light"], ["var(--muted)", "Asleep, no stages"]]));
-    if (!state.tables.has("#h-sleep")) hChart(sl, a, b, {h: 200, zero: true, fmtY: v => ckNum(v) + "h", label: long ? "Sleep, weekly averages" : "Sleep", noun: long ? "week" : "night", nav: sBars, find: F.sleep, layers: long ? [
-      {type: "line", data: sBars.map(p => [p[0], p[1] + p[2] + p[3] + p[4]]), color: C.w, width: 2, gap: 21, every: 7 * DAY},
-      {type: "strip", data: sBars, colors: [C.deep, C.rem, C.light], every: 7 * DAY}]
-      : [{type: "bars", data: sBars, keys: ["deep", "rem", "light", "other"], colors: [C.deep, C.rem, C.light, "var(--muted)"]}],
+    else sl.append(legend([[C.deep, "Deep"], [C.rem, "REM"], [C.light, "Light"],   // the key of nights without stages only with one in the period, not a dragged window (#1284)
+      sBars.some(p => p[4] > 0 && hIn(p, a, b)) && ["var(--muted)", "Asleep, no stages"]].filter(Boolean)));
+    if (!state.tables.has("#h-sleep")) hChart(sl, a, b, {h: 200, zero: true, fmtY: v => ckNum(v) + "h", label: long ? "Sleep, weekly averages" : "Sleep", noun: long ? "week" : "night", nav: sBars, find: F.sleep, layers: [   // over 150 days the same stacks, a week's each (#1284: a line with the stages a strip under it hid them)
+      {type: "bars", data: sBars, keys: ["deep", "rem", "light", "other"], colors: [C.deep, C.rem, C.light, "var(--muted)"], every: long ? 7 * DAY : DAY}],
       tip: t => { const p = nearest(sBars, t, long ? 4 : .6); if (!p) return null; const tot = p[1] + p[2] + p[3] + p[4];
         return {t: p[0], rows: [el("div", {class: "v", text: `${tot.toFixed(1)} h${long ? " avg / night" : ""}`}), el("div", {class: "s", text: long ? "Week of " + fmtD(p[0] - 3 * DAY) : fmtD(p[0])}),
           p[1] ? tipRow(C.deep, `Deep ${Math.round(p[1] * 60)} min`) : null, p[2] ? tipRow(C.rem, `REM ${Math.round(p[2] * 60)} min`) : null, p[3] ? tipRow(C.light, `Light ${Math.round(p[3] * 60)} min`) : null]}; }});
