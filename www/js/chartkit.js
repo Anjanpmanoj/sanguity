@@ -65,7 +65,13 @@ function labelW(text, cls) {
   }
   return labelSizes.get(key);
 }
-document.fonts.addEventListener("loadingdone", () => labelSizes.clear());
+/* whether a font's loading (a loadingdone, e) brought a face the page hadn't had: Chromium makes the page's faces anew as
+   a media query's answer changes (a window resized past 340 or 360 px, a phone turned) and loads them again from its
+   cache, each as wide as before, and every label was measured and every readout fitted again for it (#1316: at 320 px,
+   each readout twice after a resize). So each face counts once, by what it is */
+const ckFaces = new Set();
+const ckFontsNew = e => e.ckNew ??= e.fontfaces.reduce((n, f) => { const k = [f.family, f.style, f.weight, f.stretch, f.unicodeRange].join("\t"); return ckFaces.has(k) ? n : (ckFaces.add(k), true); }, false);
+document.fonts.addEventListener("loadingdone", e => { if (ckFontsNew(e)) labelSizes.clear(); });
 /* text cut with "…" to the room there is, in a label of class cls (a lane's or a medication's name, #633) */
 function ckFit(t, cls, room) { if (labelW(t, cls) <= room) return t; for (let n = t.length - 1; n > 1; n--) { const s = t.slice(0, n).trimEnd() + "…"; if (labelW(s, cls) <= room) return s; } return "…"; }
 /* text broken at its spaces into lines no wider than room, in a label of class cls, each word whole (a word wider
@@ -557,7 +563,7 @@ const ckRooms = new ResizeObserver(es => {
   if (ckLater.size && !ckLaterRaf) ckLaterRaf = requestAnimationFrame(() => { const bs = [...ckLater]; ckLater.clear(); ckLaterRaf = 0; ckReadFit(bs); });
 });
 addEventListener("resize", ckReadAll);
-document.fonts.addEventListener("loadingdone", () => { ckFonts++; ckReadAll(); });
+document.fonts.addEventListener("loadingdone", e => { if (ckFontsNew(e)) ckFonts++, ckReadAll(); });   // (a face new to the page, ckFontsNew)
 function ckRead(box, says) {
   const cs = getComputedStyle(box), tab = cs.fontVariantNumeric.includes("tabular"), font = ` ${cs.fontSize} ${cs.fontFamily}`, seen = new Map(), kinds = new Map();
   const kind = p => { if (p.nodeType !== 1) return 0; const k = p.tagName + p.style.cssText; if (!kinds.has(k)) kinds.set(k, [kinds.size + 1, p]); return kinds.get(k)[0]; };
