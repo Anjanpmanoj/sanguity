@@ -8896,13 +8896,14 @@ def main():
             check("…and a phone turned, 412×900 to 900×412 and back, keeps what has focus in sight, wholly where it fits: a Timeline row far down the list, "
                   "a chart on Labs, a button on the Overview (#738: left out of sight, a row about 10,000 px away)", not turn738, turn738)
             # #300: the heatmap on the kit. Each row's count of results outside their range, at its end, is its ▲s and ▼s
-            # and the table's; a panel with one row is in Other; the hint says the columns are draw days, not even time
+            # and the table's; a panel with one row is in Other; the ⓘ says the columns are draw days, not even time (#1316:
+            # those words moved from the hint to its ⓘ with #1298, the hint under the heading its finding's sentence)
             hm300 = js("""(() => { const t = document.querySelector('#hmTable table'), rows = [...t.querySelectorAll('tbody tr:not(.grp)')];
                 const table = rows.map(r => [+r.children[1].textContent, r.querySelectorAll('.abn .vh:not(.hm-ref)').length]);
                 const groups = [...t.querySelectorAll('tbody')].map(b => [b.querySelector('th[scope=rowgroup]').textContent, b.querySelectorAll('th[scope=row]').length]);
                 state.tables.delete('#hm'); renderHeatmap();
                 const svg = document.getElementById('hm'), ends = [...svg.querySelectorAll('text')].filter(x => +x.getAttribute('x') === svg._geom.w - 4).map(x => x.firstChild.textContent);
-                return {table, groups, ends, hint: document.querySelector('#labsHeatmap > .hint').textContent}; })()""")
+                return {table, groups, ends, hint: document.querySelector('#labsHeatmap .about-words').textContent}; })()""")
             check("heatmap (#300): each row's count of results outside their range, under “Outside” at its end, is its ▲s and ▼s, and the table's",
                   hm300["ends"][0] == "Outside" and hm300["ends"][1:] == [str(a) for a, _ in hm300["table"]] and all(a == b for a, b in hm300["table"])
                   and sum(a for a, _ in hm300["table"]) == cells[0], hm300)
@@ -15825,7 +15826,11 @@ def main():
             settle()
             js("scrollTo(0, window._was312[1])")   # where it was before the click scrolled the chart into view
             settle(200)
-            # hovering a point shows where it came from (#100)
+            # hovering a point shows where it came from (#100), the chart brought into view first (#1316: under Labs'
+            # headline, #1298, the first chart starts at the window's foot, its middle under the axis kept there), and
+            # the page put back after
+            js("document.querySelector('#charts .chart svg:not(.icon)').scrollIntoView({block: 'center'})")
+            settle(200)
             box = page.locator("#charts .chart svg:not(.icon)").first.bounding_box()
             tipped = ""
             for f in (0.5, 0.6, 0.4, 0.7, 0.3, 0.8, 0.2, 0.9):
@@ -15836,6 +15841,7 @@ def main():
                     break
             check("hovering a Trends point shows its source and import date", "From Setup build, imported" in tipped, tipped[:200])
             page.mouse.move(0, 0)
+            js("scrollTo(0, window._was312[1])")
 
         except Skip:   # #1029: a part this run leaves out
             pass
@@ -18302,7 +18308,10 @@ def main():
             # switch, no row of them with one control alone pushed right; the first chart within the first screen (its
             # card's top with larger text); Body's sections one row, the source line under them; Labs' list folded under
             # Choose labs, the charts first; no card's title wrapping beside its Chart | Table; a chart as wide as its card
-            # less its 8 px padding; tiles' changes without ▲ / ▼. Show opens and closes its box, which fits (with text at 200% too, #647), and keeps focus
+            # less its 8 px padding; tiles' changes without ▲ / ▼. Show opens and closes its box, which fits (with text at 200% too, #647), and keeps focus.
+            # #1316: Body's first chart is its strip of tiles' first sparkline (#1282: the strip over its charts), its tile's
+            # top with larger text; and with larger text the tab's headline (#1281, #1298), the page's first words by design,
+            # a screen of its own at 200%, is left out of the first screen's room
             TOP615 = r"""(big) => { const r = e => e.getBoundingClientRect(), v = document.querySelector('main > section:not([hidden])');
               const tabs = document.querySelector('.tabs'), bottom = tabs && r(tabs).top > innerHeight / 2 ? r(tabs).top : innerHeight;
               const bar = v.querySelector('.chart-bar'), ctl = [...bar.querySelectorAll(':scope > :is(.period-pick, .seg, .show-btn)')].filter(e => e.checkVisibility());
@@ -18316,7 +18325,9 @@ def main():
               const narrow = [...v.querySelectorAll('svg.ck, .chart svg:not(.icon)')].filter(s => s.checkVisibility() && r(s).height > 40 && s.closest('.card'))
                 .filter(s => r(s).width < r(s.closest('.card')).width - pad - 1).length;
               const h = v.id === 'view-health', secs = v.querySelector('.h-secbar');
-              return {top: Math.round(r(big ? card : svg).top) < bottom, pill: bar.contains(document.getElementById('periodPill')) && !document.querySelector('.filters').checkVisibility(), alone, squeezed, narrow,
+              const spark = v.querySelector('.h-tiles > .tile svg.spark'), first = spark?.checkVisibility() ? (big ? spark.closest('.tile') : spark) : big ? card : svg;
+              const head = document.getElementById('tabHead'), lift = big && head.checkVisibility() ? r(head).height : 0;
+              return {top: Math.round(r(first).top - lift) < bottom, pill: bar.contains(document.getElementById('periodPill')) && !document.querySelector('.filters').checkVisibility(), alone, squeezed, narrow,
                 secs: !h || new Set([...secs.children].map(c => Math.round(r(c).top))).size === 1,
                 pick: h || document.getElementById('labsPick').checkVisibility() && !document.getElementById('series').checkVisibility() && r(document.getElementById('labsPick')).bottom <= r(card).top,
                 arrows: [...v.querySelectorAll('.tile .delta')].filter(d => /[▲▼]/.test(d.textContent)).length,
@@ -18402,7 +18413,8 @@ def main():
             # ---- #621: a lab chart's header on a phone, at 360 and 412 px, light and dark, every lab of the demo charted:
             # Chart | Table and ✕ together at the end of the name's line (or, a name too long to share it, together under it,
             # the name one line, #615); the unit, counts and a 24 px "?" in one muted line under it; Latest last, one line;
-            # nothing overlapping, nothing outside its card (#1299: Latest under the finding). A lab not renamed, with a short name, is three lines in all
+            # nothing overlapping, nothing outside its card (#1299: Latest under the finding). A lab not renamed, with a short name, is three lines in all.
+            # #1316: "together" by their middles, the switch in the approved design's padded frame 6 px taller than the ✕
             HD621 = r"""() => { const r = e => e.getBoundingClientRect(), fs = e => parseFloat(getComputedStyle(e).fontSize), out = {};
               for (const h of document.querySelectorAll('#charts .chart > .hd')) {
                 const q = s => h.querySelector(s), name = q('.name'), seg = q(':scope > .view-seg'), x = q(':scope > [aria-label^=Remove]'), sub = q(':scope > .hd-sub'), tp = q('.test-page'), read = q('.read'), u = q('.unit');
@@ -18413,7 +18425,7 @@ def main():
                   if (e !== f && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) over.push(e.className + ' / ' + f.className); }
                 for (const [, b] of [...boxes].sort((a, c) => a[1].top - c[1].top)) { const l = rows[rows.length - 1]; if (l && b.top < l.bottom - 2) l.bottom = Math.max(l.bottom, b.bottom); else rows.push({bottom: b.bottom}); }
                 out[h.parentElement.dataset.lab] = {lines: rows.length, over, nice: nice(h.parentElement.dataset.lab) === h.parentElement.dataset.lab,
-                  together: Math.abs(r(seg).top - r(x).top) < 2 && r(x).left >= r(seg).right - 1,
+                  together: Math.abs(r(seg).top + r(seg).bottom - r(x).top - r(x).bottom) < 4 && r(x).left >= r(seg).right - 1,
                   onName: r(seg).top < r(name).bottom && r(seg).bottom > r(name).top, nameOne: r(name).height < 2.4 * fs(name),
                   under: r(seg).top >= r(name).bottom - 1 || r(seg).top < r(name).bottom && r(seg).bottom > r(name).top,
                   sub: getComputedStyle(sub).display !== 'contents' && r(sub).top >= Math.max(r(name).bottom, r(seg).bottom) - 1 && (!tp || tp.querySelector('.i-circle-question-mark').checkVisibility() && r(tp).width <= 30 && r(tp).top >= r(sub).top - 6 && r(tp).bottom <= r(sub).bottom + 6),
@@ -19284,13 +19296,15 @@ def main():
             open_tab("labs")
             settle(300)
             labs441 = js("""(() => { const out = {heads: [...document.querySelectorAll('#labsChart :is(h1, h2, h3, h4, h5, h6)')].map(h => h.tagName + ' ' + (h.matches('.vh') ? h.textContent : h.innerText)),
-                list: [...document.querySelectorAll('#seriesRows .srow input:checked')].map(i => i.dataset.lab), charts: [], track: !!document.getElementById('evTrack')};
+                list: [...document.querySelectorAll('#seriesRows .srow input:checked')].map(i => i.dataset.lab), charts: [], nice: {}, track: !!document.getElementById('evTrack')};
               let g = null;
-              for (const x of document.getElementById('charts').children) if (x.matches('h3')) g = x.innerText; else if (x.dataset.lab) out.charts.push([x.dataset.lab, g]);
+              for (const x of document.getElementById('charts').children) if (x.matches('h3')) g = x.innerText; else if (x.dataset.lab) { out.charts.push([x.dataset.lab, g]); out.nice[x.dataset.lab] = nice(x.dataset.lab); }
               return out; })()""")
             chart_panels = list(dict.fromkeys(g for _, g in labs441["charts"]))
+            # (#1316: each chart's name an h4 under its panel's h3, as #1299 titles a chart card inside itself)
+            chart_heads = [h for i, (n, g) in enumerate(labs441["charts"]) for h in ((["H3 " + g] if not i or labs441["charts"][i - 1][1] != g else []) + ["H4 " + labs441["nice"][n]])]
             check("…Labs' chart view has headings: the list's h2, its panels as h3s in the same words, then the charts' h2, the event track's (#294) and their panels'",
-                  labs441["heads"] == ["H2 Lab list", *("H3 " + g for g in dict.fromkeys(g for _, g, _ in list279)), "H2 Charts", *(["H3 Events"] if labs441["track"] else []), *("H3 " + g for g in chart_panels)]
+                  labs441["heads"] == ["H2 Lab list", *("H3 " + g for g in dict.fromkeys(g for _, g, _ in list279)), "H2 Charts", *(["H3 Events"] if labs441["track"] else []), *chart_heads]
                   and labs441["track"]
                   and set(want441) <= {g for _, g, _ in list279} and len(chart_panels) > 1 and set(chart_panels) <= set(want441), labs441["heads"])
             check("…its charts follow the list's order, each under its panel's name",
@@ -19309,9 +19323,11 @@ def main():
             for w in (1400, 375):
                 page.set_viewport_size({"width": w, "height": 900})
                 settle(400)
-                hm441 = js("""(() => { const svg = document.getElementById('hm'), L = svg._geom.L;
+                # (#1316: a lab's name kept to the names' column; a panel's, on its own line with no cells, over the grid
+                # since #1300, kept short of the grid's right edge)
+                hm441 = js("""(() => { const svg = document.getElementById('hm'), {L, R} = svg._geom;
                   return {names: [...svg.querySelectorAll('text.grp')].map(t => [t.firstChild.textContent, t.querySelector('title')?.textContent || null]),
-                    over: [...svg.querySelectorAll('text.grp, text.row')].map(t => { const b = t.getBBox(); return [t.firstChild.textContent, Math.round(b.x), Math.round(b.x + b.width), L]; })
+                    over: [...svg.querySelectorAll('text.grp, text.row')].map(t => { const b = t.getBBox(); return [t.firstChild.textContent, Math.round(b.x), Math.round(b.x + b.width), t.matches('.grp') ? R : L]; })
                       .filter(([, a, b, L]) => a < 0 || b > L)}; })()""")
                 whole = [t or n for n, t in hm441["names"]]
                 check(f"…the heatmap's panels named the same at {w} px, none of its names running into the grid: one too long cut short, whole in its tip",

@@ -202,9 +202,10 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
   // the heatmap's end scrolls into view; its ticks at the columns (hmTicks). A line at each tick goes under the cells
   // (#479): over them they took the taps, and on a phone's narrow columns they covered a draw's out-of-range colour
   const tk = hmTicks(cols.map(c => c[1]), colX, cw, W), AH = ckAxisH(tk.rows), ax = [];
-  // (#1071: one under the counts' heading starts below it, not across its words)
+  // (#1071: one under the counts' heading starts below it, not across its words.) Beside the rows only: broken at each
+  // panel's name's line, which has no cells, so none runs across a name now that it reaches over the grid (#1300, #1316)
   const hx = W - 6 - Math.max(...heads.map(h => labelW(h, "")));
-  const lines = tk.ticks.map(t => el("svg:line", {x1: t.lx, x2: t.lx, y1: t.lx > hx ? top + GH : top - 2, y2: H, stroke: "var(--grid)", "pointer-events": "none"}));
+  const lines = tk.ticks.flatMap(t => groups.map(([, py], i) => el("svg:line", {x1: t.lx, x2: t.lx, y1: py + GH, y2: i + 1 < groups.length ? groups[i + 1][1] : H, stroke: "var(--grid)", "pointer-events": "none"})));
   ckAxis(ax, tk, LW, R, .5, 15);
   ax.push(hmSide("Draw date", LW, .5 + 14.5 * k));
   // the strip as wide as its year or month where the grid is narrower (one draw day, #485), not cut there
