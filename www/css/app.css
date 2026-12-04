@@ -786,7 +786,8 @@ main:not(:has(>#view-timeline:not([hidden]))) #tabHd>.tl-head{display:none}
   .chart .hd>.btn:not(.rename-btn){flex:none;width:var(--sp-7);margin-left:calc(-1 * (var(--sp-7) + var(--sp-1)))}
   .chart .hd>:is(.hd-sub,.rdiff,.read,.rec-line){flex:1 0 100%}
   .chart .hd>:is(.hd-sub,.rdiff){margin-top:var(--sp-1)}
-  .chart .hd .test-page{margin:-5px 0 -5px var(--sp-1);min-width:24px;vertical-align:middle}
+  .chart .hd>.hd-sub{align-items:center}   /* its line as tall as the ?'s 24 px, the ? in it: let out over the name's line, the name's link covered part of it (#1316) */
+  .chart .hd .test-page{margin:0 0 0 var(--sp-1);min-width:24px;vertical-align:middle}
   .chart .hd .test-page>*{display:none}
   .chart .hd .test-page>.i-circle-question-mark{display:block;font-size:var(--fs-5)}
   .chart .hd .unit>.rec{display:none}

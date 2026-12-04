@@ -16687,17 +16687,29 @@ def main():
             # ---- Body and activity: drag changes the records bar's period (#171)
             tab_click(page, "#tab-health")
             settle()
+            # the first chart scrolled to the window's middle, as a person would bring it in to drag it: Body's headline and
+            # its cards' findings (#1281) put its middle at the 900 px window's foot or under it, where a press drags
+            # nothing; the press checked to be on its plot; and in the last year, with the phone's records before it to pan
+            # back to (#382: a window already past the records' start springs back) (#1316)
+            js("applyPreset('1y')")
+            settle(300)
+            js("() => { const r = document.querySelector('#view-health svg.pz').getBoundingClientRect(); scrollBy(0, r.top + r.height / 2 - innerHeight / 2); }")
+            settle(300)
             hbox = page.locator("#view-health svg.pz").first.bounding_box()
             hbefore = js("hRange()")
-            page.mouse.move(hbox["x"] + hbox["width"] * 0.4, hbox["y"] + hbox["height"] * 0.5)
+            hx, hy = hbox["x"] + hbox["width"] * 0.4, hbox["y"] + hbox["height"] * 0.5
+            hon = js("([x, y]) => document.elementFromPoint(x, y)?.closest('svg.pz') === document.querySelector('#view-health svg.pz')", [hx, hy])
+            page.mouse.move(hx, hy)
             page.mouse.down()
-            page.mouse.move(hbox["x"] + hbox["width"] * 0.7, hbox["y"] + hbox["height"] * 0.5, steps=8)
+            page.mouse.move(hbox["x"] + hbox["width"] * 0.7, hy, steps=8)
             page.mouse.up()
             settle()
-            check("Body and activity drag pans", js("hRange()[0]") < hbefore[0] and js("state.preset") == "custom")
+            check("Body and activity drag pans", hon and js("hRange()[0]") < hbefore[0] and js("state.preset") == "custom",
+                  [hon, hbefore, js("hRange()"), js("state.preset")])
             check("…its own range: the date boxes show it, and More… says Custom dates (#191)",
                   js("[!document.getElementById('dates').hidden, document.getElementById('from').value === isoDay(state.from), document.getElementById('periodMoreBtn').textContent]")
                   == [True, True, "Custom dates"], js("[document.getElementById('dates').hidden, document.getElementById('periodMoreBtn').textContent]"))
+            js("scrollTo(0, 0)")   # (back to the page's top, as the checks after it had it)
 
             # ---- one period for every tab with time (#171): picked on one tab, the same dates on the others (Labs in
             # both its views, #172); a calendar year, a milestone or dates typed in; kept on a reload; Costs by month or
@@ -17043,15 +17055,17 @@ def main():
             page.mouse.up()
             settle(300)
             edge = js(STRIP)
-            page.mouse.click(g["left"] + 20, g["y"])   # beside the window, near the strip's start
+            # pressed where the strip is now: custom dates show the date boxes, on a row of their own in the records bar
+            # beside the sidebar (#1271), the strip under it lower by as much (#1316)
+            page.mouse.click(edge["left"] + 20, edge["y"])   # beside the window, near the strip's start
             settle(300)
             beside = js(STRIP)
             ms = js("(() => { const m = MILESTONES.find(m => { const t = dayTs(m.date); return t > stripAt.a && t < stripAt.b; }); return m && msKey(m); })()")
-            page.mouse.click(js("k => { const s = document.querySelector('#strip svg').getBoundingClientRect(); return s.left + stripAt.x(dayTs(msOf(k).date)) * s.width / stripAt.w; }", ms), g["y"] - 14)
+            page.mouse.click(js("k => { const s = document.querySelector('#strip svg').getBoundingClientRect(); return s.left + stripAt.x(dayTs(msOf(k).date)) * s.width / stripAt.w; }", ms), beside["y"] - 14)
             settle(300)
             check("…dragged by its edge, only that edge moves; a press beside it brings it there; a milestone's flag picks “Since” it (#295)",
                   edge["win"][0] < g["win"][0] - 20 * 864e5 and abs(edge["win"][1] - g["win"][1]) < 1000 and beside["win"][0] < edge["win"][0]
-                  and beside["xa"] <= g["left"] + 21 and js("state.preset") == ms, [g["win"], edge["win"], beside["win"], ms, js("state.preset")])
+                  and beside["xa"] <= edge["left"] + 21 and js("state.preset") == ms, [g["win"], edge["win"], beside["win"], ms, js("state.preset")])
             js("applyPreset('1y')")
             settle(300)
             page.focus("#strip input:first-of-type")
@@ -17328,8 +17342,9 @@ def main():
                   beside and js("state.preset") == "6m" and js("document.activeElement.id") == "periodPill" and page.is_hidden("#periodReset"), [beside, js(pill)])
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(300)   # the bar moves its parts back on the media query's change, after the resize
+            # (the search in its box with its icon since #1267, #qBox: the box after the kinds, the search in it, #1316)
             check("…and wider than a phone the presets, More… and the date boxes are back in the records bar, the search after the kinds (#277), the pill gone",
-                  js("[document.getElementById('periodPill').checkVisibility(), document.getElementById('presets').checkVisibility(), !!document.getElementById('dates').closest('.filters'), document.getElementById('q').previousElementSibling?.id === 'chips', document.getElementById('periodPillList').popover]")
+                  js("[document.getElementById('periodPill').checkVisibility(), document.getElementById('presets').checkVisibility(), !!document.getElementById('dates').closest('.filters'), document.getElementById('qBox').previousElementSibling?.id === 'chips' && document.getElementById('q').parentElement.id === 'qBox', document.getElementById('periodPillList').popover]")
                   == [False, True, True, True, "auto"])
             # #357: on a phone on its side (740×360) and at 800×450, the menu (60% of the screen tall) fitted neither under
             # More… nor over it, and the browser kept it under, its left edge on the button's, running off the right. It's
