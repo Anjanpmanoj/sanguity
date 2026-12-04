@@ -275,6 +275,7 @@ SAID = {"H": "High", "L": "Low", "A": "Flagged"}   # a flag as the summary, its 
 # there's one: FLAGGED_WORDS, each form's words (server/ranges.py flagged_words, ranges.js flaggedWords) without a ◆ and
 # with one; FLAGGED_NOTE, the summary's note of what "Flagged" is, said where there's one
 FLAGGED_WORDS = {"its": ("outside its reference range", "outside its reference range or flagged on its report"),
+                 "their": ("outside their reference range", "outside their reference range or flagged on their report"),
                  "count": ("outside reference range", "outside reference range or flagged on their report"),
                  "short": ("out of range", "out of range or flagged"), "head": ("Outside", "Outside or flagged")}
 FLAGGED_NOTE = "Flagged: flagged on its own report without saying high or low, its value inside its range or with none given."

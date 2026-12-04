@@ -229,9 +229,10 @@ def agree(a, b):
 # A ▲ or ▼ is outside its range; a ◆, a report's flag that says neither way (an "A"), is flagged on its report, its value
 # inside its range or with none, and is "Flagged" everywhere (summary.out_of_range; the page's charts.js FLAG_OF). Every
 # heading, count and note of flagged results says them by flagged_words(flags, form), as the page does by ranges.js
-# flaggedWords: "its" for one result each, "count" for a number of them, "short" for a heading ("Out of range since"),
+# flaggedWords: "its" for one result each, "their" for more than one each at its own (a share link's headline, #1314), "count" for a number of them, "short" for a heading ("Out of range since"),
 # "head" for a narrow column's heading, each with what a ◆ is where there's one
 FLAGGED_FORMS = {"its": ("outside its reference range", " or flagged on its report"),
+                 "their": ("outside their reference range", " or flagged on their report"),
                  "count": ("outside reference range", " or flagged on their report"),
                  "short": ("out of range", " or flagged"), "head": ("Outside", " or flagged")}
 

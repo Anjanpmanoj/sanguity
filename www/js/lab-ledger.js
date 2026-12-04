@@ -2,7 +2,8 @@
    way wherever a lab's latest is shown (the Overview's Key labs and its headline and featured trend today; Labs'
    Latest, the lab drawer, the lab panel, the visit summary and a share link's page can call them, not copy them).
    Words from the records only: what's flagged against the reports' own ranges, never a judgement of it.
-   Loaded by index.html after chartkit.js and before overview.js; plain script, all files share one global scope. */
+   Loaded by index.html after chartkit.js and before overview.js, and by share.html after units.js (#1314); plain
+   script, all files share one global scope. */
 "use strict";
 /* "1 result", "3 results" */
 const nResults = n => `${n} result${n === 1 ? "" : "s"}`;
@@ -17,14 +18,15 @@ const labSpark = (s, pts, {band = true} = {}) => ckSpark(pts, {band, color: s.wa
    - val: the value as the report gave it ("<5" too), its unit beside it; orig: "Reported 5.2 mmol/L" where it was
      converted (#41), else null;
    - spark: the 6 months up to it (chartkit.js ckSpark), or up to upTo (a time) where given, as a visit summary would
-     end at its visit; its room kept but nothing drawn under two results (#1103: a lone dot in a band says nothing
+     end at its visit; from (a time) where given, from it instead of 6 months before (a share link's page: every
+     result in the link's dates, #1314); its room kept but nothing drawn under two results (#1103: a lone dot in a band says nothing
      about a trend);
    - chg: the change since prev as ↑ / ↓ or "no change", in the words Latest says it (lab-panel.js labChgWords, #1201),
      never from a value given as "<5" or ">90" (#718: "<5" then 6 was "↑ 1"): "change not worked out", as the lab
      panel says it (labSure), and sure false; null without prev. Never ▲ / ▼, a result's own flags (#623) */
-function labLedgerCells(s, last, prev, {upTo = null} = {}) {
+function labLedgerCells(s, last, prev, {upTo = null, from = null} = {}) {
   const st = statusOf(last), end = upTo ?? last.ts, sure = !prev || labSure(prev) && labSure(last);
-  const recent = s.pts.filter(p => p.ts >= end - 182 * DAY && p.ts <= end);
+  const recent = s.pts.filter(p => p.ts >= (from ?? end - 182 * DAY) && p.ts <= end);
   return {
     pos: ckPosStrip(last, {out: !!st && st.cls !== "ok"}),
     val: el("span", {class: "val"}, last[5] || fmtNum(last[1]), el("small", {text: s.unit})),
