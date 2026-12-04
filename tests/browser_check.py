@@ -3270,13 +3270,14 @@ def said_keys(d):
 
 # the sparklines under root (#299), each as chartkit.js ckSpark draws it: how many points its line has (0: none), its
 # marks, its band's tallest step in the plot's 100 (the band is the middle 60% at most: the scale is set by it), its
-# first mark's width over its height (1 for a dot not stretched); and how many other pictures are in its place (old)
+# first mark's width over its height (1 for a dot not stretched); and how many other pictures are in its place (old;
+# not a result's place in its range beside it, ckPosStrip, #1313)
 SPARK299_JS = r"""root => ({sparks: [...document.querySelectorAll(root + ' svg.spark')].map(s => {
   const plot = s.querySelector(':scope > svg[preserveAspectRatio=none]'), line = plot?.querySelector('path:not([class])');
   const marks = [...s.querySelectorAll(':scope > circle, :scope > svg:not([viewBox]) > path')], m = marks[0]?.getBoundingClientRect();
   return {pts: line ? line.getAttribute('d').split('L').length : 0, marks: marks.length,
     band: Math.max(0, ...[...(plot?.querySelectorAll('.refband') || [])].map(r => +r.getAttribute('height'))), round: m ? m.width / m.height : null};
-}), old: document.querySelectorAll(`${root} :is(td, .tile) > svg:not(.spark, .icon)`).length})"""
+}), old: document.querySelectorAll(`${root} :is(td, .tile) > svg:not(.spark, .icon, .ck-pos)`).length})"""
 # … and whether they're all right: a line of three points or more with its latest's mark, or no line and that mark alone
 spark299_ok = lambda v: v["sparks"] and not v["old"] and all(
     (s["pts"] >= 3 and s["marks"] == 1 or s["pts"] == 0 and s["marks"] <= 1) and s["band"] <= 60.01 and (s["round"] is None or .8 < s["round"] < 1.25)

@@ -16,6 +16,7 @@
   .sum-panes .sum-at{display:block;font-size:var(--fs-2)}
   .sum-panes .sum-dot{display:none}
   .sum-panes .sum-preview .spark{width:40px}
+  .sum-panes .sum-preview .ck-pos{width:40px}   /* (its place in range, under the spark: #1313) */
 }
 /* #1275: by the panes' own width, not the window's (beside the app's sidebar they went one under the other up to 1447
    px): side by side from 860 px (at 1400 px beside the sidebar), the preview 502 px there, kept in sight as the options
@@ -37,6 +38,15 @@
 .sum-preview .flag{color:var(--crit);font-weight:var(--fw-semibold)}
 .sum-preview ol{margin:var(--sp-1) 0;padding-left:var(--sp-5);font-size:var(--fs-3)}
 .sum-preview .spark{width:70px;height:16px;vertical-align:middle}
+/* a trend's sparkline with its latest's place in its range under it (#1313, chartkit.js ckPosStrip), as narrow as
+   the spark, so the table is no wider for it (#749) */
+.sum-preview .sum-tr-chart>svg{display:block}
+.sum-preview .ck-pos{width:70px;height:20px}   /* (the 20 px ckPosStrip draws for: its dot inside the box) */
+/* the preview's headline (#1313): what's outside its range since the chosen day, in the page header's type a step
+   down (app.css .page-title), its count in red only when there's one; what's included under it, as the header's lead */
+.sum-preview .sum-find{margin:var(--sp-2) 0 0;font-family:var(--font-display);font-size:var(--fs-5);line-height:1.2;font-weight:var(--fw-bold);letter-spacing:-.01em;text-wrap:balance}
+.sum-preview .sum-n-out{color:var(--crit)}
+.sum-preview .sum-next{margin:var(--sp-1) 0 var(--sp-3);color:var(--ink2);font-size:var(--fs-3)}
 .sum-charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:var(--sp-2) var(--sp-4);margin-top:var(--sp-3)}   /* the trends' charts (#302) */
 .sum-chart{margin:0;min-width:0}
 .sum-chart figcaption{font-size:var(--fs-2);font-weight:var(--fw-semibold)}
@@ -48,8 +58,23 @@
 #prevBody{container-type:inline-size}
 @container (width < 496px){   /* (496: the trends' fit) */
   .sum-preview .tbl:not(.measures) thead{display:none}
-  .sum-preview .tbl:not(.measures) tr{display:grid;grid-template-columns:1fr auto;gap:2px var(--sp-2);border-top:1px solid var(--grid);padding:var(--sp-1) 0}
-  .sum-preview .tbl:not(.measures) td{border:0;padding:0;overflow-wrap:anywhere}
+  .sum-preview .tbl:not(.measures) tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px var(--sp-2);border-top:1px solid var(--grid);padding:var(--sp-1) 0}
+  .sum-preview .tbl:not(.measures) td{border:0;padding:0;overflow-wrap:break-word}
   .sum-preview .tbl:not(.measures) td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:var(--fs-2);font-weight:var(--fw-medium);overflow-wrap:normal}
+  /* #1313: a row's two columns halves of its width (above), its name on a line of its own, a word broken only where it
+     can't fit (break-word, not anywhere): "1fr auto" let a flagged Then take what it needed, and the name beside it
+     broke letter by letter ("Mag / nesi / um"); #708, #1231: a trend's day under its value, without the dot, so the
+     two are never split at "41 ·" and a long Then wraps inside its card. Every preview card's, on purpose: the halves
+     and the name's line keep any card's first cell (a test, a medication, a relative, an appointment's day) whole */
+  .sum-preview .tbl:not(.measures) td:first-child{grid-column:1/-1;font-weight:var(--fw-semibold)}
+  .sum-preview .sum-at{display:block;font-size:var(--fs-2)}
+  .sum-preview .sum-dot{display:none}
+  .sum-preview .sum-tr-chart{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--sp-2)}   /* side by side, under its name */
+  .sum-preview .sum-tr-chart::before{flex-basis:100%}
+  .sum-preview .sum-tr-chart>:is(.spark,.ck-pos){width:70px;margin:0}
+}
+/* #1231: narrower still (a phone with text at 200%), a row's cells one under the other, so a day kept whole fits */
+@container (width < 240px){
+  .sum-preview .tbl:not(.measures) tr{grid-template-columns:minmax(0,1fr)}
 }
 }
