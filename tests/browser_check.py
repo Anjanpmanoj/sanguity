@@ -10290,7 +10290,7 @@ def main():
             check("…opening a lab day shows it at once, saying its details are loading, then its results, asked for in one request",
                   first[0] and first[1] and first[2] and n == 1 and js("id => DATA.details[id].ids.every(i => detailsHave(i))", day), (first, asked))
             check("…and opened again they're kept for the page: no new request", len(asked) == 1 and js("document.querySelectorAll('#dbody details.res').length") > 1, asked)
-            res451 = js("""[...document.querySelectorAll('#dbody details.res summary > span:first-child')].map(s => s.textContent)""")
+            res451 = js("""[...document.querySelectorAll('#dbody details.res summary > h4')].map(s => s.textContent)""")
             check("…each of its results titled by its panel as Labs names it (#451)", res451
                   and all(x == js("x => panelName(x)", x) and not re.fullmatch(r"[A-Z ]{6,}", x) for x in res451), res451)
             # #458: its title counts what its Results fact counts, the values (the server's title counted reports, "2 lab
@@ -18452,7 +18452,7 @@ def main():
             js("closeDrawer(); openEvent(EV.filter(e => e.k === 'lab' && !e.hidden && (e.res || []).some(([s, p]) => p[4])).at(-1))")
             page.wait_for_selector("#dbody .tablewrap table.data", timeout=10000)
             theme829, bad829 = js("document.documentElement.dataset.theme || null"), {}
-            for w, big, cols in ((360, True, False), (320, False, False), (360, False, True), (412, False, True), (1400, False, True)):
+            for w, big, cols in ((360, True, False), (320, False, False), (360, False, False), (412, False, False), (1400, False, True)):   # (#1295: a ledger row's a line from about 448 px)
                 page.set_viewport_size({"width": w, "height": 800})
                 for mode in ("light", "dark") if not cols else ("light",):
                     js("([t, css]) => { document.documentElement.dataset.theme = t; const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = css ? [s] : []; }",
@@ -18464,8 +18464,8 @@ def main():
             js("t => { closeDrawer(); document.adoptedStyleSheets = []; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }", theme829)
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(300)
-            check("…and the drawer's results where four columns don't fit (360 px with text at 200%, 320 px), light and dark: each result's flag beside "
-                  "its value, nothing off to the right; four columns at 360, 412 and 1400 px as usual (#829)", not bad829, bad829)
+            check("…and the drawer's results where a row doesn't fit (320 to 412 px, 360 px with text at 200%), light and dark: each result's flag beside "
+                  "its value, nothing off to the right; a row a line at 1400 px as usual (#829, #1295)", not bad829, bad829)
             # #988: …and each of those rows still four cells to a screen reader, its empty flag or range one too: the empty
             # Flag cell was display: none, so an unflagged row was 3 cells and a flagged one 4. Chromium's accessibility tree,
             # at 320 px as usual and 360 px with text at 200% (stacked), and at 412 px (four columns), on a lab day with
@@ -18497,7 +18497,7 @@ def main():
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(300)
             check("…and each of those rows four cells to a screen reader, an empty flag or range one too, stacked at 320 px and at 360 px with text at "
-                  "200%, and in four columns at 412 px (#988: an unflagged row was 3 cells, its empty flag display: none)", not bad988, bad988)
+                  "200%, and at 412 px (#988: an unflagged row was 3 cells, its empty flag display: none)", not bad988, bad988)
             # ---- #797: a date or time field never narrower than its date or time ("04/14/20", "03/14/2"): each one shown, as
             # wide as the same field laid out on its own (its own width, a copy beside it), on Settings → Milestones above 700
             # px and on a phone on its side with text at 150% and 200%, the period's sheet's custom dates on a phone at 200%,
@@ -28540,6 +28540,17 @@ def main():
             words752 = M752.words   # "30–110", "< 5", "≤ 5", "> 60", "≥ 60" (#780)
             FLAG752 = {"H": "▲ High", "L": "▼ Low", "A": "◆ Flagged", "": ""}   # Labs', the drawer's, the Overview's
             SAID752 = FLAG752   # the summary's and a share link's too (summary.out_of_range, M752.SAID: one word for ◆, #819)
+            def find1295(flags, n, bare=0):
+                """a lab day's finding in the drawer (#1295, lab-ledger.js drawFinding), its start and its end (its day between
+                them), for its n results flagged so ("" for none): ▲ and ▼ outside their range, a ◆ flagged on its report;
+                bare of them with no range to be within"""
+                out, dia, res = sum(f in ("H", "L") for f in flags), sum(f == "A" for f in flags), f"result{'' if n == 1 else 's'}"
+                if bare == n and not dia:
+                    return f"{n} {res} from ", ", none with a reference range."
+                return (f"{out} of {n} {res} from " if out else "Nothing from ",
+                        (f" {'is' if out == 1 else 'are'} outside {'its' if out == 1 else 'their'} reference range" if out else " is outside its reference range")
+                        + (f"; {dia} {'is' if dia == 1 else 'are'} flagged on {'its' if dia == 1 else 'their'} report" if dia else "")
+                        + (f"; {bare} of {n} {res} came with no reference range" if bare else "") + ".")
             # a chart's marks in order, each [x, flagged, under a band step], and its band's words (Labs, the share page, the summary)
             CHART752 = r"""s => { const bands = [...s.querySelectorAll('rect.refband')].map(r => [+r.getAttribute('x'), +r.getAttribute('x') + +r.getAttribute('width')]);
               return {marks: [...s.querySelectorAll('circle.pt, path.pt.abn')].map(m => { const x = m.tagName === 'circle' ? +m.getAttribute('cx') : +/^M(-?[\d.]+)/.exec(m.getAttribute('d'))[1];
@@ -28665,7 +28676,7 @@ def main():
                 if (n in ov752[1]) != bool(f) or f and ov752[1][n] != f"ref {words752(lo, hi, M752.edges(n)[-1])}" + (" (range from settings)" if src == "settings" else ""):
                     bad752.append(f"the Overview's out-of-range {n}: {ov752[1].get(n)}")
             # #782: one out-of-range count from the one rule. Each lab day's badge on the Timeline and the line over its list,
-            # under a search naming a test too, and in the drawer each day's Out of range, its result's badge and each row's
+            # under a search naming a test too, and in the drawer each day's finding (#1295: its Out of range fact), its result's badge and each row's
             # flag as Labs shows it, a value flagged against a range from settings naming it (the badge was the importer's
             # stored count, the drawer's the rows' own flags or Labs' by the row's name, leaving out Settings' flags, and a
             # row the report names otherwise, "CHLORIDE" and "CREAT", found no series); each row a link to its series' chart
@@ -28691,24 +28702,27 @@ def main():
             DRAWER782 = """async () => { const out = {};
               for (const e of DATA.events.filter(e => e.k === 'lab')) {
                 await openEvent(e);
-                const facts = [...document.querySelectorAll('#drawer dl.facts dt')].map(t => [t.textContent, t.nextElementSibling.textContent]), oor = facts.find(([k]) => k.startsWith('Out of range')) || [];
-                out[e.t.slice(0, 10)] = [oor[1], document.querySelector('#drawer details.res .badge.abn')?.firstChild.textContent || null,
+                const find = document.querySelector('#drawer .res-find')?.textContent || null;
+                out[e.t.slice(0, 10)] = [find, document.querySelector('#drawer details.res .badge.abn')?.firstChild.textContent || null,
                   [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[0].firstChild.textContent, r.cells[1].textContent, r.cells[3].textContent,
-                    [...r.cells[1].querySelectorAll('.orig')].map(o => o.textContent).filter(t => t.startsWith('(settings')).join(''), r.classList.contains('link')]),
-                  oor[0], document.querySelector('#drawer details.res .badge.abn .vh')?.textContent || null];   // (its words, #819)
+                    r.cells[2].querySelector('.orig')?.textContent === '(settings range)' ? `(settings range ${r.cells[2].querySelector('.rng-t').textContent})` : '', r.classList.contains('link')]),
+                  document.querySelector('#drawer details.res .badge.abn .vh')?.textContent || null];   // (its words, #819)
               }
               closeDrawer(); return out; }"""
             dr782 = js(DRAWER782)
             for d in M752.draw_days():
                 k, got = M752.day(d)[:10], dr782.get(M752.day(d)[:10])
-                rows = [[M752.ROW_NAMES.get(n, n), FLAG752[f], f"(settings range {words752(lo, hi)})" if f and src == "settings" else "", True]
-                        for n, j in M752.day_results(d) for f, lo, hi, src in [M752.JUDGED[n][j]]]
-                want = [str(len(out782[k])) if out782[k] else "None", str(len(out782[k])) if out782[k] else None, rows]
-                if not got or [got[0], got[1], [[r[0], *r[2:]] for r in got[2]]] != want:
-                    bad782.append(f"the drawer's {k}: {got} not {want}")
-                # #819: its Out of range fact and its result's badge say a ◆ is among them where one is
-                if got and [got[3], got[4]] != [M752.flagged(fl782[k], "short").capitalize(), " " + M752.flagged(fl782[k]) if out782[k] else None]:
-                    bad819.append(f"the drawer's {k}: “{got[3]}”, its badge's “{got[4]}”")
+                # (a range from settings named so in the range's cell, flagged or not: the range its strip is drawn on, #1295)
+                judged = [(n, *M752.JUDGED[n][j]) for n, j in M752.day_results(d)]
+                rows = [[M752.ROW_NAMES.get(n, n), FLAG752[f], f"(settings range {words752(lo, hi)})" if src == "settings" and (lo is not None or hi is not None) else "", True]
+                        for n, f, lo, hi, src in judged]
+                bare = sum(1 for _, f, lo, hi, _ in judged if lo is None and hi is None and not f)
+                want, head, tail = [str(len(out782[k])) if out782[k] else None, rows], *find1295(fl782[k], len(rows), bare)
+                if not got or [got[1], [[r[0], *r[2:]] for r in got[2]]] != want or not (got[0] or "").startswith(head) or not got[0].endswith(tail):
+                    bad782.append(f"the drawer's {k}: {got} not {want}, “{head}…{tail}”")
+                # #819: its finding (above) and its result's badge say a ◆ is among them where one is
+                if got and got[3] != (" " + M752.flagged(fl782[k]) if out782[k] else None):
+                    bad819.append(f"the drawer's {k}: “{got[0]}”, its badge's “{got[3]}”")
             # "Reported … ref" (units.js ucOrig) says its report's range only, as Labs says it: in SI units each converted
             # value's as reported, Labs' words for its report's range ("≤ 1.3", not "–1.3"), none for a range from settings
             # (it said "1.5 mg/dL, ref 0.6–1.2"); the same on Labs' table and the Overview's tile, and the drawer's "CREAT"
@@ -29014,7 +29028,7 @@ def main():
             # linked as the same result: once everywhere, the
             # older import's copy kept with the other's range and flag (a range in g/L given in g/dL). A one-sided range's
             # edge goes with its range (#780: a copy's "<5" beside one with none, 5 High; a "<40" ng/L given as "< 0.04"
-            # ng/mL). And each import's lab days (#782): each one's Timeline badge, and in the drawer its Out of range and
+            # ng/mL). And each import's lab days (#782): each one's Timeline badge, and in the drawer its finding (#1295) and
             # each row's flag as Labs shows its result (the kept copy's after Same result, the other's lab day gone). A
             # copy's "A" with no range beside its other copy's range, in each import order (ALT, AST: #825 with #817), is
             # placed by that range (High past it, ◆ inside), said "Flagged" in the summary and share links and "… or
@@ -29051,22 +29065,22 @@ def main():
                     bad.append(f"{when}: Labs' tables {got}")
                 bad993m.extend(f"{when}: {x}" for x in latest993(js(LATEST993_JS)))   # (#993, its check after #904's)
                 js("state.tables.clear()")
-                # the Timeline's badge on each import's lab day, and the drawer's Out of range and rows' flags
+                # the Timeline's badge on each import's lab day, and the drawer's finding (#1295) and rows' flags
                 js("() => { state.q = ''; setPeriod('all'); pickTab('timeline'); }")
                 settle(600)
                 got = js("""async () => { const imps = Object.keys(DATA.imports || {}).map(Number).sort((a, b) => a - b), out = {}, day = Date.parse(isoDay(Date.now()) + 'T00:00:00');
                   const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.tl-abn')?.textContent || null]));
                   for (const e of DATA.events.filter(e => e.k === 'lab')) {
                     await openEvent(e);
-                    const facts = [...document.querySelectorAll('#drawer dl.facts dt')].map(t => [t.textContent, t.nextElementSibling.textContent]);
                     out[`${imps.indexOf(e.imp) + 1} ${Math.round((day - Date.parse(e.t.slice(0, 10) + 'T00:00:00')) / 864e5)}`] = [badge[e.id] ?? null,
-                      (facts.find(([k]) => k.startsWith('Out of range')) || [])[1],
+                      document.querySelector('#drawer .res-find')?.textContent || null,
                       [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[0].firstChild.textContent, r.cells[3].textContent])];
                   }
                   closeDrawer(); return out; }""")
-                # (a ◆ among a day's flags: its badge "… out of range or flagged", its fact "Out of range or flagged", #819)
-                want = {f"{i} {d}": [f"{k} {M752.flagged([f for _, f in rows], 'short')}" if k else None, str(k) if k else "None", [[n, FLAG752[f]] for n, f in rows]]
+                # (a ◆ among a day's flags: its badge "… out of range or flagged", its finding "…; 1 is flagged on its report", #819, #1295)
+                want = {f"{i} {d}": [f"{k} {M752.flagged([f for _, f in rows], 'short')}" if k else None, find1295([f for _, f in rows], len(rows)), [[n, FLAG752[f]] for n, f in rows]]
                         for (i, d), rows in days.items() for k in [sum(1 for _, f in rows if f)]}
+                got = {k: [v[0], want[k][1] if k in want and (v[1] or "").startswith(want[k][1][0]) and v[1].endswith(want[k][1][1]) else v[1], v[2]] for k, v in got.items()}   # (its day between)
                 if got != want:
                     bad.append(f"{when}: the Timeline's and the drawer's lab days {got} not {want}")
                 page.goto(base + f"/share.html#{tok}")

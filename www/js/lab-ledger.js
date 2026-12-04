@@ -36,8 +36,23 @@ function labLedgerCells(s, last, prev, {upTo = null} = {}) {
 
 /* ---- a draw's finding (the Overview's headline, in the page header: #tabHead, #1270): how many of the results from
    the draw at time `draw` are outside their reference range, or that none is. A lab's result is the draw's when its
-   latest is within two days of it. -> the sentence, without its full stop; null with no draw or nothing from it */
-function drawFinding(draw) {
+   latest is within two days of it. -> the sentence, without its full stop; null with no draw or nothing from it.
+   flags, where a draw's results are known (the drawer's lab day or result, drawer.js resultFinding, #1295: a draw of
+   any day, not only the latest): each result's flag, "" for none; its ▲ and ▼ outside their range, a ◆ flagged on its
+   report and said so (#819). of: what they're from, in words ("this panel"), for "the Apr 20 draw" (its year said
+   where it isn't this year's: the drawer opens a draw of any year). ranged: with flags, whether each result had a
+   range to be within (labHasRange), so results with none are said as such, as labFinding says them */
+function drawFinding(draw, {flags = null, of = null, ranged = null} = {}) {
+  if (flags) {
+    const n = flags.length, out = flags.filter(flagOut).length, dia = flags.filter(flagSaysNeither).length;
+    if (!n) return null;
+    const bare = ranged ? ranged.filter(r => !r).length : 0, thisYear = zdate(draw).getFullYear() === zdate(Date.now()).getFullYear();
+    const from = of || `the ${thisYear ? fmtD(draw).replace(/, \d{4}$/, "") : fmtD(draw)} draw`;
+    if (bare === n && !dia) return `${nResults(n)} from ${from}, none with a reference range`;
+    return (out ? `${out} of ${nResults(n)} from ${from} ${out === 1 ? "is" : "are"} outside ${out === 1 ? "its" : "their"} reference range`
+      : `Nothing from ${from} is outside its reference range`) + (dia ? `; ${dia} ${dia === 1 ? "is" : "are"} flagged on ${dia === 1 ? "its" : "their"} report` : "")
+      + (bare ? `; ${bare} of ${nResults(n)} came with no reference range` : "");
+  }
   const drawn = draw ? SERIES.filter(s => !s.watch && s.pts.length && s.pts.at(-1).ts >= draw - 2 * DAY) : [];
   if (!drawn.length) return null;
   const out = drawn.filter(s => s.pts.at(-1)[4]).length, day = fmtD(draw).replace(/, \d{4}$/, "");
