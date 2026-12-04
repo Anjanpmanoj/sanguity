@@ -28818,8 +28818,9 @@ def main():
                 js(ADOPT_CSS_JS, "")
             js("t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }", theme1027)
             # (#1039's closing check) Latest's rows keep their own grid, not the flex row #1012 gave every .ov-row: Key labs'
-            # five columns in one line at 1400 px, and stacked as Key labs' on a phone (#1297): its name and value, its strip
-            # beside its change, its 6 months under them, at the usual text size
+            # five columns in one line at 1400 px, and stacked on a phone (#1297): its name and value, then its strip, its 6
+            # months and its change each the row's whole width (as #1297 made them, so a long day and age never squeeze the
+            # name: this said the strip beside the change, #1316), at the usual text size
             cols1039 = {}
             for w1039 in (360, 1400):
                 page.set_viewport_size({"width": w1039, "height": 900})
@@ -28831,8 +28832,8 @@ def main():
                   return [cs.display, cs.gridTemplateColumns.split(' ').length, lines]; }""")
             page.set_viewport_size({"width": 1400, "height": 900})
             check("Latest's rows are a grid as they were before #1012's flex rows: Key labs' five columns, one line, at 1400 px; two columns, "
-                  "three lines, at 360 px (#1039's closing check; #1297's ledger rows)",
-                  cols1039 == {360: ["grid", 2, 3], 1400: ["grid", 5, 1]}, cols1039)
+                  "four lines, at 360 px (#1039's closing check; #1297's ledger rows)",
+                  cols1039 == {360: ["grid", 2, 4], 1400: ["grid", 5, 1]}, cols1039)
             check("#1027: Latest at 320 px with text at 200% has every word of the ranges matrix's rows inside its card, light and dark (eGFR's value "
                   "and change ran past it)", not any(in1027.values()), in1027)
             js("labs => { for (const n of labs) state.tables.delete(n); switchTab('labs', 'heatmap'); }", list(M752.CASES))
@@ -29260,10 +29261,11 @@ def main():
               return (await r.json()).path.split('#')[1]; }""", [cpid, M752.COPIES_LABS])
             SUM781 = {"Low": "▼ Low", "High": "▲ High", "Flagged": "◆ Flagged"}   # (#819: ALT's and AST's ◆, #825 with #817)
 
-            def views781(when, seen, once, trends, out, days, pid=cpid, tok=tok781, labs=M752.COPIES_LABS, every=M752.COPIES_OUT):
+            def views781(when, seen, once, trends, out, days, pid=cpid, tok=tok781, labs=M752.COPIES_LABS, every=M752.COPIES_OUT, bare=None):
                 """what's wrong in Labs (seen: its results), a share link's page (tok), the summary's preview and its PDF
-                (once), and the Timeline and the drawer (days: each import's lab days, M752.COPIES_DAYS), of profile pid
-                (its key labs labs; every: each out-of-range row any of its views has); each unit as the pages say it (#1103)"""
+                (once), and the Timeline and the drawer (days: each import's lab days, M752.COPIES_DAYS; bare: each one's
+                rows with no range and no flag, M752.COPIES_DAYS_BARE), of profile pid (its key labs labs; every: each
+                out-of-range row any of its views has); each unit as the pages say it (#1103)"""
                 bad = []
                 seen, once, trends, out, every = (said_keys(x) for x in (seen, once, trends, out, every))
                 page.goto(base + f"/?profile={pid}")
@@ -29292,8 +29294,10 @@ def main():
                       [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[0].firstChild.textContent, r.cells[3].textContent])];
                   }
                   closeDrawer(); return out; }""")
-                # (a ◆ among a day's flags: its badge "… out of range or flagged", its finding "…; 1 is flagged on its report", #819, #1295)
-                want = {f"{i} {d}": [f"{k} {M752.flagged([f for _, f in rows], 'short')}" if k else None, find1295([f for _, f in rows], len(rows)), [[n, FLAG752[f]] for n, f in rows]]
+                # (a ◆ among a day's flags: its badge "… out of range or flagged", its finding "…; 1 is flagged on its report", #819, #1295;
+                # a day whose rows have no range to be within, "… none with a reference range", #1316)
+                want = {f"{i} {d}": [f"{k} {M752.flagged([f for _, f in rows], 'short')}" if k else None,
+                                     find1295([f for _, f in rows], len(rows), (bare or {}).get((i, d), 0)), [[n, FLAG752[f]] for n, f in rows]]
                         for (i, d), rows in days.items() for k in [sum(1 for _, f in rows if f)]}
                 got = {k: [v[0], want[k][1] if k in want and (v[1] or "").startswith(want[k][1][0]) and v[1].endswith(want[k][1][1]) else v[1], v[2]] for k, v in got.items()}   # (its day between)
                 if got != want:
@@ -29334,14 +29338,15 @@ def main():
                     bad845.extend(f"{when}: {x}" for x in views845(cpid, seen, *M752.latest_of(M752.COPIES, seen)))   # (#845, its check below)
                 return bad
 
-            bad781 = views781("before", M752.COPIES_SEEN, M752.COPIES_ONCE, M752.COPIES_TRENDS, M752.COPIES_OUT, M752.COPIES_DAYS)
+            bad781 = views781("before", M752.COPIES_SEEN, M752.COPIES_ONCE, M752.COPIES_TRENDS, M752.COPIES_OUT, M752.COPIES_DAYS, bare=M752.COPIES_DAYS_BARE)
             linked781 = js("""async pid => { const h = {'X-Sanguity': '1', 'Content-Type': 'application/json'}, out = [];
               for (const x of (await (await fetch(`api/profiles/${pid}/data`, {headers: h})).json()).possible || [])
                 out.push([x.a.name, (await fetch(`api/profiles/${pid}/same`, {method: 'POST', headers: h, body: JSON.stringify({ref: x.ref})})).status]);
               return out.sort(); }""", cpid)
             if linked781 != [[n, 201] for n in M752.COPIES_LINKED]:
                 bad781.append(f"Same result: {linked781}")
-            bad781 += views781("after Same result", M752.COPIES_SAME, M752.COPIES_SAME, M752.COPIES_TRENDS_SAME, M752.COPIES_OUT_SAME, M752.COPIES_DAYS_SAME)
+            bad781 += views781("after Same result", M752.COPIES_SAME, M752.COPIES_SAME, M752.COPIES_TRENDS_SAME, M752.COPIES_OUT_SAME, M752.COPIES_DAYS_SAME,
+                               bare=M752.COPIES_DAYS_SAME_BARE)
             check("#781: one result twice (a copy with no range beside one with its report's range and Low; a flag in one, the range in the other) "
                   "and a lab in two units: Labs shows each unit, and a result twice once with them (#825); the summary's preview, its PDF and a share "
                   "link every result, a result "
@@ -29379,8 +29384,10 @@ def main():
                 bad825 = []
                 js("() => { setPeriod('all'); pickTab('overview'); }")
                 settle(500)
+                # (its change as the ledger shows it, signed, and as a screen reader hears it, in words: #1316)
                 ov825 = js("""[Object.fromEntries([...document.querySelectorAll('#view-overview .tile:not(.home-tile)')].map(t => [t.querySelector('.lbl > span').textContent,
-                  [t.querySelector('.st')?.textContent || '', t.querySelector('.val').firstChild.textContent, t.querySelector('.delta').textContent]])),
+                  [t.querySelector('.st')?.textContent || '', t.querySelector('.val').firstChild.textContent, t.querySelector('.delta > .sgn[aria-hidden="true"]')?.textContent ?? null,
+                   [...t.querySelector('.delta').childNodes].filter(c => !c.matches?.('[aria-hidden="true"]')).map(c => c.textContent).join('')]])),
                   Object.fromEntries([...document.querySelectorAll('#ovOut .ov-row')].map(r => [r.querySelector('.n').textContent, [r.querySelector('.v').textContent.trim(), r.querySelector('.r').textContent]]))]""")
                 if {k: v for k, v in ov825[0].items() if k in M752.LATEST_TILES} != M752.LATEST_TILES:
                     bad825.append(f"the Overview's tiles {ov825[0]} not {M752.LATEST_TILES}")
@@ -29419,10 +29426,12 @@ def main():
                   const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.tl-abn')?.textContent || null]));
                   for (const e of DATA.events.filter(e => e.k === 'lab' && e.t.slice(0, 10) === latest.slice(0, 10))) {
                     await openEvent(e);
-                    out[`${imps.indexOf(e.imp) + 1}`] = [badge[e.id] ?? null, [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[0].firstChild.textContent, r.cells[2].textContent, r.cells[3].textContent])];
+                    out[`${imps.indexOf(e.imp) + 1}`] = [badge[e.id] ?? null, [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[0].firstChild.textContent,
+                      [...r.cells[2].querySelectorAll('.rng-t, .orig')].map(x => x.textContent).join(' '), r.cells[3].textContent, r.cells[1].querySelector('.orig')?.textContent || ''])];
                   }
                   closeDrawer(); return out; }""", M752.day(2))
-                want825 = {f"{i}": [f"{sum(1 for _, f in rows if f)} out of range", [[n, r, FLAG752[f]] for (n, f), r in zip(rows, day_ranges[(i, d)])]]
+                # (each row's range in Labs' words, its report's printed one not again under the value: it says the same, #1295)
+                want825 = {f"{i}": [f"{sum(1 for _, f in rows if f)} out of range", [[n, r, FLAG752[f], ""] for (n, f), r in zip(rows, day_ranges[(i, d)])]]
                            for (i, d), rows in days.items()}
                 if dr825 != want825:
                     bad825.append(f"each import's lab day of the latest, its Timeline badge and drawer rows: {dr825} not {want825}")
@@ -29602,10 +29611,16 @@ def main():
                                pid=rpid869, tok=tok869, labs=M752.RESENT_LABS, every=M752.RESENT_OUT)
             page.goto(base + f"/?profile={rpid869}")   # the lab day's rows: each its range as printed now
             page.wait_for_function(f"typeof booted !== 'undefined' && booted && PROFILE.id === {rpid869}", timeout=20000)
+            # (#1295: each row's range is its result's in Labs' words, the one its strip is drawn on; the report's as printed
+            # now, RESENT_RANGES, says the same, so no "Reported ref …" under the value, as a row still reading the
+            # first file's range would have)
             got869 = js("""async () => { await openEvent(DATA.events.find(e => e.k === 'lab'));
-              const out = [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => r.cells[2].textContent); closeDrawer(); return out; }""")
-            if got869 != M752.RESENT_RANGES:
-                bad869.append(f"the drawer's ranges {got869} not {M752.RESENT_RANGES}")
+              const out = [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[2].querySelector('.rng-t')?.textContent || '',
+                r.cells[1].querySelector('.orig')?.textContent || '']); closeDrawer(); return out; }""")
+            want869 = [[words752(*next(v for (n, _), v in M752.RESENT_SEEN.items() if n.split(",")[0] == r)[-1][1:]), ""]
+                       for r, _ in M752.RESENT_DAYS[(1, M752.RESENT_BACK)]]
+            if got869 != want869 or len(want869) != len(M752.RESENT_RANGES):
+                bad869.append(f"the drawer's ranges {got869} not {want869}")
             db = dbm.connect()
             prof_r.delete_profile(db, rpid869)
             db.close()
@@ -30674,8 +30689,9 @@ def main():
             # ">60", ">=60"). The page's rule and words against the server's over a grid of values, ranges, bounds and
             # edges; then the matrix's one-sided cases through the real CSV importer (ranges_matrix printed(), each range
             # spelled as reports print it, "less than 5", "=>60", "< OR = 5", #850): each result's flag, range and edge on
-            # Labs, its table's words, its lab panel's counts and range, and each lab day's rows in the drawer, the range as
-            # its report printed it beside the same flag ("5" beside "<5" ▲ High)
+            # Labs, its table's words, its lab panel's counts and range, and each lab day's rows in the drawer, the range in
+            # Labs' words with its edge beside the same flag ("5" beside "< 5" ▲ High), its report's own spelling under the
+            # value where it's in words (#1295)
             from server import summary as sum780
             from server.importers import csv_labs as csv780
             grid780 = [[v, lo, hi, c, e] for v in (4, 5, 6) for lo, hi in ((None, 5), (5, None), (3, 5)) for c in ("", "<", "<=", ">", ">=")
@@ -30715,12 +30731,17 @@ def main():
                 js("closeDrawer()")
                 if [panel780.get(k) for k in ("in", "out", "range")] != ["4 of 8 (50%)", out780, f"{range780}: each result's own"]:
                     bad780.append(f"the lab panel's {n780}: {panel780}")
-            for d780 in sorted({r[2][:10] for r in M752.printed()}):   # each lab day's rows in the drawer: [value, range, flag]
+            for d780 in sorted({r[2][:10] for r in M752.printed()}):   # each lab day's rows in the drawer
                 js("d => { closeDrawer(); return openEvent(EV.find(e => e.k === 'lab' && isoDay(e.ts) === d)); }", d780)
                 page.wait_for_function("document.querySelectorAll('#dbody details.res table.data tbody tr').length > 1", timeout=5000)
                 rows780 = sorted([[c.replace(" ", " ") for c in r] for r in js(
-                    "[...document.querySelectorAll('#dbody details.res table.data tbody tr')].map(r => [r.cells[1].textContent, r.cells[2].textContent, r.cells[3].textContent])")])
-                want780 = sorted([f"{v} {unit_said(u)}", r, FLAG752[M752.JUDGED[n][i][0]]] for n, u, at, v, r, i in M752.printed() if at[:10] == d780)
+                    """[...document.querySelectorAll('#dbody details.res table.data tbody tr')].map(r => [[...r.cells[1].childNodes].filter(c => !c.matches?.('.orig')).map(c => c.textContent).join(''),
+                      r.cells[1].querySelector('.orig')?.textContent || '', r.cells[2].querySelector('.rng-t')?.textContent || '', r.cells[3].textContent])""")])
+                # (#1295: [value, its report's range as printed under it, the range in Labs' words, flag]: the printed range
+                # under the value where the page's reader, ranges.js valueRead, doesn't read it as that bound, which is
+                # where it's in words, "less than 5"; "<5", "< OR = 5" and "=>60" are said by the range itself)
+                want780 = sorted([f"{v} {unit_said(u)}", "" if re.search(r"[<>=]", r) else f"Reported ref {r}", words752(*M752.JUDGED[n][i][1:3], M752.edges(n)[i]),
+                                  FLAG752[M752.JUDGED[n][i][0]]] for n, u, at, v, r, i in M752.printed() if at[:10] == d780)
                 if rows780 != want780:
                     bad780.append(f"the drawer's {d780}: {rows780} not {want780}")
             js("closeDrawer()")

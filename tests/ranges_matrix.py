@@ -662,6 +662,11 @@ COPIES_DAYS_SAME = {**{k: v for k, v in COPIES_DAYS.items() if k[0] == 1}, (1, 3
 COPIES_SEEN = COPIES_ONCE
 COPIES_DAYS.update({(1, 30): [("Potassium", "L"), ("Glucose, Blood", "L")], (1, 25): [("C-Reactive Protein", "H")],
                     (2, 20): [("Calcium", "L")]})
+# the lab days with a row that has no range to be within and no flag, each day's count of them, before and after Same
+# result (the drawer's finding says so, #1295: "1 result from … none with a reference range"): a unit's copy that Same
+# result hasn't linked yet (Hemoglobin's g/dL, Troponin I's ng/mL), and Potassium's 4.0 typed in with none
+COPIES_DAYS_BARE = {(1, 15): 1, (1, 12): 1, (1, 5): 1}
+COPIES_DAYS_SAME_BARE = {(1, 5): 1}
 
 # ---- copies and a report's flag that says no way together (#825 with #817): one copy's "A" with no range printed (kept
 # "A" by the one rule, as a spreadsheet's Flag column, a paste or a PDF gives it), the other's report's range, in each
@@ -717,7 +722,7 @@ def copies(imp, today=None, cases=None):
 # High, its change from the result before it, never "no change" from its own copy) and its list of what's outside its
 # range; Labs' chart (one mark at that time, a ▲, never under a dot) and its table (one row); the heatmap (one cell,
 # counted once); and the drawer (each import's lab day flags its row). LATEST: as COPIES; LATEST_JUDGED each result's
-# [flag, low, high] on Labs; LATEST_TILES the tile's [flag, value, change]; LATEST_OUT the Overview's list's [value
+# [flag, low, high] on Labs; LATEST_TILES the tile's [flag, value, change as a signed figure, and in words for a screen reader (#1316)]; LATEST_OUT the Overview's list's [value
 # with its flag, range]; LATEST_DAYS each import's lab day of the latest, (import, days back): its rows' labs and flags
 LATEST = {
     ("Potassium", "mmol/L"): {1: [(200 - 10 * i, v, 3.5, 5.1, "", f"{v:.1f}") for i in range(19) for v in [round(3.8 + i % 5 * .2, 1)]]
@@ -728,7 +733,7 @@ LATEST = {
 }
 LATEST_LABS = [n for n, _ in LATEST]
 LATEST_JUDGED = {"Potassium": [["", 3.5, 5.1]] * 19 + [["H", 3.5, 5.1]], "Sodium": [["", 135, 145]] * 19 + [["H", 135, 145]]}
-LATEST_TILES = {"Potassium": ["▲ High", "5.2", "↑ 0.8"], "Sodium": ["▲ High", "150", "↑ 9"]}
+LATEST_TILES = {"Potassium": ["▲ High", "5.2", "+0.8", "↑ 0.8"], "Sodium": ["▲ High", "150", "+9", "↑ 9"]}
 LATEST_OUT = {"Potassium": ["5.2 mmol/L ▲ High", "ref 3.5–5.1"], "Sodium": ["150 mmol/L ▲ High", "ref 135–145"]}
 LATEST_DAYS = {(1, 2): [("Potassium", "H"), ("Sodium", "H")], (2, 2): [("Potassium", "H"), ("Sodium", "H")]}
 
@@ -747,12 +752,13 @@ NOT_SAME_SINCE = 15
 NOT_SAME_OUT = {"Potassium": ["5.2", "High", "3.5–5.1", 1, 2], "Sodium": ["150", "High", "135–145", 1, 2]}
 NOT_SAME_TRENDS = {"Potassium": ["4.4", "5.2", "High"], "Sodium": ["141", "150", "High"]}
 
-# ---- #834: each import's lab day of LATEST's latest, the Ref range of each row in the drawer: its report's as printed,
-# else (its report printed none) the range its result has from its other copy, said where it came from; once marked
-# "Not the same", its own (none)
+# ---- #834: each import's lab day of LATEST's latest, the Ref range of each row in the drawer: its result's in Labs'
+# words (#1295; its report's "3.5 - 5.1" says the same, so isn't printed again under the value), else (its report
+# printed none) the range its result has from its other copy, said where it came from; once marked "Not the same", its
+# own (none)
 COPY_RANGE = " (from the other copy's report)"
-LATEST_DAY_RANGES = {(1, 2): ["3.5 - 5.1", "135–145" + COPY_RANGE], (2, 2): ["3.5–5.1" + COPY_RANGE, "135 - 145"]}
-NOT_SAME_DAY_RANGES = {(1, 2): ["3.5 - 5.1", ""], (2, 2): ["", "135 - 145"]}
+LATEST_DAY_RANGES = {(1, 2): ["3.5–5.1", "135–145" + COPY_RANGE], (2, 2): ["3.5–5.1" + COPY_RANGE, "135–145"]}
+NOT_SAME_DAY_RANGES = {(1, 2): ["3.5–5.1", ""], (2, 2): ["", "135–145"]}
 
 
 # ---------------------------------------------------------------- #846: one result twice through real uploads
