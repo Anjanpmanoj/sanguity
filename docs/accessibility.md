@@ -82,7 +82,7 @@ What can't be done here is a pass with a real screen reader: see [Still open](#s
 ## The colours
 
 The colours (#254, Direction A of #243, since refreshed) are warm neutrals, or cool zinc ones for a person who
-chooses Cool in Settings → Appearance (#1316: the tone, `data-tone="cool"` on `<html>`, set before the page draws as the
+chooses Cool in Settings → You → Display, under Appearance (#1316: the tone, `data-tone="cool"` on `<html>`, set before the page draws as the
 theme is), with controls, links and the focus ring
 in ink (`--accent`: near-black, near-white in dark, so no control is taken for data, the data's blue being `--c-lab`),
 red for what's out of range or wrong, and green for what's in range or done. A filled button's text is `--on-accent`,

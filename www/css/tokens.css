@@ -114,7 +114,7 @@
   --zone1:light-dark(#86b6ef,#1d4f91); --zone2:light-dark(#5598e7,#2d6fc4); --zone3:light-dark(#2f78d4,#4b8fe6);
   --zone4:light-dark(#1d58a8,#7fb1f0); --zone5:light-dark(#123a70,#b5d3f8);
 }
-/* the tone (#1316), each person's own (Settings → Appearance): warm neutrals, the default, unless they chose cool,
+/* the tone (#1316), each person's own (Settings → You → Display, Appearance): warm neutrals, the default, unless they chose cool,
    when theme.js sets data-tone="cool" on <html> before the page draws and the cool zinc pairs above hold. Only the
    neutrals change: the page, a card, what sits on one, the inks, the lines, a field's edge, the accent (ink, so a
    control matches the words beside it), a hospital stay's wash and edge, and the reference band's wash at night, softer on the warmer dark. Warm or cool, each pair keeps the contrast the table in
