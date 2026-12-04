@@ -1436,6 +1436,14 @@ class LabMapping(unittest.TestCase):
         got = self.data(pid)["labNames"]
         self.assertEqual(got, {"Platelet Count": "Platelets", "Sodium, Blood (Fictional Clinic)": "Sodium (Fictional Clinic)",
                                "Chloride, Blood": "Chloride", "Total Bilirubin": "Bilirubin (total)"})
+        # a result's details "series" holding something other than a name (an uploaded data.json's: a list, a map) is
+        # read as no series, never hashed: the records are still put together
+        for odd in ([{"x": 1}], [["x"]], [None, {"x": 1}], "Platelet Count"):
+            with self.subTest(series=odd):
+                body = {"labs": [{"name": "Fictional Marker Q", "unit": "U", "pts": pt(7)}],
+                        "events": [{"id": 1, "t": t, "k": "labitem"}],
+                        "details": {"1": {"type": "result", "rows": [["FICTIONAL ASSAY", "5", "U"], ["Total Protein", "7", "g/dL"]], "series": odd}}}
+                self.assertEqual(records._lab_names(body), {"FICTIONAL ASSAY": "Fictional assay", "Total Protein": "Protein (total)"})
 
     # ---------------------------------------------------------------- names the list doesn't know, tidied (#1334)
 

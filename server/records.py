@@ -849,7 +849,9 @@ def _lab_names(data):
         d = details.get(str(e.get("id"))) if isinstance(e, dict) else None
         if not isinstance(d, dict) or d.get("type") != "result" or not isinstance(d.get("rows"), list):
             continue
-        at = d.get("series") if isinstance(d.get("series"), list) else []
+        # (a row's series name as _row_series gives it, text or None; anything else an uploaded data.json put there is
+        # none, never hashed against other)
+        at = [x if isinstance(x, str) else None for x in d["series"]] if isinstance(d.get("series"), list) else []
         for r, row in enumerate(d["rows"]):
             if isinstance(row, list) and row and isinstance(row[0], str) and row[0] not in other and (r >= len(at) or at[r] not in other):
                 rows.append(row[0])
