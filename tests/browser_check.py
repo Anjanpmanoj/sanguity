@@ -21182,12 +21182,13 @@ def main():
             a432.wait_for_url("**/login.html", timeout=10000)
             ctx432.close()
             check("…and online, Log out asks the other open tabs too, naming the pages with changes not saved (#432); Stay leaves all three as they were, signed in",
-                  asked432 == ["Log out with changes not saved?", "Changes not saved in Profile and Sources (other tabs) will be lost. Stay to save them first."]
+                  # (the profile's page by its one name, from its tab's title, #1273, #1316)
+                  asked432 == ["Log out with changes not saved?", "Changes not saved in My records' profile and Sources (other tabs) will be lost. Stay to save them first."]
                   and stay432 == [["/", "/sharing.html", "/sources.html"], "Typed, not saved", "Hemoglobin", 200, "userMenuBtn"], [asked432, stay432])
             check("…Log out then ends the sign-in on the server and sends the other tabs to the sign-in page; with nothing unsaved elsewhere, nothing more is asked (#432)",
                   out432 == [["/login.html"] * 3, 401] and plain432 == [["/login.html"] * 2, False, 401], [out432, plain432])
             check("…and a tab busy for a moment as it's asked still answers, named among the pages with changes not saved (#436)",
-                  busy436[1].startswith("Changes not saved in Profile (another tab)"), busy436)
+                  busy436[1].startswith("Changes not saved in My records' profile (another tab)"), busy436)
             # #391: Add's items only change the section on Sources (#388); the one shown comes from the top of the page, with
             # its name said and in the tab's title, as the sidebar shows one
             page.set_viewport_size({"width": 375, "height": 760})
@@ -36012,7 +36013,8 @@ def main():
             stay432 = [[p.evaluate("location.pathname") for p in (ph, p429, p432)], p429.input_value("[data-key=labNicknames] .set-line:last-child input[data-k=to]"),
                        p432.input_value(".man-row [data-f=test]"), ph.evaluate("[localStorage.getItem('sg-logout-later'), localStorage.getItem('sg-theme-later') !== null]"), alive422(token422)]
             check("Log out offline asks the other open tabs too, naming the pages with changes not saved (#432); Stay leaves all three as they were, still signed in on the server",
-                  asked432 == ["Log out with changes not saved?", "Changes not saved in Profile and Sources (other tabs) will be lost. Stay to save them first."]
+                  # (the profile's page by its one name, from its tab's title, #1273, #1316)
+                  asked432 == ["Log out with changes not saved?", "Changes not saved in My records' profile and Sources (other tabs) will be lost. Stay to save them first."]
                   and stay432 == [["/", "/sharing.html", "/sources.html"], "Typed, not saved", "Hemoglobin", [None, True], True], [asked432, stay432])
             menu_click(ph, "#logout")
             ph.click("dialog.sg-ask[open] .sg-ask-acts button:last-child")   # (the page goes as it closes: no wait for it)
