@@ -2542,13 +2542,14 @@ def ax_echoes(page):
 # came from (arrows, technical, geometric shapes, symbols, dingbats, braille, ⋯, pictographs), but the marks that mean
 # something and are said in words beside them: ▲ ▼ (out of range; △ ▽ hollow in the featured trend's key), ◆ ● ■ ○ ◇ (legends and flags; • is punctuation),
 # ← → in a sentence and ⌘ in "⌘C". A help text naming "the ◐ button" fails here. ↑ and ↓ before a number are a tile's
-# change ("↓ 5.3 lb this period", #298, #623), text and not an icon; alone, as a sort's arrow, they are still one.
+# change ("↓ 5.3 lb this period", #298, #623; Costs' "↓ $3,473 vs 2025", an amount with its $, #1302, #1316), text and
+# not an icon; alone, as a sort's arrow, they are still one.
 ICON_GLYPHS = "✓✔✕✖×⇔◐✎⋯⚠↗⠿▾✗↑↓⌘"
 TEXT_MARKS = "▲▼△▽◆●■○◇←→⌘"
 ICON_AUDIT = r"""([glyphs, marks]) => {
   const vis = n => n.checkVisibility(), out = {n: 0, glyph: [], text: [], hidden: [], unnamed: [], blank: []};
   const sym = /[\u2190-\u21FF\u22EF\u2300-\u23FF\u25A0-\u27BF\u2800-\u28FF\u2B00-\u2BFF\u{1F300}-\u{1FAFF}]/gu;
-  const chg = t => t.replace(/[↑↓](?= \d)/g, '');   // a change's arrow (#298)
+  const chg = t => t.replace(/[↑↓](?= \$?\d)/g, '');   // a change's arrow (#298), before an amount too (#1302)
   const odd = t => [...new Set(chg(t).match(sym) || [])].filter(c => !marks.includes(c)).join('');
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let t; (t = w.nextNode());) {
