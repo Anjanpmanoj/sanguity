@@ -14320,10 +14320,18 @@ def main():
                 # the Timeline: marks on the span, by shape, with a tooltip
                 js("setRange(Date.now() - 20 * DAY, Date.now() + 5 * DAY); switchTab('timeline')")
                 settle(400)
-                marks = js("""k => { const m = MEDS.find(m => m.key === k);
-                    return [...document.querySelectorAll(`#tl .dosemark[data-med="${m.i}"]`)].map(n => n.getAttribute('class')); }""", cur["key"])
-                check("Timeline: each dose a mark on the medication's span (● taken, ○ skipped)", sorted(marks) == ["dosemark skipped", "dosemark taken"], marks)
-                page.locator("#tl .dosemark").last.hover()   # the last drawn: two logged a moment apart overlap
+                # (#1316: the demo has four weeks of doses on its medications now (#1286), ending before today, one or two
+                # of them at the window's left edge by the time of day: only the marks of this walk's doses, today's, are
+                # read, each run's doses (ckDoseRuns, #1289) by its data-doses; each of them on a mark of its own kind)
+                marks = js("""k => { const m = MEDS.find(m => m.key === k), ns = [...document.querySelectorAll(`#tl .dosemark[data-med="${m.i}"]`)];
+                    const ds = n => (n.dataset.doses || n.dataset.dose || '').split(',').filter(Boolean).map(j => DOSES[+j]).filter(Boolean);
+                    const ours = DOSES.filter(d => d.key === k && doseDay(d) === zToday());
+                    const at = ns.map((n, i) => [i, n.getAttribute('class'), ds(n)]).filter(([, , d]) => d.some(d => ours.includes(d)));
+                    return {cls: at.map(a => a[1]), ours: ours.length, kept: ours.filter(d => at.some(([, c, ds]) => ds.includes(d) && c === 'dosemark ' + d.status)).length,
+                        last: at.length ? at.at(-1)[0] : -1}; }""", cur["key"])
+                check("Timeline: each dose a mark on the medication's span (● taken, ○ skipped)",
+                      sorted(set(marks["cls"])) == ["dosemark skipped", "dosemark taken"] and marks["ours"] >= 2 and marks["kept"] == marks["ours"], marks)
+                page.locator(f"#tl .dosemark[data-med=\"{js('k => MEDS.find(m => m.key === k).i', cur['key'])}\"]").nth(max(marks["last"], 0)).hover()   # the last drawn of this walk's: two logged a moment apart overlap
                 settle(150)
                 check("…hovering one says what happened and when", re.match(r"(Taken|Skipped)", page.inner_text("#tip")) and cur["name"] in page.inner_text("#tip"), page.inner_text("#tip"))
                 # Labs: a row of doses under each chart when ticked
