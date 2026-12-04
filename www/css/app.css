@@ -2809,8 +2809,10 @@ details.more code{overflow-wrap:anywhere}
   #chips{display:contents}
   #chips :is(.toggle,.kind-more){font-size:var(--fs-2)}
   #chips .toggle{gap:var(--sp-1);padding-left:var(--sp-1)}
-  #chips .kind>.toggle{padding-right:var(--sp-1)}
-  #chips .kind-more{padding:0 var(--sp-1)}
+  /* the ⋯ 24 px wide clear of the 1 px it shares with its chip, the target's least (WCAG 2.5.8, #1316); the room it
+     takes from the chip's end, so the kinds still fit two rows at 1440 px */
+  #chips .kind>.toggle{padding-right:calc(var(--sp-1) / 2)}
+  #chips .kind-more{padding:0 var(--sp-1);min-width:25px;justify-content:center}
   .tl-filters>.search-box{flex:1 1 150px;max-width:320px}
   .tl-filters .search{min-width:0;width:100%}
 }

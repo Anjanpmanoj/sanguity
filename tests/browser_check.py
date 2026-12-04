@@ -1439,9 +1439,9 @@ CLEAR_OF_BAR_JS = r"""(() => {
   if (hb.height >= innerHeight - 1) return 0;   // the sidebar (1100 px and wider): over none of the page
   for (let i = 0; i < 4 && scrollY > 0; i++) {
     const cut = [...document.querySelectorAll('main :is(a[href], button, input, select, textarea, summary, [role=button])')].filter(e => e.checkVisibility())
-      .map(e => e.getBoundingClientRect()).filter(r => r.height > 0 && r.top < b && r.bottom > b);
+      .map(e => e.getBoundingClientRect()).filter(r => r.height > 0 && (r.top < b && r.bottom > b || r.top < 0 && r.bottom > 0));
     if (!cut.length) break;
-    const d = Math.max(...cut.map(r => b - r.top)) + 4;
+    const d = Math.max(...cut.map(r => b - r.top)) + 4;   // each one's top below the bar's measured bottom, whole
     scrollBy(0, -d); moved += d;
   }
   return moved;
@@ -2461,9 +2461,10 @@ def dashboard_edit_check(browser, base, cookies, check):
 
 
 def clear_of_bar(page):
-    """Scroll up just enough that no control lies half under the sticky top bar, before axe looks at a part scrolled
-    into view: axe counts a control the bar half covers as too small a target (2.5.8), so where the scroll happened to
-    stop would decide the check. Returns how far it scrolled."""
+    """Scroll up just enough that no control lies half under the sticky top bar, or behind it cut by the window's top
+    edge (#1316: axe counts what's left of that one in sight), before axe looks at a part scrolled into view: axe
+    counts a control the bar half covers as too small a target (2.5.8), so where the scroll happened to stop would
+    decide the check. Returns how far it scrolled."""
     return page.evaluate(CLEAR_OF_BAR_JS)
 
 
@@ -11303,6 +11304,7 @@ def main():
                     js("t => { document.documentElement.dataset.theme = t; }", theme)
                     settle(300)
                     js("document.querySelector('#h-body .h-wout')?.scrollIntoView({block: 'center'})")
+                    clear_of_bar(page)   # the card's Chart | Table can stop behind the bar, cut by the window's edge (#1316)
                     if width == 320:
                         bad += phone_fits(page, f"weights left out ({theme})")
                     axe754 += axe_check(page, f"weights left out, {width} px, {theme}")[0]
