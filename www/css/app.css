@@ -3633,8 +3633,16 @@ main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
 #ovRecent>.rec-row>.r{margin:0;white-space:nowrap}
 #ovRecent>.rec-row>.s{grid-column:2 / -1;color:var(--muted)}
 @media (max-width:700px),(pointer:coarse){ #ovRecent>.rec-row,#ovUpcoming>.up-row{min-height:44px} }   /* (a row opens its record: a 44 px target) */
-/* readings: the watch's steps as a calendar */
-.ov-steps-h{font-size:var(--fs-3);font-weight:var(--fw-semibold);margin:var(--sp-4) 0 var(--sp-2)}
+/* Body and activity (overview.js ovReadings): its tiles as the design draws them, outlined on the card rather than
+   filled, the label muted, the value a size down at 600 and its sparkline 36 px; then the watch's steps as a calendar,
+   under a heading in the cards' title size */
+#ovReadings .tile{background:none;border-color:var(--ring)}
+#ovReadings button.tile:hover{border-color:var(--axis)}
+#ovReadings .tile .lbl{color:var(--muted)}
+#ovReadings .tile .val{font-size:var(--fs-6);font-weight:var(--fw-semibold);letter-spacing:-.02em}
+#ovReadings .tile>svg:not(.icon){height:36px}
+.ov-steps-h{font-size:var(--fs-4);font-weight:var(--fw-semibold);margin:var(--sp-5) 0 var(--sp-2)}
+#ovReadings>.ov-steps-h:nth-child(2){margin-top:var(--sp-3)}   /* (steps alone, no tiles: just under the title) */
 svg.ck-cal{display:block;width:100%}
 svg.ck-cal text{font-size:var(--fs-1);fill:var(--muted)}
 .ov-cal-key{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1);font-size:var(--fs-1);color:var(--muted);margin-top:var(--sp-2)}

@@ -18,7 +18,7 @@ function goSeries(name) { state.sel.add(name); state.labsView = "chart"; setPeri
 const RANGE_NOTE = "Out-of-range values are flagged against the reference ranges in your own lab reports. This isn't medical advice.";
 
 /* ---- readings taken at home as tiles (#225): blood pressure, glucose and body temperature, chosen under Settings →
-   Overview → Home readings, in Readings after the watch's (#274). Each the latest reading, at home or at a visit, with
+   Overview → Home readings, in Body and activity after the watch's (#274). Each the latest reading, at home or at a visit, with
    its date and where it came from (health.js's hVitals and gData, the same readings as Body and activity); a click
    opens its card. */
 function homeTiles() {
@@ -58,7 +58,7 @@ function homeTiles() {
    h2 under the page's h1, a muted line under it (ovHead). In two columns the labs and readings on the left, and on the
    right Up next, today's doses, follow-ups, problems, Recent activity, the rest of the health record (allergies, key
    documents, immunizations, family history) and the insurance costs. In one column today's doses come first, so they
-   stay on a phone's first screen (#440), then the featured trend, Key labs, Readings, Up next and the rest. A card
+   stay on a phone's first screen (#440), then the featured trend, Key labs, Body and activity, Up next and the rest. A card
    with nothing in it says what would be there (#440), as Key labs does. */
 const ovHead = (title, ...more) => el("div", {class: "ov-h"}, el("h2", {text: title}), ...more);
 const ovEmpty = (title, what, id = null) => el("div", {class: "card ov-card", id}, ovHead(title), emptyState(what, null, {cls: ""}));
@@ -351,11 +351,11 @@ function ovFeatured() {
 }
 
 /* the watch's and the scale's tiles: the last 7 days against the 4 weeks before, the latest weight against the weight
-   at diagnosis */
-let ovWeightSince = null;   // what the weight tile compared with ("diagnosis"), for Readings' hint: null when it compared with nothing
+   at diagnosis. Not steps: the calendar under the tiles says them (ovSteps) */
+let ovWeightSince = null;   // what the weight tile compared with ("diagnosis"), for Body and activity's hint: null when it compared with nothing
 function watchTiles() {
   ovWeightSince = null;
-  const ws = ["hr_rest", "sleep", "steps", "hr", "weight"].map(k => SERIES.find(s => s.key === k)).filter(s => s && s.pts.length);
+  const ws = ["hr_rest", "sleep", "hr", "weight"].map(k => SERIES.find(s => s.key === k)).filter(s => s && s.pts.length);
   if (!ws.length) return [];
   const out = [], now = Math.max(...ws.filter(s => s.key !== "weight").flatMap(s => s.pts.map(p => p.ts)));
   const avg = (s, a, b) => { const v = s.pts.filter(p => p.ts > a && p.ts <= b).map(p => p[1]); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
@@ -374,17 +374,18 @@ function watchTiles() {
         ucOrig(s, last) ? el("span", {class: "orig", text: "Reported " + ucOrig(s, last)}) : null,   // #41
         el("span", {class: "delta"}, keepDates((d != null ? `${chgWords(d, Math.abs(d).toFixed(1), " " + s.unit)} since ${lcLabel(pm.label)} · ${fmtD(last.ts)}` : fmtD(last.ts))
           + (gone ? ` · ${gone} scale reading${gone === 1 ? "" : "s"} left out` : ""))),
-        labSpark(s, s.pts.filter(p => p.ts > last.ts - 365 * DAY), {band: false})));
+        ckSpark(s.pts.filter(p => p.ts > last.ts - 365 * DAY), {band: false, color: "var(--measure)",   // faint each reading, bold the 7-day average, as the watch's
+          trend: rolling(s.pts.map(p => [p.ts, p[1]]), 7).filter(([t]) => t > last.ts - 365 * DAY)})));
       continue;
     }
     // the 4 weeks before only with 4 weeks of history; "as of" its last day where the watch stopped syncing, as labTile's:
     // on a line of its own, with no "·" to start a line (#389, #1315)
     const cur = avg(s, now - 7 * DAY, now), base = s.pts[0].ts <= now - 28 * DAY ? avg(s, now - 35 * DAY, now - 7 * DAY) : null, stale = now < dayTs(zToday()) - 2 * DAY;
-    const label = {hr_rest: "Resting heart rate", sleep: "Sleep", steps: "Steps", hr: "Heart rate, average"}[s.key];
-    const fmt = v => s.key === "steps" ? Math.round(v).toLocaleString("en-US") : s.key === "sleep" ? v.toFixed(1) : Math.round(v).toString();
+    const label = {hr_rest: "Resting heart rate", sleep: "Sleep", hr: "Heart rate, average"}[s.key];
+    const fmt = v => s.key === "sleep" ? v.toFixed(1) : Math.round(v).toString();
     out.push(el("button", {class: "tile", onclick: () => { setPeriod("30d"); pickTab("health"); }},
       el("span", {class: "lbl", text: label}),
-      el("span", {class: "val"}, cur == null ? "–" : fmt(cur), el("small", {text: s.key === "sleep" ? "h / night" : s.key === "steps" ? "/ day" : "bpm"})),
+      el("span", {class: "val"}, cur == null ? "–" : fmt(cur), el("small", {text: s.key === "sleep" ? "h / night" : "bpm"})),
       el("span", {class: "delta"}, ...keepDates(cur != null && base != null ? `${chgWords(cur - base, fmt(Math.abs(cur - base)))} vs prior 4 weeks`
         : cur == null ? "no readings in the last 7 days" : "not enough history yet"), ...(stale ? [" ", el("br"), ...keepDates(`as of ${fmtD(now)}`)] : [])),
       ckSpark(s.pts.filter(p => p.ts > now - 30 * DAY), {band: false, color: "var(--measure)",
@@ -392,29 +393,34 @@ function watchTiles() {
   }
   return out;
 }
-/* Readings: the watch's, the scale's and the readings at home (#225), in one row */
+/* Body and activity: the watch's, the scale's and the readings at home (#225) as tiles, then the steps' calendar */
 function ovReadings() {
   const watch = watchTiles(), home = homeTiles();
   // the hint says only what the tiles compare: the watch's week if it has a tile, the weight against the milestone it was compared with
   const hint = [watch.some(t => t.querySelector(".lbl")?.textContent !== "Weight") ? "the watch's last 7 days against the 4 weeks before" : "",
     ovWeightSince ? `the latest weight against your weight at ${ovWeightSince}` : ""].filter(Boolean).join(", and ");
-  if (!watch.length && !home.length) return [ovEmpty("Readings", "Readings from a watch, a smart scale or taken at home appear here as tiles, each with its latest value.")];
+  const steps = ovSteps();
+  if (!watch.length && !home.length && !steps.length) return [ovEmpty("Body and activity", "Readings from a watch, a smart scale or taken at home appear here as tiles, each with its latest value.")];
+  // the lines' key under the title, as the design has it, where a tile draws one (the watch's and the scale's do)
+  const key = watch.length ? "Faint line: each reading; bold line: 7-day average." : "";
   return [el("div", {class: "card ov-card", id: "ovReadings"},
-    ovHead("Readings", hint ? el("p", {class: "hint", text: capFirst(hint) + "."}) : null),
-    watch.length ? aboutWords("Sparklines show the last 30 days for the watch (faint: each day; bold: the 7-day average), and the last year for weight.") : null,
-    el("div", {class: "tiles ov-read"}, ...watch, ...home), ...ovSteps())];
+    ovHead("Body and activity", hint || key ? el("p", {class: "hint", text: [hint ? capFirst(hint) + "." : "", key].filter(Boolean).join(" ")}) : null),
+    watch.length ? aboutWords("Sparklines show the last 30 days for the watch and the last year for weight: faint, each reading; bold, the 7-day average.") : null,
+    watch.length || home.length ? el("div", {class: "tiles ov-read"}, ...watch, ...home) : null, ...steps)];
 }
 /* the watch's steps over the last year as a calendar (chartkit.js ckCalendar): a week a column, a day a row, darker
-   for more steps; its days at 8,000 or more said in words over it */
+   for more steps, about 150 px tall as the design draws it; its average and its days at 8,000 or more said over it */
 function ovSteps() {
   const s = SERIES.find(x => x.key === "steps");
   if (!s || !s.pts.length) return [];
   const b = s.pts.at(-1).ts, a = Math.max(b - 364 * DAY, s.pts[0].ts - DAY), days = new Map(s.pts.filter(p => p.ts > a).map(p => [isoDay(p.ts), p[1]]));   // from its first day, a year at most
   if (days.size < 14) return [];   // two weeks of days in it, not of readings ever
-  const hi = [...days.values()].filter(v => v >= 8000).length, fmt = v => Math.round(v).toLocaleString("en-US");
+  const vs = [...days.values()], hi = vs.filter(v => v >= 8000).length, fmt = v => Math.round(v).toLocaleString("en-US");
+  const span = b - a >= 360 * DAY ? "over the past year" : `since ${fmtD(a + DAY)}`;   // (a year at most: less where the watch is newer)
+  const head = `Steps: ${fmt(vs.reduce((x, y) => x + y, 0) / vs.length)} a day ${span}, ${hi} of ${days.size} days at 8,000 or more`;
   const words = `Steps a day, ${fmtD(a + DAY)} to ${fmtD(b)}: ${hi} of ${days.size} days at 8,000 or more`;
-  return [el("h3", {class: "ov-steps-h", text: words}),
-    ckCalendar(days, a + DAY, b, {level: v => v < 4000 ? 1 : v < 8000 ? 2 : 3, tip: (t, v) => [el("b", {text: fmtD(t)}), el("br"), `${fmt(v)} steps`], label: words + "."}),
+  return [el("h3", {class: "ov-steps-h", text: head}),
+    ckCalendar(days, a + DAY, b, {level: v => v < 4000 ? 1 : v < 8000 ? 2 : 3, tip: (t, v) => [el("b", {text: fmtD(t)}), el("br"), `${fmt(v)} steps`], label: words + ".", h: 150}),
     el("div", {class: "ov-cal-key", "aria-hidden": "true"}, el("i", {class: "l0"}), "No data", " · Fewer", ...[1, 2, 3].map(i => el("i", {class: "l" + i})), "More",   // no data isn't the scale's low end
       el("span", {class: "hint", text: "under 4,000 · 4,000–8,000 · 8,000 or more"}))];
 }
@@ -506,7 +512,7 @@ function ovRecord() {
     }
     right.push(rc);
   } else right.push(ovEmpty("Recent activity", "The latest visits, results and other clinical records appear here.", "ovRecent"));
-  // insurance costs (#1279): its h2 in its card, as Key labs' and Readings' are (a group of its own, #331, not an h3
+  // insurance costs (#1279): its h2 in its card, as Key labs' and Body and activity's are (a group of its own, #331, not an h3
   // under Recent). Your share first, a figure and its months as a sparkline (a grey line, the latest month's dot in
   // --measure, the colour of your share in Costs' chart), then what insurance paid and what was billed as rows of the ledger; in its foot, as the featured trend's, the date
   // the claims start from (no insurer named) and Open Costs

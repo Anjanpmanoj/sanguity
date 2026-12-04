@@ -878,8 +878,10 @@ const ckSpan = (xa, xb, T, B, title) => el("svg:rect", {class: "ck-tx", x: xa, y
    day drawn (a when all are), gives the label for them, called as that changes (the caller says the span shown);
    sparse: the days without a value as one path, not a rect each, so a long calendar of few days costs little (#763);
    years: the months named with their year ("Nov ’25", ckMonth) where the weeks drawn cross a year or number more than
-   60, every third month at least over 60 weeks, so two Novembers can be told apart (#561, Body and activity's) */
-function ckCalendar(days, a, b, {level, tip = null, label = "", minCell = 0, onSpan = null, sparse = false, years = false}) {
+   60, every third month at least over 60 weeks, so two Novembers can be told apart (#561, Body and activity's);
+   h, the figure's height in px: its rows as tall as fill it, a cell taller than it's wide where the weeks are narrow,
+   2 px apart and barely rounded (the Overview's steps, as its design draws them) */
+function ckCalendar(days, a, b, {level, tip = null, label = "", minCell = 0, onSpan = null, sparse = false, years = false, h = 0}) {
   const svg = el("svg:svg", {class: "ck-cal", role: "img", "aria-label": label});
   svg._draw = () => {
     const W = Math.round(svg.getBoundingClientRect().width), K = ckK();
@@ -893,8 +895,8 @@ function ckCalendar(days, a, b, {level, tip = null, label = "", minCell = 0, onS
       start.setDate(start.getDate() + 7 * (weeks - fit)); weeks = fit; a0 = start.getTime();
     }
     const top = 16 * K, L = Math.min(16, (W - 30 * K) / weeks) >= 10 * K ? 30 * K : 0;
-    const col = Math.min(16, (W - L) / weeks), gap = minCell && col > 8 && col - 2.5 < minCell ? Math.max(1, col - minCell) : col > 8 ? 2.5 : 1;
-    const cs = Math.max(1, col - gap), row = Math.max(cs + gap, 6), hh = top + 7 * row;
+    const col = Math.min(16, (W - L) / weeks), gap = h ? (col > 6 ? 2 : 1) : minCell && col > 8 && col - 2.5 < minCell ? Math.max(1, col - minCell) : col > 8 ? 2.5 : 1;
+    const cs = Math.max(1, col - gap), row = Math.max(cs + gap, 6, h ? (h * K - top) / 7 : 0), hh = top + 7 * row, rx = h ? 1 : cs > 6 ? 2.5 : 0;
     if (onSpan && a0 !== svg._a0) { svg._a0 = a0; svg.setAttribute("aria-label", onSpan(a0)); }
     const empty = [];   // (sparse: the empty days' cells, as one path)
     const g = [], months = [], fills = ["var(--grid)", "var(--seq3)", "var(--seq2)", "var(--seq1)"];
@@ -905,8 +907,8 @@ function ckCalendar(days, a, b, {level, tip = null, label = "", minCell = 0, onS
       const t = start.getTime() + (wk * 7 + dd) * DAY; if (t < a0 - DAY / 2 || t > b + DAY / 2) continue;
       const k = isoDay(t), v = days.get(k), cx = L + wk * col, cy = top + dd * row, m = zdate(t).getMonth();
       if (dd === 0 && m !== lastM) { lastM = m; months.push({x: cx, text: withY ? ckMonth(t) : zdate(t).toLocaleDateString(undefined, {month: "short"})}); }
-      if (sparse && v == null) { empty.push(ckRoundRect(cx, cy, cs, row - gap, cs > 6 ? 2.5 : 0)); continue; }
-      const r = el("svg:rect", {x: cx, y: cy, width: cs, height: row - gap, rx: cs > 6 ? 2.5 : 0, fill: fills[v == null ? 0 : level(v)]});
+      if (sparse && v == null) { empty.push(ckRoundRect(cx, cy, cs, row - gap, rx)); continue; }
+      const r = el("svg:rect", {x: cx, y: cy, width: cs, height: row - gap, rx, fill: fills[v == null ? 0 : level(v)]});
       if (v != null && tip) { r.addEventListener("pointermove", ev => showTip(tip(t, v), ev)); r.addEventListener("pointerleave", hideTip); }
       g.push(r);
     }

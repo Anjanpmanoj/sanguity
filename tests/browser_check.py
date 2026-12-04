@@ -7736,7 +7736,7 @@ def main():
             check("…and with a lab dated today, each key lab saying “as of”, none starts a line with “·” at 1400, 375 or 320 px (#389)",
                   all(r[0] > 5 and not r[1] and not r[2] for r in asof389.values()), asof389)
             # ---- the Overview as cards, each titled inside itself (#274, #1316): today's doses, the featured trend, Key
-            # labs, Readings, Up next and Recent activity, in that order in a phone's page (beside the sidebar today's
+            # labs, Body and activity, Up next and Recent activity, in that order in a phone's page (beside the sidebar today's
             # doses after Up next, as drawn); today's doses on the
             # first screen at 1400 and 390 px (under the top bar, above a phone's tab bar). The page header's lead (#1270,
             # overview.js ovHeadline) names the next appointment ("Next up: …"): on a phone that is the first screen's next
@@ -7759,9 +7759,9 @@ def main():
                 got274[width] = js(OV274)
                 if width == 320:
                     got274["fits320"] = phone_fits(page, "overview at 320 px (#274)")
-            order = ["Today's medication doses", "Featured trend", "Key labs", "Readings", "Up next", "Recent activity"]
-            wide = ["Featured trend", "Key labs", "Readings", "Up next", "Today's medication doses", "Recent activity"]
-            check("Overview (#274): its cards in order, at 390 and 320 px today's doses, the featured trend, Key labs, Readings, Up next, Recent activity; "
+            order = ["Today's medication doses", "Featured trend", "Key labs", "Body and activity", "Up next", "Recent activity"]
+            wide = ["Featured trend", "Key labs", "Body and activity", "Up next", "Today's medication doses", "Recent activity"]
+            check("Overview (#274): its cards in order, at 390 and 320 px today's doses, the featured trend, Key labs, Body and activity, Up next, Recent activity; "
                   "at 1400 px the screen's order, today's doses after Up next",
                   all([h for h in got274[w]["h2"] if h in order] == (wide if w == 1400 else order) for w in (1400, 390, 320)) and not got274["fits320"], got274)
             check("…today's doses and the next appointment on the first screen at 1400 and 390 px (on a phone, named in the page header's lead, #1270)",
@@ -36491,7 +36491,7 @@ def main():
                   out[h.querySelector('h2').textContent] = !n ? null : n.matches('.empty-state') ? 'empty' : h.closest('.card')?.id || n.id || n.className; }
                 return out; }""")
             check("…on the Overview, Up next, Key labs, Readings and the Health record each say what would be there, and Recent activity lists the visit (#440)",
-                  groups440 == {"Up next": "empty", "Key labs": "empty", "Readings": "empty", "Health record": "empty", "Recent activity": "ovRecent"}, groups440)
+                  groups440 == {"Up next": "empty", "Key labs": "empty", "Body and activity": "empty", "Health record": "empty", "Recent activity": "ovRecent"}, groups440)
             tab_click(fp, "#tab-timeline")
             fp.click("#list .empty-next")
             f_until("document.querySelectorAll('#list .tl-row').length === 1 && state.q === '' && state.preset === 'all'", 5000)
