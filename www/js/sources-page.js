@@ -30,8 +30,10 @@ const SgSources = (() => {
     alias: {zip: "upload", folder: "upload", files: "upload", payment: "manual", "home-reading": "manual", watch: "phone"},   // Add → Home reading (#264);   // the old pages' addresses (import.html#manual, #link, #zip, #payment; settings.html#watch: moved.js)
     later: [[/^import-\d+$/, "history"], [/^conn-\d+$/, "portals"]],   // drawn after the page loads: an import in the history (a record's Source link, #100), a connection
     intro: hint, shown: g => document.dispatchEvent(new CustomEvent("sources:group", {detail: g.id})),
-    // All sources' state in a sentence under its title (#1306: sources-overview.js srcFound, loaded after this one)
-    found: g => g.id === "overview" && typeof srcFound === "function" ? srcFound() : null});
+    // All sources' state in a sentence under its title (#1306: sources-overview.js srcFound, loaded after this one);
+    // the import history's too (#1308: import-history.js histFound)
+    found: g => g.id === "overview" && typeof srcFound === "function" ? srcFound()
+      : g.id === "history" && typeof histFound === "function" ? histFound() : null});
   const show = (id, opts) => nav.show(id, opts);
   nav.start();
   /* the way back to the getting-started guide (#199): its links here carry ?guide=records or ?guide=phone */

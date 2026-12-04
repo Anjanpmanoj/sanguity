@@ -766,7 +766,9 @@
                  vitals: ["vitals entry", "vitals entries"], home: ["weight or steps entry at home", "weight or steps entries at home"],
                  workout: ["workout", "workouts"], readings: ["reading taken at home", "readings taken at home"]};
   const AT_HOME = ["home_bp", "home_glucose", "home_temp", "home_spo2"];
-  function importCounts(c, draws = true) {
+  /* the same counts as parts, each {k, text, mark()}: its kind's icon in its colour (the review's, counted above), for
+     Import history's row (#1308); importCounts is their words joined */
+  function importParts(c, draws = true) {
     c = c || {};
     const out = [];
     if (c.typed) {
@@ -774,37 +776,47 @@
       const home = AT_HOME.reduce((n, k) => n + (c.typed[k] || 0), 0);
       if (home) typed.push(["readings", home]);
       // "for 2 tests" only where the results are all lab results: vitals are charted as results too
-      out.push(...typed.sort((a, b) => b[1] - a[1]).map(([k, n]) => plural(n, TYPED[k] || [k, k])
-        + (k === "labs" && !c.typed.vitals ? forTests(n, c.series) : "")));
-      if (c.heights_set) out.push(plural(c.heights_set, ["height", "heights"]) + " put in About this person (kept there if this is undone)");
-      return out.length ? out.join(", ") : "No records";
+      out.push(...typed.sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, plural(n, TYPED[k] || [k, k])
+        + (k === "labs" && !c.typed.vitals ? forTests(n, c.series) : "")]));
+      if (c.heights_set) out.push(["heights", plural(c.heights_set, ["height", "heights"]) + " put in About this person (kept there if this is undone)"]);
+      return out.map(part);
     }
     const listed = Object.entries(c.kinds || {}).filter(([k]) => k !== "labitem").sort((a, b) => b[1] - a[1]);
     const kinds = listed.filter(([k]) => !(k === "lab" && !draws && c.results));
-    if (kinds.length) out.push(...kinds.map(([k, v]) => plural(v, HKIND[k] || [k, k])));
-    else if (c.events && !listed.length) out.push(plural(c.events, ["event", "events"]));
-    if (c.results) out.push(plural(c.results, ["lab result", "lab results"]) + forTests(c.results, c.series));
-    if (c.documents) out.push(plural(c.documents, ["attached file", "attached files"]));
-    if (c.allergies) out.push(plural(c.allergies, ["allergy", "allergies"]));   // #179 (jobs.summarise)
-    if (c.problems) out.push(plural(c.problems, ["problem or diagnosis", "problems or diagnoses"]));
-    if (c.upcoming) out.push(plural(c.upcoming, ["upcoming appointment", "upcoming appointments"]));
-    if (c.payments) out.push(plural(c.payments, ["payment", "payments"]));   // typed in before its counts were kept (#517)
-    if (c.family) out.push(plural(c.family, LISTED.family));   // (#1201)
-    if (c.entries) out.push(plural(c.entries, ["problem, appointment or weight", "problems, appointments or weights"]));
-    if (c.watch_days) out.push(plural(c.watch_days, EXTRA.find(x => x[0] === "watch_days")[1]));   // as the review says it (#534)
-    if (c.workouts) out.push(plural(c.workouts, ["workout", "workouts"]));
-    if (c.readings) out.push(plural(c.readings, ["reading taken at home", "readings taken at home"]));   // typed in (#224)
-    if (c.heights_set) out.push(plural(c.heights_set, ["height", "heights"]) + " put in About this person (kept there if this is undone)");
-    if (c.ecgs) out.push(plural(c.ecgs, ["ECG recording", "ECG recordings"]));   // #182
-    if (c.rhythm) out.push(plural(c.rhythm, ["irregular rhythm notification", "irregular rhythm notifications"]));
-    if (c.bp_readings) out.push(plural(c.bp_readings, ["blood pressure reading", "blood pressure readings"]));   // #223 (never cycle records)
-    if (c.temp_readings) out.push(plural(c.temp_readings, ["body temperature reading", "body temperature readings"]));
-    if (c.glucose_readings) out.push(plural(c.glucose_readings, ["glucose meter reading", "glucose meter readings"]));
-    if (c.cgm_days) out.push(plural(c.cgm_days, ["day of CGM readings", "days of CGM readings"]));
-    if (c.heights) out.push(plural(c.heights, ["height", "heights"]));
-    if (c.updated) out.push(plural(c.updated, UPDATED));   // results here updated in place (#869)
-    if (c.changed) out.push(plural(c.changed, CHANGED));   // records here updated in place (#920)
-    return out.length ? out.join(", ") : "No records";
+    if (kinds.length) out.push(...kinds.map(([k, v]) => [k, plural(v, HKIND[k] || [k, k])]));
+    else if (c.events && !listed.length) out.push(["events", plural(c.events, ["event", "events"])]);
+    if (c.results) out.push(["results", plural(c.results, ["lab result", "lab results"]) + forTests(c.results, c.series)]);
+    if (c.documents) out.push(["documents", plural(c.documents, ["attached file", "attached files"])]);
+    if (c.allergies) out.push(["allergies", plural(c.allergies, ["allergy", "allergies"])]);   // #179 (jobs.summarise)
+    if (c.problems) out.push(["problems", plural(c.problems, ["problem or diagnosis", "problems or diagnoses"])]);
+    if (c.upcoming) out.push(["upcoming", plural(c.upcoming, ["upcoming appointment", "upcoming appointments"])]);
+    if (c.payments) out.push(["payments", plural(c.payments, ["payment", "payments"])]);   // typed in before its counts were kept (#517)
+    if (c.family) out.push(["family", plural(c.family, LISTED.family)]);   // (#1201)
+    if (c.entries) out.push(["entries", plural(c.entries, ["problem, appointment or weight", "problems, appointments or weights"])]);
+    if (c.watch_days) out.push(["watch_days", plural(c.watch_days, EXTRA.find(x => x[0] === "watch_days")[1])]);   // as the review says it (#534)
+    if (c.workouts) out.push(["workouts", plural(c.workouts, ["workout", "workouts"])]);
+    if (c.readings) out.push(["readings", plural(c.readings, ["reading taken at home", "readings taken at home"])]);   // typed in (#224)
+    if (c.heights_set) out.push(["heights", plural(c.heights_set, ["height", "heights"]) + " put in About this person (kept there if this is undone)"]);
+    if (c.ecgs) out.push(["ecgs", plural(c.ecgs, ["ECG recording", "ECG recordings"])]);   // #182
+    if (c.rhythm) out.push(["rhythm", plural(c.rhythm, ["irregular rhythm notification", "irregular rhythm notifications"])]);
+    if (c.bp_readings) out.push(["bp_readings", plural(c.bp_readings, ["blood pressure reading", "blood pressure readings"])]);   // #223 (never cycle records)
+    if (c.temp_readings) out.push(["temp_readings", plural(c.temp_readings, ["body temperature reading", "body temperature readings"])]);
+    if (c.glucose_readings) out.push(["glucose_readings", plural(c.glucose_readings, ["glucose meter reading", "glucose meter readings"])]);
+    if (c.cgm_days) out.push(["cgm_days", plural(c.cgm_days, ["day of CGM readings", "days of CGM readings"])]);
+    if (c.heights) out.push(["heights", plural(c.heights, ["height", "heights"])]);
+    if (c.updated) out.push(["updated", plural(c.updated, UPDATED)]);   // results here updated in place (#869)
+    if (c.changed) out.push(["changed", plural(c.changed, CHANGED)]);   // records here updated in place (#920)
+    return out.map(part);
+  }
+  // a part's icon and colour: a kind's own (util.js kindIcon, its category's --c-*), else the review's for that count (EXTRA)
+  const PART = {labs: "results", entries: "problems", readings: "bp_readings", problem: "problems", payment: "payments",
+                workout: "workouts", home: "heights", vitals: "bp_readings"};   // weight or steps typed in at home: the ruler, not a watch
+  function part([k, text]) {
+    const x = EXTRA.find(e => e[0] === (PART[k] || k));
+    return {k, text, mark: () => x ? toned(icon(x[2]), x[3]) : toned(kindIcon(k), (CAT_OF[k] || {}).color || MUTED)};
+  }
+  function importCounts(c, draws = true) {
+    return importParts(c, draws).map(p => p.text).join(", ") || "No records";
   }
   /* what an Undo asks, of an import as Import history has it (e, GET imports' entry), in one wording wherever it's
      asked (#504; #508: the toast's, Type them in's and Import history's): what goes, in one count (importCounts), the
@@ -957,5 +969,5 @@
 
   // reviewsAgain(pid): the profile's open reviews read again, as after a save: cycle tracking turned on or off, or its
   // records deleted (sources-cycle.js, #530: a review kept offering the cycle records turning it off left out)
-  window.sanguityImport = {uploaded, follow, frame, fresh, importCounts, undoAsks, undoAsk, undoneFocus, told, undoable, reviewsAgain: pid => freshOthers(null, pid)};
+  window.sanguityImport = {uploaded, follow, frame, fresh, importCounts, importParts, undoAsks, undoAsk, undoneFocus, told, undoable, reviewsAgain: pid => freshOthers(null, pid)};
 })();

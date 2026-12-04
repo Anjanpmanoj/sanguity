@@ -1524,17 +1524,37 @@ dialog.ins-desk:not([open]){display:none}
 .imp .man-save{flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-3)}
 .imp .man-keep{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-3)}
 @media (max-width:640px){ .imp .form.inline select{max-width:100%} }
-/* import history (import-history.js) */
+/* import history (import-history.js): a ledger row per import (#1308, the Overview's .ov-row): its day's badge (Up
+   next's .up-date), what it is and brought, its Undo on the right; on a phone the Undo under them, the badge kept on the
+   left. The category rules are rows of the same ledger, their Remove on the right */
 .imp .hist{list-style:none;margin:var(--sp-3) 0 0;padding:0;font-size:var(--fs-3)}
-.imp .hist>li{border-top:1px solid var(--grid);padding:var(--sp-2) 0}
-.imp .hist>li:first-child{border-top:0}
+.imp .hist>li:last-child{border-bottom:0}
+.imp .hist>.ov-row.hist-row{grid-template-columns:52px minmax(0,1fr) auto;gap:var(--sp-1) var(--sp-3);padding:var(--sp-3) var(--sp-1)}
+.imp .hist-row>.up-date{grid-row:auto}   /* (one row: the text is in a box of its own) */
+.imp .hist-row>.up-date small{white-space:nowrap}   /* another year's "Nov '23" on one line, as tall as the others */
+.imp .hist-body{min-width:0;overflow-wrap:anywhere}
 .imp .hist .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-2)}
-.imp .hist .hd b{font-weight:var(--fw-semibold)}
-.imp .hist .files{overflow-wrap:anywhere}
-.imp .hist p{margin:var(--sp-1) 0 0}
-.imp .hist>li.hl{background:var(--raised);box-shadow:inset 3px 0 0 var(--accent);padding-left:var(--sp-3);padding-right:var(--sp-3);border-radius:var(--r-sm)}
-.imp .hist>li:focus{outline:2px solid var(--accent);outline-offset:2px}
-.imp .hist li.undone .hd b,.imp .hist li.undone .what{color:var(--muted)}
+.imp .hist .hd .n{font-weight:var(--fw-semibold)}
+.imp .hist-body>p{margin:var(--sp-1) 0 0}
+.imp .hist-body>p.r{margin-top:2px}
+.imp .hist-body>p.what{color:var(--ink);font-size:var(--fs-3)}
+.imp .hist-kn{white-space:nowrap}   /* a count kept beside its icon */
+.imp .hist-kn>.imp-k{width:.95em;height:.95em;padding:3px;margin-right:var(--sp-1);vertical-align:-.3em}
+.imp .hist-range{color:var(--ink2)}
+.imp .hist-act{align-self:start}
+.imp .hist-act>.btn.quiet{color:var(--accent)}   /* a quiet control, in ink */
+.imp .hist>li.hl{background:var(--raised);box-shadow:inset 3px 0 0 var(--accent)}
+.imp .hist>li:focus{outline:2px solid var(--accent);outline-offset:-2px}
+.imp .hist li.undone :is(.n,.what,.hist-range,.hist-body>.s){color:var(--muted)}
+.imp .hist li.undone :is(.up-date b,.imp-k){color:var(--muted)}   /* (over its kind's colour attribute) */
+.imp .hist>.ov-row.hist-rule{align-items:center;flex-wrap:nowrap}
+.imp .hist-rule>.n{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.imp .hist-rule>.n>.r{font-weight:var(--fw-regular)}
+@media (max-width:600px){
+  .imp .hist>.ov-row.hist-row{grid-template-columns:52px minmax(0,1fr)}
+  .imp .hist-row>.hist-act{grid-column:2;margin-top:calc(-1 * var(--sp-1))}
+  .imp .hist-row>.hist-act>.btn{margin-left:calc(-1 * var(--sp-2))}   /* its words in line with the row's */
+}
 /* settings page (settings.js) */
 .sets .set .row{margin:var(--sp-2) 0 var(--sp-2)}
 /* #174: the group shown and whose settings these are; a setting not saved yet marked so (#272: the group's bar saves it);

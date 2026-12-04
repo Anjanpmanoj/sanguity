@@ -402,9 +402,7 @@ def _freshen(db, pid, jid):
     db.execute("UPDATE jobs SET summary=? WHERE id=? AND state='preview'", (crypto.enc(json.dumps(report)), jid))
 
 
-# the daily summaries of readings counted on their own (watch_store.measure_counts): home blood pressure and body
-# temperature (apple_health.VITALS_META, the receiver's too) and glucose, not days of activity data (#534)
-_READ_DAILY = ("bp_", "body_temp", "glucose_")
+_READ_DAILY = watch_store.READ_DAILY   # the daily summaries of readings, not days of activity data (#534)
 
 
 def _watch_counts(watch):

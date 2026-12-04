@@ -43,6 +43,9 @@ UNDOING = ".undoing-"     # a summary set aside by an undo that has not committe
 # lists of readings one by one, [time, value(s)..., source, app] (the phone's, watch/receiver.py #180 #184; typed in
 # at home, app "Typed in", manual_items.py #224): list -> where its app is in a row
 READINGS = {"bp_readings": 5, "temp_readings": 3, "glucose_readings": 3, "spo2_readings": 3}
+# the daily summaries of readings, counted on their own (measure_counts): home blood pressure and body temperature
+# (apple_health.VITALS_META, the receiver's too) and glucose, not days of activity data (#534, #556)
+READ_DAILY = ("bp_", "body_temp", "glucose_")
 TYPED_ORIGIN = "manual"   # imports.origin of records typed in on Sources (routes_manual.NAME)
 TYPED_MARKED = "watch.typed"   # the meta key once every merged file marks the days typed in (#783; migrate)
 
@@ -360,7 +363,8 @@ def import_counts(pid, import_id):
     """{"watch_days", "workouts", "readings"} of what an import brought (its own summary), for the import history of
     an import with no job to say so (records typed in, #224); {} when it brought none."""
     s = _read(layer_path(pid, import_id)) or {}
-    days = {d for m in s.get("metrics") or [] for d, _ in m.get("pts") or []}
+    days = {d for m in s.get("metrics") or [] if not str(m.get("key") or "").startswith(READ_DAILY)   # activity only, as
+            for d, _ in m.get("pts") or []}   # jobs._watch_counts (#556: a reading's day counted twice)
     out = {"watch_days": len(days), "workouts": len(s.get("exercise") or []), "readings": sum(len(s.get(k) or []) for k in READINGS)}
     return {k: v for k, v in out.items() if v}
 

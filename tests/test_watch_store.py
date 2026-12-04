@@ -142,6 +142,17 @@ class Store(unittest.TestCase):
         again = watch_store.load(self.db, pid)
         self.assertEqual((again["metrics"], again["exercise"]), (first["metrics"], first["exercise"]))
 
+    def test_import_counts_days_of_activity_only(self):
+        """#556: an import's own counts (for its history entry, with no job to say them) count days of activity data
+        only, as jobs._watch_counts does (#534): a home reading's daily summary is counted as its reading, not as a day."""
+        pid = self.profile()
+        with dbm.transaction(self.db):
+            iid = records.store(self.db, pid, {"events": [], "labs": [], "details": {}, "costs": []}, "manual", fmt="manual")
+            watch_store.save_import(self.db, pid, summary({"steps": {"2024-03-03": 4000}, "bp_sys": {"2024-03-04": 118},
+                                                           "body_temp": {"2024-03-05": 98.4}},
+                                                          bp_readings=[["2024-03-04T08:00:00", 118, 76, None, "", "Typed in"]]), import_id=iid)
+        self.assertEqual(watch_store.import_counts(pid, iid), {"watch_days": 1, "readings": 1})
+
     def test_days_typed_in_are_marked(self):
         """#783: a daily measure's days typed in on Sources (an import of origin "manual") are listed as its "typed", so
         a weight typed in is never judged as a scale's: rebuild marks them from the import's origin, and a merge keeps

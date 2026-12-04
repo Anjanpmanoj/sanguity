@@ -6,6 +6,11 @@
    choice of its own. After an import is saved or undone anywhere on the page (import-jobs.js told, #508), the list is read again.
    Each import is #import-<id>: a record's Source link on the main page (sources.js, #100) opens
    sources.html?profile=<pid>#import-<id>, and that import is scrolled to and highlighted.
+   The look is the Overview's (#1308): the history's state in a sentence under the group's title (histFound, for
+   sidebar.js o.found: "4 imports; the latest, records typed in, on Dec 4, 2026"), then a ledger row per import (.ov-row)
+   with its day's badge (Up next's .up-date), its name and where it came from, what it brought by kind, each with its
+   kind's icon in its colour (import-jobs.js importParts), and its Undo, quiet, on the right; an undone one greyed, with
+   its tag. The category rules are rows of the same ledger.
    Plain script in its own scope; $, el and api come from util.js, the counts' words and the Undo's question from import-jobs.js (importCounts, undoAsks). */
 "use strict";
 (function () {
@@ -29,6 +34,35 @@
                     message: "Messages", appt_msg: "Appointment messages", auto_msg: "Automated messages", letter: "Letters", document: "Documents"};
   ($("main") || document.body).append(section);
   const say = (text, bad = false) => sayIn($("#historyMsg"), text, bad);   // shown and said (util.js, #209)
+  const plural = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+  /* the history in a sentence (#1308), under the group's title (sidebar.js o.found, sources-page.js asks): how many
+     imports, how many of them undone, and the latest still here, by its own name, else by where it came from ("the latest
+     still here" when the newest was undone, so an older one isn't called the last import). None
+     while it's loading, and for an empty history (its empty state says it) */
+  let said = null;
+  window.histFound = () => said;
+  const NAMED = {manual: "records typed in", build: "the setup build"};
+  function sentence(list) {
+    if (!list.length) return null;
+    const live = list.filter(e => e.state !== "undone"), gone = list.length - live.length, last = live[0];
+    const n = plural(list.length, "import", "imports");
+    if (!last) return `${n}, ${list.length === 1 ? "undone" : "all undone"}.`;
+    const what = `${last.name || NAMED[last.origin] || last.label}, on ${fmtD(last.at * 1000)}`;   // dates.js
+    const which = last === list[0] ? "the latest" : "the latest still here";
+    return list.length === 1 ? `${n}: ${what}.` : `${n}${gone ? `, ${gone} of them undone` : ""}; ${which}, ${what}.`;
+  }
+  const tell = list => { said = list && sentence(list); if (typeof sideFound === "function") sideFound(); };   // sidebar.js
+
+  // an import's day, badged as the Overview's Up next does (#1308): the day and the month, and the year when it isn't
+  // this one's, short ("Nov '23", on one line in the 52 px badge). Its words are in the row (the date and time it came
+  // in), so the badge is a picture of them
+  function badge(t) {
+    const d = zdate(t * 1000), other = d.getFullYear() !== zdate(Date.now()).getFullYear();
+    const mon = d.toLocaleDateString(undefined, {month: "short"});
+    return el("span", {class: "up-date", "aria-hidden": "true"}, el("b", {text: d.getDate()}),
+      el("small", {text: other ? `${mon} '${String(d.getFullYear()).slice(-2)}` : mon}));
+  }
 
   async function call(path, method = "GET") {
     const r = await api(path, {method});
@@ -39,23 +73,38 @@
   }
 
   const counts = e => sanguityImport.importCounts(e.counts);   // in the words the Undo asks in (import-jobs.js, #508)
+  // what it brought, by kind, each with its kind's icon in its colour (import-jobs.js importParts, #1308), in the same
+  // words as counts(e), joined the same way; an import that saved only what's never named here (#534: cycle records,
+  // #223) names its source alone
+  function brought(e) {
+    const parts = sanguityImport.importParts(e.counts);
+    return parts.length ? parts.flatMap((x, i) => {   // the icon kept with the count and its word, the comma with what it follows
+      const sp = x.text.indexOf(" ", x.text.indexOf(" ") + 1), rest = (sp < 0 ? "" : x.text.slice(sp)) + (i < parts.length - 1 ? "," : "");
+      return [i ? " " : "", el("span", {class: "hist-k"}, el("span", {class: "hist-kn"}, x.mark(), sp < 0 ? x.text : x.text.slice(0, sp)), rest)];
+    }) : [e.removal ? "No records" : "From " + e.label];
+  }
 
+  /* a row of the ledger (.ov-row, #1308): its day's badge; its name (and its format, when it has a name of its own),
+     where it came from, when and who, what it brought and the dates of its records, its files, and its note or when it
+     was undone; its Undo on the right. An undone one is greyed, with its tag */
   function item(e, canUndo) {
     const undone = e.state === "undone";
-    const li = el("li", {class: undone ? "undone" : null, id: "import-" + e.id, tabindex: "-1", "data-import": e.id, "data-format": e.format},
-      el("div", {class: "hd"}, el("b", {text: e.name || e.label}), e.name ? el("span", {class: "muted", text: `(${e.label})`}) : null,   // its own name (#38)
-        el("span", {class: "muted", text: `${ORIGIN[e.origin] || e.origin} ${when(e.at)}` + (e.by ? ` · ${e.by}` : "")}),   // no name: typed in before it was kept (#325)
-        undone ? el("span", {class: "tag", text: "undone"}) : null),
-      e.files && e.files.length ? el("p", {class: "files muted", text: "Files: " + e.files.join(", ") +
-        (e.file_count > e.files.length ? ` and ${(e.file_count - e.files.length).toLocaleString("en-US")} more` : "")}) : null,
-      // an import that saved only what's never named here (#534: cycle records, #223) names its source alone
-      el("p", {class: "what", text: (counts(e) === "No records" && !e.removal ? "From " + e.label : counts(e)) + (e.range ? ` (${e.range.from === e.range.to ? recordDate(e.range.from) : recordDate(e.range.from) + " to " + recordDate(e.range.to)})` : "")}),   // dates.js (#317)
-      undone ? el("p", {class: "muted", text: `Undone ${when(e.undone_at)} by ${e.undone_by}.`}) : null,
-      !undone && e.note ? el("p", {class: "hint note", text: e.note}) : null);
+    const li = el("li", {class: "ov-row up-row still hist-row" + (undone ? " undone" : ""), id: "import-" + e.id, tabindex: "-1", "data-import": e.id, "data-format": e.format},
+      badge(e.at),
+      el("div", {class: "hist-body"},
+        el("div", {class: "hd"}, el("b", {class: "n", text: e.name || e.label}), e.name ? el("span", {class: "orig", text: `(${e.label})`}) : null,   // its own name (#38)
+          undone ? el("span", {class: "tag", text: "undone"}) : null),
+        el("p", {class: "r", text: `${ORIGIN[e.origin] || e.origin} ${when(e.at)}` + (e.by ? ` · ${e.by}` : "")}),   // no name: typed in before it was kept (#325)
+        el("p", {class: "what s"}, ...brought(e),
+          e.range ? el("span", {class: "hist-range", text: ` (${e.range.from === e.range.to ? recordDate(e.range.from) : recordDate(e.range.from) + " to " + recordDate(e.range.to)})`}) : null),   // dates.js (#317)
+        e.files && e.files.length ? el("p", {class: "files s", text: "Files: " + e.files.join(", ") +
+          (e.file_count > e.files.length ? ` and ${(e.file_count - e.files.length).toLocaleString("en-US")} more` : "")}) : null,
+        undone ? el("p", {class: "s", text: `Undone ${when(e.undone_at)} by ${e.undone_by}.`}) : null,
+        !undone && e.note ? el("p", {class: "hint note", text: e.note}) : null));
     if (!undone && canUndo && e.can_undo) {
-      const go = el("button", {class: "btn small undo", type: "button", text: "Undo this import…"});
+      const go = el("button", {class: "btn small quiet undo", type: "button", text: "Undo this import…"});
       go.onclick = () => confirmUndo(e, go);
-      li.append(el("div", {class: "row"}, go));
+      li.append(el("div", {class: "hist-act"}, go));
     }
     return li;
   }
@@ -98,10 +147,11 @@
     if (!pid) { section.hidden = true; return; }
     let r;
     try { r = await call(`profiles/${pid}/imports`); }
-    catch (err) { if (mine === seq) { section.hidden = false; say("Couldn't load the import history: " + err.message, true); } return; }
+    catch (err) { if (mine === seq) { section.hidden = false; tell(null); say("Couldn't load the import history: " + err.message, true); } return; }
     if (mine !== seq) return;   // another profile was chosen meanwhile
     section.hidden = false;
     const list = r.imports || [];
+    tell(list);
     $("#historyList").replaceChildren(...(list.length ? list.map(e => item(e, r.can_undo))
       : [emptyState("Nothing has been imported into this profile yet: each upload, record typed in and portal pull is listed here, with a way to undo it.",
           r.can_undo ? {href: "#upload", text: "Upload files"} : null, {tag: "li", cls: ""})]));   // #199
@@ -119,7 +169,7 @@
     box.hidden = !list.length;
     $("#kindRuleList").replaceChildren(...list.map(x => {
       const v = x.value || {}, n = x.ids.length;
-      const del = el("button", {class: "btn small", type: "button", text: "Remove", "data-rule": x.id, onclick: async () => {
+      const del = el("button", {class: "btn small quiet", type: "button", text: "Remove", "data-rule": x.id, onclick: async () => {
         const at = [...$("#kindRuleList").children].indexOf(del.closest("li"));
         del.disabled = true;
         try { await call(`profiles/${pid}/edits/${x.id}`, "DELETE"); say("Rule removed, with the changes made with it."); }
@@ -129,9 +179,10 @@
         await load();
         focusNear([...$("#kindRuleList").children], Math.max(at, 0), "button", $("#kindRules").hidden ? $("#historyTitle") : $("#kindRules h3"));
       }});
-      return el("li", {}, el("span", {},
+      // a row of the same ledger (#1308): the rule, what it moves now, and its Remove on the right
+      return el("li", {class: "ov-row still hist-rule"}, el("span", {class: "n plain"},
         `${CATEGORY[v.from] || v.from} titled “${v.title}”${v.label ? " from " + v.label : ""} go to ${CATEGORY[v.k] || v.k}`,
-        el("small", {class: "muted", text: ` · ${n ? `moves ${n.toLocaleString("en-US")} now` : "nothing to move now"}`})), " ", del);
+        el("span", {class: "r", text: ` · ${n ? `moves ${n.toLocaleString("en-US")} now` : "nothing to move now"}`})), " ", el("span", {class: "hist-act"}, del));
     }));
   }
 
@@ -153,7 +204,7 @@
   function choose(pid) {
     pid = +pid || null;
     if (pid === PID) return;
-    PID = pid; say(""); load();
+    PID = pid; say(""); tell(null); load();
   }
 
   (async () => {
