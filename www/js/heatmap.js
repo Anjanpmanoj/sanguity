@@ -72,7 +72,7 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
   const outOf = m => { let n = 0; for (const ps of m.values()) for (const p of ps) if (hmMark(p)) n++; return n; };
   const outN = cellPts.map(outOf);
   const allPts = state.labQ ? all.map(hmDays) : cellPts, allN = state.labQ ? allPts.map(outOf) : outN;
-  const hmOdd = m => [...m.values()].every(ps => ps.every(p => hmMark(p) !== "H" && hmMark(p) !== "L"));
+  const hmOdd = m => [...m.values()].every(ps => ps.every(p => !hmLevel(p)));   // ◆ alone: no cell above or below its range (its level, not a flag's letter, #845)
   const outL = allN.filter(n => n).length, oddL = allPts.filter((m, i) => allN[i] && hmOdd(m)).length;
   const find = allPts.some(m => m.size) ? labsOutWords(all.length, outL - oddL, oddL, k => k ? "on at least one draw day" : "on any draw day") : null;
   $("#hmFind").textContent = find ? find + "." : "";

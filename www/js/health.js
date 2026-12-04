@@ -335,8 +335,12 @@ function hReadsSay(what, all, val, per) {
   const last = all.at(-1);
   if (all.length === 1) return `1 ${what} reading ${per}, ${val(last)} on ${fmtD(last.t)}`;
   const vs = all.map(r => r.v[0]), lo = val({v: [Math.min(...vs)]}), hi = val({v: [Math.max(...vs)]});
-  const [, n0, u0] = lo.match(/^([\d.,]+)(.*)$/) || [], [, n1, u1] = hi.match(/^([\d.,]+)(.*)$/) || [];
-  const span = lo === hi ? `all ${lo}` : `ranging ${n0 && u0 === u1 ? `${n0}–${n1}${u1}` : `${lo} to ${hi}`}`;
+  // the unit both ends share said once ("36.8–37.1 °C"): their common end, past any figure (#874: no number read here)
+  let k = 0;
+  while (k < lo.length && k < hi.length && lo[lo.length - 1 - k] === hi[hi.length - 1 - k]) k++;
+  while (k && "0123456789.,".includes(lo[lo.length - k])) k--;
+  const unit = lo.slice(lo.length - k);
+  const span = lo === hi ? `all ${lo}` : `ranging ${k && unit.trim() ? `${lo.slice(0, -k)}–${hi}` : `${lo} to ${hi}`}`;
   return `${all.length} ${what} readings ${per}, ${span}, the latest ${val(last)} on ${fmtD(last.t)}`;
 }
 /* the readings at visits in the period a clinic's report flagged, as words to add, or "": those flagged high or low
