@@ -27519,10 +27519,19 @@ def main():
                   js("[...document.querySelectorAll('#charts .mslabel')].some(t => t.textContent.includes('Browser check milestone'))"))
             tab_click(page, "#tab-health")
             settle()
-            page.click("#presets button:text-is('Since browser check milestone')")
+            # its Since button, or its item in More… where the row has no room for it (#656; #1316: beside the sidebar,
+            # #1271, the bar at 1400 px holds the demo's three Since buttons, and a fourth goes in More…)
+            since = "#presets button:text-is('Since browser check milestone')"
+            in_more = page.locator(since).count() == 0
+            if in_more:
+                page.click("#periodMoreBtn")
+                page.click("#periodMoreList [data-period]:has-text('Since browser check milestone')")
+            else:
+                page.click(since)
             settle()
-            check("…and is a “since” period in the records bar, on Body and activity", js("isoDay(hRange()[0])") == "2026-08-01",
-                  js("[state.preset, new Date(hRange()[0]).toISOString()]"))
+            check("…and is a “since” period in the records bar, on Body and activity (its button, or More… naming it)",
+                  js("isoDay(hRange()[0])") == "2026-08-01" and (not in_more or js("document.getElementById('periodMoreBtn').textContent") == "Since browser check milestone"),
+                  js("[state.preset, new Date(hRange()[0]).toISOString(), document.getElementById('periodMoreBtn').textContent]"))
             check("…the primary one, the Overview counts from", js("primaryMs().label") == "Browser check milestone")
             page.click("#presets button:text-is('All')")
             settle()
