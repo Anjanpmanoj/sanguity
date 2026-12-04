@@ -15472,13 +15472,15 @@ def main():
                 if (m.classList.contains('pt')) { out.pt++; if (!sys.has(rgb(c.stroke))) out.bad.push(`${m.tagName.toLowerCase()}.${[...m.classList].join('.')}: rim ${c.stroke}`); }
                 for (const p of ['fill', 'stroke']) if (c[p] !== 'none' && rgb(c[p]) === surface && !sys.has(surface)) out.bad.push(`${m.tagName.toLowerCase()}.${[...m.classList].join('.')}: ${p} --surface ${c[p]}`); }
               out.bad = [...new Set(out.bad)].slice(0, 8); return out; }"""
-            # (#1035: …and the charts' hover ring, drawn in the app's ink, a system colour too: by computed style, shown or not)
+            # (#1035: …and the charts' hover ring, drawn in the app's ink (--mark-sel since #1266), a system colour too: by computed style, shown or not)
             RING1035 = r"""sel => { const probe = c => { const s = document.createElement('span'); s.style.forcedColorAdjust = 'none'; s.style.color = c; document.body.append(s);
                 const v = getComputedStyle(s).color; s.remove(); return v; };
               const sys = new Set(['Canvas', 'CanvasText', 'Highlight', 'HighlightText', 'GrayText'].map(probe)), out = {n: 0, bad: []};
               for (const m of document.querySelectorAll(sel)) { out.n++; const c = getComputedStyle(m).stroke; if (!sys.has(c)) out.bad.push(c); }
               out.bad = [...new Set(out.bad)]; return out; }"""
-            RINGS1035, ring1035 = 'svg circle[fill="none"][stroke="var(--ink)"]', {}
+            # (#1315: the ring is chartkit.js ckRing's circle.ck-ring now, in --mark-sel from app.css, no fill or stroke of
+            # its own to find it by (#1266): found by its class, the same rings on the same three charts)
+            RINGS1035, ring1035 = 'svg circle.ck-ring', {}
             # (#1038: …and every other kind of mark drawn in the app's ink outside Body, on the system's background: the
             # events', journal's, mood's and cycle's rings, a medication's span, its ring, change, stop, open end, fills and
             # supply, the doses, the body map's regions' outlines and an ECG's trace. Each drawn by its own classes, in its
