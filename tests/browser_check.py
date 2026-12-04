@@ -7676,7 +7676,7 @@ def main():
             # ---- next to out-of-range highlighting (#57): a caption on each tab that colours it, in light and dark, at 375 px
             flagged = {   # the tab's out-of-range highlighting, and its caption (Labs has one for both its views)
                 "overview": "#view-overview .tile .st.hi, #view-overview .tile .st.lo",
-                "heatmap": "#hm rect.cell[style*='--div-hi'], #hm rect.cell[style*='--div-lo']",
+                "heatmap": "#hm rect.cell:not([data-lv='0']):not([data-lv=''])",
                 "labs": "#charts .pt.abn",
             }
             theme_before = js("document.documentElement.dataset.theme || null")
@@ -8507,9 +8507,9 @@ def main():
             # the heatmap: a mark on every out-of-range cell, and a table with a header per lab and per draw day
             js("state.tables.clear(); switchTab('labs', 'heatmap')")
             settle(400)
-            cells = js("[document.querySelectorAll('#hm rect.cell[style*=\"--div-hi\"], #hm rect.cell[style*=\"--div-lo\"]').length, document.querySelectorAll('#hm .hm-mark').length]")
+            cells = js("[document.querySelectorAll('#hm rect.cell:not([data-lv=\"0\"]):not([data-lv=\"\"])').length, document.querySelectorAll('#hm .hm-mark').length]")
             check("heatmap (#60): every out-of-range cell is marked ▲ or ▼ as well as coloured, and the legend says so",
-                  cells[0] > 0 and cells[0] == cells[1] and "▲ above the range" in page.inner_text("#hmLegend"), cells)
+                  cells[0] > 0 and cells[0] == cells[1] and "▲ above, ▼ below" in page.inner_text("#hmLegend"), cells)
             nrows, ncols = js("document.querySelectorAll('#hm text.row').length"), js("new Set([...document.querySelectorAll('#hm rect.cell')].map(c => c.dataset.k)).size")
             page.click("#hmHd .view-seg button:text-is('Table')")
             settle(300)
@@ -8869,8 +8869,8 @@ def main():
             # the legend's in-range key is it
             HM300C = r"""() => { const lum = c => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map(v => +v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
                 const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
-                const card = getComputedStyle(document.getElementById('labsHeatmap')).backgroundColor, key = getComputedStyle(document.querySelectorAll('#hmLegend i')[4]).backgroundColor;
-                const mid = getComputedStyle([...document.querySelectorAll('#hm rect.cell')].find(c => /--div-mid/.test(c.style.fill))).fill;
+                const card = getComputedStyle(document.getElementById('labsHeatmap')).backgroundColor, key = getComputedStyle(document.querySelectorAll('#hmLegend i')[0]).backgroundColor;
+                const mid = getComputedStyle(document.querySelector('#hm rect.cell[data-lv="0"]')).fill;
                 return {mid: Math.round(cr(mid, card) * 100) / 100, key: key === mid}; }"""
             theme300, c300 = js("document.documentElement.dataset.theme || null"), {}
             for t in ("light", "dark"):
@@ -10066,7 +10066,7 @@ def main():
             # 1.6's mark or the hint shows, the hint not where every part is wide enough
             SPLIT476 = r"""([d, cw]) => { const w = document.getElementById('hmWrap'), n = new Set([...document.querySelectorAll('#hm rect.cell')].map(c => c.dataset.k)).size;
                 const x = 128 + cw * n; w.style.width = (x < 600 ? x : 198 + cw * n) + 'px'; renderHeatmap();
-                const cells = [...document.querySelectorAll(`#hm rect.cell[data-s='Creatinine'][data-k='${d}']`)], hi = cells.find(c => /--div-hi/.test(c.style.fill))?.getBoundingClientRect();
+                const cells = [...document.querySelectorAll(`#hm rect.cell[data-s='Creatinine'][data-k='${d}']`)], hi = cells.find(c => +c.dataset.lv > 0)?.getBoundingClientRect();
                 const marked = !!hi && [...document.querySelectorAll('#hm .hm-mark')].some(m => (r => r.x >= hi.x - .5 && r.right <= hi.right + .5 && r.y >= hi.y - 1 && r.bottom <= hi.bottom + 1)(m.getBoundingClientRect()));
                 const out = {cell: Math.round(+document.querySelector('#hm rect.cell').getAttribute('width') * 100) / 100, parts: cells.map(c => Math.round(c.width.baseVal.value * 100) / 100),
                   marked, hint: document.getElementById('hmLegend').innerText.includes('zoom in')};
@@ -10097,8 +10097,8 @@ def main():
             sub300 = js("""(() => { const w = document.getElementById('hmWrap'); w.style.width = '100px'; renderHeatmap();
                 const svg = document.getElementById('hm'), runs = [...svg.querySelectorAll('path.cell-run')], out = {cw: (svg._geom.R - svg._geom.L) / new Set(Object.keys(Object.fromEntries(
                   hmLabs().flatMap(s => s.pts).filter(p => p.ts >= state.from && p.ts <= state.to).map(p => [isoDay(p.ts), 1])))).size,
-                  rects: svg.querySelectorAll('rect.cell').length, names: svg.querySelectorAll('text.row').length, runs: runs.length, rows: new Set(runs.map(r => r.dataset.run)).size, hi: runs.filter(r => /--div-hi/.test(r.getAttribute('fill'))).length};
-                const r = runs.find(r => /--div-hi/.test(r.getAttribute('fill'))), m = r && r.getAttribute('d').match(/^M([\\d.]+),([\\d.]+)/), b = svg.getBoundingClientRect(), k = b.width / svg._geom.w;
+                  rects: svg.querySelectorAll('rect.cell').length, names: svg.querySelectorAll('text.row').length, runs: runs.length, rows: new Set(runs.map(r => r.dataset.run)).size, hi: runs.filter(r => +r.dataset.lv > 0).length};
+                const r = runs.find(r => +r.dataset.lv > 0), m = r && r.getAttribute('d').match(/^M([\\d.]+),([\\d.]+)/), b = svg.getBoundingClientRect(), k = b.width / svg._geom.w;
                 if (m) { svg.scrollIntoView({block: 'center'}); const b2 = svg.getBoundingClientRect(), x = b2.left + (+m[1] + .5) * k, y = b2.top + (+m[2] + 2) * k, hit = document.elementFromPoint(x, y);
                   hit.dispatchEvent(new PointerEvent('pointermove', {bubbles: true, clientX: x, clientY: y})); out.tip = document.getElementById('tip').innerText; hideTip();
                   state.selEv = null; hit.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: x, clientY: y})); out.opened = byId.get(state.selEv)?.k; out.hit = hit === r; }
@@ -28387,7 +28387,7 @@ def main():
                 js("switchTab('labs', 'heatmap')")
                 settle(300)
                 check(f"heatmap ({width} px): the results coloured against the range from settings, and fits",
-                      js("document.querySelectorAll('#hm rect.cell[style*=\"--div-hi\"], #hm rect.cell[style*=\"--div-lo\"]').length") > 0
+                      js("document.querySelectorAll('#hm rect.cell:not([data-lv=\"0\"]):not([data-lv=\"\"])').length") > 0
                       and "range from settings" in page.inner_text("#view-labs .range-note") and js("document.documentElement.scrollWidth") <= width,
                       js("document.documentElement.scrollWidth"))
                 js("switchTab('overview')")
@@ -28635,10 +28635,10 @@ def main():
             # "flagged" in its table and named in the legend (it was kept with no flag, so shown as any result in range)
             bad782 = []
             hm782 = js("""() => { const cells = [...document.querySelectorAll('#hm rect.cell[data-s="Chloride, Blood"]')].sort((a, b) => a.dataset.k < b.dataset.k ? -1 : 1);
-              return [cells.map(c => { const f = c.style.fill; return f.includes('--div-lo') ? -1 : f.includes('--div-hi') ? 1 : f.includes('--div-mid') ? 0 : null; }),
+              return [cells.map(c => { const lv = c.dataset.lv; return lv === "" || lv == null ? null : Math.sign(+lv); }),
                 document.querySelectorAll('#hm .hm-mark').length, [...document.querySelectorAll('#hm text')].map(t => t.textContent).filter(t => /^\\d+$/.test(t)),
                 [...document.querySelectorAll('#hm .hm-mark')].filter(m => (m.getAttribute('d').match(/L/g) || []).length === 3).length,
-                document.getElementById('hmLegend').textContent.includes('◆ flagged by its report')]; }""")
+                document.getElementById('hmLegend').textContent.includes('◆ flagged')]; }""")
             cl782 = M752.JUDGED["Chloride, Blood"]
             want782 = [[{"H": 1, "L": -1}.get(f, 0) for f, *_ in cl782], sum(1 for f, *_ in cl782 if f), [str(sum(1 for f, *_ in cl782 if f))],
                        sum(1 for f, *_ in cl782 if f == "A"), True]
@@ -29195,7 +29195,7 @@ def main():
                 js("labs => { for (const n of labs) state.tables.delete(n); switchTab('labs', 'heatmap'); }", M752.LATEST_LABS)
                 settle(400)
                 hm825 = js("""labs => [labs.map(n => [...document.querySelectorAll('#hm rect.cell')].filter(c => c.dataset.s === n).sort((a, b) => a.dataset.k.localeCompare(b.dataset.k) || a.dataset.j - b.dataset.j)
-                    .map(c => { const f = c.style.fill; return f.includes('--div-lo') ? -1 : f.includes('--div-hi') ? 1 : f.includes('--div-mid') ? 0 : null; })),
+                    .map(c => { const lv = c.dataset.lv; return lv === "" || lv == null ? null : Math.sign(+lv); })),
                   [...document.querySelectorAll('#hm text')].map(t => t.textContent).filter(t => /^\\d+$/.test(t))]""", M752.LATEST_LABS)
                 want825 = [[[None if lo is None and hi is None and not f else {"H": 1, "L": -1}.get(f, 0) for f, lo, hi in judged[n]]
                              for n in M752.LATEST_LABS], ["1"] * len(M752.LATEST_LABS)]

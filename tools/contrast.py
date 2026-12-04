@@ -44,7 +44,13 @@ PAIRS = TEXT + [
 ] + [("--mark-sel", c, 3, f"the same, on a mark in {what}") for c, what in (
     ("--c-visit", "a visit's colour"), ("--c-lab", "a lab's"), ("--c-imaging", "imaging's"), ("--c-procedure", "a procedure's"),
     ("--c-study", "a study's"), ("--c-message", "a message's"), ("--c-journal", "the journal's"), ("--c-cycle", "the cycle's"),
-    ("--measure", "a measure's"), ("--div-lo", "the heatmap's strongest low cell"), ("--div-hi", "the heatmap's strongest high cell"))] + [
+    ("--measure", "a measure's"))] + [
+    # the heatmap's out-of-range steps (#1300: --div-mid mixed toward --crit, either way, heatmap.js hmFill) under the
+    # pointer (#1054): the lightest in the selection's colour, the three deeper in the card's; the 60% step's ring is
+    # the thinnest margin (3.5:1 in light)
+    ("--mark-sel", "--hm-out1", 3, "the heatmap's ring under the pointer, on its lightest red (40%)")] + [
+    ("--surface", f"--hm-out{lv}", 3, f"the same, in the card's colour, on its {what} red") for lv, what in (
+    (2, "second (60%)"), (3, "third (80%)"), (4, "deepest (--crit)"))] + [
     # the app's bar on its wine (#1271): the sidebar, the top bar and a phone's tabs, words and icons alike 4.5:1
     (fg, bg, 4.5, what) for fg, bg, what in (
     ("--side-ink", "--side", "the bar's words and icons, its focus ring"),
@@ -59,16 +65,28 @@ PAIRS = TEXT + [
     ("--grid", "--surface", None, "a divider, a chart's grid"),
     ("--axis", "--surface", None, "a chart's axis"),
 ]
+# colours that aren't tokens but are made of them, measured as the pairs above: name to the CSS that makes it
+MIXES = {f"--hm-out{lv}": f"color-mix(in oklab, var(--div-mid), var(--crit) {20 + lv * 20}%)" for lv in (1, 2, 3, 4)}
 STATES = {"light": ("light", None), "dark": ("dark", None), "chosen light": ("dark", "light"), "chosen dark": ("light", "dark")}
-READ = """names => Object.fromEntries(names.map(n => { const s = document.createElement('span'); s.style.color = `var(${n})`;
+READ = """names => Object.fromEntries(names.map(([n, css]) => { const s = document.createElement('span'); s.style.color = css;
   document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return [n, c]; }))"""
 
 
 def rgba(css):
-    n = [float(x) for x in re.findall(r"[\d.]+", css)]
+    n = [float(x) for x in re.findall(r"-?[\d.]+", css)]
+    if css.startswith("oklab("):   # a color-mix() in oklab (MIXES) comes back in oklab: to sRGB, 0 to 255
+        return oklab_rgb(*n[:3]) + (n[3] if len(n) > 3 else 1.0,)
     if css.startswith("color(srgb"):   # a color-mix() with an alpha (--side-sel) comes back as color(srgb r g b / a), 0 to 1
         n[:3] = [v * 255 for v in n[:3]]
     return (n[0], n[1], n[2], n[3] if len(n) > 3 else 1.0)
+
+
+def oklab_rgb(L, a, b):
+    l, m, s = ((L + .3963377774 * a + .2158037573 * b) ** 3, (L - .1055613458 * a - .0638541728 * b) ** 3,
+               (L - .0894841775 * a - 1.2914855480 * b) ** 3)
+    lin = (4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s,
+           -.0041960863 * l - .7034186147 * m + 1.7076147010 * s)
+    return tuple(255 * min(1, max(0, 12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055)) for v in lin)
 
 
 def over(top, under):
@@ -100,7 +118,7 @@ def measure():
         for state, (system, chosen) in STATES.items():
             page = browser.new_page(color_scheme=system)
             page.set_content(f"<!doctype html><html{f' data-theme={chosen}' if chosen else ''}><style>{css}</style><body></body></html>")
-            out[state] = {n: rgba(c) for n, c in page.evaluate(READ, names).items()}
+            out[state] = {n: rgba(c) for n, c in page.evaluate(READ, [[n, f"var({n})"] for n in names] + [[n, m] for n, m in MIXES.items()]).items()}
             page.close()
         browser.close()
     return out

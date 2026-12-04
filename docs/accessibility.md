@@ -159,8 +159,10 @@ reference: a card stands off the page by its white and its edge, not by contrast
 | `--mark-sel` | `--c-journal` | the same, on a mark in the journal's | 3.13 (#000000 on #a02192) | 5.60 (#ffffff on #9840b7) | 3:1 |
 | `--mark-sel` | `--c-cycle` | the same, on a mark in the cycle's | 5.70 (#000000 on #b26fa4) | 3.94 (#ffffff on #d55181) | 3:1 |
 | `--mark-sel` | `--measure` | the same, on a mark in a measure's | 5.07 (#000000 on #06899d) | 3.24 (#ffffff on #0b9db3) | 3:1 |
-| `--mark-sel` | `--div-lo` | the same, on a mark in the heatmap's strongest low cell | 4.76 (#000000 on #2a78d6) | 3.64 (#ffffff on #3987e5) | 3:1 |
-| `--mark-sel` | `--div-hi` | the same, on a mark in the heatmap's strongest high cell | 5.31 (#000000 on #e34948) | 3.23 (#ffffff on #e66767) | 3:1 |
+| `--mark-sel` | `--hm-out1` | the heatmap's ring under the pointer, on its lightest red (40%) | 7.93 (#000000 on #ca918b) | 5.15 (#ffffff on #8b6363) | 3:1 |
+| `--surface` | `--hm-out2` | the same, in the card's colour, on its second (60%) red | 3.52 (#ffffff on #c57268) | 4.70 (#121214 on #ad6f6c) | 3:1 |
+| `--surface` | `--hm-out3` | the same, in the card's colour, on its third (80%) red | 4.76 (#ffffff on #bd5045) | 6.02 (#121214 on #cf7b74) | 3:1 |
+| `--surface` | `--hm-out4` | the same, in the card's colour, on its deepest (--crit) red | 6.54 (#ffffff on #b3261e) | 7.60 (#121214 on #f2877c) | 3:1 |
 | `--side-ink` | `--side` | the bar's words and icons, its focus ring | 14.07 (#f6e9ec on #3a0f1b) | 16.21 (#f6e9ec on #1b0a10) | 4.5:1 |
 | `--side-mut` | `--side` | the bar's quieter words and icons (a tab's icon, Search) | 6.80 (#c79aa6 on #3a0f1b) | 7.84 (#c79aa6 on #1b0a10) | 4.5:1 |
 | `--side-ink` | `--side-sel` on `--side` | the tab shown, and the profile's name, on their ground | 10.37 (#f6e9ec on #512934) | 12.28 (#f6e9ec on #35252a) | 4.5:1 |

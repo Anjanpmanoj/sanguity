@@ -114,7 +114,7 @@ ALLOWED = {
     "www/js/drawer.js": {"script styles": 5, "colours": 1, "px spacing": 2},
     "www/js/event-track.js": {"script styles": 1},   # the sticky track's height, focus in a chart kept clear of it (#294)
     "www/js/health.js": {"script styles": 6},
-    "www/js/heatmap.js": {"script styles": 5},
+    "www/js/heatmap.js": {"script styles": 3},
     "www/js/journal.js": {"script styles": 2},
     "www/js/journal-spots.js": {"script styles": 1},   # the slider's place between two photos of a spot (--at, #1139), as it moves
     "www/js/medlog.js": {"script styles": 1},

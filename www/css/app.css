@@ -876,12 +876,20 @@ main:not(:has(>#view-timeline:not([hidden]))) #tabHd>.tl-head{display:none}
 #hm{display:block}
 #hmAxis{display:block;position:sticky;bottom:var(--tabbar,0px);background:var(--surface);z-index:1}
 #hm text.row{fill:var(--ink2);font-size:var(--fs-1)}
-#hm text.grp{fill:var(--ink2);font-size:var(--fs-1);font-weight:var(--fw-semibold)}
+#hm text.hm-n{fill:var(--muted)}
+#hm text.grp{fill:var(--ink2);font-size:var(--fs-1);font-weight:var(--fw-semibold);stroke:var(--surface);stroke-width:3px;stroke-linejoin:round;paint-order:stroke}   /* over the grid's lines (#1300) */
+/* the names, panels and counts a size or two larger in a wide card (heatmap.js lc, #1300); svg text, as labelW measures them */
+svg text.hm-l2,#hm text.hm-l2{font-size:var(--fs-2)} svg text.hm-l3,#hm text.hm-l3{font-size:var(--fs-3)}
 #hm .hm-proc{fill:var(--c-procedure)}   /* a procedure's shape over its column (#301) */
 #hm rect.cell:hover{stroke:var(--mark-sel);stroke-width:2}   /* 3:1 on the strongest cells too (#1054) */
-.hm-legend{display:flex;gap:2px;align-items:center;font-size:var(--fs-2);color:var(--ink2);flex-wrap:wrap}
-.hm-legend i{display:inline-block;width:22px;height:12px;border-radius:2px}
-.hm-legend span{margin:0 var(--sp-2) 0 var(--sp-1)}
+/* the card's colour on the three deepest reds and the green in range (#1108), 3:1 or more there in both themes (#1054, #1300) */
+#hm rect.cell.deep:hover,[data-inrange=green] #hm rect.cell[data-lv="0"]:hover{stroke:var(--surface)}
+/* the key, as the Overview's calendar's (.ov-cal-key, #1300): one line where there's room, each part kept whole */
+.hm-legend{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-3);font-size:var(--fs-1);color:var(--muted);margin:var(--sp-1) 0 var(--sp-2)}
+.hm-legend>span{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+.hm-legend i{display:inline-block;width:11px;height:11px;border-radius:2px}
+.hm-legend>span>i:first-child{margin-right:2px}
+.hm-legend>.hm-key{display:block;white-space:normal}   /* (its marks' words wrap where a ◆ and "zoom in" make them long) */
 /* labs compared (#297, compare.js): a slot per lab, its key (chartkit.js ckSeriesKey) beside its pick and its readout
    under it; each line in its slot's ink and dash; a dumbbell's row marked while it's hovered or stepped to */
 .cmp-pick{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:start;margin:var(--sp-3) 0}
@@ -2306,7 +2314,7 @@ svg text.cum-end{fill:var(--ink);font-weight:var(--fw-semibold)}   /* the runnin
 @media (forced-colors:active){ .ov-row[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px} .cost-bar{forced-color-adjust:none;background:CanvasText!important} }
 /* chart text #346's rule doesn't reach (its own rule later or more specific), and the heatmap's axis, an SVG that
    keeps its theme's background: in the system's colours (#657) */
-@media (forced-colors:active){ #hm text:is(.row,.grp),#hm text.row.renamable:is(:hover,:focus),svg text:is(.medname,.cum-end,.db-name){fill:CanvasText} #hmAxis{background:Canvas} }
+@media (forced-colors:active){ #hm text:is(.row,.grp,.hm-n),#hm text.row.renamable:is(:hover,:focus),svg text:is(.medname,.cum-end,.db-name){fill:CanvasText} #hmAxis{background:Canvas} }
 .cost-figs>.set-hd{flex-wrap:nowrap}   /* What you paid's ⓘ beside its heading at 320 px, the heading wrapping */
 .sum-lines .s{flex-basis:100%}   /* the Summary's premiums, HSA and FSA: a line each, what it is under it (#1163) */
 @container (width < 560px){
@@ -2588,12 +2596,11 @@ path.pt.abn{stroke-width:1.5}
 .spark{overflow:visible}.spark-abn{fill:var(--crit)}   /* (ckSpark, #299: a mark at an end past the box) */
 @media (forced-colors:active){ .spark :is(circle,.spark-abn){fill:CanvasText} .spark path:not([class]){stroke:CanvasText} }   /* its line and latest: SVG keeps the app's ink (#728) */
 /* a heatmap cell's ▲, ▼ or ◆ in a data ink, not --ink (#1264): --ink2 on the grey and the paler steps, the card's colour
-   on the two deepest and on the green in range (#1108), 3:1 or more on each in light and dark */
+   on the three deepest reds (#1300) and on the green in range (#1108), 3:1 or more on each in light and dark */
 .hm-mark{fill:var(--ink2);pointer-events:none}.hm-mark.deep,[data-inrange=green] .hm-mark.mid{fill:var(--surface)}
 @media (forced-colors:active){.hm-mark,.hm-mark.deep,[data-inrange=green] .hm-mark.mid{fill:var(--ink2)}}   /* --surface is Canvas there, on cells that keep the app's colours */
 .abn-key{color:var(--crit);font-size:var(--fs-1);letter-spacing:-1px}
-.hm-legend .hm-key{margin-left:var(--sp-3);color:var(--ink2)}
-.hm-key b{color:var(--ink2);font-size:var(--fs-1)}
+.hm-key b{color:var(--ink2);font-size:var(--fs-1);margin-right:1px}
 .hm-table{max-height:70vh}
 .hm-table th,.hm-table td{white-space:nowrap}
 .hm-table td{position:relative}   /* holds its visually-hidden "high"/"low", which would otherwise widen the page */

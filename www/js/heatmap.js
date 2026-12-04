@@ -19,12 +19,12 @@ function hmLevel(p) {
   const a = Math.abs(z), step = a <= .1 ? 1 : a <= .3 ? 2 : a <= .6 ? 3 : 4;
   return Math.sign(z) * step;
 }
-/* a level's colour: in range the neutral grey, outside it 40% to 100% of the way to blue (below) or red (above), the
-   nearest steps far enough from the grey to tell apart (#300: it's darker than it was, the card's white beside it). In
-   range is green instead where the person chose it (#1108: --in-range, set at the end of tokens.css, not in forced
-   colours): 4.6:1 and 8.2:1 on the card, light and dark, and with deuteranopia or protanopia (Machado's simulation)
-   still apart from every step of the red and the blue (ΔE 15 or more); the steps outside stay as they are */
-const hmFill = lv => lv === 0 ? "var(--in-range,var(--div-mid))" : `color-mix(in oklab, var(--div-mid), var(${lv < 0 ? "--div-lo" : "--div-hi"}) ${20 + Math.abs(lv) * 20}%)`;
+/* a level's colour: in range the neutral grey, outside it 40% to 100% of the way from it to --crit, either way (#1300:
+   red is for out of range only, and the ▲/▼ on a cell says which way; below was the blue that means a lab or its range
+   everywhere else, --div-lo), the nearest steps far enough from the grey to tell apart (#300: it's darker than it was,
+   the card's white beside it). In range is green instead where the person chose it (#1108: --in-range, set at the end
+   of tokens.css, not in forced colours): 4.6:1 and 8.2:1 on the card, light and dark */
+const hmFill = lv => lv === 0 ? "var(--in-range,var(--div-mid))" : `color-mix(in oklab, var(--div-mid), var(--crit) ${20 + Math.abs(lv) * 20}%)`;
 /* a result's mark, its flag's as Labs marks it: ▲ above, ▼ below (its level), ◆ for a flag its report gives that
    says neither, on a value inside its range (an "A": the range's grey, its flag said and counted); "" for none */
 const hmMark = p => { const lv = hmLevel(p); return lv > 0 ? "H" : lv < 0 ? "L" : p[4] ? "A" : ""; };
@@ -84,8 +84,15 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
   // it isn't shown
   const avail = (live && svg._avail) || (svg._avail = svg.parentElement.clientWidth || 320);
   // its fixed sizes grow with the labels (chartkit.js ckK, #633: at 200% text the names and the axis fell outside):
-  // the names' column, kept to under half the box, the rows and the lines over them
-  const k = ckK(), LW = Math.min(Math.round((avail < 600 ? 120 : 190) * k), Math.floor(avail * .45)), rowH = 14 * k, gap = 2, GH = 16 * k;
+  // the names' column, kept to under half the box, the rows and the lines over them. And with the room (#1300): rows
+  // 14 px in a box under 600 px, 20 in one of 900 and up (a 1440 px window's; the grid was 224 px tall in a wide card),
+  // the names and counts a size larger (lc, app.css .hm-l2 and .hm-l3) from 720 and two from 900, the names' column
+  // 120 px under 600 and from 190 to 220 px between 600 and 900; at any width it widens to its longest name (hmNameW),
+  // up to half the box under 600 px and 45% from there, a name cut only where that isn't room enough (hmFit)
+  const k = ckK(), wide = Math.max(0, Math.min(1, (avail - 600) / 300)), lc = wide >= 1 ? "hm-l3" : wide >= .4 ? "hm-l2" : "";
+  const LW = Math.min(Math.round(Math.max((avail < 600 ? 120 : 190 + 30 * wide) * k, hmNameW(rows, lc, k))), Math.floor(avail * (avail < 600 ? .5 : .45)));
+  const rowH = (14 + 6 * wide) * k, gap = 2, GH = Math.max(16 * k, rowH + 2 * k), fsz = (lc === "hm-l3" ? 14 : lc ? 12.5 : 11.5) * k;
+  const baseY = ry => ry + 1 + (rowH - gap) / 2 + fsz * .36;   // a row's words' baseline, their middle on its cells'
   if (!rows.length || !cols.length) {   // a plot kept to drag back to where the draws are, and double-click (#382)
     svg.replaceChildren(el("svg:rect", {width: avail, height: 96, fill: "transparent"}),
       el("svg:text", {x: avail / 2, y: 52, "text-anchor": "middle", text: !rows.length && state.labQ ? "No lab names match the filter." : "No lab draws in this date range."}));
@@ -101,10 +108,15 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
   // split between a day's draws (#476)
   const thin = cw < 3 || cellPts.some(m => [...m.values()].some(ps => ps.length > 1 && cw / ps.length < 3 && ps.some(hmMark)));
   const dia = cellPts.some(m => [...m.values()].some(ps => ps.some(p => flagSaysNeither(hmMark(p)))));
-  $("#hmLegend").replaceChildren(...[-4, -3, -2, -1, 0, 1, 2, 3, 4].map(lv => el("i", {style: {background: hmFill(lv)}})),
-    el("span", {text: "← far below · below · in range · above · far above →"}), el("span", {style: {color: "var(--muted)"}, text: "(distance outside the range, as a share of the range's width)"}),
-    el("span", {class: "hm-key"}, el("b", {"aria-hidden": "true", text: "▲"}), " above the range, ", el("b", {"aria-hidden": "true", text: "▼"}), " below",
-      dia ? [", ", el("b", {"aria-hidden": "true", text: "◆"}), " flagged by its report"] : null, thin ? el("span", {style: {color: "var(--muted)"}, text: " (zoom in to see them on each cell, or show the table)"}) : null));
+  // the key on one line where there's room, in the Overview's calendar key's style (#1300): the grey in range, the red's
+  // steps from a little out to far out (how far, as a share of the range's width, in its tip), and the marks that say
+  // which way
+  const sw = lv => el("i", {style: {background: hmFill(lv)}});
+  $("#hmLegend").replaceChildren(el("span", {}, sw(0), " in range"),
+    el("span", {title: "How far outside its range, as a share of the range's width"}, "a little out ", sw(1), sw(2), sw(3), sw(4), " far out"),
+    el("span", {class: "hm-key", title: dia ? "◆: flagged by its report, as neither above nor below" : null}, el("b", {"aria-hidden": "true", text: "▲"}), " above, ",
+      el("b", {"aria-hidden": "true", text: "▼"}), " below", dia ? [", ", el("b", {"aria-hidden": "true", text: "◆"}), " flagged"] : null,
+      thin ? " (zoom in or show the table to see them)" : null));   // (wrapped on a phone, all of it said)
   // the counts' heading, "Outside", "Outside or flagged" with a ◆ (#819), right of the names' column on the first
   // panel's line: on as many lines as its room there takes, each word whole, the rows lower to make room over it (#849:
   // at 200% text on a phone its one line widened the grid past its box, which cut the counts off)
@@ -127,9 +139,9 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
     if (procs.length) g.push(shapeMark(KIND_SHAPE.procedure, cx + cw / 2, 24 * k, 3.4 * k, {class: "hm-proc", "data-proc": procs.map(e => e.title).join("; "), "data-day": ts}));   // its kind's shape (#301)
   });
   g.push(hmSide("Hospital", LW, 14 * k), hmSide("Procedure", LW, 28 * k));
-  for (const [p, py] of groups) g.push(el("svg:text", {class: "grp", x: 0, y: py + 11 * k, text: p}));
+  for (const [p, py] of groups) g.push(el("svg:text", {class: "grp " + lc, x: 0, y: py + GH - 5 * k, text: p}));
   // the counts' heading, its last line on the first panel's line, right of its name
-  g.push(el("svg:text", {x: W - 4, y: top + (11 - (heads.length - 1) * 12) * k, "text-anchor": "end"},
+  g.push(el("svg:text", {x: W - 4, y: top + GH - (5 + (heads.length - 1) * 12) * k, "text-anchor": "end"},
     ...heads.map((h, i) => el("svg:tspan", {x: W - 4, dy: i ? 12 * k : null, text: h + (i < heads.length - 1 ? " " : "")})),
     el("svg:title", {text: `Results ${flaggedWords(dia ? ["A"] : [])} in these dates`})));
   const pix = [];   // each row's cells by pixel, where columns are under one (below)
@@ -143,40 +155,43 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
     if (tp) g.push(el("svg:g", {class: "hm-tq"}, el("svg:title", {text: testPageName(s.name, tp)}),
       el("svg:circle", {cx: LW - 14 * k, cy: ry + rowH / 2, r: 7 * k, "data-tp": tp.url}),
       el("svg:use", {class: "icon", href: `${ICON_SPRITE}#i-circle-question-mark`, x: LW - 21 * k, y: ry + rowH / 2 - 7 * k, width: 14 * k, height: 14 * k})));
-    g.push(el("svg:text", {class: "row" + (edit ? " renamable" : ""), x: nx, y: ry + rowH - 4 * k, "text-anchor": "end",
+    g.push(el("svg:text", {class: "row " + lc + (edit ? " renamable" : ""), x: nx, y: baseY(ry), "text-anchor": "end",
       ...(edit ? {"data-rename": "lab", "data-key": s.name} : {})},   // clicked; by keyboard, the ✎ in the heatmap's table or a chart (#202: the grid is one picture)
-      hmFit(nm, unit, nx - 2),   // cut to its room as measured, its unit whole
+      hmFit(nm, unit, nx - 2, lc),   // cut to its room as measured, its unit whole
       el("svg:title", {text: renamedTitle("lab", s.name) + unit + (edit ? " · click to rename" : "") + rowRanges(s)})));
-    g.push(el("svg:text", {x: W - 4, y: ry + rowH - 4 * k, "text-anchor": "end", text: outN[i].toLocaleString("en-US")}));
+    g.push(el("svg:text", {class: "hm-n " + lc, x: W - 4, y: baseY(ry), "text-anchor": "end", text: outN[i].toLocaleString("en-US")}));
     // a day's results side by side in its cell, each its own colour and mark (#471)
     const cells = [...cellPts[i]].flatMap(([d, ps]) => ps.map((p, j) => ({k: d, ps, p, j, lv: hmLevel(p), x: colX(colOf.get(d)) + j * cw / ps.length})));
     const fill = lv => lv == null ? "var(--grid)" : hmFill(lv);
     if (cw < 1) {
       // columns under a pixel wide (ten years on a phone): a pixel's cell each, the result furthest outside its range in
-      // it (chartkit.js ckDecimate, #292), drawn as one path per colour, a run of pixels of one colour one rectangle
-      // (#300: ten thousand one-pixel cells were most of a drag's frame); the pointer's x finds its cell (hmAt)
-      const runs = new Map(), at = pix[i] = new Map();
+      // it (chartkit.js ckDecimate, #292), drawn as one path per level (data-lv, as a cell's), a run of pixels of one
+      // level one rectangle (#300: ten thousand one-pixel cells were most of a drag's frame); the pointer's x finds its
+      // cell (hmAt)
+      const runs = new Map(), at = pix[i] = new Map();   // by level (#1300: a step above and below are one colour now)
       let last = null;
       for (const c of ckDecimate(cells, c => c.x - LW, 1, {lo: null, hi: c => c.lv == null ? -1 : Math.abs(c.lv)})) {
-        const x = Math.floor(c.x), f = fill(c.lv);
+        const x = Math.floor(c.x), f = c.lv ?? "";
         at.set(x, c);
         if (last && last.f === f && last.b === x) { last.b = x + 1; continue; }
         if (last) runs.set(last.f, (runs.get(last.f) || "") + `M${last.a},${ry + 1}H${last.b}v${rowH - gap}H${last.a}z`);
         last = {f, a: x, b: x + 1};
       }
       if (last) runs.set(last.f, (runs.get(last.f) || "") + `M${last.a},${ry + 1}H${Math.min(last.b, R)}v${rowH - gap}H${last.a}z`);
-      for (const [f, d] of runs) g.push(el("svg:path", {class: "cell-run", d, fill: f, "data-run": i}));
+      for (const [lv, d] of runs) g.push(el("svg:path", {class: "cell-run", d, fill: fill(lv === "" ? null : lv), "data-run": i, "data-lv": lv}));
       return;
     }
     for (const {k: d, ps, p, j, lv, x} of cells) {
+      // its level in data-lv (hmLevel; its colour no longer says which way), "deep" on the three deepest steps (app.css:
+      // the ring under the pointer in the card's colour there, #1054)
       const w = cw / ps.length;
-      const r = el("svg:rect", {class: "cell", x: x + (w > 6 ? .5 : 0), y: ry + 1, width: w - (w > 6 ? 1 : 0), height: rowH - gap, rx: w > 8 ? 2 : null, style: `fill:${fill(lv)}`});
+      const r = el("svg:rect", {class: "cell" + (Math.abs(lv) >= 2 ? " deep" : ""), "data-lv": lv ?? "", x: x + (w > 6 ? .5 : 0), y: ry + 1, width: w - (w > 6 ? 1 : 0), height: rowH - gap, rx: w > 8 ? 2 : null, style: `fill:${fill(lv)}`});
       r.dataset.s = s.name; r.dataset.i = i; r.dataset.k = d; r.dataset.j = j;
       g.push(r);
       const f = hmMark(p);
-      // its ink by the cell under it (#1264: not --ink, which is the controls'): "deep" on the two darkest steps, "mid"
-      // on the range's own colour, 3:1 or more on each (app.css .hm-mark)
-      if (f && w >= 3) g.push(abnMark(x + w / 2, ry + 1 + (rowH - gap) / 2, f, Math.min(3.6 * k, w / 2 - .8), "hm-mark" + (Math.abs(lv) >= 3 ? " deep" : lv === 0 ? " mid" : "")));   // #60
+      // its ink by the cell under it (#1264: not --ink, which is the controls'): "deep" on the three darkest steps (#1300:
+      // the red's), "mid" on the range's own colour, 3:1 or more on each (app.css .hm-mark)
+      if (f && w >= 3) g.push(abnMark(x + w / 2, ry + 1 + (rowH - gap) / 2, f, Math.min(3.6 * k, w / 2 - .8), "hm-mark" + (Math.abs(lv) >= 2 ? " deep" : lv === 0 ? " mid" : "")));   // #60
     }
   });
   // the time axis, the kit's (chartkit.js ckAxis), in a strip of its own that sticks to the bottom of the window until
@@ -192,14 +207,16 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
   const AW = Math.ceil(Math.max(W, ...tk.ticks.map(t => t.major ? t.mx + labelW(t.major, "ck-yr") + 2 : 0)));
   axis.setAttribute("viewBox", `0 0 ${AW} ${AH}`); axis.setAttribute("width", AW); axis.setAttribute("height", AH);
   svg.replaceChildren(...lines, ...g); axis.replaceChildren(...ax);
-  // a panel's name kept inside the label column (#441): cut short where it would run into the grid, whole in its tip;
-  // measured once for the column's width, not again in each frame of a drag, which laid the whole grid out (#292)
-  for (const t of svg.querySelectorAll("text.grp")) {
-    const full = t.textContent, key = full + "\n" + LW;
+  // a panel's name on its own line, which has no cells (#1300: over the grid, not kept to the names' column as #441 had
+  // it, "CBC with differen…" on a phone), the first short of the counts' heading: cut short only where it would run into
+  // that or past the grid, whole in its tip; measured once for its room, not again in each frame of a drag, which laid
+  // the whole grid out (#292)
+  svg.querySelectorAll("text.grp").forEach((t, i) => {
+    const full = t.textContent, room = (i ? R : hx) - 8, key = full + "\n" + room + "\n" + lc;
     if (hmCut.has(key)) t.textContent = hmCut.get(key);
-    else { for (let n = full.length; n > 4 && t.getComputedTextLength() > LW - 8; n--) t.textContent = full.slice(0, n - 1).trimEnd() + "…"; hmCut.set(key, t.textContent); }
+    else { for (let n = full.length; n > 4 && t.getComputedTextLength() > room; n--) t.textContent = full.slice(0, n - 1).trimEnd() + "…"; hmCut.set(key, t.textContent); }
     if (t.textContent !== full) t.append(el("svg:title", {text: full}));
-  }
+  });
   // the cell under the pointer: a cell's own, or where columns are under a pixel, its row's at the pointer's x
   const hmAt = ev => {
     const d = ev.target.dataset || {};
@@ -230,17 +247,29 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
     const e = (p && hmDraw(p, day)) || EV.find(e => e.k === "lab" && isoDay(e.ts) === day) || EV.find(e => e.k === "procedure" && isoDay(e.ts) === day); if (e) openEvent(e);
   };
 }
-/* a row's name as it fits w px (measured, chartkit.js labelW), cut with "…" as short as it takes (#1071: not past the
-   chart's left edge at 200% text on a phone), its unit (a lab kept in two) kept whole; kept by its room, for a drag's frames */
-function hmFit(nm, unit, w) {
-  const key = nm + unit + "\n" + w;
+/* a row's name as it fits w px (measured, chartkit.js labelW, in its size's class cls), cut with "…" as short as it takes
+   (#1071: not past the chart's left edge at 200% text on a phone), its unit (a lab kept in two) kept whole; a name with
+   a note in brackets cut inside them first (#1300: "Neutrophils (abs…)", not "Neutrophils (…"), then left off; kept by
+   its room, for a drag's frames */
+function hmFit(nm, unit, w, cls = "") {
+  const key = nm + unit + "\n" + w + "\n" + cls;
   if (!hmCut.has(key)) {
     let t = nm + unit;
-    for (let n = nm.length; n > 1 && labelW(t, "") > w; n--) t = nm.slice(0, n - 1).trimEnd() + "…" + unit;
+    const br = nm.match(/^(.+?) \((.+)\)$/);
+    if (br && labelW(t, cls) > w) for (let n = br[2].length - 1; n >= 1; n--) {
+      t = `${br[1]} (${br[2].slice(0, n).trimEnd()}…)${unit}`;
+      if (labelW(t, cls) <= w) break;
+    }
+    if (br && labelW(t, cls) > w) t = br[1] + "…" + unit;   // (no room for a letter of it)
+    if (labelW(t, cls) > w) for (let n = (br ? br[1] : nm).length; n > 1 && labelW(t, cls) > w; n--) t = nm.slice(0, n - 1).trimEnd() + "…" + unit;
     hmCut.set(key, t);
   }
   return hmCut.get(key);
 }
+/* the room the names' column takes for its longest name, its ? and the gaps (#1300), in px: at every width, as
+   heatmap() caps it */
+const hmNameW = (rows, cls, k) => Math.max(0, ...rows.map(s => labelW(nice(s.name) + (rows.some(o => o !== s && o.name === s.name) ? ` (${s.unit})` : ""), cls)
+  + (testPage(s.name) ? 24 * k : 8) + 4));
 /* a label in the names' column, ending 8 px from the grid, or where that's too narrow (#1071: 200% text on a phone)
    from the chart's left edge, cut to fit */
 function hmSide(text, LW, y) {
