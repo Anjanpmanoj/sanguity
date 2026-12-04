@@ -46,6 +46,89 @@ print(json.dumps(out))
 """
 
 
+# ---- (#1332) the names a script declares at its top level, for test_no_two_scripts_of_a_page_declare_one_name: each
+# declarator of a const/let/var statement (read to its ";" past brackets, strings, template literals, regular
+# expressions and comments), and each function and class, at a line's start as the scripts write them
+
+_IDENT = re.compile(r"[A-Za-z_$][\w$]*")
+_DECL = re.compile(r"^(?:(?:async\s+)?function\*?|class)\s+([A-Za-z_$][\w$]*)|^(const|let|var)\s+", re.M)
+_REGEX_AFTER = set("(,=:[!&|?{};+-*%<>~^")   # a "/" after one of these (or nothing) starts a regular expression
+
+
+def _scan(src, i, until):
+    """The index of the first character of until in src from i that's outside brackets, strings, template literals,
+    regular expressions and comments (len(src) if none)."""
+    depth, prev, n = 0, "", len(src)
+    while i < n:
+        c = src[i]
+        if c in "\"'":
+            j = i + 1
+            while j < n and src[j] not in (c, "\n"):
+                j += 2 if src[j] == "\\" else 1
+            i, prev = j + 1, "a"
+            continue
+        if c == "`":
+            j = i + 1
+            while j < n and src[j] != "`":
+                if src[j] == "\\":
+                    j += 2
+                elif src.startswith("${", j):
+                    j = _scan(src, j + 2, "}") + 1
+                else:
+                    j += 1
+            i, prev = j + 1, "a"
+            continue
+        if src.startswith("//", i):
+            i = src.find("\n", i) if "\n" in src[i:] else n
+            continue
+        if src.startswith("/*", i):
+            i = src.find("*/", i) + 2
+            continue
+        if c == "/" and (prev == "" or prev in _REGEX_AFTER):
+            j, cls = i + 1, False
+            while j < n and (src[j] != "/" or cls) and src[j] != "\n":
+                if src[j] == "\\":
+                    j += 2
+                    continue
+                cls = True if src[j] == "[" else False if src[j] == "]" else cls
+                j += 1
+            i, prev = j + 1, "a"
+            continue
+        if depth == 0 and c in until:
+            return i
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        if not c.isspace():
+            prev = "a" if c.isalnum() or c in "_$" else c
+        i += 1
+    return n
+
+
+def top_level_names(src):
+    """[(name, kind)] for each name a script declares at its top level (a line starting with the declaration): kind
+    "lexical" for const, let and class, "var" for var and function. Every declarator of a const/let/var, not only the
+    first (settings.js's "let ME, PID = null, LAB_NAMES = [], ..."). A destructuring one raises, so it's never missed."""
+    out = []
+    for m in _DECL.finditer(src):
+        if m.group(1):
+            out.append((m.group(1), "lexical" if m.group(0).startswith("class") else "var"))
+            continue
+        kind, i, end = "var" if m.group(2) == "var" else "lexical", m.end(), _scan(src, m.end(), ";")
+        while i < end:
+            j = min(_scan(src, i, ",;"), end)
+            piece = re.sub(r"/\*.*?\*/|//[^\n]*", "", src[i:j], flags=re.S).strip()
+            if piece[:1] in "{[":
+                raise ValueError(f"a destructuring declaration: {piece[:40]}")
+            got = _IDENT.match(piece)
+            if not got:
+                raise ValueError(f"no name in a declaration: {piece[:40]!r}")
+            out.append((got.group(0), kind))
+            i = j + 1
+    return out
+
+
 def png_size(path):
     with open(path, "rb") as f:
         head = f.read(24)
@@ -151,10 +234,17 @@ class Pwa(unittest.TestCase):
             self.assertIn('id="installBtn" type="button"', f.read())
 
     def test_no_two_scripts_of_a_page_declare_one_name(self):
-        # (#1332) a page's scripts share one global scope: a name two of them declare at the top level (a const and a
-        # function, say) is a SyntaxError that stops the second from loading at all, and nothing but the browser check
-        # would see it (util.js's labNameShown was first named as lab-panel.js's labShown)
-        decl = re.compile(r"^(?:async\s+)?(?:const|let|var|class|function\*?)\s+([A-Za-z_$][\w$]*)", re.M)
+        # (#1332) a page's scripts share one global scope: a name two of them declare at the top level, one with const,
+        # let or class, is a SyntaxError that stops the second from loading at all, and nothing but the browser check
+        # would see it (util.js's labNameShown was first named as lab-panel.js's labShown). Every name of a statement
+        # counts (settings.js's "let ME, PID = null, ..., LAB_SHOWN = {}", not ME alone); a var or function declared
+        # twice is no error
+        with open(os.path.join(WWW, "js", "settings.js"), encoding="utf-8") as f:
+            names = dict(top_level_names(f.read()))
+        self.assertLessEqual({"ME", "PID", "LAB_NAMES", "LABS", "NICK", "LAB_SHOWN", "HAS_CLAIMS"}, set(names), "each of a statement's names")
+        self.assertEqual(top_level_names("const a = f(1, [2, 3]), b = `${{x: 1, y: 2}.x}`, c = /[,;]/g, d = 'x;y'; // e, f\n"
+                                         "var g;\nfunction h() {}\nclass K {}\n"),
+                         [("a", "lexical"), ("b", "lexical"), ("c", "lexical"), ("d", "lexical"), ("g", "var"), ("h", "var"), ("K", "lexical")])
         twice = []
         for page in PAGES:
             with open(os.path.join(WWW, page + ".html"), encoding="utf-8") as f:
@@ -162,10 +252,10 @@ class Pwa(unittest.TestCase):
             seen = {}
             for s in scripts:
                 with open(os.path.join(WWW, s), encoding="utf-8") as f:
-                    for name in decl.findall(f.read()):
-                        if name in seen:
-                            twice.append(f"{page}.html: {name} in {seen[name]} and {s}")
-                        seen.setdefault(name, s)
+                    for name, kind in top_level_names(f.read()):
+                        if name in seen and "lexical" in (kind, seen[name][1]):
+                            twice.append(f"{page}.html: {name} in {seen[name][0]} and {s}")
+                        seen.setdefault(name, (s, kind))
         self.assertEqual(twice, [], "a top-level name two scripts of one page declare")
 
     def test_worker_keeps_every_app_file_and_nothing_from_the_api(self):
