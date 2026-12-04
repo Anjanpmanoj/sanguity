@@ -56,6 +56,7 @@ PAIRS = TEXT + [
     ("--milestone", "--surface", 4.5, "a milestone's label on a chart (its dashed rule needs 3)"),
     ("--cursor", "--surface", 3, "a chart's cursor, a crosshair or an ECG trace's"),
     ("--mark-sel", "--surface", 3, "a mark's outline under the pointer or selected (#1266)"),
+    ("--range-edge", "--surface", 3, "the featured trend's dashed band edge, against the card (#671)"),
     ("--c-lab", "--range/--surface", 3, "a lab's line and marks inside its reference band (--range)"),
     ("--c-lab", "--range/--grid", 3, "a range strip's dot in range, on its band over the track (chartkit.js ckPos)"),
     ("--crit", "--grid", 3, "a range strip's dot out of range, on the track"),

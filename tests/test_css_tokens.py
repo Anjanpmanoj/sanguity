@@ -590,8 +590,9 @@ RANGE = re.compile(r"var\(\s*--range\s*[,)]")
 RANGE_RULES = {".refband", ".legend i.refband", ".ck-pos-band", "#hm", ".hm-legend"}
 KIND = re.compile(r"var\(\s*--c-[a-z]+\s*[,)]")
 # the rules that draw a kind in its colour: a lab's line, points and range strip, a procedure's shape on the heatmap, the
-# journal's severity bar and slider and its body map's regions, the Labs chart's key to a value's line
-KIND_RULES = {".line", ".pt", ".ck-pos-band", ".ck-pos-dot", "#hm .hm-proc", ".jsev-bar span", ".jsev-in input",
+# journal's severity bar and slider and its body map's regions, the Labs chart's key to a value's line; the featured
+# trend's ring (.pt.hollow, #1316)
+KIND_RULES = {".line", ".pt", ".pt.hollow", ".ck-pos-band", ".ck-pos-dot", "#hm .hm-proc", ".jsev-bar span", ".jsev-in input",
               ".jbody .jreg.on", ".jbmap .jreg.has", ".legend i.lab-key"}
 # the scripts and pages that show the records by kind (#611): the Timeline's kinds (util.js), the chart kit, Labs and its
 # ledger, the journal, cycle tracking, Body and activity's lab results, an import's review of what it found
@@ -601,7 +602,7 @@ STATUS_WORDS = re.compile(r"warn|caution|alert|danger|error|offline|\blate\b|ban
 CRIT = re.compile(r"var\(\s*--crit(?:-fill)?\s*[,)]")
 # file: var(--crit) and var(--crit-fill) uses, today's. Red is for out of range or wrong: lower a number when a change
 # brings it down; a new use goes through review, and the number with it
-CRIT_ALLOWED = {"www/css/app.css": 41, "www/css/summary.css": 3, "www/js/core.js": 1, "www/js/heatmap.js": 2,
+CRIT_ALLOWED = {"www/css/app.css": 42, "www/css/summary.css": 3, "www/js/core.js": 1, "www/js/heatmap.js": 2,
                 "www/js/timeline.js": 1, "www/js/trends.js": 2}
 
 

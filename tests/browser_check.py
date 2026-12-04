@@ -2539,11 +2539,11 @@ def ax_echoes(page):
 # and no name. ▲ and ▼ stay text, the out-of-range marks (docs/accessibility.md), and so does an arrow inside a sentence.
 # #355: and in any text shown (each text node, and each element's ::before and ::after), no symbol from the blocks icons
 # came from (arrows, technical, geometric shapes, symbols, dingbats, braille, ⋯, pictographs), but the marks that mean
-# something and are said in words beside them: ▲ ▼ (out of range), ◆ ● ■ ○ ◇ (legends and flags; • is punctuation),
+# something and are said in words beside them: ▲ ▼ (out of range; △ ▽ hollow in the featured trend's key), ◆ ● ■ ○ ◇ (legends and flags; • is punctuation),
 # ← → in a sentence and ⌘ in "⌘C". A help text naming "the ◐ button" fails here. ↑ and ↓ before a number are a tile's
 # change ("↓ 5.3 lb this period", #298, #623), text and not an icon; alone, as a sort's arrow, they are still one.
 ICON_GLYPHS = "✓✔✕✖×⇔◐✎⋯⚠↗⠿▾✗↑↓⌘"
-TEXT_MARKS = "▲▼◆●■○◇←→⌘"
+TEXT_MARKS = "▲▼△▽◆●■○◇←→⌘"
 ICON_AUDIT = r"""([glyphs, marks]) => {
   const vis = n => n.checkVisibility(), out = {n: 0, glyph: [], text: [], hidden: [], unnamed: [], blank: []};
   const sym = /[\u2190-\u21FF\u22EF\u2300-\u23FF\u25A0-\u27BF\u2800-\u28FF\u2B00-\u2BFF\u{1F300}-\u{1FAFF}]/gu;
@@ -2593,7 +2593,7 @@ def legend_marks_apart(page, sel):
       for (const box of document.querySelectorAll(sel)) {
         if (!box.checkVisibility()) continue;
         const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-        for (let n; (n = w.nextNode());) for (const m of n.textContent.matchAll(/[▲▼◆●■○◇•]\s*(?=\S)/g)) {
+        for (let n; (n = w.nextNode());) for (const m of n.textContent.matchAll(/[▲▼△▽◆●■○◇•]\s*(?=\S)/g)) {
           const a = document.createRange(), b = document.createRange();
           a.setStart(n, m.index); a.setEnd(n, m.index + 1);
           b.setStart(n, m.index + m[0].length); b.setEnd(n, m.index + m[0].length + 1);

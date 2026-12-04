@@ -1005,6 +1005,17 @@ svg.ck-pos{display:block;width:100%;height:20px;overflow:visible}
 .ck-pos-dot.out{fill:var(--crit)}
 .pt{fill:var(--c-lab);stroke:var(--surface);stroke-width:2}
 .pt.abn{fill:var(--crit)}
+/* the featured trend's look (chartkit.js ckSolo's options, #1316): rings in range, a hollow ▲, ▼ or ◆ out of it with no
+   halo cutting the line; the band's edges dashed; a treatment's span a wash of ink behind it; milestones quiet, a dotted
+   muted rule under a small muted name; the time axis's years in bold */
+.pt.hollow{fill:var(--surface);stroke:var(--c-lab);stroke-width:1.5}
+.pt.abn.hollow{fill:var(--surface);stroke:var(--crit);stroke-width:2;stroke-linejoin:round}
+.refedge.dash{stroke:var(--range-edge);stroke-dasharray:4 2}
+.ck-tx{fill:var(--tx)}
+.msmark.quiet{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 2}
+.mslabel.quiet{font-weight:var(--fw-regular);fill:var(--muted)}
+svg text.ck-yr.yr{fill:var(--ink);font-weight:var(--fw-semibold)}
+@media (forced-colors:active){ .refedge.dash,.pt.abn.hollow,.pt.hollow{stroke:CanvasText} .ck-tx{fill:CanvasText;fill-opacity:.06} .mslabel.quiet{fill:CanvasText} }
 .stayband{fill:var(--stay)}
 .cross{stroke:var(--cursor);stroke-width:1;pointer-events:none}
 .ck-ring{fill:none;stroke:var(--mark-sel);stroke-width:2}   /* the ring on a point hovered (chartkit.js ckRing, #1266) */
@@ -3491,6 +3502,14 @@ main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
 #ovCosts>.ov-row:has(+.ov-feat-foot){border-bottom:0}
 /* the featured trend */
 .ov-feat-find{font-family:var(--font-display);font-size:var(--fs-5);font-weight:var(--fw-semibold);letter-spacing:-.01em;line-height:1.25;margin:var(--sp-3) 0 var(--sp-2);text-wrap:balance}
+#ovFeatured>.ov-feat-find{line-height:1.5;max-width:30em}   /* the featured trend's own, as the mockup's (the other tabs' findings keep theirs) */
+#ovFeatured>.ov-card-h{flex-direction:column;align-items:flex-start;gap:0}   /* its title, then the labs to pick on their own row (#1316) */
+#ovFeatured>.ov-card-h>h3{font-weight:var(--fw-semibold)}
+#ovFeatured .ov-feat-pick{margin-top:var(--sp-3);justify-content:flex-start}
+.ov-feat-key{margin-top:var(--sp-2)}   /* the featured trend's key under it: the band and its numbers, a treatment, △ ▽ */
+.ov-feat-key i.refband{border:1px dashed var(--range-edge)}   /* (its wash .legend i.refband's) */
+.ov-feat-key i.tx{background:var(--tx);border:1px solid var(--grid)}
+.ov-feat-key .abn-key{font-size:var(--fs-2);letter-spacing:0}
 .ov-feat-bar{display:flex;justify-content:flex-end;margin-bottom:var(--sp-2)}
 .ov-feat-bar .seg{overflow-x:auto;scrollbar-width:none}
 .ov-feat-bar .seg>button{white-space:nowrap;padding-inline:var(--sp-3)}

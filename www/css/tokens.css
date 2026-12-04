@@ -99,6 +99,10 @@
   --series-2:#898335; --series-3:light-dark(#4e3680,#b0aff5);
   --stay:light-dark(rgb(9 9 11 / .07),rgb(250 250 250 / .07)); --stay-line:light-dark(#84848c,#71717a);
   --range:light-dark(rgba(42,120,214,.10),rgba(57,135,229,.16));
+  /* the featured trend's band edge, dashed (chartkit.js ckSolo's fit): the labs' blue, 3:1 on the card as a band's edge is
+     (#671); a treatment's span behind the band, a wash of ink, named in words over it (decorative: its label says it) */
+  --range-edge:light-dark(rgba(42,120,214,.82),rgba(57,135,229,.74));
+  --tx:light-dark(rgb(9 9 11 / .05),rgb(250 250 250 / .06));
   /* a card's light along its top at night (--shadow-card, below), and the glow down from it; nothing in light */
   --card-edge:light-dark(rgb(255 255 255 / 0),rgb(255 255 255 / .05));
   --card-lift:light-dark(rgb(255 255 255 / 0),rgb(255 255 255 / .025));

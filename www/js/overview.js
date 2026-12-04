@@ -268,6 +268,38 @@ function ovPeriodDraw() {
    period (ovSpan), drawn by the chart kit (ckSolo: each result's own range, ▲/▼/◆, the milestones named over it), its
    finding said above it in words. A way to the lab on Labs under it */
 let ovFeat = null;
+/* the milestones as the featured trend draws them (#1316): a start and its end ("Treatment start" and "End of treatment",
+   "Chemo start" and "Chemo end") as one shaded span named by their own word ("Treatment"), every other one a mark.
+   -> {spans: [{from, to, label}], marks: [[time, name]]} */
+function ovMsSpans(ms) {
+  const of = (m, re) => re.map(r => m.label.trim().match(r)?.[1]).find(Boolean)?.toLowerCase();
+  const starts = [/^(.+?)\s+start(?:ed|s)?$/i, /^start of\s+(.+)$/i], ends = [/^(.+?)\s+end(?:ed|s)?$/i, /^end of\s+(.+)$/i];
+  const used = new Set(), spans = [];
+  for (const m of ms) {
+    const n = of(m, starts); if (!n || used.has(m)) continue;
+    const e = ms.find(o => !used.has(o) && o !== m && o.date > m.date && of(o, ends) === n);
+    if (!e) continue;
+    used.add(m).add(e);
+    const w = m.label.trim().match(starts[0])?.[1] ?? m.label.trim().match(starts[1])[1];
+    spans.push({from: dayTs(m.date), to: dayTs(e.date), label: w[0].toUpperCase() + w.slice(1)});
+  }
+  return {spans, marks: ms.filter(m => !used.has(m)).map(m => [dayTs(m.date), m.label])};
+}
+/* the featured trend's key (#1316): its band with the range in numbers and where it came from, a treatment's span, and
+   △ ▽ (◇) for a result outside its range, hollow as the chart draws them, each only where it's drawn */
+function ovFeatKey(s, pts, steps, spans, a, b) {
+  const out = [], last = steps.at(-1), src = [...new Set(steps.map(st => st.rs))];
+  if (last) {
+    const from = src.length > 1 ? "from your reports and settings" : src[0] === "settings" ? "from your settings" : "from your reports";
+    out.push(el("span", {}, el("i", {class: "refband"}), steps.every(st => st.key === last.key) ? `Reference range ${last.key} ${s.unit} ${from}`
+      : `Reference ranges ${from}, the latest ${last.key} ${s.unit}`));
+  }
+  if (spans.some(sp => sp.to > a && sp.from < b)) for (const l of new Set(spans.filter(sp => sp.to > a && sp.from < b).map(sp => sp.label))) out.push(el("span", {}, el("i", {class: "tx"}), l));
+  const ways = new Set(pts.filter(p => p[4]).map(p => FLAG_OF(p[4])?.way ?? 0));
+  if (ways.size) out.push(el("span", {}, el("span", {class: "abn-key", "aria-hidden": "true", text: [[1, "△"], [-1, "▽"], [0, "◇"]].filter(([w]) => ways.has(w)).map(([, g]) => g).join("")}),
+    ways.has(0) && ways.size === 1 ? "Flagged on its report" : "Outside its reference range"));
+  return out.length ? el("div", {class: "legend ov-feat-key"}, ...out) : null;
+}
 function ovFeatured() {
   const keys = keyLabTiles(CFG.overview.keyLabs, SERIES, JSON.stringify(CFG.overview.keyLabs) === JSON.stringify(DEFAULT_SETTINGS.overview.keyLabs));
   const newest = ovNewest(), cands = keys.map(n => newest.get(n)).filter(s => s && s.pts.length > 2).slice(0, 4);   // its latest unit, never an older one's stale trend
@@ -283,10 +315,12 @@ function ovFeatured() {
   // the finding in words (lab-ledger.js labFinding, #1268); the foot counts the results outside a range where any has one
   const name = nice(s.name), words = labFinding(s, pts), flagged = pts.filter(p => p[4]), ranged = pts.some(labHasRange);
   const say = p => `${fmtD(p.ts)}: ${p[5] || fmtNum(p[1])} ${s.unit}${p[4] ? ", " + FLAG_OF(p[4]).word : ""}`;
+  const to = end + 7 * DAY, {spans, marks} = ovMsSpans(MILESTONES), steps = ranged ? rangeSteps(pts, from, to) : [];
   card.append(el("div", {class: "ov-card-h"}, el("h3", {text: "Featured trend"}), chips),
-    el("p", {class: "ov-feat-find", text: words + "."}),
-    ckSolo(pts, {h: 230, unit: s.unit, label: `${name}, ${nResults(pts.length)}: ${words}.`, say, from, to: end + 7 * DAY,
-      marks: MILESTONES.map(m => [dayTs(m.date), m.label])}),
+    el("p", {class: "ov-feat-find", text: words}),   // a heading's sentence: no full stop (#1316)
+    ckSolo(pts, {h: w => w < 480 ? 170 : 220, unit: steps.length ? "" : s.unit, label: `${name}, ${nResults(pts.length)}: ${words}.`, say, from, to,
+      marks, spans, quiet: true, fit: true, oneRow: true, hollow: true}),   // the unit in its key's words where it has a range
+    ...present(ovFeatKey(s, pts, steps, spans, from, to)),
     el("div", {class: "ov-feat-foot"}, el("span", {class: "hint", text: nResults(pts.length) + (ranged ? ` · ${flagged.length} outside the reference range` : "")}),
       ovGo("labs", `Open ${name} on Labs`, () => goSeries(s.name))));
   return [card];

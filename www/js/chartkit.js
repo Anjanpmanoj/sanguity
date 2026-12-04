@@ -20,6 +20,8 @@
    - ckSpark: the one sparkline, scaled to the reference band (the Overview, the visit summary, a share link's page);
    - ckSolo: a lab's chart on its own, at its box's width (a share link's histories, the visit summary's trends, #302);
    - ckFlagNames: milestones named so over a chart, flags on its top edge (Body and activity's first chart, #298);
+   - ckQuiet, ckSpan, ckOneRow: the featured trend's quiet names over its plot, a treatment's shaded span, and its
+     time axis in one row (ckSolo's options, the Overview's, #1316);
    - ckStripBins, ckStripBars, ckStripH, ckStripDates, ckStripWindow: the overview strip, every year's records with the
      period a window on them (#295, charts.js stripDraw), its dates' row as tall as the text (#641);
    - ckPos, ckPosSpan, ckPosTicks, CK_SERIES, ckSeriesKey, ckDumbbell: labs compared on one scale, each result's place
@@ -126,39 +128,48 @@ function ckStepTicks(a, b, n, u) {
 /* -> {rows: 1 or 2, ticks: [{t, x, label, major (the coarser level's words, on a unit's first tick; null), mx}]}; x the
    time scale, W the chart's width (a label kept inside it); least: the shortest step, in days (a chart of months' bars
    has no days to tick, Costs', #300) */
-function ckTimeTicks(a, b, x, W, least = 0) {
+function ckTimeTicks(a, b, x, W, least = 0, {oneRow = false} = {}) {
   ckK();
   const perDay = Math.abs(x(a + DAY) - x(a));
   let ticks = [], u = "y";
   for (const [n, unit] of CK_STEPS) {
     if (n * CK_DAYS[unit] * perDay < 36 || n * CK_DAYS[unit] < least) continue;   // too close to try (36 px: on a phone six months of All is about 43, #615); the labels then tested below
+    if (oneRow && ((unit === "m" && n < 3 && b - a > 548 * DAY) || (unit === "d" && b - a > 92 * DAY))) continue;   // months past 3 months, quarters at least past 18
     ticks = ckStepTicks(a, b, n, unit); u = unit;
+    if (oneRow && u === "m") ckOneRow(ticks);
     if (ticks.every((k, i) => !i || x(k.t) - x(ticks[i - 1].t) >= (labelW(k.label, "") + labelW(ticks[i - 1].label, "")) / 2 + 12)) break;
   }
   let prev = null;
   for (const k of ticks) {
-    const w = labelW(k.label, "");
+    const w = labelW(k.label, k.yr ? "ck-yr yr" : "");
     k.x = Math.max(w / 2, Math.min(W - w / 2, x(k.t)));
-    if (u === "y" || (prev && prev.unit === k.unit)) k.major = null;
+    if (u === "y" || (oneRow && u === "m") || (prev && prev.unit === k.unit)) k.major = null;
     else k.mx = Math.max(0, Math.min(W - labelW(k.major, "ck-yr"), k.x - w / 2));   // left-aligned with its tick's label
     prev = k;
   }
   // a coarser label that would run into the next one goes: the first, from the period's start, before a real boundary
   const majors = ticks.filter(k => k.major);
   majors.forEach((k, i) => { const nx = majors[i + 1]; if (nx && k.mx + labelW(k.major, "ck-yr") + 12 > nx.mx) k.major = null; });
-  return {rows: u === "y" ? 1 : 2, ticks};
+  return {rows: u === "y" || (oneRow && u === "m") ? 1 : 2, ticks};
+}
+/* months in one row (ckTimeTicks' oneRow, the Overview's featured trend): January is its year, in bold ("2026"); the
+   first, where it isn't a January, its month and year ("Apr ’25"), so every month's year is said */
+function ckOneRow(ticks) {
+  for (const k of ticks) if (zdate(k.t).getMonth() === 0) { k.label = String(k.unit); k.yr = true; }
+  if (ticks.length && !ticks[0].yr) ticks[0].label = ckMonth(ticks[0].t);
 }
 /* the height under the plot that ckAxis takes, for rows of labels */
 const ckAxisH = rows => Math.round((rows === 2 ? 36 : 22) * ckK());
 /* the plot's foot: a line along B, from L to R; ckAxis draws it, and a chart in a stack of them with one axis (#293) */
-const ckFoot = (g, L, R, B) => g.push(el("svg:line", {x1: L, x2: R, y1: B, y2: B, stroke: "var(--axis)"}));
+const ckFoot = (g, L, R, B, line = "var(--axis)") => g.push(el("svg:line", {x1: L, x2: R, y1: B, y2: B, stroke: line}));
 /* the time axis: its line along the plot's foot (B, from L to R), then its labels, the finer row's baseline at y1 (as
-   far under B as larger text needs, ckK) and the coarser's under it */
-function ckAxis(g, tk, L, R, B, y1) {
+   far under B as larger text needs, ckK) and the coarser's under it; line: the foot's colour (the featured trend's in
+   --grid, as its gridlines) */
+function ckAxis(g, tk, L, R, B, y1, line) {
   const ck = ckK(); y1 = B + (y1 - B) * ck;
-  ckFoot(g, L, R, B);
+  ckFoot(g, L, R, B, line);
   for (const k of tk.ticks) {
-    g.push(el("svg:text", {x: k.x, y: y1, "text-anchor": "middle", text: k.label}));
+    g.push(el("svg:text", {class: k.yr ? "ck-yr yr" : null, x: k.x, y: y1, "text-anchor": "middle", text: k.label}));
     if (k.major) g.push(el("svg:text", {class: "ck-yr", x: k.mx, y: y1 + 14 * ck, text: k.major}));
   }
 }
@@ -174,20 +185,22 @@ const ckUnit = (g, unit, yb) => unit && g.push(el("svg:text", {class: "ck-unit",
 /* ---- the reference band (#293): each result's own printed range as steps in time (ranges.js rangeSteps), a neutral
    wash with solid hairline edges, never a status colour: it says where the report's range is, not whether a value is
    good (app.css .refband, .refedge; the lab panel's strip draws with the same). Each edge one stepped path, joined where
-   neighbouring steps both have it. The band is clipped to the plot, T to B, L to R */
-function ckBand(g, steps, x, y, L, R, T, B) {
-  const edge = {lo: "", hi: ""};
+   neighbouring steps both have it. The band is clipped to the plot, T to B, L to R. dash: its edges dashed in
+   --range-edge (the featured trend's, app.css .refedge.dash) */
+function ckBand(g, steps, x, y, L, R, T, B, dash = false) {
+  const edge = {lo: "", hi: ""}, drew = {lo: false, hi: false};
   steps.forEach((st, i) => {
     const xa = Math.max(L, x(st.a)), xb = Math.min(R, x(st.b)); if (xb <= xa) return;
     const a = st.hi != null ? Math.max(T, y(st.hi)) : T, b = st.lo != null ? Math.min(B, y(st.lo)) : B;
     if (b > a) g.push(el("svg:rect", {class: "refband", x: xa, y: a, width: xb - xa, height: b - a}));
     for (const k of ["lo", "hi"]) {
-      if (st[k] == null) continue;
+      if (st[k] == null || (dash && (y(st[k]) < T - .5 || y(st[k]) > B + .5))) { drew[k] = false; continue; }   // a fitted plot's: none where the edge is past it (the legend says it)
       const ey = Math.max(T, Math.min(B, y(st[k]))).toFixed(1);
-      edge[k] += (i && steps[i - 1][k] != null && edge[k] ? `V${ey}` : `M${xa.toFixed(1)},${ey}`) + `H${xb.toFixed(1)}`;
+      edge[k] += (i && steps[i - 1][k] != null && drew[k] ? `V${ey}` : `M${xa.toFixed(1)},${ey}`) + `H${xb.toFixed(1)}`;
+      drew[k] = true;
     }
   });
-  for (const k of ["lo", "hi"]) if (edge[k]) g.push(el("svg:path", {class: "refedge", d: edge[k], fill: "none"}));
+  for (const k of ["lo", "hi"]) if (edge[k]) g.push(el("svg:path", {class: dash ? "refedge dash" : "refedge", d: edge[k], fill: "none"}));
 }
 /* the band's numbers at the right of the plot, in ink: words ("13.5–17.5 on report") for the step st at the right end,
    set right-aligned at R, inside the band under its top edge, else over its foot, else just outside it, whichever is
@@ -315,8 +328,15 @@ for (const t of ["beforeprint", "afterprint"]) addEventListener(t, () => {
   for (const s of document.querySelectorAll("svg.ck-solo.drawn")) { s._w = 0; s._draw(); }
 });
 /* marks: [[time, name]], milestones named over the plot by ckFlagNames, their rules down through it (the Overview's
-   featured trend); from, to: the time axis's ends, where they aren't the results' own (a period) */
-function ckSolo(pts, {h = 120, print = null, unit = "", label = "", say = () => "", marks = [], from = null, to = null} = {}) {
+   featured trend); from, to: the time axis's ends, where they aren't the results' own (a period).
+   The featured trend's look, each off by default (#1316): spans [{from, to, label}], a stretch of time shaded behind
+   the band and named over it (a treatment, ckSpan); quiet, the milestones as dotted muted rules with a small muted
+   name centred over each, no flag (ckQuiet); fit, the value axis fitted to the results (and the band's edge nearest
+   them), the band clipped to the plot with its edges dashed and its numbers left to a legend under it; oneRow, the
+   time axis in one row (ckOneRow) on a --grid foot; hollow, each point a ring, a result out of range its ▲, ▼ or ◆
+   hollow in --crit, no halo cutting the line. h: the plot's height, or a function of the chart's width giving it */
+function ckSolo(pts, {h = 120, print = null, unit = "", label = "", say = () => "", marks = [], from = null, to = null,
+  spans = [], quiet = false, fit = false, oneRow = false, hollow = false} = {}) {
   const svg = el("svg:svg", {class: "ck-solo", role: "img", "aria-label": label});
   pts = pts.filter(p => Number.isFinite(p[1]));
   const fmt = v => v.toLocaleString("en-US", {maximumFractionDigits: 4});
@@ -324,30 +344,50 @@ function ckSolo(pts, {h = 120, print = null, unit = "", label = "", say = () => 
     const w = ckPrint && print ? print.w : Math.round(svg.getBoundingClientRect().width), k = ckK();
     if (!w || !pts.length || (w === svg._w && k === svg._k)) return;
     svg._w = w; svg._k = k;
-    const ph = ckPrint && print ? print.h : h;
+    const ph = ckPrint && print ? print.h : typeof h === "function" ? h(w) : h;
     const a0 = from ?? pts[0].ts, b0 = to ?? pts.at(-1).ts, pad = from != null && to != null ? 0 : Math.max((b0 - a0) * .03, a0 === b0 ? 15 * DAY : DAY), a = a0 - pad, b = b0 + pad;
     const steps = rangeSteps(pts, a, b), vals = pts.map(p => p[1]);
-    let lo = Math.min(...vals, ...steps.map(st => st.lo).filter(v => v != null)), hi = Math.max(...vals, ...steps.map(st => st.hi).filter(v => v != null));
-    if (lo === hi) { lo -= Math.abs(lo) * .1 || 1; hi += Math.abs(hi) * .1 || 1; }
-    const p8 = (hi - lo) * .08; lo -= p8; hi += p8;
-    const ticks = niceTicks(lo, hi, ph < 90 ? 3 : 5);
+    const los = steps.map(st => st.lo).filter(v => v != null), his = steps.map(st => st.hi).filter(v => v != null);
+    let lo, hi, ticks;
+    if (fit) {   // the results, and the band's edge nearest them; then out to the round numbers round them
+      lo = Math.min(...vals); hi = Math.max(...vals);
+      const off = e => e < lo ? lo - e : e > hi ? e - hi : 0, edges = [los.length ? Math.min(...los) : null, his.length ? Math.max(...his) : null].filter(e => e != null);
+      if (edges.length) { const e = edges.reduce((p, q) => off(q) < off(p) ? q : p); lo = Math.min(lo, e); hi = Math.max(hi, e); }
+      if (lo === hi) { lo -= Math.abs(lo) * .1 || 1; hi += Math.abs(hi) * .1 || 1; }
+      const p2 = (hi - lo) * .02, out = n => {   // rounded out to whole steps; a coarser step where that makes more than 6
+        const t0 = niceTicks(lo - p2, hi + p2, n), st = t0.length > 1 ? t0[1] - t0[0] : (hi - lo) / 4, a = Math.floor((lo - p2) / st + 1e-9) * st, t = [];
+        for (let v = a; v <= Math.ceil((hi + p2) / st - 1e-9) * st + st / 2; v += st) t.push(+v.toFixed(10));
+        return t;
+      };
+      ticks = out(5); if (ticks.length > 6) ticks = out(4); if (ticks.length > 6) ticks = out(3);
+      lo = ticks[0]; hi = ticks.at(-1);
+    } else {
+      lo = Math.min(...vals, ...los); hi = Math.max(...vals, ...his);
+      if (lo === hi) { lo -= Math.abs(lo) * .1 || 1; hi += Math.abs(hi) * .1 || 1; }
+      const p8 = (hi - lo) * .08; lo -= p8; hi += p8;
+      ticks = niceTicks(lo, hi, ph < 90 ? 3 : 5);
+    }
     const L = Math.max(...ticks.map(v => labelW(fmt(v), ""))) + 10, R = w - 6, x = ckScale(a, b, L, R), g = [];
-    const ms = marks.filter(([t]) => t >= a && t <= b);
-    const T0 = ms.length ? ckFlagNames(g, ms.map(([t, n]) => ({x: x(t), text: n, title: `${n} · ${fmtD(t)}`})), L, R, 2 * k) + 4 * k : 0;
-    const T = T0 + (unit ? 22 : 8) * k, B = T + ph * k, y = ckScale(lo, hi, B, T);
-    for (const [t] of ms) g.push(el("svg:line", {class: "msmark", x1: x(t), x2: x(t), y1: T0 - 2 * k, y2: B}));
+    const ms = marks.filter(([t]) => t >= a && t <= b).map(([t, n]) => ({x: x(t), text: n, title: `${n} · ${fmtD(t)}`}));
+    const sp = spans.map(s => ({...s, xa: Math.max(L, x(s.from)), xb: Math.min(R, x(s.to))})).filter(s => s.xb - s.xa >= 1);
+    const T0 = quiet ? ckQuiet(g, [...ms, ...sp.map(s => ({x: (s.xa + s.xb) / 2, text: s.label, title: `${s.label} · ${fmtD(s.from)} – ${fmtD(s.to)}`}))].sort((p, q) => p.x - q.x), L, R, 2 * k)
+      : ms.length ? ckFlagNames(g, ms, L, R, 2 * k) + 4 * k : 0;
+    const T = T0 + (unit ? 22 : quiet && T0 ? 4 : 8) * k, B = T + ph * k, y = ckScale(lo, hi, B, T);
+    for (const s of sp) g.push(ckSpan(s.xa, s.xb, T, B, `${s.label} · ${fmtD(s.from)} – ${fmtD(s.to)}`));
+    for (const m of ms) g.push(el("svg:line", {class: quiet ? "msmark quiet" : "msmark", x1: m.x, x2: m.x, y1: quiet ? (m.r ? T0 : m.ly + 3) : T0 - 2 * k, y2: B}));
     ckGrid(g, y, ticks, L, R, fmt);
     ckUnit(g, unit, T - 10 * k);
-    ckBand(g, steps, x, y, L, R, T, B);
-    ckBandLabels(g, steps, x, y, L, R, T, B, pts.map(p => [x(p.ts), y(p[1])]));   // each step said with its source (#649, #717, #752)
+    ckBand(g, steps, x, y, L, R, T, B, fit);
+    if (!fit) ckBandLabels(g, steps, x, y, L, R, T, B, pts.map(p => [x(p.ts), y(p[1])]));   // each step said with its source (#649, #717, #752)
     if (pts.length > 1) g.push(el("svg:path", {class: "line", d: ckDecimate(pts.map(p => [x(p.ts), y(p[1])]), q => q[0], 1, {ends: true}).map((q, i) => (i ? "L" : "M") + q[0].toFixed(1) + "," + q[1].toFixed(1)).join("")}));
     for (const p of ckOnTop(pts)) if (pts.length <= 120 || p[4]) {
-      const m = p[4] ? abnMark(x(p.ts), y(p[1]), p[4]) : el("svg:circle", {class: "pt", cx: x(p.ts), cy: y(p[1]), r: 3});
+      const m = p[4] ? abnMark(x(p.ts), y(p[1]), p[4], hollow ? 5 : 4.5, hollow ? "pt abn hollow" : "pt abn")
+        : el("svg:circle", {class: hollow ? "pt hollow" : "pt", cx: x(p.ts), cy: y(p[1]), r: hollow ? 2.5 : 3});
       m.append(el("svg:title", {text: say(p)}));
       g.push(m);
     }
-    const tk = ckTimeTicks(a, b, x, w);
-    ckAxis(g, tk, L, R, B, B + 15);
+    const tk = ckTimeTicks(a, b, x, w, 0, {oneRow});
+    ckAxis(g, tk, L, R, B, B + (oneRow ? 17 : 15), oneRow ? "var(--grid)" : undefined);
     svg.setAttribute("viewBox", `0 0 ${w} ${B + ckAxisH(tk.rows)}`);
     svg.classList.add("drawn");   // (app.css: no height till it's drawn)
     svg.replaceChildren(...g);
@@ -711,6 +751,29 @@ function ckFlagNames(g, items, L, R, top) {
   for (const i of items) g.push(el("svg:path", {class: "msflag-head", d: `M${i.x},${T - 7}L${i.x + 7},${T - 4.5}L${i.x},${T - 2}Z`}));
   return T;
 }
+
+/* ---- quiet names over a chart (ckSolo's quiet, the Overview's featured trend, #1316): items [{x, text, title}] in x
+   order, each centred over its x (kept inside L to R) in the lowest of rows under top with room, small and muted; no
+   flag, the plot draws a dotted rule under a milestone's. Sets each item's ly, its baseline. -> the plot's top under them */
+function ckQuiet(g, items, L, R, top) {
+  if (!items.length) return top;
+  const k = ckK(), ends = [];
+  for (const it of items) {
+    const w = labelW(it.text, "mslabel quiet"), a = Math.max(L, Math.min(R - w, it.x - w / 2));
+    let r = ends.findIndex(e => a >= e + 8);
+    if (r < 0) { r = ends.length; ends.push(0); }
+    ends[r] = a + w; Object.assign(it, {a, r});
+  }
+  const n = ends.length;
+  for (const it of items) {
+    it.ly = top + (n - it.r) * 14 * k - 2 * k;
+    g.push(el("svg:text", {class: "mslabel quiet", x: it.a, y: it.ly}, it.text, el("svg:title", {text: it.title})));
+  }
+  return top + n * 14 * k;
+}
+/* a stretch of time shaded from T to B, xa to xb (a treatment's, ckSolo's spans): a wash of ink (--tx), behind the band;
+   its name is over the plot (ckQuiet), its dates in its <title> */
+const ckSpan = (xa, xb, T, B, title) => el("svg:rect", {class: "ck-tx", x: xa, y: T, width: xb - xa, height: B - T}, el("svg:title", {text: title}));
 
 /* ---- a calendar of days (the Overview's year of steps): a week a column from Monday, a day a row, each day's cell in
    one of the sequential steps by level(v) (0: none, 1 to 3: --seq3 to --seq1), the months named over their first week

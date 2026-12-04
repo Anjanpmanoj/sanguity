@@ -184,6 +184,7 @@ stands off the page by its white and its edge, not by contrast, and the bar's ru
 | `--milestone` | `--surface` | a milestone's label on a chart (its dashed rule needs 3) | 14.89 (#27272a on #ffffff) | 14.42 (#e4e4e7 on #171415) | 14.89 (#27272a on #ffffff) | 14.75 (#e4e4e7 on #121214) | 4.5:1 |
 | `--cursor` | `--surface` | a chart's cursor, a crosshair or an ECG trace's | 5.95 (#63636b on #ffffff) | 7.14 (#a1a1aa on #171415) | 5.95 (#63636b on #ffffff) | 7.30 (#a1a1aa on #121214) | 3:1 |
 | `--mark-sel` | `--surface` | a mark's outline under the pointer or selected (#1266) | 21.00 (#000000 on #ffffff) | 18.30 (#ffffff on #171415) | 21.00 (#000000 on #ffffff) | 18.71 (#ffffff on #121214) | 3:1 |
+| `--range-edge` | `--surface` | the featured trend's dashed band edge, against the card (#671) | 3.28 (#5090dd on #ffffff) | 3.29 (#3069af on #171415) | 3.28 (#5090dd on #ffffff) | 3.33 (#2f69af on #121214) | 3:1 |
 | `--c-lab` | `--range` on `--surface` | a lab's line and marks inside its reference band (--range) | 3.89 (#2a78d6 on #eaf2fb) | 4.79 (#4890ea on #1c2432) | 3.89 (#2a78d6 on #eaf2fb) | 4.77 (#4890ea on #182535) | 3:1 |
 | `--c-lab` | `--range` on `--grid` | a range strip's dot in range, on its band over the track (chartkit.js ckPos) | 3.29 (#2a78d6 on #dadfe7) | 4.11 (#4890ea on #282f3d) | 3.19 (#2a78d6 on #d4dce8) | 3.92 (#4890ea on #273345) | 3:1 |
 | `--crit` | `--grid` | a range strip's dot out of range, on the track | 5.47 (#b3261e on #eeeae9) | 6.47 (#f2877c on #252122) | 5.30 (#b3261e on #e7e7ea) | 6.36 (#f2877c on #232327) | 3:1 |
