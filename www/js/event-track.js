@@ -3,8 +3,9 @@
    kind's shape (util.js KIND_SHAPE, #301), their names in up to three rows with leader lines and "+N" for the rest
    (chartkit.js ckFlagRows); under them the rows ticked under "Show on charts" (CHART_LAYERS: medications as spans,
    doses, the journal, mood, cycle tracking). It stays under the top bar while the charts scroll, where it isn't too tall for
-   the window; each chart keeps only a faint line at each milestone (trends.js drawChart). Hover or step through it from
-   the keyboard for each event's name, Enter or a click opens its record, and Chart | Table shows it as a table.
+   the window; each chart keeps a dashed line at each milestone, the first naming them too (trends.js drawChart, #1299).
+   Hover or step through it from the keyboard for each event's name, Enter or a click opens its record, and Chart |
+   Table shows it as a table.
    Plain script, loaded in order by index.html after charts.js; all files share one global scope. */
 "use strict";
 /* what the track marks, in time order: {t, k ("milestone", "procedure", "imaging"), words, e (the record; none for a

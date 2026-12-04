@@ -741,12 +741,25 @@ main:not(:has(>#view-timeline:not([hidden]))) #tabHd>.tl-head{display:none}
 .srow input{margin:0}
 .charts{display:flex;flex-direction:column;gap:var(--sp-4)}
 .charts>.chart{margin:0}   /* a .card (#353); the list's gap is the space between charts */
-.charts>.lab-panel{margin:0 0 calc(var(--sp-2) * -1)}
-:is(.chart,.ev-track) .hd{display:flex;align-items:baseline;gap:var(--sp-2);flex-wrap:wrap}
-.chart .hd .name{font-weight:var(--fw-semibold)}
-:is(.chart,.ev-track) .hd .unit{color:var(--muted);font-size:var(--fs-2)}
-.chart .hd .read{flex-grow:1;font-variant-numeric:tabular-nums;font-size:var(--fs-3);color:var(--ink2);justify-items:end}
+.charts>.lab-panel{font-size:var(--fs-4);line-height:1.3;margin:0 0 calc(var(--sp-2) * -1)}   /* a panel's name the size of Key labs' (.ov-panel, #1299) */
+.ev-track .hd{display:flex;align-items:baseline;gap:var(--sp-2);flex-wrap:wrap}
+.ev-track .hd .unit{color:var(--muted);font-size:var(--fs-2)}
+/* a chart's header in two lines, as an Overview card's (.ov-card-h, #1299): its name as a heading, then the readout,
+   Chart | Table and ✕ on the right; under them the hint. In columns, so a long name wraps in its own and never pushes
+   the ✕ to a line of its own (#618); the ✎ kept beside the name's last word */
+.chart .hd{display:grid;grid-template-columns:minmax(min-content,max-content) minmax(9em,1fr) auto auto;grid-template-areas:"name read seg x" "sub sub sub sub" "rdiff rdiff rdiff rdiff";
+  align-items:center;gap:var(--sp-1) var(--sp-3)}
+.chart .hd>.lab-name{grid-area:name;display:flex;align-items:last baseline;margin:0;font-size:var(--fs-4);line-height:1.3}
+.chart .hd>.lab-name>.name{flex:0 1 auto;min-width:0;font:inherit;font-weight:var(--fw-semibold);text-align:left}
+.chart .hd>.lab-name>.rename-btn{flex:none;margin-block:0;position:relative;top:1px}   /* beside its last line, the ✎'s middle on the text's (#373; without the 1 px, 1.3–1.7 px off), its 24 px in the line: a seg wrapped under it clear of it */
+.chart .hd>.read{grid-area:read;min-width:0;font-variant-numeric:tabular-nums;font-size:var(--fs-3);color:var(--ink2);justify-items:end;text-align:right}
 .chart .hd .read b{color:var(--ink);font-size:var(--fs-3)}
+.chart .hd>.view-seg{grid-area:seg;margin:0}
+.chart .hd>.btn:not(.rename-btn){grid-area:x;margin:0}   /* its ✕: the quiet small button (#353) */
+.chart .hd>.hd-sub{grid-area:sub;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--sp-2);margin:0;font-size:var(--fs-2);color:var(--muted)}
+.chart .hd>.rdiff{grid-area:rdiff}
+.chart>.chart-find{margin:var(--sp-2) 0 var(--sp-1)}   /* what its results say, as the featured trend's (.ov-feat-find) */
+.chart .hd>.rec-line{display:none}   /* its name in the records, in the hint (.unit>.rec) but in a narrow card */
 /* a readout over the longest it can say, unseen: as big whatever it says (chartkit.js ckRead, #865); its probe as wide
    as it, as many lines as the most it says takes there, and what it says measured in its sizer (ckFit, #900) */
 .ck-read{display:grid}
@@ -756,21 +769,32 @@ main:not(:has(>#view-timeline:not([hidden]))) #tabHd>.tl-head{display:none}
 .ck-sizer{position:absolute;width:0;overflow:hidden;white-space:pre;visibility:hidden}
 .ck-sizer>*{display:inline-block}
 .ck-sizer>.w{white-space:nowrap}
-.chart .hd-sub{display:contents}
 .test-page:not(.tq)>.i-circle-question-mark{display:none}
-.chart .hd>.btn:not(.rename-btn){margin:0;align-self:center}   /* its ✕: the quiet small button (#353); the ✎ keeps the name's line (#373) */
-/* a phone's (#621): the name, Chart | Table and ✕ (the seg keeps the ✕'s room, so the two wrap together under a name
-   too long for them, #615); the unit, counts and a 24 px "?" in a muted line; the readout under them, wrapped (#862) */
-@media (max-width:700px){
-  .chart .hd{gap:var(--sp-1);align-items:center}
-  .chart .hd>.view-seg{margin:0 calc(var(--sp-7) + var(--sp-1)) 0 auto}
-  .chart .hd>.btn:not(.rename-btn){width:var(--sp-7);margin-left:calc(-1 * (var(--sp-7) + var(--sp-1)))}
-  .chart .hd>.hd-sub{display:block;order:1;flex-basis:100%;color:var(--muted);font-size:var(--fs-2)}
+/* a card narrower than the header's one line takes (a phone's, #621, and up to the icon rail's and beside the list at
+   1100 px): its header still two lines, the same whatever the name (#1299). The name, Chart | Table and ✕ on the first
+   (a name too long to share it on its own, the two together under it, #615: the seg keeps the ✕'s room); the hint with
+   a 24 px "?" under them, without its name in the records; then, out of the header, the finding, the readout (wrapped,
+   #862) and the name in the records. The card a wrapping row of those, its header's parts in it (display:contents),
+   so the readout can sit under the finding; in that order in the page but the readout and the name in the records,
+   which have nothing to focus, so Tab follows the lines (#634). By the stack's width, so every card is laid out alike */
+.charts{container-type:inline-size}
+@container (max-width:48rem){
+  .charts>.chart{display:flex;flex-wrap:wrap;align-items:center}
+  .charts>.chart>*{flex:1 0 100%;min-width:0}
+  .charts>.chart>.hd{display:contents}
+  .chart .hd>.lab-name{flex:1 1 auto;font-size:var(--fs-3)}
+  .chart .hd>.view-seg{flex:none;margin:0 calc(var(--sp-7) + var(--sp-1)) 0 auto}
+  .chart .hd>.btn:not(.rename-btn){flex:none;width:var(--sp-7);margin-left:calc(-1 * (var(--sp-7) + var(--sp-1)))}
+  .chart .hd>:is(.hd-sub,.rdiff,.read,.rec-line){flex:1 0 100%}
+  .chart .hd>:is(.hd-sub,.rdiff){margin-top:var(--sp-1)}
   .chart .hd .test-page{margin:-5px 0 -5px var(--sp-1);min-width:24px;vertical-align:middle}
   .chart .hd .test-page>*{display:none}
   .chart .hd .test-page>.i-circle-question-mark{display:block;font-size:var(--fs-5)}
-  .chart .hd .read{order:2;flex-basis:100%;min-width:0;justify-items:start}
-  .chart .hd>.rdiff{order:3}
+  .chart .hd .unit>.rec{display:none}
+  .chart .hd>:is(.read,.rec-line){order:1;justify-items:start;text-align:left}
+  .chart .hd>.rec-line{display:block;font-size:var(--fs-2);color:var(--muted)}
+  .charts>.chart>.hd~*:not(.chart-find){order:2}
+  .charts>.chart>.chart-find{font-size:var(--fs-4)}   /* over .ov-feat-find's */
 }
 :is(.chart svg:not(.icon),.ev-svg){width:100%;display:block}
 .pz{touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
@@ -780,14 +804,14 @@ main:not(:has(>#view-timeline:not([hidden]))) #tabHd>.tl-head{display:none}
 .list-hd :is(h2,h3){margin:0!important}
 /* a heading wraps beside its one control: no font swap pushes that under it (#426) */
 .list-hd>:has(+.spacer+:last-child){flex:999 1 6em;min-width:0;line-height:1.3}
-.chart .hd .legend{margin:0;font-size:var(--fs-1)}   /* a watch lab's key, on its header's line (ckLegend) */
+.chart .hd .legend{margin:0;font-size:var(--fs-1)}   /* a watch lab's key, in its header's hint (ckLegend) */
 .toolbar{display:flex;gap:var(--sp-4);align-items:center;flex-wrap:wrap;margin:0 0 var(--sp-3)}
 .toolbar label:not(.toggle){display:inline-flex;gap:var(--sp-2);align-items:center;font-size:var(--fs-3);color:var(--ink2);cursor:pointer}
 .toolbar input{margin:0}
 .evlabel{font-size:var(--fs-1);fill:var(--ink2)}
 .msmark{stroke:var(--milestone);stroke-width:1.25;stroke-dasharray:5 3;pointer-events:none}
 .mslabel{font-size:var(--fs-1);font-weight:var(--fw-semibold);fill:var(--milestone)}
-.msmark.faint{stroke-dasharray:none;stroke-width:1;stroke-opacity:.3}   /* in each Labs chart, named on the event track */
+.msmark.faint{stroke-dasharray:none;stroke-width:1;stroke-opacity:.3}   /* in Compare's, the Timeline's and Body and activity's charts, named once over them (Labs' as the featured trend's, #1299) */
 /* Labs' event track (#294, event-track.js): one card over the charts, under the top bar while they scroll where it's
    short enough (.stuck); what has focus in a chart scrolls clear of it (--track-h, 2.4.11). Names joined to their marks
    by leaders, a milestone's a flag in its own ink */
@@ -2585,7 +2609,7 @@ path.pt.abn{stroke-width:1.5}
 .hm-table tr.grp span{position:sticky;left:var(--sp-2)}   /* its name stays in view scrolled sideways (#464), the cell being the row's width */
 /* ---- each result against its own range (#58): under a chart's name, when its results' ranges differ, which ones;
    the band itself steps with each result's range (trends.js) */
-.chart .hd .rdiff{flex-basis:100%;margin:0;font-size:var(--fs-2);color:var(--ink2)}
+.chart .hd .rdiff{margin:0;font-size:var(--fs-2);color:var(--ink2)}
 .chart .hd .rdiff b{font-weight:var(--fw-semibold);color:var(--ink)}
 .chart .hd .rdiff .nw{white-space:nowrap}
 

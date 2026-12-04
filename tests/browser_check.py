@@ -3141,12 +3141,12 @@ def steps913(page, where, sel, n=0, tip=True):
     return out
 
 # Labs' event track (#294, event-track.js): {items: the events it marks, named: its names, folded: how many a "+N" counts,
-# marks, rows: rows of names, layers: rows under them, stuck: under the top bar, inCharts: any event, name or layer's mark
-# drawn in a chart, problems: a name past the plot, on another or with a leader through it, an event neither named nor
-# counted, a mark too many or too few, a chart whose aria-label doesn't name the milestones}
+# marks, rows: rows of names, layers: rows under them, stuck: under the top bar, inCharts: any event, its name or a layer's
+# mark drawn in a chart (a milestone's name is, over the first, #1299), problems: a name past the plot, on another or with
+# a leader through it, an event neither named nor counted, a mark too many or too few, a chart whose aria-label doesn't name the milestones}
 TRACK_JS = r"""() => {
   const out = {items: 0, named: 0, folded: 0, marks: 0, rows: 0, layers: 0, stuck: null, problems: [],
-    inCharts: document.querySelectorAll('#charts .chart svg :is(.evhead, .evlabel, .mslabel, .medbar, .medfill, .jmark, .jmood, .cymark, .dosemark)').length};
+    inCharts: document.querySelectorAll('#charts .chart svg :is(.evhead, .evlabel, .medbar, .medfill, .jmark, .jmood, .cymark, .dosemark)').length};   // (the first chart names the milestones too, #1299)
   const card = document.getElementById('evTrack'), svg = card && card.querySelector('svg.ev-svg');
   if (!svg) return out;
   const g = svg._geom, items = trackItems();
@@ -8188,7 +8188,7 @@ def main():
                 if (ref) { const b = ref.getBBox(); if (b.x < g.L || b.x + b.width > g.R || b.y < g.T - 1 || b.y + b.height > g.B + 1) bad.push(`${name}: its range's numbers outside the plot`); }
                 if ([...s.querySelectorAll('text')].some(t => +t.getAttribute('y') > g.B)) bad.push(`${name}: a label under its plot`);
                 if (!ax || Math.abs(r.left - ar.left) > .5 || Math.abs(r.width - ar.width) > .5 || g.L !== ax._geom.L || g.R !== ax._geom.R || g.w !== ax._geom.w) bad.push(`${name}: not lined up with the axis`);
-                return [name, +s.getAttribute('height'), s.querySelector('.ck-unit')?.textContent === s._s.unit, ref?.textContent || null];
+                return [name, +s.getAttribute('height') - (g.T0 || 0), !s.querySelector('.ck-unit') && s.closest('.chart').querySelector('.hd .unit').textContent.startsWith(s._s.unit), ref?.textContent || null];   // its unit in its header only (#675); the first's milestones' names over its plot (#1299)
               });
               let n = 0;
               for (const m of document.querySelectorAll('#charts :is(.refband, .refedge), .lab-strip :is(.refband, .refedge), #view-overview .spark :is(.refband, .refedge)')) {
@@ -8223,7 +8223,7 @@ def main():
             settle(300)
             ref293 = re.compile(r"^(-?[\d.]+–-?[\d.]+|[≤≥] -?[\d.]+) (on report|from settings)$")
             check("Labs (#293): the reference band is ink at about 6% with solid edges, never a status colour, on the charts, the lab panel's strip "
-                  "and the Overview's sparklines; its numbers inside the plot; the unit the value axis's title; each chart 200–220 px tall; "
+                  "and the Overview's sparklines; its numbers inside the plot; the unit in the chart's header, not over its numbers too (#675); each chart 200–220 px tall; "
                   "one time axis under the stack, lined up with every chart and none under each; in light and dark, at 1400 and 320 px",
                   all(not v["bad"] and v["marks"] > 0 for v in got293.values())
                   and all(v["axes"] == 1 and v["axisLabels"] > 0 and len(v["charts"]) == 4
@@ -12287,7 +12287,7 @@ def main():
             page.keyboard.press("Enter")
             page.wait_for_function("n => CFG.labNicknames[n] === 'Hgb (renamed)' && !document.querySelector('.rename-box')", arg=lab, timeout=10000)
             settle(300)
-            hd = js("n => { const b = document.querySelector(`#charts .chart .hd [data-key='${n}']`), h = b && b.parentElement; return h && [h.querySelector('.name').textContent, h.querySelector('.unit').textContent]; }", lab)
+            hd = js("n => { const b = document.querySelector(`#charts .chart .hd [data-key='${n}']`), h = b && b.closest('.hd'); return h && [h.querySelector('.name').textContent, h.querySelector('.unit').textContent]; }", lab)
             check("…the chart is called by the new name, the name in the records beside its unit, on the screen (#358)", hd and hd[0] == "Hgb (renamed)" and f"in the records: {lab}" in hd[1], hd)
             check("…and so is the list of labs", "Hgb (renamed)" in js("[...document.querySelectorAll('#series .nm')].map(x => x.textContent)"))
             check("…focus goes back to its ✎", js("document.activeElement && document.activeElement.dataset.rename") == "lab")
@@ -18212,8 +18212,8 @@ def main():
               const alone = Object.values(rows).filter(cs => cs.length === 1 && r(cs[0]).left > r(bar).left + 2).map(cs => cs[0].className);
               const svg = [...v.querySelectorAll('svg.ck, .chart svg:not(.icon)')].find(s => s.checkVisibility() && r(s).height > 40), card = svg.closest('.card');
               const pad = parseFloat(getComputedStyle(card).paddingLeft) + parseFloat(getComputedStyle(card).paddingRight) + 2 * parseFloat(getComputedStyle(card).borderLeftWidth);
-              const squeezed = [...v.querySelectorAll('.card > .list-hd, .chart > .hd')].filter(h => h.checkVisibility()).filter(h => {
-                const t = h.querySelector(':scope > :is(h3, .name)'), s = h.querySelector(':scope > .view-seg'); if (!t || !s) return false;
+              const squeezed = [...v.querySelectorAll('.card > .list-hd, .chart > .hd')].filter(h => (h.matches('.chart > .hd') ? h.parentElement : h).checkVisibility()).filter(h => {   // (a narrow chart's header display:contents, #1299)
+                const t = h.querySelector(':scope > :is(h3, h4, .name)'), s = h.querySelector(':scope > .view-seg'); if (!t || !s) return false;
                 return r(t).height > 1.6 * parseFloat(getComputedStyle(t).lineHeight) && r(s).top < r(t).bottom - 2; }).map(h => h.textContent.slice(0, 30));
               const narrow = [...v.querySelectorAll('svg.ck, .chart svg:not(.icon)')].filter(s => s.checkVisibility() && r(s).height > 40 && s.closest('.card'))
                 .filter(s => r(s).width < r(s.closest('.card')).width - pad - 1).length;
@@ -18298,12 +18298,12 @@ def main():
             # ---- #621: a lab chart's header on a phone, at 360 and 412 px, light and dark, every lab of the demo charted:
             # Chart | Table and ✕ together at the end of the name's line (or, a name too long to share it, together under it,
             # the name one line, #615); the unit, counts and a 24 px "?" in one muted line under it; Latest last, one line;
-            # nothing overlapping, nothing outside the header. A lab not renamed, with a short name, is three lines in all
+            # nothing overlapping, nothing outside its card (#1299: Latest under the finding). A lab not renamed, with a short name, is three lines in all
             HD621 = r"""() => { const r = e => e.getBoundingClientRect(), fs = e => parseFloat(getComputedStyle(e).fontSize), out = {};
               for (const h of document.querySelectorAll('#charts .chart > .hd')) {
                 const q = s => h.querySelector(s), name = q('.name'), seg = q(':scope > .view-seg'), x = q(':scope > [aria-label^=Remove]'), sub = q(':scope > .hd-sub'), tp = q('.test-page'), read = q('.read'), u = q('.unit');
-                const boxes = [name, q(':scope > .rename-btn'), seg, x, tp, read].filter(e => e && e.checkVisibility()).map(e => [e, r(e)]).concat([...u.getClientRects()].map(b => [u, b]));
-                const over = [], rows = [], H = r(h);
+                const boxes = [name, q('.rename-btn'), seg, x, tp, read].filter(e => e && e.checkVisibility()).map(e => [e, r(e)]).concat([...u.getClientRects()].map(b => [u, b]));
+                const over = [], rows = [], H = r(getComputedStyle(h).display === 'contents' ? h.parentElement : h);   // (a narrow card's header is its parts in the card's row, #1299)
                 for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
                   const [e, a] = boxes[i], [f, b] = boxes[j];
                   if (e !== f && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) over.push(e.className + ' / ' + f.className); }
@@ -18312,7 +18312,7 @@ def main():
                   together: Math.abs(r(seg).top - r(x).top) < 2 && r(x).left >= r(seg).right - 1,
                   onName: r(seg).top < r(name).bottom && r(seg).bottom > r(name).top, nameOne: r(name).height < 2.4 * fs(name),
                   under: r(seg).top >= r(name).bottom - 1 || r(seg).top < r(name).bottom && r(seg).bottom > r(name).top,
-                  sub: getComputedStyle(sub).display === 'block' && r(sub).top >= Math.max(r(name).bottom, r(seg).bottom) - 1 && (!tp || tp.querySelector('.i-circle-question-mark').checkVisibility() && r(tp).width <= 30 && r(tp).top >= r(sub).top - 6 && r(tp).bottom <= r(sub).bottom + 6),
+                  sub: getComputedStyle(sub).display !== 'contents' && r(sub).top >= Math.max(r(name).bottom, r(seg).bottom) - 1 && (!tp || tp.querySelector('.i-circle-question-mark').checkVisibility() && r(tp).width <= 30 && r(tp).top >= r(sub).top - 6 && r(tp).bottom <= r(sub).bottom + 6),
                   read: r(read).top >= r(sub).bottom - 1 && r(read).height < 2 * fs(read),
                   inside: boxes.every(([, b]) => b.left >= H.left - 1 && b.right <= H.right + 1)}; }
               return out; }"""
@@ -18339,7 +18339,7 @@ def main():
                   "nothing overlapping", not bad621, bad621)
             # ---- #634: and Tab follows those lines as shown: on a phone the name, ✎, Chart | Table and ✕ on its line, then the
             # "?" on the line under it, then the chart (the "?" came before Chart | Table, the page keeping the desktop's
-            # order); wider, the header's one line in its order, the "?" after ✎ as before. Every lab with a test page
+            # order); wider, the same (#1299: the "?" in the hint under the first line). Every lab with a test page
             # charted, at 360 and 412 px and at 1400, each header walked by Tab from its name
             TAB634 = r"""() => { const a = document.activeElement, h = a.closest?.('#charts .chart > .hd');
               const what = a.matches('.lab-open') ? 'name' : a.matches('.rename-btn') ? '✎' : a.matches('.test-page') ? '?' : a.matches('[aria-label^=Remove]') ? '✕'
@@ -18350,7 +18350,7 @@ def main():
             for w634 in (360, 412, 1400):
                 page.set_viewport_size({"width": w634, "height": 800 if w634 < 700 else 900})
                 settle(500)
-                want634 = ["name", "✎", "Chart", "Table", "✕", "?", "chart"] if w634 < 700 else ["name", "✎", "?", "Chart", "Table", "✕", "chart"]
+                want634 = ["name", "✎", "Chart", "Table", "✕", "?", "chart"]   # at 1400 too: the "?" is in the hint under the first line (#1299)
                 for lab634 in js("[...document.querySelectorAll('#charts .chart')].map(c => c.dataset.lab)"):
                     js("l => [...document.querySelectorAll('#charts .chart')].find(c => c.dataset.lab === l).querySelector('.hd .lab-open').focus()", lab634)
                     got634 = [js(TAB634)]
@@ -18364,7 +18364,7 @@ def main():
             js("s => { state.sel = new Set(s); renderLabs(); }", sel634)
             settle(300)
             check("…and on a phone Tab follows its lines as shown (#634): the name, ✎, Chart | Table and ✕, then the “?” under them, then the chart, for "
-                  "every lab with a test page at 360 and 412 px; at 1400 px its one line in order, the “?” after ✎ as before", not bad634 and n634 >= 15, bad634 or n634)
+                  "every lab with a test page at 360 and 412 px; at 1400 px the same, the “?” in the hint under them (#1299)", not bad634 and n634 >= 15, bad634 or n634)
             # ---- #622: text at 200% (the font tokens doubled, as #615's) at 360 and 412 px, light and dark (1.4.4): each tab
             # of the phone's tab bar inside its place, its icon alone where its name doesn't fit, the bar as tall as the
             # room the page leaves it (--tabbar), every tab still named; the profile's name whole (on a row of its own at
@@ -19325,7 +19325,7 @@ def main():
                 return rs; };
               const hits = (x, y, e) => { const h = document.elementFromPoint(x, y); return !!h && (h === e || e.contains(h)); };
               const out = {icons: [], cells: []};
-              for (const t of document.querySelectorAll('#dbody table.data tbody tr > td:first-child > :is(.test-page.tq, .rename-btn), #charts .chart .hd > .rename-btn')) {
+              for (const t of document.querySelectorAll('#dbody table.data tbody tr > td:first-child > :is(.test-page.tq, .rename-btn), #charts .chart .hd > .lab-name > .rename-btn')) {
                 if (!t.checkVisibility()) continue;
                 t.scrollIntoView({block: 'center'});
                 const td = t.closest('td'), box = td || t.parentElement, rs = texts(box, td ? null : '.name');
