@@ -86,28 +86,53 @@ const acctNow = what => { Object.assign(ACCT_NOW, what); sideFound(); };
 /* how long a sign-in lasts, as the admins set it (#1001: Accounts and sign-in → Sign-in rules, which tells it again on a change), read-only */
 const sessLasts = () => { $("#sessLasts").textContent = signInLasts(ME.session, "You stay signed in on a device until you log out") + " This server's admins set it."; };
 const sessName = s => device(s.agent) + (s.ip ? " at " + s.ip : "");   // a signed-in device, as its row shows it
+/* a long list (#1312: a couple of hundred sign-ins made the card 8,800 px tall, 32,000 on a phone): this device, then the
+   latest SESS_FIRST others, said, with Show all, as a share link's long table (share.js shLong). Shown all, it stays so
+   for the page's visit, through a Sign out's redrawing */
+const SESS_FIRST = 10;
+let SESS_ALL = false;
 async function loadSessions() {
-  const list = await call("sessions");
   sessLasts();
+  const list = await call("sessions"), others = list.filter(s => !s.current);
+  const cut = !SESS_ALL && others.length > SESS_FIRST, body = el("tbody", {});
+  const row = s => el("tr", {},
+    // its address under it on a phone, where Address and Signed in go for one compact row (#1312, app.css)
+    el("td", {class: "sess-dev"}, device(s.agent), s.current ? el("span", {class: "tag", text: "this device"}) : null,
+      s.ip ? el("span", {class: "sess-ip", text: s.ip}) : null),
+    // each time kept with its AM or PM (keepDates, util.js; #515: "8:37 / AM" at 320 px)
+    el("td", {class: "sess-addr", text: s.ip || "–"}), el("td", {class: "sess-in"}, keepDates(when(s.created))),
+    el("td", {class: "sess-last"}, keepDates(when(s.last_seen))),
+    // each named for its device (#1198: every row's was "Sign out"), and its going said
+    el("td", {}, s.current ? null : el("button", {class: "btn small", type: "button", text: "Sign out",
+      "aria-label": `Sign out ${sessName(s)}, last active ${when(s.last_seen)}`,
+      onclick: async ev => {
+        const at = [...body.rows].indexOf(ev.currentTarget.closest("tr"));
+        try { await call("sessions/" + s.id, "DELETE"); await loadSessions(); say("#sessMsg", `Signed out ${sessName(s)}.`); }
+        catch (e) {   // signed out elsewhere (#524: its row stayed, "No such session." above the page's top): where it was
+          if (e.status !== 404) { say("#sessMsg", e.message, true); return; }
+          await loadSessions(); say("#sessMsg", "");
+          return goneSay([...$("#sessList tbody").rows], at, e.message, "button", $("#sessions h2"), $("#sessList"));
+        }
+        sessFocus(at);
+      }})));
+  body.append(...list.filter(s => s.current).map(row), ...(cut ? others.slice(0, SESS_FIRST) : others).map(row));
+  let more = null;
+  if (cut) {
+    const n = k => k.toLocaleString("en-US");
+    const note = el("p", {class: "hint", id: "sessMore", text: `The latest ${n(SESS_FIRST)} of ${n(others.length)} other devices.`});
+    more = el("div", {class: "sess-more"}, note, el("button", {class: "btn small", type: "button", text: `Show all ${n(others.length)}`,
+      "aria-describedby": note.id, onclick: () => {
+        // the rest put in, and the first of them given focus (#1312, as shLong's)
+        SESS_ALL = true;
+        const rest = others.slice(SESS_FIRST).map(row);
+        body.append(...rest);
+        more.remove();
+        rest[0].tabIndex = -1;
+        rest[0].focus();
+      }}));
+  }
   $("#sessList").replaceChildren(el("table", {class: "tbl"},
-    el("thead", {}, el("tr", {}, ...["Device", "Address", "Signed in", "Last active", ""].map(thOf))),
-    el("tbody", {}, ...list.map(s => el("tr", {},
-      el("td", {}, device(s.agent), s.current ? el("span", {class: "tag", text: "this device"}) : null),
-      // each time kept with its AM or PM (keepDates, util.js; #515: "8:37 / AM" at 320 px)
-      el("td", {text: s.ip || "–"}), el("td", {}, keepDates(when(s.created))), el("td", {}, keepDates(when(s.last_seen))),
-      // each named for its device (#1198: every row's was "Sign out" alone), and its going said
-      el("td", {}, s.current ? null : el("button", {class: "btn small", type: "button", text: "Sign out",
-        "aria-label": `Sign out ${sessName(s)}, last active ${when(s.last_seen)}`,
-        onclick: async () => {
-          const at = list.indexOf(s);
-          try { await call("sessions/" + s.id, "DELETE"); await loadSessions(); say("#sessMsg", `Signed out ${sessName(s)}.`); }
-          catch (e) {   // signed out elsewhere (#524: its row stayed, "No such session." above the page's top): where it was
-            if (e.status !== 404) { say("#sessMsg", e.message, true); return; }
-            await loadSessions(); say("#sessMsg", "");
-            return goneSay([...$("#sessList tbody").rows], at, e.message, "button", $("#sessions h2"), $("#sessList"));
-          }
-          sessFocus(at);
-        }})))))));
+    el("thead", {}, el("tr", {}, ...["Device", "Address", "Signed in", "Last active", ""].map(thOf))), body), ...(more ? [more] : []));
   $("#sessOthers").disabled = list.length < 2;
   acctNow({devices: list.length});
 }

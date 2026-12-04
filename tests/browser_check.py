@@ -32864,6 +32864,8 @@ def main():
             db_493.close()
             page.reload()
             page.wait_for_function("document.querySelectorAll('#sessList tbody button').length >= 2", timeout=10000)
+            if js("!!document.querySelector('#sessList .sess-more button')"):   # (the run's other sign-ins: more than the latest 10, #1312)
+                page.click("#sessList .sess-more button")
             # #1078: with how many calendar feeds you have, as Change password's line counts them (#962), and nothing of them
             # with none: the count as asked (GET /api/me), here as if two, then none
             sess590 = []
@@ -32905,6 +32907,37 @@ def main():
                   and "Sign out Firefox at 192.0.2.1, last active " in " | ".join(names1198)
                   and all(re.search(r"Signed out \S.*\.", x) for x in said1198) and "Signed out Firefox at 192.0.2.1." in " ".join(said1198),
                   [names1198, said1198])
+            # #1312: a couple of hundred sign-ins made the card 8,800 px tall: this device and the latest 10 others, how many
+            # there are said, and Show all, described by it, which puts the rest in and gives the first of them focus; a
+            # Sign out among them still puts focus on the next device's (#493). Fifteen more devices for it
+            db_1312 = dbm_493.connect()
+            for n in range(15):
+                db_1312.execute("INSERT INTO sessions(token_hash, user_id, created, last_seen, expires, ip, agent, verified_at) VALUES(?,?,?,?,?,?,?,?)",
+                                (f"browser-check-1312-{n}", me_493, dbm_493.now(), dbm_493.now() - n, dbm_493.now() + 3600, f"192.0.2.{20 + n}", "Mozilla/5.0 Firefox/120.0", 0))
+            db_1312.close()
+            page.reload()
+            page.wait_for_selector("#sessList .sess-more button", timeout=10000)
+            rows1312 = "document.querySelectorAll('#sessList tbody tr').length"
+            cut1312 = [js(rows1312), js("document.querySelector('#sessList tbody tr .tag')?.textContent"), js("document.getElementById('sessMore').textContent"),
+                       js("(b => [b.textContent, b.getAttribute('aria-describedby')])(document.querySelector('#sessList .sess-more button'))")]
+            page.focus("#sessList .sess-more button")
+            page.keyboard.press("Enter")
+            page.wait_for_function(f"{rows1312} === 16", timeout=10000)
+            all1312 = [js("[...document.querySelectorAll('#sessList tbody tr')].indexOf(document.activeElement)"), js("!document.querySelector('#sessList .sess-more')")]
+            page.focus("#sessList tbody tr:nth-child(12) button")
+            page.keyboard.press("Enter")
+            page.wait_for_function(f"{rows1312} === 15", timeout=10000)
+            settle(200)
+            all1312.append(js("[document.activeElement.textContent, [...document.querySelectorAll('#sessList tbody tr')].indexOf(document.activeElement.closest('tr'))]"))
+            check("Where you're signed in with many devices shows this device and the latest 10, says how many there are, and Show all puts in the rest, "
+                  "focus on the first of them; a Sign out among them puts focus on the next device's (#1312)",
+                  cut1312 == [11, "this device", "The latest 10 of 15 other devices.", ["Show all 15", "sessMore"]]
+                  and all1312 == [11, True, ["Sign out", 11]], [cut1312, all1312])
+            db_1312 = dbm_493.connect()
+            db_1312.execute("DELETE FROM sessions WHERE token_hash LIKE 'browser-check-1312-%'")
+            db_1312.close()
+            page.reload()
+            page.wait_for_selector("#sessList tbody tr", timeout=10000)
             # #492: every password field has Show (pwField, util.js), named for what it holds: Account's password change and
             # turning off two-factor sign-in (its form drawn as if it were on; adding a passkey's, which can't be made at
             # 127.0.0.1 (#527), is at localhost, below), Admin's check of who you are and a source's client secret, a

@@ -1150,18 +1150,29 @@ dialog.ins-desk:not([open]){display:none}
   .acct .tbl.pk tr{grid-template-columns:repeat(2,minmax(0,1fr))}
   .acct .tbl.pk :is(td:first-child,td.acts){grid-column:1/-1}
 }
-/* signed-in devices: a device a little card, as on a phone (above), wherever its list is too narrow for the table, by
-   its own width, not the window's (#1272: beside the rail with text at 200% the table was 742 px, past the page). 30em:
-   the table's own least width is 29.4em with text at its size, less with larger text */
+/* Where you're signed in (#1312): a long list's latest rows, then what's left and Show all. Where its card is narrow
+   (a phone, beside the rail (#1272), or larger text: #802, its table 759 px wide at 200%), each device is one compact row: its name with its
+   address under it, when it was last active, its Sign out beside them (Address and Signed in left to wider cards) */
 .acct #sessList{container-type:inline-size}
-@container (width < 30em){
+.acct .sess-ip{display:none}
+.acct #sessList td.sess-addr{overflow-wrap:anywhere}   /* (a long address, IPv6's, wraps in the full table) */
+.acct .sess-more{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-2)}
+.acct .sess-more>p{margin:0}
+@container (width < 34em){
   .acct #sessList thead{display:none}
-  .acct #sessList tr{display:grid;grid-template-columns:1fr auto;gap:2px var(--sp-2);border-top:1px solid var(--grid);padding:var(--sp-1) 0}
+  .acct #sessList tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"dev act" "last act";align-items:center;gap:2px var(--sp-2);border-top:1px solid var(--grid);padding:var(--sp-1) 0}
   .acct #sessList td{border:0;padding:0;overflow-wrap:anywhere}
-  .acct #sessList td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:var(--fs-2);font-weight:var(--fw-medium);overflow-wrap:normal}
+  .acct #sessList td.sess-dev{grid-area:dev}
+  .acct #sessList td.sess-dev::before{display:none}   /* (a device's name needs no "Device" over it) */
+  .acct #sessList .sess-ip{display:block;color:var(--muted);font-size:var(--fs-2)}
+  .acct #sessList :is(td.sess-addr,td.sess-in){display:none}
+  .acct #sessList td.sess-last{grid-area:last;color:var(--muted);font-size:var(--fs-2)}
+  /* "Last active" before the time, on its line (its column's name, labelCells in util.js, #320) */
+  .acct #sessList td.sess-last::before{content:attr(data-label);display:inline;margin-right:.3em;font-weight:var(--fw-medium)}
+  .acct #sessList td:last-child{grid-area:act}
 }
-/* a device's dates a line each where two don't fit (#1012) */
-@container (width < 14.5em){ .acct #sessList tr{grid-template-columns:minmax(0,1fr)} }
+/* …each a line of its own where its Sign out doesn't fit beside them (#1012) */
+@container (width < 14.5em){ .acct #sessList tr{grid-template-columns:minmax(0,1fr);grid-template-areas:"dev" "last" "act"} }
 /* uploading (#281, import.js dropTarget): Sources → Upload files, the guide's step 2 and the dialog a drop opens
    (drop.js); the drop target, then each upload's card (import-jobs.js frame): its title, the stage line, one bar,
    what's happening now and the job's own part. The veil over the page while files are dragged over it */
