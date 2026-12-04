@@ -9832,7 +9832,7 @@ def main():
                 return {days: days.length, badges: tri.length, shapes: tri.every(p => (p.getAttribute('d').match(/L/g) || []).length === 2 && getComputedStyle(p).pointerEvents === 'none'),
                   above: days.every(m => tri.some(p => { const a = m.getBBox(), b = p.getBBox(); return Math.abs(b.x + b.width / 2 - (a.x + a.width / 2)) < .5 && b.y + b.height <= a.y; })),
                   dots: document.querySelectorAll('#tl circle[fill="var(--crit)"]').length,
-                  said: [...document.querySelectorAll('#list .badge.abn')].every(b => / out of range$/.test(b.textContent)) && !!document.querySelector('#list .badge.abn')}; })()""")
+                  said: [...document.querySelectorAll('#list .tl-abn')].every(b => / out of range$/.test(b.textContent)) && !!document.querySelector('#list .tl-abn')}; })()""")
             check("Timeline (#250): a lab day with a result out of range has a ▲ over it (not a red dot), a merged mark's when any of its days has (#300), and the list says out of range in words",
                   tl_abn["days"] > 0 and tl_abn["badges"] == tl_abn["days"] and tl_abn["shapes"] and tl_abn["above"] and not tl_abn["dots"] and tl_abn["said"], tl_abn)
             # ---- the Timeline on the chart kit (#300): the kit's time axis (months over their year) with a hairline at each
@@ -9930,7 +9930,7 @@ def main():
                 oneDay: (k => days.every(d => k(d).size === 1) && new Set(days.map(d => [...k(d)][0])).size === days.length)
                   (d => new Set([...d.querySelectorAll('.tl-row')].map(r => r.dataset.day || isoDay(ev(r).ts)))),   // a folded row: its day's
                 whole: rows.every(r => r.querySelector('.d').textContent === fmtD(ev(r).ts) && r.querySelector('.d').classList.contains('vh')),
-                kinds: rows.every(r => { const k = r.querySelector('.t + .k'); const a = k?.getBoundingClientRect(), t = r.querySelector('.t').getBoundingClientRect(); return k && k.textContent.startsWith(KIND_LABEL[ev(r).k]) && a.top < t.bottom && a.bottom > t.top && a.left >= t.left; }),
+                kinds: rows.every(r => { const k = r.querySelector('.t + .k > .kl'); const a = k?.getBoundingClientRect(), t = r.querySelector('.t').getBoundingClientRect(); return k && k.textContent.startsWith(KIND_LABEL[ev(r).k]) && a.top < t.bottom && a.bottom > t.top && a.left >= t.left; }),
                 work: rows.filter(r => ev(r).k === 'exercise').length, lane: [...document.querySelectorAll('#tl circle.ev')].filter(c => byId.get(+c.dataset.id)?.k === 'exercise').length,
                 sum: document.getElementById('tlSum').textContent, title: document.getElementById('listTitle').textContent, listed: tlListed().length,
                 fold: (f => f && [f.querySelector('.t').textContent, f.getAttribute('aria-expanded'), f.getAttribute('role')])(document.querySelector(`#list .tl-fold[data-day="${window._fold277}"]`)),
@@ -9986,7 +9986,7 @@ def main():
             # only, none on the 16 draws that have other tests out of range
             tl464_q = r"""(q => { const ss = SERIES.filter(s => !s.watch && s.panel !== 'Vitals' && [s.name, nice(s.name), s.panel || ''].some(t => t.toLowerCase().includes(q)));
                 const want = new Map(); for (const s of ss) for (const p of s.pts) if (p[4]) want.set(isoDay(p.ts), (want.get(isoDay(p.ts)) || 0) + 1);
-                const rows = [...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [byId.get(+r.dataset.id), r.querySelector('.badge.abn')?.textContent || null]).filter(([e]) => e.k === 'lab');
+                const rows = [...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [byId.get(+r.dataset.id), r.querySelector('.tl-abn')?.textContent || null]).filter(([e]) => e.k === 'lab');
                 const draws = EV.filter(visible).filter(e => e.k === 'lab'), n = e => want.get(isoDay(e.ts)) || 0;
                 return {rows: rows.length, badges: rows.filter(([, b]) => b).length, bad: rows.filter(([e, b]) => b !== (n(e) ? `${n(e)} out of range` : null)).map(([e, b]) => [e.id, b, n(e)]),
                   marks: document.querySelectorAll('#tl path.tl-abn').length, want: draws.filter(n).length, others: draws.filter(e => e.abn && !n(e)).length,
@@ -10024,7 +10024,7 @@ def main():
             reload470 = "api('profiles/1/data').then(r => r.json()).then(d => { storeRecords(d); return true; })"
             js("window._was470 = [state.preset, state.from, state.to]; setPeriod('all'); renderAll()")
             tl470_q = r"""([d, imp]) => ({day: [...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [byId.get(+r.dataset.id), r]).filter(([e]) => e.k === 'lab' && isoDay(e.ts) === d)
-                .map(([e, r]) => [e.imp === imp ? 'outside' : 'clinic', r.querySelector('.badge.abn')?.textContent || null]).sort(),
+                .map(([e, r]) => [e.imp === imp ? 'outside' : 'clinic', r.querySelector('.tl-abn')?.textContent || null]).sort(),
               marks: document.querySelectorAll('#tl path.tl-abn').length,
               want: EV.filter(visible).filter(e => e.k === 'lab' && e.res.some(([s, p]) => s.name === 'Creatinine' && p[4])).length})"""
             tl470 = {}
@@ -28671,7 +28671,7 @@ def main():
             # row the report names otherwise, "CHLORIDE" and "CREAT", found no series); each row a link to its series' chart
             out782 = {M752.day(d)[:10]: [(n, j) for n, j in M752.day_results(d) if M752.JUDGED[n][j][0]] for d in M752.draw_days()}
             TL782 = """() => [document.getElementById('tlSum').textContent, Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')]
-              .map(r => [byId.get(+r.dataset.id), r.querySelector('.badge.abn')?.textContent || null]).filter(([e]) => e.k === 'lab').map(([e, b]) => [e.t.slice(0, 10), b]))]"""
+              .map(r => [byId.get(+r.dataset.id), r.querySelector('.tl-abn')?.textContent || null]).filter(([e]) => e.k === 'lab').map(([e, b]) => [e.t.slice(0, 10), b]))]"""
             js("() => { state.q = ''; setPeriod('all'); pickTab('timeline'); }")
             settle(600)
             tl782, n782 = js(TL782), sum(map(len, out782.values()))
@@ -28901,7 +28901,7 @@ def main():
                     where = f"{w849} px{' dark' if dark849 else ''}"
                     js("() => { state.q = ''; setPeriod('all'); state.tables.delete('#hm'); pickTab('timeline'); }")
                     settle(500)
-                    got = js(TEXT_IN849_JS, ["#list .tl-row .badge.abn", ".tl-row"])
+                    got = js(TEXT_IN849_JS, ["#list .tl-row .tl-abn", ".tl-row"])
                     n849[f"badges {where}"] = [got["n"], len([t for t in got["said"] if t.endswith(M752.flagged(["A"], "short"))])]
                     bad849 += [f"the Timeline's badges at {where}: {x}" for x in got["past"]]
                     js("() => switchTab('labs', 'heatmap')")
@@ -29055,7 +29055,7 @@ def main():
                 js("() => { state.q = ''; setPeriod('all'); pickTab('timeline'); }")
                 settle(600)
                 got = js("""async () => { const imps = Object.keys(DATA.imports || {}).map(Number).sort((a, b) => a - b), out = {}, day = Date.parse(isoDay(Date.now()) + 'T00:00:00');
-                  const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.badge.abn')?.textContent || null]));
+                  const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.tl-abn')?.textContent || null]));
                   for (const e of DATA.events.filter(e => e.k === 'lab')) {
                     await openEvent(e);
                     const facts = [...document.querySelectorAll('#drawer dl.facts dt')].map(t => [t.textContent, t.nextElementSibling.textContent]);
@@ -29187,7 +29187,7 @@ def main():
                 js("() => { state.q = ''; pickTab('timeline'); }")
                 settle(600)
                 dr825 = js("""async latest => { const imps = Object.keys(DATA.imports || {}).map(Number).sort((a, b) => a - b), out = {};
-                  const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.badge.abn')?.textContent || null]));
+                  const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.tl-abn')?.textContent || null]));
                   for (const e of DATA.events.filter(e => e.k === 'lab' && e.t.slice(0, 10) === latest.slice(0, 10))) {
                     await openEvent(e);
                     out[`${imps.indexOf(e.imp) + 1}`] = [badge[e.id] ?? null, [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[0].firstChild.textContent, r.cells[2].textContent, r.cells[3].textContent])];
@@ -31734,7 +31734,7 @@ def main():
             js("() => { setPeriod('all'); pickTab('timeline'); }")
             settle(600)
             got905 = js("""async day => { const out = [], rows = {};
-              const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.badge.abn')?.textContent || null]));
+              const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.tl-abn')?.textContent || null]));
               for (const e of DATA.events.filter(e => e.k === 'lab' && e.t.slice(0, 10) === day)) {
                 await openEvent(e);
                 out.push([parseInt(badge[e.id]) || 0, (e.res || []).map(([s, p]) => [s.name, p[4] || '']).sort(),
@@ -31815,7 +31815,7 @@ def main():
             js("() => { setPeriod('all'); pickTab('timeline'); }")
             settle(600)
             got881 = js("""async day => { const out = [];
-              const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.badge.abn')?.textContent || null]));
+              const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.tl-abn')?.textContent || null]));
               for (const e of DATA.events.filter(e => e.k === 'lab' && e.t.slice(0, 10) === day)) {
                 await openEvent(e);
                 const rows = DATA.details[e.id].ids.flatMap(id => (DATA.details[id]?.rows || []).map((row, i) => {

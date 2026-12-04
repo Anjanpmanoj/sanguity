@@ -386,14 +386,15 @@ function tlMore(n) {
   return first;
 }
 /* an event's row: its whole date (for screen readers: the day's is shown once), its kind's icon in its lane's colour
-   (#354), the title and its kind, a lab day's out-of-range count, and what it's about. It grows into the drawer
-   (drawer.js, #270), and is found again by its record after a redraw (#404) */
+   (#354), the title and its kind, a lab day's out-of-range count (the Overview's ▲ word mark, #1294), and what it's
+   about; wide, the kind and the count each in a column, lined up as the Overview's are (app.css). It grows into the
+   drawer (drawer.js, #270), and is found again by its record after a redraw (#404) */
 function tlRow(e, cls) {
   const key = kindIcon(e.k, "key");
   key.style.color = CAT_OF[e.k].color;
   return el("div", {class: "tl-row" + (cls ? " " + cls : "") + (state.selEv === e.id ? " sel" : ""), "data-id": e.id, ...pressable(ev => openFrom(ev.currentTarget, () => openEvent(e)))},
     el("span", {class: "d vh", text: fmtD(e.ts)}), key, el("span", {class: "t", text: e.title}),
-    el("span", {class: "k"}, KIND_LABEL[e.k], tlAbn(e) ? el("span", {class: "badge abn", text: tlAbnSaid(e)}) : null),
+    el("span", {class: "k"}, el("span", {class: "kl", text: KIND_LABEL[e.k]}), tlAbn(e) ? el("span", {class: "st flag tl-abn", text: tlAbnSaid(e)}) : null),
     e.sub ? el("span", {class: "s", text: e.sub}) : null);
 }
 /* a day's workouts: one row, or several folded into one that opens to each (kept open across redraws, tlOpen) */
@@ -409,7 +410,7 @@ function tlFold(w, d) {
       if (open) row.after(...fold()); else { subs.forEach(s => s.remove()); subs = []; }
     })},
     el("span", {class: "d vh", text: fmtD(d.ts)}), kindIcon("exercise", "key"), el("span", {class: "t", text: `${w.length} workouts${mins ? " · " + tlMins(mins) : ""}`}),
-    el("span", {class: "k"}, "Workouts", icon("chevron-down")), el("span", {class: "s", text: [...new Set(w.map(e => e.title))].join(", ")}));
+    el("span", {class: "k"}, el("span", {class: "kl"}, "Workouts", icon("chevron-down"))), el("span", {class: "s", text: [...new Set(w.map(e => e.title))].join(", ")}));
   if (!tlOpen.has(d.key)) return [row];
   row.setAttribute("aria-expanded", "true");
   return [row, ...fold()];
