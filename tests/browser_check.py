@@ -8886,7 +8886,7 @@ def main():
             # above jumps to each, its heading taking focus. Labs' header (#442): Hospital stays under "Show on charts", then a
             # Legend and an ⓘ; the sync under it, outside the chart options' group (#444)
             sx = js("""(() => { const secs = [...document.querySelectorAll('#view-health .h-sec')];
-                const t = document.querySelector('#view-health .chart-bar .overlays'), sync = document.querySelector('#view-health .h-sync');   // (in Show's box, #615)
+                const t = document.querySelector('#view-health .chart-bar .overlays'), sync = document.getElementById('tabLead');   // (in Show's box, #615; the sync in the page header, #1281)
                 const aids = v => [...document.querySelectorAll(v + ' .chart-bar .chart-aids > .menu > button')].map(b => b.getAttribute('aria-label') || b.textContent.trim());
                 return {secs: secs.map(s => [s.querySelector(':scope > h2').textContent, s.getAttribute('aria-labelledby') === s.querySelector(':scope > h2').id,
                     [...s.querySelectorAll('.card')].map(c => c.id), [...s.querySelectorAll('.tile .lbl')].map(l => l.textContent)]),
@@ -8895,7 +8895,7 @@ def main():
                   bar: [...document.querySelectorAll('#view-health .h-secbar button')].map(b => b.textContent),
                   shows: t && [t.getAttribute('role'), t.innerText.replace(/\\s+/g, ' ').trim(), [...t.children].every(c => c.matches('.lbl, label.toggle'))],
                   aids: [aids('#view-health'), aids('#view-labs')],
-                  sync: sync && [!sync.closest('[role=group]'), sync.previousElementSibling === t.closest('.chart-bar'), sync.textContent.startsWith('Watch and smart scale')]}; })()""")
+                  sync: sync && [!sync.hidden, !document.getElementById('tabHead').hidden && document.getElementById('tabHead').textContent.endsWith('.'), sync.textContent.startsWith('Watch and smart scale')]}; })()""")
             want = [["Body", True, ["h-body"]], ["Vitals", True, ["h-heart", "h-bp", "h-glucose", "h-temp", "h-oxygen", "h-resp"]],
                     ["Sleep", True, ["h-sleep"]], ["Activity and fitness", True, ["h-activity", "h-zones", "h-vo2"]]]
             check("Body and activity in four sections (#276): Body, Vitals, Sleep, Activity and fitness, each its cards' heading over them",
@@ -8905,7 +8905,7 @@ def main():
                   and {"Blood pressure", "Glucose"} <= set(sx["secs"][1][3]) and "Workouts" in sx["secs"][3][3], sx["secs"])
             check("…Labs' header (#442): Hospital stays under Show on charts, a group of chart options alone, then a Legend and an ⓘ, as Labs has",
                   sx["shows"] == ["group", "Show on charts: Hospital stays", True] and sx["aids"] == [["Legend", "About the charts"]] * 2, [sx["shows"], sx["aids"]])
-            check("…the sync status under it, outside the chart options' group (#444)", sx["sync"] == [True, True, True], sx["sync"])
+            check("…the sync status in the page header, under the period's headline (#444, #1281)", sx["sync"] == [True, True, True], sx["sync"])
             page.click("#hLegendBtn")
             settle(200)
             hleg = js("(l => [l.matches(':popover-open'), l.textContent, document.getElementById('hLegendBtn').getAttribute('aria-expanded')])(document.getElementById('hLegendList'))")
@@ -10449,7 +10449,7 @@ def main():
                   G = undefined; state.from = dayTs('2025-03-01'); state.to = dayTs('2025-04-01'); state.preset = 'custom'; renderHealth()""")
             settle(300)
             none = js("[document.getElementById('h-glucose').innerText, [...document.querySelectorAll('#view-health .tile')].find(t => t.querySelector('.lbl').textContent === 'Glucose').innerText.replace(/\\s+/g, ' ')]")
-            check("…a period without glucose says so, with the last reading's date", "No glucose readings in this period (the last on Nov 14, 2026)." in none[0]
+            check("…a period without glucose says so, with the last reading's date", "No glucose readings from Mar 1, 2025 to Apr 1, 2025; the latest on Nov 14, 2026." in none[0]
                   and re.match(r"Glucose – ?mg/dL last Nov 14, 2026", none[1]) and "Time in ranges" not in none[0], none)
             js("[state.preset, state.from, state.to] = window._was181; renderHealth()")
 
@@ -18200,9 +18200,9 @@ def main():
                 return r(t).height > 1.6 * parseFloat(getComputedStyle(t).lineHeight) && r(s).top < r(t).bottom - 2; }).map(h => h.textContent.slice(0, 30));
               const narrow = [...v.querySelectorAll('svg.ck, .chart svg:not(.icon)')].filter(s => s.checkVisibility() && r(s).height > 40 && s.closest('.card'))
                 .filter(s => r(s).width < r(s.closest('.card')).width - pad - 1).length;
-              const h = v.id === 'view-health', secs = v.querySelector('.h-secbar'), sync = v.querySelector('.h-sync');
+              const h = v.id === 'view-health', secs = v.querySelector('.h-secbar');
               return {top: Math.round(r(big ? card : svg).top) < bottom, pill: bar.contains(document.getElementById('periodPill')) && !document.querySelector('.filters').checkVisibility(), alone, squeezed, narrow,
-                secs: !h || new Set([...secs.children].map(c => Math.round(r(c).top))).size === 1 && secs.nextElementSibling === sync,
+                secs: !h || new Set([...secs.children].map(c => Math.round(r(c).top))).size === 1,
                 pick: h || document.getElementById('labsPick').checkVisibility() && !document.getElementById('series').checkVisibility() && r(document.getElementById('labsPick')).bottom <= r(card).top,
                 arrows: [...v.querySelectorAll('.tile .delta')].filter(d => /[▲▼]/.test(d.textContent)).length,
                 showShut: !v.querySelector('.show-box').checkVisibility()}; }"""

@@ -263,8 +263,6 @@ function phoneBar() {
   if (reset && after && reset.previousElementSibling !== after) after.after(reset);
   filters.classList.toggle("moved", to !== filters);
   if (strip && (strip.parentNode !== to || strip.nextElementSibling)) { to.append(strip); stripDraw(); }   // at its new width
-  const sync = $("#view-health .h-sync"), secs = $("#view-health .h-secbar");
-  if (sync && secs) { if (PHONE.matches) { if (secs.nextSibling !== sync) secs.after(sync); } else if (sync.nextSibling !== secs) secs.before(sync); }
   const n = $("#labsPick");
   if (n && typeof state.sel !== "undefined") n.firstChild.textContent = `Choose labs (${state.sel.size})`;
 }

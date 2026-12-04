@@ -125,11 +125,12 @@ const hIn = (p, a, b, l) => p[0] >= a && p[0] <= b || (p.wk || l?.every >= 7 * D
    keyboard steps through and its name counts ([[t, …]], the ones its tip reads: its readings, never an average's,
    which leaves some out, #659); h: its height with one row of time labels; fmtY: a gridline's label, its number as
    it is (ckNum, #654) with a unit's letter; count(points, a, b): what its name counts them as, in place of the noun
-   (a chart of weeks, hWeeks) */
-function hChart(host, a, b, {h = 190, layers, fmtY = ckNum, unit = "", zero = false, tip, label = "Chart", noun = "day", nav, count}) {
+   (a chart of weeks, hWeeks); find: its card's finding over [a, b] in words (#1281), said after what it counts, and
+   not while it's dragged to another window (the tab is drawn again, the finding with it, once it's let go) */
+function hChart(host, a, b, {h = 190, layers, fmtY = ckNum, unit = "", zero = false, tip, label = "Chart", noun = "day", nav, count, find}) {
   // its words from a to b, its name (chartKeys): a tab stop with them as it's made (#652)
-  const say = (a, b, n = nav.filter(p => hIn(p, a, b))) => { const ms = msSay(a, b);
-    return `${label}: ${n.length && count ? count(n, a, b) : `${n.length} ${noun}${n.length === 1 ? "" : "s"}`}${n.length ? ` from ${fmtD(Math.max(a, n[0][0]))} to ${fmtD(Math.min(b, n.at(-1)[0]))}` : " in this period"}. Left and right arrow keys step through them.${ms ? " " + ms : ""}`; };
+  const a0 = a, b0 = b, say = (a, b, n = nav.filter(p => hIn(p, a, b))) => { const ms = msSay(a, b), f = find && a === a0 && b === b0 ? ` ${find}.` : "";
+    return `${label}: ${n.length && count ? count(n, a, b) : `${n.length} ${noun}${n.length === 1 ? "" : "s"}`}${n.length ? ` from ${fmtD(Math.max(a, n[0][0]))} to ${fmtD(Math.min(b, n.at(-1)[0]))}` : " in this period"}.${f} Left and right arrow keys step through them.${ms ? " " + ms : ""}`; };
   const svg = chartSvg(say(a, b), {class: "pz ck"}); host.append(svg);
   const named = !hNamed && (hNamed = true), SH = layers.some(l => l.type === "strip") ? 18 : 0;   // the strip's room, under the plot
   svg._draw = (a, b, live) => {   // also called live while dragging, with the new window: at the width it had, so the
@@ -264,8 +265,8 @@ function hSections(box) {
   return S;
 }
 /* the charts' header, Labs' own (#442, index.html; the period is in the records bar): what the charts can also show,
-   then a Legend of the marks every chart shares (each card keys its own lines) and an ⓘ (#280; moving them is the overview strip's, #295);
-   under it, apart from the chart options' group, where the phone's data come from (#444). Made once and kept while
+   then a Legend of the marks every chart shares (each card keys its own lines) and an ⓘ (#280; moving them is the overview strip's, #295).
+   Where the phone's data come from (#444) is the page header's second line, under the headline (#1281). Made once and kept while
    the rest is drawn again (#450): a popover taken out of the page closes, and its window listeners stayed behind. */
 let H_BAR = null;
 function hBar() {
@@ -275,7 +276,6 @@ function hBar() {
     el("span", {class: "h-stay-key"}, el("i", {class: "stay-key"}), "Hospital stay"),
     el("span", {}, el("svg:svg", {viewBox: "0 0 14 12", width: 14, height: 12, "aria-hidden": "true"}, el("svg:line", {class: "msflag", x1: 7, x2: 7, y1: 0, y2: 12})), "A milestone, named over the first chart"));
   const stays = el("input", {type: "checkbox", onchange: e => { hState.stays = e.target.checked; hSave(); keepFocus(renderHealth); }});
-  const sync = el("p", {class: "hint h-sync"});
   // on a phone (#615, core.js): all but the period behind Show, opened under the row, as Labs' are
   const nodes = [el("div", {class: "toolbar chart-bar"},
     el("button", {class: "btn show-btn", id: "hShowBtn", type: "button", "aria-expanded": false, "aria-controls": "hShowBox"}, "Show", icon("chevron-down")),
@@ -284,13 +284,71 @@ function hBar() {
         el("span", {class: "lbl", id: "hOverlaysLbl", text: "Show on charts:"}),
         el("label", {class: "toggle"}, stays, "Hospital stays")),
       el("div", {class: "chart-aids"}, el("span", {class: "lbl lg-hd", "aria-hidden": "true", text: "Legend"}), el("div", {class: "menu pop"}, lgBtn, lgList),
-        aboutWords({title: "the charts", id: "hChartsInfo"}, "Hover a chart, or step through it with the arrow keys, to see the same date on every chart.")))), sync];
+        aboutWords({title: "the charts", id: "hChartsInfo"}, "Hover a chart, or step through it with the arrow keys, to see the same date on every chart."))))];
   menuWire({btn: lgBtn, list: lgList, text: true});
-  return H_BAR = {nodes, stays, sync};
+  return H_BAR = {nodes, stays};
 }
+/* ---- the period's findings in words (#1281): the page header's headline, each card's line between its h3 and its
+   hint, and each chart's name (hChart's find). What the readings show over the period, from what the tiles work out:
+   a change, an average, a count, never a judgement of it or advice. The period as a sentence says it: "over the last
+   2 years", "since diagnosis", "in 2025" */
+function hPeriodSay() {
+  const p = state.preset, m = msOf(p);
+  if (m) return `since ${lcLabel(m.label)}`;
+  if (isYearKey(p)) return `in ${p}`;
+  if (p === "custom") return `from ${fmtD(state.from)} to ${isoDay(state.to) >= zToday() ? "today" : fmtD(state.to)}`;
+  return p === "all" ? "over everything on file" : `over ${PRESET_TEXT[p] || "this period"}`;
+}
+/* a change d as words, at the size f writes it, with its unit u (" lb"): "up 4.1 lb", "down 2 bpm", or "" where it
+   rounds to none (chgWords, util.js; its arrows said as words in a sentence) */
+const hUpDown = (d, f, u = "") => { const w = chgWords(d, f(Math.abs(d)), u); return w === "no change" ? "" : `${w[0] === "↑" ? "up" : "down"} ${w.slice(2)}`; };
+/* a measure's change over the period, its first reading in it to its latest: "Weight down 4.1 lb over the last 2
+   years, from 182.0 to 177.9 lb"; its one reading; or null with none. pts [[t, v]] in the period, oldest first; du
+   the change's unit where it isn't the value's (body fat's points) */
+function hChgSay(name, pts, f, u, per, du = u) {
+  if (!pts.length) return null;
+  const v0 = pts[0][1], v1 = pts.at(-1)[1], w = hUpDown(v1 - v0, f, du);
+  return pts.length === 1 ? `${name} ${f(v1)}${u} on ${fmtD(pts[0][0])}, the one reading ${per}`
+    : w ? `${name} ${w} ${per}, from ${f(v0)} to ${f(v1)}${u}` : `${name} unchanged ${per}, at ${f(v1)}${u}`;
+}
+/* a measure's average over the period, and how it differs from the period before's (the tiles' "vs previous period")
+   when that had readings: "Resting heart rate averaged 62 bpm over the last 2 years, down 2 bpm from the period
+   before". per: the period's words; each: after the average (" a night"); verb: "was" for a measure that is itself
+   an average (the daily average heart rate), not "averaged" twice. null with no readings in the period */
+function hAvgSay(name, cur, prev, f, u, per, each = "", verb = "averaged") {
+  const c = mean(cur.map(p => p[1])), b = mean(prev.map(p => p[1]));
+  if (c == null) return null;
+  const w = b == null ? null : hUpDown(c - b, f, u);
+  return `${name} ${verb} ${f(c)}${u}${each} ${per}` + (w == null ? "" : w ? `, ${w} from the period before` : ", the same as the period before");
+}
+/* none in the period: "No resting heart rate readings over the last 30 days; the latest, 61 bpm, on Nov 3, 2026" */
+const hNoneSay = (what, per, last, val) => `No ${what} ${per}` + (last ? `; the latest${val ? `, ${val},` : ""} on ${fmtD(last)}` : "");
+/* readings one by one (temperature, oxygen typed in or at visits): how many, their lowest to highest as a range (not
+   "from … to …", which says a change, hChgSay's), the latest. all [{t, v: [v]}]; val(r) a reading with its unit */
+function hReadsSay(what, all, val, per) {
+  const last = all.at(-1);
+  if (all.length === 1) return `1 ${what} reading ${per}, ${val(last)} on ${fmtD(last.t)}`;
+  const vs = all.map(r => r.v[0]), lo = val({v: [Math.min(...vs)]}), hi = val({v: [Math.max(...vs)]});
+  const [, n0, u0] = lo.match(/^([\d.,]+)(.*)$/) || [], [, n1, u1] = hi.match(/^([\d.,]+)(.*)$/) || [];
+  const span = lo === hi ? `all ${lo}` : `ranging ${n0 && u0 === u1 ? `${n0}–${n1}${u1}` : `${lo} to ${hi}`}`;
+  return `${all.length} ${what} readings ${per}, ${span}, the latest ${val(last)} on ${fmtD(last.t)}`;
+}
+/* the readings at visits in the period a clinic's report flagged, as words to add, or "": those flagged high or low
+   against the report's own range, those against a range from Settings (p.rs, ranges.js applyRangeOverrides), and
+   those flagged without saying which way (flagOut, ranges.js) each said as what they are */
+function hFlagSay(rs) {
+  const vis = rs.filter(r => !r.home && r.f.some(Boolean)), out = (r, own) => r.f.some((f, i) => flagOut(f) && (r.rs?.[i] === "settings") === own);
+  const rep = vis.filter(r => out(r, false)).length, set = vis.filter(r => !out(r, false) && out(r, true)).length, nei = vis.filter(r => !r.f.some(flagOut)).length;
+  const parts = [rep && `${rep} flagged high or low on ${rep === 1 ? "its report" : "their reports"}`,
+    set && `${set} high or low against a ${RANGE_FROM_SETTINGS}`, nei && `${nei} flagged on ${nei === 1 ? "its report" : "their reports"} without saying which way`];
+  return parts.some(Boolean) ? `; at visits, ${listOf(parts)}` : "";
+}
+/* the card's line: the finding as the Overview's featured trend says its own (.ov-feat-find), dates kept whole */
+const hFind = s => el("p", {class: "ov-feat-find h-find"}, ...keepDates(s + "."));
 function renderHealth() {
   const box = $("#view-health");
   hNamed = false;   // the milestones named over the first chart drawn (hChart)
+  tabHead();   // the tab's name until there are readings to say (#1281)
   for (const n of [...box.childNodes]) if (!WATCH || !H_BAR?.nodes.includes(n)) n.remove();   // all but the header (hBar)
   // a card's heading row, under its section's: its title (its tile focuses it, #455) and Chart | Table (#60)
   const head = (title, key) => el("div", {class: "list-hd"}, el("h3", {tabindex: -1, text: title}), el("span", {class: "spacer"}), viewSeg(key, title, renderHealth));
@@ -308,7 +366,6 @@ function renderHealth() {
   bar.stays.checked = hState.stays;
   const noStays = !STAYS.length;   // nothing to shade: no toggle, no Legend entry (#479)
   bar.stays.closest(".overlays").hidden = noStays; bar.nodes[0].querySelector(".h-stay-key").hidden = noStays;
-  bar.sync.textContent = `Watch and smart scale via Health Connect${WATCH.last_payload ? " · last sync " + fmtDT(WATCH.last_payload) : ""}`;
   if (bar.nodes[0].parentNode !== box) box.prepend(...bar.nodes);
   if (b < H.first || a > H.last) box.append(wayBack("readings from the phone, watch or scale"));   // #382
   const S = hSections(box);
@@ -339,6 +396,32 @@ function renderHealth() {
   const exIn = H.ex.filter(x => x.t >= a && x.t <= b);
   tile("Workouts", exIn.length, exIn.length === 1 ? "session" : "sessions", exIn.length ? `${Math.round(exIn.reduce((s, x) => s + x.min, 0) / 60 * 10) / 10} hours total` : "", "#h-activity");
 
+  /* the findings (#1281, hChgSay and the rest above): each card's, from what the tiles above work out, and the
+     headline's, the first two of weight's change, resting heart rate's, sleep's and steps' averages, in the page header
+     with where the readings come from under it */
+  const per = hPeriodSay(), f1v = v => v.toFixed(1), r0 = v => Math.round(v), n0 = v => Math.round(v).toLocaleString("en-US");
+  const lastOf = pts => pts.at(-1)?.[0];
+  const F = {};
+  F.weight = wAll.length ? hChgSay("Weight", wIn, f1v, " lb", per) || hNoneSay("weights", per, lastOf(wAll), wAll.at(-1)[1].toFixed(1) + " lb") : null;
+  F.fat = hChgSay("Body fat", fIn, f1v, "%", per, " points") || (H.fat.length ? hNoneSay("body fat readings", per, lastOf(H.fat)) : null);
+  F.lean = hChgSay("Lean mass", inR(H.lean, a, b), f1v, " lb", per) || (H.lean.length ? hNoneSay("lean mass readings", per, lastOf(H.lean)) : null);
+  F.body = F.weight || F.fat || F.lean;
+  F.rest = hAvgSay("Resting heart rate", inR(H.rest, a, b), prev(H.rest), r0, " bpm", per);
+  F.heart = F.rest || hAvgSay("Daily average heart rate", inR(H.hr, a, b), prev(H.hr), r0, " bpm", per, "", "was")
+    || hNoneSay("heart rate readings", per, lastOf([...H.rest, ...H.hr].sort((p, q) => p[0] - q[0])));
+  F.hrv = hAvgSay("Heart rate variability", inR(H.hrv, a, b), prev(H.hrv), r0, " ms", per) || hNoneSay("heart rate variability readings", per, lastOf(H.hrv));
+  F.sleep = hAvgSay("Sleep", sIn, prev(H.sleep), f1v, " h", per, " a night") || hNoneSay("nights of sleep", per, lastOf(H.sleep));
+  const exW = exIn.length ? `${exIn.length} workout${exIn.length === 1 ? "" : "s"}` : "no workouts";
+  F.steps = hAvgSay("Steps", inR(H.steps, a, b), prev(H.steps), n0, "", per, " a day") || (H.steps.length ? hNoneSay("steps", per, lastOf(H.steps)) : null);
+  F.activity = stIn == null && !exIn.length ? hNoneSay(H.steps.length ? "steps or workouts" : "workouts", per, Math.max(lastOf(H.steps) || 0, H.ex.at(-1)?.t || 0) || null)
+    : F.steps ? `${F.steps}; ${exW}` : `${exW[0].toUpperCase() + exW.slice(1)} ${per}`;
+  const heads = [wIn.length > 1 ? `weight ${hUpDown(wIn.at(-1)[1] - wIn[0][1], f1v, " lb") || "unchanged"}` : null,
+    rIn != null ? `resting heart rate averaging ${r0(rIn)} bpm` : null, sAvg != null ? `sleep averaging ${f1v(sAvg)} h a night` : null,
+    stIn != null ? `steps averaging ${n0(stIn)} a day` : null].filter(Boolean).slice(0, 2);
+  const headline = heads.length ? `${heads[0][0].toUpperCase() + heads[0].slice(1)} ${per}${heads[1] ? "; " + heads[1] : ""}.`
+    : b < H.first || a > H.last ? `No readings from the phone, watch or scale ${per}.` : null;   // (blood pressure or glucose alone: the tab's name, each card its own)
+  tabHead(headline, ...keepDates(`Watch and smart scale via Health Connect${WATCH.last_payload ? " · last sync " + fmtDT(WATCH.last_payload) : ""}`));
+
   // a measure in --measure, a second beside it in ink, a visit's hollow: never a kind of record's colour (#301); the
   // steps' average in --measure over their pale tint, as a sparkline's trend over its readings, not --ink (#1264)
   const C = {w: "var(--measure)", clinic: "var(--muted)", fat: "var(--measure)", lean: "var(--measure)", deep: "var(--seq1)", rem: "var(--seq2)", light: "var(--seq3)", steps: "var(--measure)", hr: "var(--ink2)", rest: "var(--measure)", avg: "var(--measure)"};
@@ -352,11 +435,11 @@ function renderHealth() {
     return [...m.values()].sort((p, q) => q.t - p.t); };
   const f1 = p => p ? p[1].toFixed(1) : "", f0 = p => p ? Math.round(p[1]).toLocaleString("en-US") : "";
   const weekOf = t => "Week of " + fmtD(t - 3 * DAY);
-  const vx = {a, b, long, legend, head, byDay};   // for the readings' cards (#180)
+  const vx = {a, b, long, legend, head, byDay, per, len};   // for the readings' cards (#180); per, len: the period's words and length (#1281)
   // Body: weight and body composition, with BMI; then a child's growth
   if (wAll.length || H.fat.length || H.lean.length) {
     const tw = H.scale.some(p => p.typed), sw = H.scale.some(p => !p.typed);   // weights typed in, the scale's (#783)
-    const body = el("div", {class: "card", id: "h-body"}, head("Weight & body composition", "#h-body"),
+    const body = el("div", {class: "card", id: "h-body"}, head("Weight & body composition", "#h-body"), hFind(F.body),
       el("p", {class: "hint", text: `${tw ? sw ? "Scale readings and weights typed in" : "Weights typed in" : "Scale readings"}, with weights taken at clinic visits filling the gaps. Each line is a 14-day average.`}), wOutWords(a, b));
     S.body.append(body);
     const wT = tgtIn("weight", "lb"), wSide = p => wT && !p[2] ? tgtSide(p[1], ...wT, 1) : "";   // a target of the person's own (#234): the scale's weights
@@ -369,7 +452,7 @@ function renderHealth() {
           ...(bm ? [bp ? bmiWords(bp[2]) : ""] : []), ...(who ? [bp && !bp[2].child ? whoWords(bp[2].v) : ""] : []), ...(comp ? [f1(fat), f1(lean)] : [])])));
     } else { body.append(legend([[C.w, tw ? sw ? "Smart scale or typed in" : "Typed in" : "Smart scale", 1], [C.clinic, "Clinic visit", "ring"], [C.w, "14-day average", "line"]])); if (wT) body.lastChild.append(tgtKey()); }
     const wTrend = rolling(wAll, 14);
-    if (!state.tables.has("#h-body")) hChart(body, a, b, {h: 220, label: "Weight", noun: "reading", nav: wAll, layers: [
+    if (!state.tables.has("#h-body")) hChart(body, a, b, {h: 220, label: "Weight", noun: "reading", nav: wAll, find: F.weight, layers: [
       ...(wT ? [tgtLayer(wT)] : []),
       {type: "line", data: wTrend, color: C.w, width: 2, gap: 45, trend: true},
       {type: "dots", data: H.clinic, color: C.clinic, hollow: true, r: 3},
@@ -387,9 +470,9 @@ function renderHealth() {
       two.append(c1, c2); body.append(two);
       // each reading a dot under its 14-day average, as weight's: not joined into a sawtooth (#298). Its name and the
       // keyboard take the readings, every one: the average leaves out the first and two after a gap (#659)
-      hChart(c1, a, b, {h: 150, label: "Body fat", noun: "reading", nav: H.fat, layers: [{type: "line", data: rolling(H.fat, 14), color: C.fat, width: 2, gap: 45, trend: true}, {type: "dots", data: H.fat, color: C.fat, opacity: .55}],
+      hChart(c1, a, b, {h: 150, label: "Body fat", noun: "reading", nav: H.fat, find: F.fat, layers: [{type: "line", data: rolling(H.fat, 14), color: C.fat, width: 2, gap: 45, trend: true}, {type: "dots", data: H.fat, color: C.fat, opacity: .55}],
         tip: t => { const p = nearest(H.fat, t, 10); return p && {t: p[0], rows: [el("div", {class: "v", text: `${p[1].toFixed(1)}%`}), el("div", {class: "s", text: fmtD(p[0])})]}; }});
-      hChart(c2, a, b, {h: 150, label: "Lean mass", noun: "reading", nav: H.lean, layers: [{type: "line", data: rolling(H.lean, 14), color: C.lean, width: 2, gap: 45, trend: true}, {type: "dots", data: H.lean, color: C.lean, opacity: .55}],
+      hChart(c2, a, b, {h: 150, label: "Lean mass", noun: "reading", nav: H.lean, find: F.lean, layers: [{type: "line", data: rolling(H.lean, 14), color: C.lean, width: 2, gap: 45, trend: true}, {type: "dots", data: H.lean, color: C.lean, opacity: .55}],
         tip: t => { const p = nearest(H.lean, t, 10); return p && {t: p[0], rows: [el("div", {class: "v", text: `${p[1].toFixed(1)} lb`}), el("div", {class: "s", text: fmtD(p[0])})]}; }});
     }
   }
@@ -397,7 +480,7 @@ function renderHealth() {
 
   // Vitals: heart rate and HRV, then the readings' cards (#180): blood pressure, glucose, temperature, oxygen, breathing rate
   if (H.rest.length || H.hr.length || H.hrv.length) {
-    const ht = el("div", {class: "card", id: "h-heart"}, head("Heart rate", "#h-heart"),
+    const ht = el("div", {class: "card", id: "h-heart"}, head("Heart rate", "#h-heart"), hFind(F.heart),
       el("p", {class: "hint", text: hState.hrDay ? "Resting heart rate, and the daily average heart rate inside the day's low–high range." : "Resting heart rate, each day's and its average."}));
     S.vitals.append(ht);
     const rest = H.rest, restT = rolling(rest, long ? 14 : 5);
@@ -413,7 +496,7 @@ function renderHealth() {
         "Show the day's average and low–high")));
       ht.append(legend([[C.rest, "Resting", 1], [C.rest, long ? "14-day average" : "5-day average", "line"],
         ...(day ? [[C.hr, "Daily average", "line"], ["color-mix(in srgb, " + C.hr + " 10%, transparent)", "Daily low–high"]] : [])]));
-      hChart(ht, a, b, {h: 210, label: "Heart rate", noun: "day", nav: day ? H.hr : rest, layers: [
+      hChart(ht, a, b, {h: 210, label: "Heart rate", noun: "day", nav: day ? H.hr : rest, find: F.heart, layers: [
         ...(day ? [{type: "band", data: H.hr.map(p => [p[0], p[2], p[3]]), color: C.hr, opacity: .1},
           {type: "line", data: H.hr, color: C.hr, width: 1.4, opacity: .8, gap: 4}] : []),
         {type: "line", data: restT, color: C.rest, width: 2, gap: 10, trend: true},
@@ -423,7 +506,7 @@ function renderHealth() {
             h ? tipRow(C.hr, `Average ${Math.round(h[1])} bpm${h[2] != null ? ` · range ${Math.round(h[2])}–${Math.round(h[3])}` : ""}`) : null]}; }});
       if (H.hrv.length) {
         const hv = el("div", {class: "mt-3"}, el("h4", {class: "sub", text: "Heart rate variability (ms)"})); ht.append(hv);
-        hChart(hv, a, b, {h: 140, label: "Heart rate variability", noun: "day", nav: H.hrv, layers: [{type: "line", data: rolling(H.hrv, 7), color: C.rest, gap: 10, trend: true}, {type: "dots", data: H.hrv, color: C.rest, opacity: .4}],
+        hChart(hv, a, b, {h: 140, label: "Heart rate variability", noun: "day", nav: H.hrv, find: F.hrv, layers: [{type: "line", data: rolling(H.hrv, 7), color: C.rest, gap: 10, trend: true}, {type: "dots", data: H.hrv, color: C.rest, opacity: .4}],
           tip: t => { const p = nearest(H.hrv, t, .6); return p && {t: p[0], rows: [el("div", {class: "v", text: `${Math.round(p[1])} ms`}), el("div", {class: "s", text: fmtD(p[0])})]}; }});
       }
     }
@@ -432,7 +515,7 @@ function renderHealth() {
 
   // Sleep
   if (H.sleep.length) {
-    const sl = el("div", {class: "card", id: "h-sleep"}, head("Sleep by stage", "#h-sleep"),
+    const sl = el("div", {class: "card", id: "h-sleep"}, head("Sleep by stage", "#h-sleep"), hFind(F.sleep),
       el("p", {class: "hint", text: long ? "Weekly averages: the line is the hours asleep a night, the strip under it each stage's share of them." : "Each bar is one night, split by stage. Nights without stage data show total sleep."}));
     S.sleep.append(sl);
     const nights = H.sleep.map(p => { const st = p[2] + p[3] + p[4]; return [p[0], p[2], p[3], p[4], st > 0 ? 0 : p[1]]; });
@@ -441,7 +524,7 @@ function renderHealth() {
     if (state.tables.has("#h-sleep")) sl.append(...hTable("#h-sleep", [long ? "Week" : "Night", long ? "Asleep (h, average a night)" : "Asleep (h)", "Deep (min)", "REM (min)", "Light (min)"],
       byDay(sBars).map(({t, v: [p]}) => [long ? weekOf(t) : fmtD(t), (p[1] + p[2] + p[3] + p[4]).toFixed(1), mins(p[1]), mins(p[2]), mins(p[3])])));
     else sl.append(legend(long ? [[C.w, "Asleep, a night", "line"], [C.deep, "Deep"], [C.rem, "REM"], [C.light, "Light"]] : [[C.deep, "Deep"], [C.rem, "REM"], [C.light, "Light"], ["var(--muted)", "Asleep, no stages"]]));
-    if (!state.tables.has("#h-sleep")) hChart(sl, a, b, {h: 200, zero: true, fmtY: v => ckNum(v) + "h", label: long ? "Sleep, weekly averages" : "Sleep", noun: long ? "week" : "night", nav: sBars, layers: long ? [
+    if (!state.tables.has("#h-sleep")) hChart(sl, a, b, {h: 200, zero: true, fmtY: v => ckNum(v) + "h", label: long ? "Sleep, weekly averages" : "Sleep", noun: long ? "week" : "night", nav: sBars, find: F.sleep, layers: long ? [
       {type: "line", data: sBars.map(p => [p[0], p[1] + p[2] + p[3] + p[4]]), color: C.w, width: 2, gap: 21, every: 7 * DAY},
       {type: "strip", data: sBars, colors: [C.deep, C.rem, C.light], every: 7 * DAY}]
       : [{type: "bars", data: sBars, keys: ["deep", "rem", "light", "other"], colors: [C.deep, C.rem, C.light, "var(--muted)"]}],
@@ -452,7 +535,7 @@ function renderHealth() {
 
   // Activity and fitness: steps and workouts, then heart rate zones on workouts (#197) and VO2 max (#226), below
   if (H.steps.length || H.ex.length) {
-    const act = el("div", {class: "card", id: "h-activity"}, head("Steps and workouts", "#h-activity"),
+    const act = el("div", {class: "card", id: "h-activity"}, head("Steps and workouts", "#h-activity"), hFind(F.activity),
       el("p", {class: "hint", text: long ? "Average steps per day, by week, with a 30-day average line." : "Steps per day, with a 7-day average line."}));
     S.activity.append(act);
     const stBars = long ? weekly(H.steps) : H.steps;
@@ -469,7 +552,7 @@ function renderHealth() {
       act.append(legend([[C.steps, long ? "Steps / day (weekly avg)" : "Steps", "tint"], [C.avg, long ? "30-day average" : "7-day average", "line"]]));
       if (sT) act.lastChild.append(tgtKey());
     }
-    if (!state.tables.has("#h-activity")) hChart(act, a, b, {h: 190, fmtY: v => v >= 1000 ? ckNum(v / 1000) + "k" : ckNum(v), label: long ? "Steps, weekly averages" : "Steps", noun: long ? "week" : "day", nav: stBars, layers: [
+    if (!state.tables.has("#h-activity")) hChart(act, a, b, {h: 190, fmtY: v => v >= 1000 ? ckNum(v / 1000) + "k" : ckNum(v), label: long ? "Steps, weekly averages" : "Steps", noun: long ? "week" : "day", nav: stBars, find: F.activity, layers: [
       ...(sT ? [tgtLayer(sT)] : []),
       {type: "bars", data: stBars.map(p => [p[0], p[1]]), keys: ["steps"], colors: [C.steps], opacity: .22,   /* light enough for the average line in --measure over it to keep 3:1 */ every: long ? 7 * DAY : DAY},
       {type: "line", data: rolling(H.steps, long ? 30 : 7), color: C.avg, width: 2, gap: 10, trend: true}],
@@ -510,6 +593,9 @@ function renderHealth() {
   }
   hZones(S.activity, a, b, vx);
   vo2Card(S.activity, vx);
+  // a period with blood pressure, glucose or other vitals but none of the four above: the first card's finding that
+  // says what there is, as the headline (#1281)
+  if (!headline) { const f = [...box.querySelectorAll(".h-find")].map(p => p.textContent).find(t => !/^No /.test(t)); if (f) tabHead(f, ...$("#tabLead").childNodes); }
   S.done();
 }
 
@@ -544,7 +630,7 @@ function clinicReadings(tests, conv = (s, v) => v) {
     if (typeof p[1] !== "number" || !isFinite(p[1]) || !isFinite(p.ts)) continue;
     const k = minuteOf(p.ts); let r = by.get(k);
     if (!r) by.set(k, r = {t: p.ts, v: [], f: [], src: ""});
-    if (r.v[i] == null) { r.v[i] = conv(s, p[1]); r.f[i] = p[4] || ""; r.src = r.src || vitalSource(s, p); }
+    if (r.v[i] == null) { r.v[i] = conv(s, p[1]); r.f[i] = p[4] || ""; (r.rs = r.rs || [])[i] = p.rs; r.src = r.src || vitalSource(s, p); }   // rs: its range's source, for hFlagSay (#1281)
   } });
   return [...by.values()].sort((p, q) => p.t - q.t);
 }
@@ -597,18 +683,24 @@ function vitalTiles(tile, a, b) {
 }
 /* Vitals' cards after the heart rate's (#276): blood pressure, glucose, temperature, oxygen and breathing rate */
 function renderVitals(box, vx) {
-  const {a, b, long, legend, head} = vx;
+  const {a, b, long, legend, head, per} = vx;
   H.vit = H.vit || hVitals();
   const {home, clinic} = H.vit.bp;
-  if (home.length || clinic.length) bpCard(box, a, b, long, legend, head, home, clinic);
+  if (home.length || clinic.length) bpCard(box, a, b, long, legend, head, home, clinic, per);
   hGlucose(box, a, b, vx);   // blood glucose (#181, below)
-  if (H.vit.temp.home.length || H.vit.temp.clinic.length) tempCard(box, a, b, legend, head, H.vit.temp);
-  if (H.vit.spo2.home.length || H.vit.spo2.typed.length || H.vit.spo2.clinic.length) oxygenCard(box, a, b, long, legend, head, H.vit.spo2);
+  if (H.vit.temp.home.length || H.vit.temp.clinic.length) tempCard(box, a, b, legend, head, H.vit.temp, per);
+  if (H.vit.spo2.home.length || H.vit.spo2.typed.length || H.vit.spo2.clinic.length) oxygenCard(box, a, b, long, legend, head, H.vit.spo2, per);
   respCard(box, vx);   // respiratory rate (#226), below
 }
-function bpCard(box, a, b, long, legend, head, home, clinic) {
+function bpCard(box, a, b, long, legend, head, home, clinic, per) {
   const C = {home: "var(--measure)", clinic: "var(--ink2)"}, inP = r => r.t >= a && r.t <= b;
-  const card = el("div", {class: "card", id: "h-bp", tabindex: -1}, head("Blood pressure", "#h-bp"),
+  // the finding (#1281): the home readings' average, else the visits' latest; how many a report flagged
+  const hm = home.filter(inP), cl = clinic.filter(inP), avg = i => { const m = mean(hm.map(r => r.v[i]).filter(v => v != null)); return m == null ? "–" : fmtNum(Math.round(m)); };
+  const latest = [...home, ...clinic].sort((p, q) => p.t - q.t).at(-1);
+  const find = (hm.length ? `Home readings averaged ${avg(0)}/${avg(1)} mmHg ${per} (${hm.length} reading${hm.length === 1 ? "" : "s"})${cl.length ? `, with ${cl.length} more at visits` : ""}`
+    : cl.length ? `${cl.length} reading${cl.length === 1 ? "" : "s"} at visits ${per}, the latest ${bpText(cl.at(-1))} mmHg on ${fmtD(cl.at(-1).t)}`
+    : hNoneSay("blood pressure readings", per, latest?.t, latest && bpText(latest) + " mmHg")) + hFlagSay(cl);
+  const card = el("div", {class: "card", id: "h-bp", tabindex: -1}, head("Blood pressure", "#h-bp"), hFind(find),
     el("p", {class: "hint", text: long ? "Home readings as weekly averages, the band from diastolic up to systolic; readings at visits one by one, systolic above diastolic."
       : "Each reading's two pressures, systolic above diastolic, joined by a line: taken at home, and at visits."}));   // (one line with ▲▼'s words, #280)
   box.append(card);
@@ -628,7 +720,7 @@ function bpCard(box, a, b, long, legend, head, home, clinic) {
   const homePts = home.map(r => [r.t, r.v[0], r.v[1], (r.tf || [])[0] || "", (r.tf || [])[1] || "", r]), clinicPts = clinic.map(r => [r.t, r.v[0], r.v[1], r.f[0], r.f[1], r]);
   const nav = [...(long ? wk : homePts), ...clinicPts].sort((p, q) => p[0] - q[0]);
   const bL = [tgtLayer(bT[0], "Your systolic target"), tgtLayer(bT[1], "Your diastolic target")].filter(Boolean);
-  hChart(card, a, b, {h: 220, label: long ? "Blood pressure, home readings by week" : "Blood pressure", noun: "reading", nav,
+  hChart(card, a, b, {h: 220, label: long ? "Blood pressure, home readings by week" : "Blood pressure", noun: "reading", nav, find,
     count: long && ((n, a, b) => hWeeks(n, "home readings", home.filter(r => r.t >= a && r.t <= b).length, "reading")), layers: long ? [...bL,
     {type: "band", data: wk, color: C.home},
     {type: "line", data: wk.map(p => [p[0], p[1]]), color: C.home, width: 1.6, every: 7 * DAY},
@@ -846,11 +938,17 @@ function gTile(tile, a, b) {
 }
 /* the card: time in ranges for the period's CGM days, then the chart or its table (#60). head, legend and byDay are
    renderHealth's */
-function hGlucose(box, a, b, {head, legend, byDay}) {
+function hGlucose(box, a, b, {head, legend, byDay, per}) {
   if (G === undefined) G = gData();
   if (!G) return;
   const u = G.unit, [s0, s1, s2] = G.std, fmt = G.fmt, P = gPeriod(a, b), labs = gOpt.labs && G.lab.length > 0, table = state.tables.has("#h-glucose");
-  const card = el("div", {class: "card", id: "h-glucose"}, head("Blood glucose", "#h-glucose"),
+  // the finding (#1281): the CGM days' average and their share in the standard range, as the tile has them; else the
+  // meter's readings; the share is the published range's, labelled so, as time in ranges below says
+  const nm = P.meter.length, find = P.n ? `CGM readings averaged ${fmt(P.avg)} ${u} ${per} (${P.ds.length} day${P.ds.length === 1 ? "" : "s"}), ${gPct(P.in)} of them in the standard ${s1}–${s2} range`
+      + (nm ? `; ${nm} meter reading${nm === 1 ? "" : "s"}` : "")
+    : nm === 1 ? `1 meter reading ${per}, ${fmt(P.meter[0][1])} ${u} on ${fmtD(P.meter[0][0])}`
+    : nm ? `${nm} meter readings ${per}, averaging ${fmt(mean(P.meter.map(p => p[1])))} ${u}` : hNoneSay("glucose readings", per, G.last);
+  const card = el("div", {class: "card", id: "h-glucose"}, head("Blood glucose", "#h-glucose"), hFind(find),
     el("p", {class: "hint", text: !G.days.length && G.meter.every(m => m[2]) ? "Meter (finger-stick) readings typed in at home, as points."   // #224
       : "From a phone: each day a continuous glucose monitor (CGM) was worn, its lowest to highest reading and its average; meter (finger-stick) readings as points" + (G.meter.some(m => m[2]) ? ", those typed in at home among them, said so." : ".")}));
   box.append(card);
@@ -883,7 +981,7 @@ function hGlucose(box, a, b, {head, legend, byDay}) {
   for (const p of G.meter) { const k = isoDay(p[0]); meterBy.set(k, [...(meterBy.get(k) || []), p]); }
   if (labs) for (const p of G.lab) { const k = isoDay(p[0]); labBy.set(k, [...(labBy.get(k) || []), p]); }
   const dayPts = [...new Set([...G.days.map(d => d.d), ...meterBy.keys(), ...labBy.keys()])].sort().map(d => [dayTs(d)]);
-  if (!dayPts.some(p => p[0] >= a && p[0] <= b)) { card.append(el("p", {class: "hint", text: `No glucose readings in this period (the last on ${fmtD(G.last)}).`})); return; }
+  if (!dayPts.some(p => p[0] >= a && p[0] <= b)) return;   // none in the period: the finding says so, and the latest's date (#1281)
   if (table) {
     card.append(...hTable("#h-glucose", ["Date", `Average (${u})`, `Low–high (${u})`, `${s1}–${s2} (%)`, `Below ${s1} (%)`, `Below ${s0} (%)`, `Above ${s2} (%)`, "Hours with readings", `Meter readings (${u})`, ...(labs ? [`Lab results (${u})`] : [])],
       byDay(dayPts).map(({t}) => { const k = isoDay(t), d = dayBy.get(k), ls = labBy.get(k) || [];
@@ -900,7 +998,7 @@ function hGlucose(box, a, b, {head, legend, byDay}) {
   const runs = [];   // the CGM's days in runs, so a band never bridges the weeks between two sensors
   for (const d of G.days) { const r = runs[runs.length - 1]; if (r && d.t - r[r.length - 1].t <= 1.5 * DAY) r.push(d); else runs.push([d]); }
   const long = b - a > 200 * DAY;
-  hChart(card, a, b, {h: 220, label: "Blood glucose", noun: "day", nav: dayPts, layers: [
+  hChart(card, a, b, {h: 220, label: "Blood glucose", noun: "day", nav: dayPts, find, layers: [
     {type: "band", data: std, color: "var(--muted)"}, ...(G.mT ? [tgtLayer(G.mT, "Your target, meter readings")] : []),
     ...runs.flatMap(r => r.length > 1 ? [{type: "band", data: r.map(d => [d.t, d.lo, d.hi]), color: G_C.cgm}, {type: "line", data: r.map(d => [d.t, d.avg]), color: G_C.cgm, width: 1.8, gap: 2}]
       : [{type: "dots", data: [[r[0].t, r[0].avg]], color: G_C.cgm}]),
@@ -925,11 +1023,13 @@ function latestList(card, all, n, text, where, flags) {
       el("span", {class: "muted", text: ` · ${where(r)}`})))));
 }
 /* body temperature (#184): each reading at home and at a visit, in the unit chosen */
-function tempCard(box, a, b, legend, head, {unit, chosen, home, clinic}) {
+function tempCard(box, a, b, legend, head, {unit, chosen, home, clinic}, per) {
   const C = {home: "var(--measure)", clinic: "var(--ink2)"};
   const val = r => `${r.v[0].toFixed(1)} ${unit}`, where = r => `${fmtDT(r.t)} · ${r.home ? "at home" : "at a visit"} · ${r.src}${homeAlso(r)}`;
   const flags = r => flagsOf(r, ["Temperature"]);
-  const card = el("div", {class: "card", id: "h-temp", tabindex: -1}, head("Body temperature", "#h-temp"),
+  const inP = [...home, ...clinic].filter(r => r.t >= a && r.t <= b).sort((p, q) => p.t - q.t), latest = [...home, ...clinic].sort((p, q) => p.t - q.t).at(-1);
+  const find = (inP.length ? hReadsSay("temperature", inP, val, per) : hNoneSay("temperature readings", per, latest?.t, latest && val(latest))) + hFlagSay(inP);   // (#1281)
+  const card = el("div", {class: "card", id: "h-temp", tabindex: -1}, head("Body temperature", "#h-temp"), hFind(find),
     el("p", {class: "hint", text: `Each reading of a thermometer at home, and the readings taken at visits, in ${unit}${chosen ? " (Settings → Units)" : ""}.`
       + (clinic.some(r => r.f[0]) ? " ▲ or ▼ marks a reading the clinic's report flagged as high or low." : "")}));
   box.append(card);
@@ -945,7 +1045,7 @@ function tempCard(box, a, b, legend, head, {unit, chosen, home, clinic}) {
   if (tT) card.lastChild.append(tgtKey());
   const homePts = home.map(r => [r.t, r.v[0], null, (r.tf || [])[0] || "", "", r]), clinicPts = clinic.map(r => [r.t, r.v[0], null, r.f[0], "", r]);
   const nav = [...homePts, ...clinicPts].sort((p, q) => p[0] - q[0]);
-  hChart(card, a, b, {h: 160, label: "Body temperature", noun: "reading", nav, layers: [...(tT ? [tgtLayer(tT)] : []),
+  hChart(card, a, b, {h: 160, label: "Body temperature", noun: "reading", nav, find, layers: [...(tT ? [tgtLayer(tT)] : []),
     {type: "pairs", data: homePts, color: C.home}, {type: "pairs", data: clinicPts, color: C.clinic, hollow: true, r: 3.5}],
     tip: t => { const p = nearest(nav, t, 2); if (!p) return null; const r = p[5];
       return {t: p[0], rows: [el("div", {class: "v", text: val(r)}), el("div", {class: "s", text: where(r)}), flags(r) ? el("div", {class: "s", text: flags(r)}) : null]}; }});
@@ -953,11 +1053,17 @@ function tempCard(box, a, b, legend, head, {unit, chosen, home, clinic}) {
 }
 /* blood oxygen (#184): the phone's daily average above the day's low, and each reading at a visit; a reading typed in
    at home (#224) one by one, filled, as a visit's is hollow */
-function oxygenCard(box, a, b, long, legend, head, {home, typed = [], clinic}) {
+function oxygenCard(box, a, b, long, legend, head, {home, typed = [], clinic}, per) {
   const C = {home: "var(--measure)", typed: "var(--measure)", clinic: "var(--ink2)"};
   const val = r => r.day ? `${fmtNum(r.v[0])}% average${r.v[1] != null ? `, low ${fmtNum(r.v[1])}%` : ""}` : `${fmtNum(r.v[0])}%`;
   const where = r => r.day ? `${fmtD(r.t)} · ${r.src}` : `${fmtDT(r.t)} · ${r.home ? "at home" : "at a visit"} · ${r.src}${homeAlso(r)}`, flags = r => flagsOf(r, ["SpO2"]);
-  const card = el("div", {class: "card", id: "h-oxygen", tabindex: -1}, head("Blood oxygen (SpO2)", "#h-oxygen"),
+  // the finding (#1281): the phone's daily averages' span, and the readings one by one beside them; else those alone
+  const hd = home.filter(r => r.t >= a && r.t <= b), ones = [...typed, ...clinic].filter(r => r.t >= a && r.t <= b).sort((p, q) => p.t - q.t);
+  const latest = [...home, ...typed, ...clinic].sort((p, q) => p.t - q.t).at(-1), vs = hd.map(r => r.v[0]);
+  const find = (hd.length ? `The phone's daily average ${hd.length === 1 ? `was ${fmtNum(vs[0])}% on ${fmtD(hd[0].t)}, the one day ${per}` : `ranged ${fmtNum(Math.min(...vs))}–${fmtNum(Math.max(...vs))}% ${per} (${hd.length} days)`}`
+      + (ones.length ? `, and ${(nt => listOf([nt && `${nt} reading${nt === 1 ? "" : "s"} typed in`, (nc => nc && `${nc}${nt ? "" : ` reading${nc === 1 ? "" : "s"}`} at ${nc === 1 ? "a visit" : "visits"}`)(ones.length - nt)]))(ones.filter(r => r.home).length)}` : "")
+    : ones.length ? hReadsSay("blood oxygen", ones, val, per) : hNoneSay("blood oxygen readings", per, latest?.t, latest && val(latest))) + hFlagSay(ones);
+  const card = el("div", {class: "card", id: "h-oxygen", tabindex: -1}, head("Blood oxygen (SpO2)", "#h-oxygen"), hFind(find),
     el("p", {class: "hint", text: (home.length ? (long ? "The phone's daily average by week, the band reaching down to the week's average low" : "The phone's daily average, the band reaching down to the day's low") + "; " : "")
       + (typed.length ? "readings taken at home one by one, and " : "") + (home.length || typed.length ? "readings taken at visits one by one." : "Readings taken at visits one by one.")
       + (clinic.some(r => r.f[0]) ? " ▲ or ▼ marks a reading the clinic's report flagged as high or low." : "")}));
@@ -977,8 +1083,9 @@ function oxygenCard(box, a, b, long, legend, head, {home, typed = [], clinic}) {
   const dayPts = home.map(r => [r.t, r.v[0], r.v[1] ?? r.v[0], r]), pts = long ? weekly(dayPts.map(p => p.slice(0, 3))) : dayPts;
   const clinicPts = clinic.map(r => [r.t, r.v[0], null, r.f[0], "", r]), typedPts = typed.map(r => [r.t, r.v[0], null, (r.tf || [])[0] || "", "", r]);
   const nav = [...(long ? pts : home.map(r => [r.t, r.v[0], r.v[1], "", "", r])), ...typedPts, ...clinicPts].sort((p, q) => p[0] - q[0]);
-  hChart(card, a, b, {h: 160, fmtY: v => ckNum(v) + "%", label: long ? "Blood oxygen, weekly" : "Blood oxygen", noun: long ? "week or reading" : "day or reading", nav,
-    count: long && ((n, a, b) => hWeeks(n, "the phone's daily averages", home.filter(r => r.t >= a && r.t <= b).length, "day")), layers: [
+  hChart(card, a, b, {h: 160, fmtY: v => ckNum(v) + "%", label: long ? "Blood oxygen, weekly" : "Blood oxygen", noun: long ? "week or reading" : "day or reading", nav, find,
+    count: long ? (n, a, b) => hWeeks(n, "the phone's daily averages", home.filter(r => r.t >= a && r.t <= b).length, "day")
+      : n => `${n.length} ${n.length === 1 ? "day or reading" : "days and readings"}`, layers: [
     ...(oT ? [tgtLayer(oT)] : []),
     {type: "band", data: pts, color: C.home}, {type: "line", data: pts, color: C.home, width: 1.6, gap: long ? 21 : 3},
     ...(long ? [] : [{type: "dots", data: pts, color: C.home, r: pts.length > 200 ? 1.5 : 2.4, flag: p => p[3] && p[3].tf ? p[3].tf[0] : ""}]),
@@ -1015,11 +1122,17 @@ function vo2Card(box, vx) {
     hint: long => `The watch's estimate of VO2 max, the most oxygen the body uses in hard exercise, in ${vo2.unit}${long ? ", by week" : ""}: as the device gives it, without fitness levels.`});
 }
 /* one card: the phone's days (weekly averages over a long period) as a line with dots, the visits' readings hollow */
-function phoneDayCard(box, {a, b, long, legend, head}, o) {
+function phoneDayCard(box, {a, b, long, legend, head, per, len}, o) {
   const C = {home: o.color, clinic: "var(--ink2)"}, key = "#" + o.id, visits = o.clinic.length > 0, fmt = v => fmtNum(Math.round(v * 10) / 10);
   const val = r => `${fmt(r.v[0])} ${o.unit}`, flags = r => flagsOf(r, [o.name]);
   const where = r => r.day ? `${fmtD(r.t)} · ${r.src}` : `${fmtDT(r.t)} · at a visit · ${r.src}`;
-  const card = el("div", {class: "card", id: o.id, tabindex: -1}, head(o.title, key),
+  // the finding (#1281): the phone's days' average against the period before's, the visits' readings beside it
+  const days = (from, to) => o.home.filter(r => r.t >= from && r.t <= to).map(r => [r.t, r.v[0]]), cl = o.clinic.filter(r => r.t >= a && r.t <= b);
+  const latest = [...o.home, ...o.clinic].sort((p, q) => p.t - q.t).at(-1);
+  const find = (hAvgSay(o.name, days(a, b), days(a - len, a), fmt, " " + o.unit, per)
+    || (cl.length ? hReadsSay(lcLabel(o.name), cl, val, per) : hNoneSay(`${lcLabel(o.name)} readings`, per, latest?.t, latest && val(latest))))
+    + (cl.length && days(a, b).length ? `; ${cl.length} at visits` : "") + hFlagSay(cl);
+  const card = el("div", {class: "card", id: o.id, tabindex: -1}, head(o.title, key), hFind(find),
     el("p", {class: "hint", text: o.hint(long) + (o.clinic.some(r => r.f[0]) ? " ▲ or ▼ marks a reading the clinic's report flagged as high or low." : "")}));
   box.append(card);
   const all = [...o.home, ...o.clinic].filter(r => r.t >= a && r.t <= b).sort((p, q) => p.t - q.t);
@@ -1033,7 +1146,7 @@ function phoneDayCard(box, {a, b, long, legend, head}, o) {
   const dayPts = o.home.map(r => [r.t, r.v[0], null, "", "", r]), pts = long ? weekly(o.home.map(r => [r.t, r.v[0]])) : dayPts;
   const clinicPts = o.clinic.map(r => [r.t, r.v[0], null, r.f[0], "", r]);
   const nav = [...pts, ...clinicPts].sort((p, q) => p[0] - q[0]);
-  hChart(card, a, b, {h: 150, label: long ? `${o.title}, weekly` : o.title,
+  hChart(card, a, b, {h: 150, label: long ? `${o.title}, weekly` : o.title, find,
     noun: visits ? "reading" : long ? "week" : "day", nav, count: long && ((n, a, b) => hWeeks(n, o.of, o.home.filter(r => r.t >= a && r.t <= b).length, "day")), layers: [   // "readings": the phone's days and the visits'
     {type: "line", data: pts, color: C.home, width: 1.6, gap: long ? 21 : 10},
     {type: "dots", data: pts, color: C.home, r: pts.length > 200 ? 1.5 : 2.6},
@@ -1084,19 +1197,26 @@ function workoutZones(hr) {
 }
 /* the card on Body and activity: minutes in each zone a week, from the workouts with readings; the period's workouts
    with heart rate listed, each opening its details. head, legend and byDay are renderHealth's */
-function hZones(box, a, b, {long, legend, head, byDay}) {
+function hZones(box, a, b, {long, legend, head, byDay, per}) {
   const info = (WATCH || {}).hrZones || {}, withHr = H.ex.filter(x => x.hr && (x.hr.avg != null || x.hr.max != null));
   if (!withHr.length) return;
   const inP = withHr.filter(x => x.t >= a && x.t <= b), key = "#h-zones";
+  // the finding (#1281): the period's workouts with heart rate, their minutes in the zones and the zone (or zones,
+  // tied) with the most; without a basis for zones, how many workouts only
+  const zs = inP.filter(x => x.hr.zones), mins = [1, 2, 3, 4, 5].map(k => zMin(zs.reduce((t, x) => t + (x.hr.zones[k] || 0), 0))), most = Math.max(...mins);
+  const nW = `${inP.length} workout${inP.length === 1 ? "" : "s"} with heart rate ${per}`;
+  const find = !inP.length ? hNoneSay("workouts with heart rate", per, withHr.at(-1).t)
+    : !info.basis || !zs.length || !most ? nW + (info.basis && !zs.length ? ", none with the readings the time in each zone needs" : "")
+    : `${nW}, ${mins.reduce((t, m) => t + m, 0).toLocaleString("en-US")} min in zones 1 to 5, the most in zone${mins.filter(m => m === most).length > 1 ? "s" : ""} ${listOf([1, 2, 3, 4, 5].filter(k => mins[k - 1] === most).map(String))}`;
   const card = el("div", {class: "card", id: "h-zones", tabindex: -1});
   box.append(card);
   if (!info.basis) {   // nothing to show zones against: say how to add one
-    card.append(el("div", {class: "list-hd"}, el("h3", {text: "Heart rate zones"})),
+    card.append(el("div", {class: "list-hd"}, el("h3", {text: "Heart rate zones"})), hFind(find),
       el("p", {class: "hint", text: `${withHr.length} workout${withHr.length === 1 ? " has" : "s have"} heart rate from the phone.`}), zonesNeed());
     return;
   }
   const last = [...inP].reverse().find(x => x.hr.zmax) || [...withHr].reverse().find(x => x.hr.zmax);
-  card.append(head("Heart rate zones", key), el("p", {class: "hint", text: "Minutes a week in each of the five common zones, from workouts with heart rate. A common convention, not advice."}),
+  card.append(head("Heart rate zones", key), hFind(find), el("p", {class: "hint", text: "Minutes a week in each of the five common zones, from workouts with heart rate. A common convention, not advice."}),
     aboutWords(info.basis === "measured" ? `Zones from the maximum heart rate entered in About this person, ${info.maxHr} bpm.`   // what they're from: its ⓘ (#280)
       : `Zones from an estimated maximum heart rate, 220 minus age (the common formula), so it follows the age on each workout's day${last ? `: ${last.hr.zmax} bpm at ${last.hr.age} on the latest here` : ""}.`));
   const wk = t => { const d = zdate(t); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime() + 3 * DAY; };
@@ -1108,7 +1228,7 @@ function hZones(box, a, b, {long, legend, head, byDay}) {
       byDay(pts).map(({t, v: [p]}) => ["Week of " + fmtD(t - 3 * DAY), ...p.slice(1, 6).map(m => String(Math.round(m))), String(zMin(p[6].z[0])), String(p[6].n)])));
   } else {
     card.append(legend(Z_PCT.map((p, i) => [Z_C[i], `Zone ${i + 1} · ${p}${i < 4 ? `–${Z_PCT[i + 1]}` : "% and above"}${i < 4 ? "%" : ""}`])));
-    hChart(card, a, b, {h: 180, fmtY: v => ckNum(v) + "m", label: "Heart rate zones, minutes a week", noun: "week", nav: pts, layers: [
+    hChart(card, a, b, {h: 180, fmtY: v => ckNum(v) + "m", label: "Heart rate zones, minutes a week", noun: "week", nav: pts, find, layers: [
       {type: "bars", data: pts, keys: ["z1", "z2", "z3", "z4", "z5"], colors: Z_C, every: 7 * DAY}],
       tip: t => { const p = nearest(pts, t, 4); if (!p) return null;
         return {t: p[0], rows: [el("div", {class: "v", text: `Week of ${fmtD(p[0] - 3 * DAY)}`}), el("div", {class: "s", text: `${p[6].n} workout${p[6].n === 1 ? "" : "s"} with readings`}),
@@ -1117,7 +1237,7 @@ function hZones(box, a, b, {long, legend, head, byDay}) {
   }
   // the period's workouts with heart rate, the latest first; each opens its details (the drawer)
   const recent = inP.slice(-5).reverse();
-  if (!recent.length) { card.append(el("p", {class: "hint", text: "No workouts with heart rate in this period."})); return; }
+  if (!recent.length) return;   // none in the period: the finding says so (#1281)
   card.append(el("h4", {class: "sub next", text: inP.length > 5 ? `Latest 5 of ${inP.length} workouts with heart rate in this period` : "Workouts with heart rate in this period"}),
     el("ul", {class: "vital-list zones-list"}, ...recent.map(x => {
       const ev = EV.find(e => e.k === "exercise" && e.ts === x.t), z = x.hr.zones, most = z ? Math.max(...z.slice(1)) : 0;
@@ -1155,7 +1275,7 @@ function bmiTile(tile, a, b) {
   const who = hState.bmiWho && !last.child && whoBmi(last.v), pct = last.child ? bmiChildPct(last) : null;
   tile("BMI", bmiNum(last), "kg/m²", who ? `WHO: ${who.range}` : pct != null ? `${pctText(pct)} percentile for age` : `${inP.length ? "latest" : "last"} ${fmtD(last.t)}`, "#h-body");
 }
-function bmiChart(card, a, b, {long}) {
+function bmiChart(card, a, b, {long, per}) {
   if (state.tables.has("#h-body")) return;   // the table has a BMI column instead
   const all = H.bmi, box = el("div", {class: "bmi"});
   if (!all.length) {   // weights, but none with a height known by its day: a line of how, no heading over nothing (#298)
@@ -1178,7 +1298,8 @@ function bmiChart(card, a, b, {long}) {
   card.append(box);
   const C = {bmi: "var(--measure)", clinic: "var(--muted)"};
   const pts = all.map(r => [r.t, r.v, r]), clinic = pts.filter(p => p[2].w[2]), scale = pts.filter(p => !p[2].w[2]);
-  hChart(box, a, b, {h: 150, label: "BMI", noun: "weight", nav: pts, layers: [
+  const inP = all.filter(r => r.t >= a && r.t <= b).map(r => [r.t, bmiRound(r.v)]);   // its finding in its name (#1281)
+  hChart(box, a, b, {h: 150, label: "BMI", noun: "weight", nav: pts, find: hChgSay("BMI", inP, v => v.toFixed(1), "", per) || hNoneSay("BMI", per, all.at(-1).t), layers: [
     ...(who ? [{type: "ybands", data: [], bands: WHO_BMI.map(([lo, hi, range]) => [lo, hi, "WHO " + range])}] : []),
     {type: "line", data: rolling(pts, 14), color: C.bmi, width: 2, gap: 45, trend: true},
     {type: "dots", data: clinic, color: C.clinic, hollow: true, r: 3},
@@ -1256,7 +1377,9 @@ function growthCard(box, head) {
   if (GT === undefined) { if (growthData()) growthLoad(); return; }   // drawn again once the tables are here
   const D = growthData();
   if (!D) return;
+  const last = D.meas.at(-1);   // the finding (#1281): how many measurements, the latest's date and age (every one is drawn, not the period's)
   const card = el("div", {class: "card", id: "h-growth", tabindex: -1}, head("Growth charts", "#h-growth"),
+    hFind(`${D.meas.length} measurement${D.meas.length === 1 ? "" : "s"} on file, the latest on ${fmtD(last.t)}, aged ${gAgeText(last.age)}`),
     el("p", {class: "hint", text: "Where each measurement falls on the published growth charts for age and sex: the WHO's from birth to 2 years, the CDC's from 2 to 20, as the CDC recommends. "
       + "They show where measurements fall, not what that means."}));
   box.append(card);

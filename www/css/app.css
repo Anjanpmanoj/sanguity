@@ -1751,10 +1751,10 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
 .lab-none{padding:var(--sp-2) var(--sp-4);margin:0!important}
 .lab-none .btn{margin:var(--sp-1) 0 0}
 /* the charts' one header (#279: Labs'; #442: Body and activity's too): the view (Labs'), Show on charts, then its
-   Legend and ⓘ at the end (menus' popovers, nav.js, of words), the caption under them (Labs' range note, Body's sync
-   status, kept out of the chart options' group, #444) */
+   Legend and ⓘ at the end (menus' popovers, nav.js, of words), the caption under them (Labs' range note, kept out of
+   the chart options' group, #444; Body's sync status is its page header's second line, #1281) */
 .chart-bar{gap:var(--sp-2) var(--sp-4);margin:0 0 var(--sp-1)}
-:is(.labs-head>.range-note,.h-sync){margin:0 0 var(--sp-3)}
+.labs-head>.range-note{margin:0 0 var(--sp-3)}
 .overlays{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
 .overlays .lbl{font-size:var(--fs-3);font-weight:var(--fw-semibold);color:var(--ink2);margin-right:2px}
 .chart-aids{display:flex;gap:var(--sp-2);margin-left:auto}
@@ -1793,7 +1793,6 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
     margin:var(--sp-1) 0 0;padding:0;border:0;border-radius:0;box-shadow:none;background:none;overflow:visible;color:var(--ink2)}
   #view-health .h-secbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:var(--sp-3) calc(-1 * var(--sp-3)) var(--sp-1);padding:0 var(--sp-3)}
   .h-secbar>.chip{flex:none}
-  #view-health .h-sync{font-size:var(--fs-2);color:var(--muted);margin:0}
   /* a section's tiles: one row that scrolls sideways where they don't fit (more of them, or larger text), the next one's edge showing,
      each as wide as its words need (--tile-em, as every grid's, #722, #753) */
   #view-health .tiles.compact{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(min(max(45%,9.75em),max(calc(100% - 6em),var(--tile-em))),1fr);overflow-x:auto;scrollbar-width:none;
