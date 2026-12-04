@@ -10,12 +10,6 @@ function insurerSpans(rows) {   // [[insurer, first date, last date]] in order o
   for (const r of rows) { if (!r.ins) continue; const v = by.get(r.ins); if (!v) by.set(r.ins, [r.d, r.d]); else { if (r.d < v[0]) v[0] = r.d; if (r.d > v[1]) v[1] = r.d; } }
   return [...by.entries()].map(([n, [a, b]]) => [n, a, b]).sort((p, q) => p[1].localeCompare(q[1]));
 }
-function insurerHint(rows) {
-  const s = insurerSpans(rows); if (!s.length) return "";
-  if (s.length === 1) return `From ${s[0][0]} claims (${monthYear(s[0][1])} – ${monthYear(s[0][2])}).`;
-  return "From " + listOf(s.map(([n, a, b], i) => `${n} (${monthYear(a)}${i === s.length - 1 ? " on" : " – " + monthYear(b)})`)) + " claims.";
-}
-const seriesBy = n => SERIES.find(s => s.name === n);
 /* a tile's sparkline (chartkit.js ckSpark, #299): a lab's latest in its colour, the watch's and scale's a measure (#301) */
 const spark = (s, pts, {band = true} = {}) => ckSpark(pts, {band, color: s.watch ? "var(--measure)" : "var(--c-lab)"});
 /* a tile or row to its lab's chart on Labs, over the last 6 months (the records bar's "6m") */

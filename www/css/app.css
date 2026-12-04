@@ -195,7 +195,7 @@ button.toggle,label.toggle{--tone:var(--accent);position:relative;display:inline
    A tile (.tile): a figure to compare at a glance, its parts in this order, each optional but the value:
      <button class="tile"> (it opens what it sums up) or <div class="tile"> (a figure to read):
        <span class="lbl">Ferritin <span class="st hi">High</span></span>    the label, and a state at its end
-       <span class="val">212<small>ng/mL</small></span>                    the value in the display serif, its unit
+       <span class="val">212<small>ng/mL</small></span>                    the value in the display face, its unit
        <span class="delta">▲ +18 since Aug 18, 2026</span>                 the change line, balanced, a date kept whole
        <svg>…</svg>                                                         a sparkline, at the tile's foot
    in a grid of .tiles (.compact for narrower ones, .stats for a row of plain counts, .stats.three for three). The
@@ -539,7 +539,7 @@ header.topbar.prof-row .profile-pick{order:4;flex-basis:100%;max-width:none}
    foot. The period on a phone: one pill naming it, in place of the presets, More… and the words */
 dialog.sheet[open]{display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom,0px)}
 .sheet-hd{display:flex;align-items:center;gap:var(--sp-2);padding:0 var(--sp-2) var(--sp-1) var(--sp-4)}
-.sheet-hd h2{flex:1;margin:0;font-family:var(--font-display,Georgia,serif);font-size:var(--fs-5);font-weight:var(--fw-semibold)}
+.sheet-hd h2{flex:1;margin:0;font-family:var(--font-display);font-size:var(--fs-5);font-weight:var(--fw-semibold)}
 .sheet-x{margin:0}
 .sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 var(--sp-3) var(--sp-4)}
 .sheet-body h3{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-3);font-weight:var(--fw-semibold);color:var(--ink2)}
@@ -577,17 +577,18 @@ div.notice{max-width:1500px;margin:0 auto;padding:var(--sp-3) var(--sp-5) var(--
 .card h2,.card>h1{font-size:var(--fs-4);margin:0 0 2px;font-weight:var(--fw-semibold)}
 /* the records tabs' headings (#442), one scheme on all six: a section's h2 above its cards, whose titles are h3s a step
    smaller; a tab of one card per question (Medications, the Timeline, Costs, Labs' heatmap) has each card's title as
-   the h2, in the same style. Both in the display serif (below) */
+   the h2, in the same style. Both in the display face (below) */
 main>[id^=view-] h2{font-size:var(--fs-5);font-weight:var(--fw-semibold);line-height:1.3}
 main>[id^=view-] :is(.card,.card>.set-hd,.card>.list-hd)>h3:not(.sub){font-size:var(--fs-4);font-weight:var(--fw-semibold);line-height:1.3;margin:0 0 2px}
 .card .hint{color:var(--muted);font-size:var(--fs-3);margin:0 0 var(--sp-2)}
 .howto{color:var(--ink2);font-size:var(--fs-3);margin:0 0 var(--sp-2)}   /* what someone needs in order to act, in full (#280): what to upload, what a field expects, a warning */
 .howto a{overflow-wrap:break-word}   /* an address in it (Passkeys': open Sanguity at http://localhost:…) broken at 320 px with 200% text, not past the page */
-/* the type scale (#255, tokens.css): Source Serif 4 for page and section titles and the headline values, Inter for the
-   rest (a value's unit too); tabular figures wherever numbers are read against each other: values, tables, chart axes,
-   the drawer's facts */
+/* the type scale (#255, tokens.css): page and section titles and the headline values in the display face, Inter set
+   heavier and tighter (--font-display, with a fallback of its own for figures); the rest in --font-ui, a value's unit
+   too, so its slash or % keeps the text's fallback until Inter arrives (#1269); tabular figures wherever numbers are
+   read against each other: values, tables, chart axes, the drawer's facts */
 .card h2,.card>h1,main>[id^=view-] :is(h2,:is(.card,.card>.set-hd,.card>.list-hd)>h3:not(.sub)),.sets .set-top h1,.guide-hd h1,.guide-step h2,.sg-ask h2,#drawer .dh h3,.dir .dir-hd h2,.src .dir-hd h3,
-  .share-hd>h1,.tile .val{font-family:var(--font-display,Georgia,serif)}
+  .share-hd>h1,.tile .val{font-family:var(--font-display)}
 .tile .val small{font-family:var(--font-ui,system-ui,sans-serif)}
 .tile .val,svg text,.tip,.kv dd,.acct .tbl,.zones-tbl,.ecg-sum,.bk .kv{font-variant-numeric:tabular-nums}
 svg text{fill:var(--muted);font-size:var(--fs-1)}
@@ -2001,7 +2002,6 @@ select option,select optgroup{background:var(--raised);color:var(--ink)}
 .adm .adm-dir{margin:var(--sp-1) 0 var(--sp-2);padding-left:var(--sp-4);font-size:var(--fs-3)}
 .adm .adm-dir li{margin:3px 0;overflow-wrap:anywhere}
 .adm .adm-gate{font-size:var(--fs-3);margin:var(--sp-2) 0 0}
-.adm #notAdmin p{max-width:62ch}
 /* the Sources page (#166, sources.html): Settings' sidebar (main.sets) with the import, connect and provider cards */
 .src .src-more{margin:var(--sp-3) 0 0;font-size:var(--fs-3)}
 /* its Overview (#283): what's waiting for you, then a card per way in, its title the link to its section (the whole
