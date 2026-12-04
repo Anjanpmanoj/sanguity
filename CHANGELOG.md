@@ -19,6 +19,23 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
   they came, not ones you typed in yourself; undoing an import or restoring a backup makes nothing old new again
   (#1259).
 
+### Changed
+- The shell: on a screen 1100 px or wider the bar is a sidebar down the left, in wine: the profile menu, Search, the
+  records' tabs, then Sources, the profile's page and Settings, with Add and your menu at its foot. From 701 to 1099 px
+  it is a rail of the same icons, every tab in it and none under More; on a phone it is a row across the top in the
+  same wine, the tabs at the screen's foot. Every tab and page opens under one page header, and Settings, Sources and
+  the profile's page list their sections beside the sidebar (#1270 to #1277).
+- The Overview: a headline that says what the latest draw found and when the next appointment is; a featured trend
+  with its milestones, over a period of its own; key labs as one ledger, each value with its place in its range; the
+  watch's, the scale's and the home readings as tiles with a trend line each, and a year of steps as a calendar; Up
+  next with date badges; today and the record (problems, allergies, immunizations, what's recent, insurance costs)
+  beside them on a wide screen, all in one column on a narrower one (#243, #1278, #1279).
+- Type and colour: one family, Inter, for everything (Source Serif 4 is left only to the logo tools), cooler
+  neutrals and controls in ink. Records are never drawn in the controls' colour: each kind of record keeps its own,
+  reference ranges are a light band of their own, a warning has an amber apart from reports and studies, and a mark
+  pointed at or selected has one outline (#1263, #1264, #1266, #1267). The new colours' contrast is measured in
+  docs/accessibility.md, and a test holds the rules (#1317, #1318).
+
 ### Fixed
 - Buttons whose spoken name didn't hold the words they show now start with them, so a person using voice control can
   say what they see (WCAG 2.5.3, Label in Name): a schedule's weekdays are named Mon to Sun, as shown, the whole day

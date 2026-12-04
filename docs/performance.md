@@ -51,34 +51,37 @@ regression like the one fixed below (seconds instead of a tenth of one) still fa
 
 | Budget | What is measured | Measured | Budget |
 |---|---|---:|---:|
-| `records_bytes` | The records page's data, `GET /api/profiles/{id}/data`, as JSON: every record, its details apart (#217, below) | 2.11 MB | 2.6 MB |
-| `records_gzip_bytes` | The same as nginx sends it (gzip at its default level) | 256 KB | 350 KB |
-| `records_cold_s` | That request right after the records changed, put together from the database | 0.29 s | 2.5 s |
+| `records_bytes` | The records page's data, `GET /api/profiles/{id}/data`, as JSON: every record, its details apart (#217, below) | 2.29 MB | 2.6 MB |
+| `records_gzip_bytes` | The same as nginx sends it (gzip at its default level) | 283 KB | 350 KB |
+| `records_cold_s` | That request right after the records changed, put together from the database | 0.60 s | 2.5 s |
 | `records_s` | That request again with nothing changed (the server keeps the answer) | 0.002 s | 0.25 s |
-| `details_s` | A lab day's results as the drawer opens it, `GET /api/profiles/{id}/details?ids=…` (3.8 KB, #217) | 0.002 s | 0.25 s |
+| `details_s` | A lab day's results as the drawer opens it, `GET /api/profiles/{id}/details?ids=…` (4.2 KB, #217) | 0.003 s | 0.25 s |
 | `watch_bytes`, `watch_s` | `GET /api/profiles/{id}/watch`: ten years of watch and scale days, with the glucose and the home readings | 1.46 MB, 0.02 s | 1.5 MB, 0.5 s |
-| `build_load_s` | The big build loaded into a profile (the first start, `setup rebuild`) | 0.19 s | 5 s |
-| `export_s` | **Export everything** of the big profile: a 1.4 MB zip with its 1,000 documents | 0.55 s | 6 s |
-| `fhir_export_s` | The same **as FHIR R4** (#205): a 3.7 MB zip, every record a resource, ten years of daily measures an Observation a day each | 1.6 s | 16 s |
-| `import_s` | That zip imported into an empty profile through the background job: uploaded, previewed, saved | 0.86 s | 10 s |
-| `apple_health_s` | The ten-year Apple Health `export.xml` imported the same way | 0.67 s | 10 s |
-| `sync_s` | A connected source's first pull of the big FHIR patient (186 requests), its preview saved | 1.7 s | 15 s |
-| `page_ready_ms` | The records page, loaded on each tab, from the request to its `sanguity:ready` mark (`www/js/app.js`) | 132 ms (Body and activity) | 1,500 ms |
-| `tab_draw_ms` | A tab's first draw with the period **All**, the page loaded on another tab, to the next frame; and each **Show more** of the Timeline's list (#277, below) | 110 ms (Body and activity) | 1,000 ms |
-| `tab_elements` | Elements in a tab with the period **All** | 10,861 (Body and activity) | 12,000 |
-| `phone_page_ready_ms` | `page_ready_ms` at 375 px with the CPU four times slower, like a phone's | 437 ms | 5,000 ms |
-| `phone_tab_draw_ms` | `tab_draw_ms` the same way | 453 ms (Body and activity) | 3,000 ms |
-| `pan_frame_ms` | A frame of dragging a tab's charts with the period **All** (Body and activity, Labs' charts and its heatmap, the Timeline), from the pointer's move to the frame after it, every chart drawn again (#292, #631, below) | 41 ms (Body and activity, the heatmap) | 150 ms |
-| `phone_pan_frame_ms` | `pan_frame_ms` at 375 px with the CPU four times slower | 117 ms (Body and activity; the heatmap 51 ms since #300, below) | 250 ms |
-| `share_page_px` | A share link's page with every section, of any date, at 1400 px (#491, below) | 9,812 px | 20,000 px |
-| `static_bytes` | The app's stylesheets, fonts and SVG icons in `www/`, as nginx sends them (#253, below) | 281.9 KB | 320 KB |
+| `build_load_s` | The big build loaded into a profile (the first start, `setup rebuild`) | 0.23 s | 5 s |
+| `export_s` | **Export everything** of the big profile: a 1.4 MB zip with its 1,000 documents | 0.38 s | 6 s |
+| `fhir_export_s` | The same **as FHIR R4** (#205): a 3.7 MB zip, every record a resource, ten years of daily measures an Observation a day each | 1.4 s | 16 s |
+| `import_s` | That zip imported into an empty profile through the background job: uploaded, previewed, saved | 1.7 s | 10 s |
+| `apple_health_s` | The ten-year Apple Health `export.xml` imported the same way | 1.0 s | 10 s |
+| `sync_s` | A connected source's first pull of the big FHIR patient (191 requests), its preview saved | 2.1 s | 15 s |
+| `page_ready_ms` | The records page, loaded on each tab, from the request to its `sanguity:ready` mark (`www/js/app.js`) | 287 ms (the Timeline) | 1,500 ms |
+| `tab_draw_ms` | A tab's first draw with the period **All**, the page loaded on another tab, to the next frame; and each **Show more** of the Timeline's list (#277, below) | 198 ms (Body and activity) | 1,000 ms |
+| `tab_elements` | Elements in a tab with the period **All** | 10,476 (Body and activity, every card on Table) | 12,000 |
+| `phone_page_ready_ms` | `page_ready_ms` at 375 px with the CPU four times slower, like a phone's | 748 ms (the Timeline) | 5,000 ms |
+| `phone_tab_draw_ms` | `tab_draw_ms` the same way | 622 ms (Body and activity, every card on Table) | 3,000 ms |
+| `pan_frame_ms` | A frame of dragging a tab's charts with the period **All** (Body and activity, Labs' charts and its heatmap, the Timeline), from the pointer's move to the frame after it, every chart drawn again (#292, #631, below) | 54 ms (Labs' heatmap) | 150 ms |
+| `phone_pan_frame_ms` | `pan_frame_ms` at 375 px with the CPU four times slower | 91 ms (Body and activity; the heatmap 55 ms) | 250 ms |
+| `share_page_px` | A share link's page with every section, of any date, at 1400 px (#491, below) | 11,347 px | 20,000 px |
+| `static_bytes` | The app's stylesheets, fonts and SVG icons in `www/`, as nginx sends them (#253, below) | 250.2 KB | 320 KB |
 
-Measured on a 20-thread desktop (Intel Core Ultra 7 265K), Chromium headless. Each tab's own numbers, and the size
+Measured on 2026-12-04, with Redesign 8's shell, Overview and chart kit, on a 20-thread desktop (Intel Core Ultra 7
+265K), Chromium headless, one run. The page's times are about twice the last measurement's (the records page ready on
+Body and activity in 132 ms then, 285 ms now), all well within their budgets; the run wasn't repeated to tell how much
+of that is the redesign and how much the machine. Each tab's own numbers, and the size
 of each part of the records data, are printed at the end of the test's output; `PERF_REPORT=file.json` also writes
 them to a file.
 
 ```sh
-python3 tests/test_performance.py    # about 30 seconds; needs Playwright's Chromium, like the browser check
+python3 tests/test_performance.py    # about 4 minutes; needs Playwright's Chromium, like the browser check
 ```
 
 ## The static files (#253)
@@ -89,20 +92,27 @@ sprite and the app's icon) **as nginx sends them**: stylesheets and icons compre
 1 KB and more), fonts as they are, since woff2 is compressed already. The install icons (PNG) are fetched only when the
 app is installed.
 
+Measured on 2026-12-04 (`static_parts_bytes` and `static_css_raw_bytes` in the test's output):
+
 | | As sent | On disk | What a page fetches |
 |---|---:|---:|---|
-| Stylesheets (tokens, base, app, summary) | 51.7 KB | 159 KB | every page: tokens, base and app, or its own `<style>` |
-| Inter, Latin | 48 KB | 48 KB | every page |
-| Inter, Latin Extended | 85 KB | 85 KB | only a page with a character in its range (a name with ő or ł, say) |
-| SVG icons: the sprite (#257, #354) and the app's icon | 3.2 and 0.5 KB | 10.5 and 0.5 KB | the sprite: every page with an icon, once; the app's icon: none (the browser's tab) |
-| All | 188.9 KB | 303.3 KB | |
+| Stylesheets (tokens, base, app, summary) | 111.8 KB | 326.8 KB | every page: tokens, base and app, or its own `<style>` |
+| …of them app.css | 100.5 KB | 301.3 KB | |
+| Inter, Latin | 48.3 KB | 48.3 KB | every page |
+| Inter, Latin Extended | 85.1 KB | 85.1 KB | only a page with a character in its range (a name with ő or ł, say) |
+| SVG icons: the sprite (#257, #354) and the app's icon | 4.7 and 0.4 KB | 15.6 and 0.4 KB | the sprite: every page with an icon, once; the app's icon: none (the browser's tab) |
+| All | 250.2 KB | 476.1 KB | |
+
+The stylesheets are twice what they were before Redesigns 4 to 8 (51.7 KB as sent, 159 KB on disk): the shell's
+sidebar, rail and phone bars, every tab's and page's rework, and the chart kit's marks. Source Serif's 93 KB going
+(below) leaves the total lower than before them.
 
 The font is variable, so one file holds every weight (Inter's weight axis). Source Serif 4, the titles' and headline
 values' face until the refresh to one family, was 51 and 42 KB more (its Latin and Latin Extended files, without the
-optical size axis that made the Latin one 122 KB, #328); its row is out of the table and its 93 KB out of the total,
-the rest of the table as measured then. The browser keeps the fonts for a year (`nginx.conf`, `/fonts/`) and the service worker keeps them for offline use, so they're fetched once
+optical size axis that made the Latin one 122 KB, #328); its row is out of the table and its 93 KB out of the total.
+The browser keeps the fonts for a year (`nginx.conf`, `/fonts/`) and the service worker keeps them for offline use, so they're fetched once
 a device. The sprite holds only the Lucide icons the app uses: 16 in place of glyphs (#257), and 41 for the kinds of
-record, the sidebars and the top bar's menus (#354), chosen small and shared where one meaning covers two places. Each
+record, the sidebars and the bar's menus (#354), chosen small and shared where one meaning covers two places. Each
 icon added is about 150 to 250 bytes on disk (`tools/build_sprite.py`).
 
 **How the budget came to count what's sent.** Until Redesign 3 it counted bytes on disk: 390 KB, raised to 400 KB once
@@ -110,23 +120,34 @@ Redesign 3's sprite and components had used the room left for them (393.6 KB, th
 That left 3.7 KB for Redesigns 4 to 7. The stylesheets are 159 KB on disk but 51.7 KB as sent, because they're
 commented throughout, so a budget on disk measured comments as much as rules. Since Redesign 4, at the owner's choice,
 it counts what a browser downloads: 281.9 KB, with the budget at 310 KB, room for Redesigns 4 to 7 (the shared shell
-and phones, the data store, page layouts, the chart kit). nginx sends the SVG sprite compressed too (it didn't before).
+and phones, the data store, page layouts, the chart kit). In November 2026 the owner raised it to 320 KB, room for
+0.2.0's new features' styles. nginx sends the SVG sprite compressed too (it didn't before).
 A second font, a heavier cut, more icons or a large stylesheet still have to be argued for.
 
 ### A cold load on a slow connection (#328)
 
 Nothing cached and no service worker, at 1.6 Mbps with 150 ms latency (Chromium's network throttling, the median of
-five loads at 1400 px; the stylesheets and scripts gzipped as nginx sends them). First paint, and when the Source
-Serif file had arrived (measured while the app still had the serif; it has only Inter now):
+five loads at 1400 px; the stylesheets and scripts gzipped as nginx sends them), measured for #328 in November 2026
+and again with Redesign 8 on 2026-12-04 (**Now**):
 
-| | Before the fonts (#253) | #253 | Now (#328) |
-|---|---:|---:|---:|
-| Sign-in, first paint | 384 ms | 532 ms | 424 ms |
-| Records (Overview), first paint | 812 ms | 1,088 ms | 832 ms |
-| …ready (`sanguity:ready`) | 2,989 ms | 3,266 ms | 3,257 ms |
-| …Source Serif arrived | – | 4,034 ms | 3,668 ms |
-| Settings, first paint | 744 ms | 1,068 ms | 764 ms |
-| …Source Serif arrived | – | 2,400 ms | 1,717 ms |
+| | Before the fonts (#253) | #253 | #328 | Now |
+|---|---:|---:|---:|---:|
+| Sign-in, first paint | 384 ms | 532 ms | 424 ms | 1,260 ms |
+| Records (Overview), first paint | 812 ms | 1,088 ms | 832 ms | 2,188 ms |
+| …ready (`sanguity:ready`) | 2,989 ms | 3,266 ms | 3,257 ms | 5,666 ms |
+| Settings, first paint | 744 ms | 1,068 ms | 764 ms | 2,336 ms |
+
+**Now** is a script of its own, not `tests/browser_check.py`: the dev server behind a proxy that gzips as
+`nginx.conf` does (its `gzip_types`, 1 KB and more, level 1), Chromium's throttling at 1.6 Mbps down, 750 kbps up and
+150 ms, a fresh context with the cache and service worker off for each load. The same script on #328's commit gave
+412, 872, 3,308 and 828 ms, within 65 ms of that column, so the two can be compared.
+
+Every page is slower to paint by 0.8 to 1.6 s, and the records page is ready 2.4 s later. It is what's sent before
+the page can paint: the records page's stylesheets are 109 KB as sent and its scripts 578 KB, where #328's were 42 KB
+and 221 KB, and at 1.6 Mbps each 100 KB is half a second. The sign-in page fetches `app.css` now (100.5 KB, since
+its buttons are the app's, #258) and a `util.js` that has grown from 17 to 107 KB on disk. The 93 KB of Source Serif,
+which arrived 0.4 s after the records page was ready then, is no longer fetched. There is no budget for a cold load;
+what's sent first, and what could wait, is a follow-up's to decide.
 
 The first paint was late because of Inter's preload, not the font's size: a preloaded font is fetched at the same
 priority as the stylesheets, so on a slow connection it shares their bandwidth and the page paints when both have
@@ -134,9 +155,8 @@ arrived. No page preloads a font now, so a page paints in the fallback within 20
 fonts, and swaps to Inter when it arrives (0.8 s on sign-in; on the records page before its records are drawn). The
 fallbacks are sized to the fonts (#329, `www/css/base.css`), so the swap hardly moves anything: a layout shift of 0.001
 at most on the Overview, Settings, Costs and Body and activity, at 1400 and 375 px (`tests/browser_check.py` holds the
-fonts back to check it). Preloading Source Serif on the records page was measured too: it arrived at 1.3 s, before
-the records, but the first paint was 116 ms later and the page ready 265 ms later (its 51 KB on the same connection),
-so it isn't preloaded; it arrives about 0.4 s after the page is ready, and the headline values swap in place.
+fonts back to check it). Until the refresh to one family the titles and headline values were in Source Serif 4,
+which arrived 3.7 s into the records page's cold load and 1.7 s into Settings', and swapped in place.
 
 ## What the budgets found, and what changed (#201)
 
@@ -251,7 +271,7 @@ a letter), mostly for records nobody opens. The page now asks for them when the 
 
 What the page reads of details without opening anything stays in its data (`LISTED` in `server/records.py`): a lab
 day's list of results, which counts them, finds a day by its tests' names and lists them in the drawer, and of an
-immunization the dose and where it was given, which the Overview lists. Everything else on the page that read
+immunization the dose and where or by whom it was given, which the Overview lists. Everything else on the page that read
 details did so inside the drawer: a result's rows in the chosen units (#41), the same result from another source
 (#96), the sources of what was merged in (#100). The server's own readers (the visit summary and its measures,
 share links, both exports, the medications' history) read the records with every record's details, as before

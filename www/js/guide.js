@@ -89,7 +89,7 @@
       if (name !== P.name) {
         await call(`profiles/${P.id}`, "PATCH", {name});
         P.name = name;
-        SgNav.profiles(ME.profiles, P.id);   // the top bar's picker says the new name
+        SgNav.profiles(ME.profiles, P.id);   // the profile menu's picker says the new name
         sayIn(msg, "Saved.");
         nameGo();
       }
@@ -132,8 +132,8 @@
       : "This profile's phone is sending its readings. They're on Body and activity.", wait);
     if (bk) have("backupsHave", done.backups, "Backups are on. Keep the copy of the key up to date if it's ever changed.");
     $("#doneSays").textContent = done.records
-      ? "The records are in. The Overview shows the latest of each key lab, anything flagged outside its reference range, and what happened most recently."
-      : "There are no records yet, so the Overview starts empty. It fills in as records come in: Add, in the top bar, brings them in any time.";
+      ? "The records are in. The Overview says what the latest draw found, shows each key lab's latest value and its place in its reference range, and lists today's doses, what's coming up and what happened most recently."
+      : "There are no records yet, so the Overview starts empty. It fills in as records come in: Add, on every page, brings them in any time.";
     drawList();
   }
   /* the first records' drop target (#281, import.js): once one is saved, the step says the profile has records, and
@@ -180,7 +180,7 @@
     if (ME.user.needs_two_factor) { location.replace("settings.html#twofa"); return; }
     $("#who").textContent = ME.user.username;
     { const w = plainHttpWarning(); if (w) { $("#insecure").textContent = w; $("#insecure").hidden = false; } }
-    const pid = making ? null : SgNav.profiles(ME.profiles);   // the top bar's picker (nav.js): the address's, else this browser's last
+    const pid = making ? null : SgNav.profiles(ME.profiles);   // the profile menu's picker (nav.js): the address's, else this browser's last
     if (making) $("#profilePick").hidden = true;
     P = ME.profiles.find(p => p.id === pid) || null;
     $("#profile").addEventListener("change", () => location.replace(`guide.html?profile=${$("#profile").value}`));   // its own steps
