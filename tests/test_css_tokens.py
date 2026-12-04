@@ -118,7 +118,7 @@ ALLOWED = {
     "www/js/journal.js": {"script styles": 2},
     "www/js/journal-spots.js": {"script styles": 1},   # the slider's place between two photos of a spot (--at, #1139), as it moves
     "www/js/medlog.js": {"script styles": 1},
-    "www/js/meds.js": {"script styles": 5},
+    "www/js/meds.js": {"script styles": 3},
     "www/js/nav.js": {"script styles": 1},
     "www/js/overview.js": {"script styles": 2},   # a record's kind icon in its lane's colour, as on the Timeline (#274)
     "www/js/rename.js": {"script styles": 2},

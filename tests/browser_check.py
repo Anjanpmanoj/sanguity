@@ -13669,8 +13669,8 @@ def main():
                 settle(200)
                 body = page.inner_text("#dbody")
                 check("clicking a span opens the medication's history: its listings, the change and the fills",
-                      js("document.getElementById('dtitle').textContent").startswith("Examplocin") and page.locator("#dbody table.medspans tbody tr").count() == 2
-                      and page.locator("#dbody .medchanges li").count() == 1 and page.locator("#dbody table.medfills tbody tr").count() == 3
+                      js("document.getElementById('dtitle').textContent").startswith("Examplocin") and page.locator("#dbody ul.medspans > li").count() == 2
+                      and page.locator("#dbody .medchanges li").count() == 1 and page.locator("#dbody ul.medfills > li").count() == 3
                       and "Discontinued" in body and "9990001" in body and js("fmtD(dayTs('2025-09-30'))") in body, body[:400])
                 facts406 = js("""(() => { const b = document.getElementById('dbody'), head = document.getElementById('dsub').textContent.toLowerCase();
                     return {kv: !!b.querySelector(':scope > dl.kv'), facts: [...b.querySelectorAll(':scope > dl.facts > div')].map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent]),
@@ -13680,7 +13680,7 @@ def main():
                       and not {"Started", "Still listed"} & {k for k, _ in facts406["facts"]}, facts406)
                 check("…saying what the records say, not advice", "This isn't medical advice" in body
                       and not re.search(r"\b(should|recommend|missed|too (high|low))\b", body, re.I), body[-300:])
-                page.click("#dbody table.medfills tbody tr >> nth=0")
+                page.click("#dbody ul.medfills > li >> nth=0")
                 settle(200)
                 check("a fill in the history opens the fill, which leads back to the history",
                       js("byId.get(state.selEv)?.k") == "rx" and page.locator("#dbody button:text-is('Medication history')").count() == 1)
@@ -14198,7 +14198,7 @@ def main():
                 js("ids => storePut('doses', {removed: ids})", fake404)
                 # #417: a listing opened from the medication's history (the listing's title is the medication's name too),
                 # then a dose logged from the Overview beside it: the drawer still shows the listing, not the history
-                page.locator("#dbody table.medspans button.cell-btn").first.click()
+                page.locator("#dbody ul.medspans button.cell-btn").first.click()
                 settle(300)
                 head417 = "[document.getElementById('dtitle').textContent, document.getElementById('dsub').textContent]"
                 was417, ids417 = js(head417), js("(DATA.doses || []).map(d => d.id)")

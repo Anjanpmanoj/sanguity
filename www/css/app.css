@@ -1990,8 +1990,16 @@ svg text.medname{fill:var(--ink2);font-size:var(--fs-1)}
 .medsupply{stroke:var(--muted);stroke-width:2;stroke-opacity:.5}
 .medfill{fill:var(--ink2);stroke:var(--surface);stroke-width:.75}
 .medfill.ev:hover,.medfill.ev.sel{stroke:var(--mark-sel);stroke-width:2}   /* its own fill kept, the outline only (#1266) */
-.medchanges{margin:0;padding-left:var(--sp-4)}
-.medchanges li{margin:2px 0}
+.medchanges:not(.med-ledger){margin:0;padding-left:var(--sp-4)}   /* your own's "Started again" list (medmine.js, #1161) */
+.medchanges:not(.med-ledger) li{margin:2px 0}
+/* (#1290) a medication's drawer (meds.js openMedication): its finding, its own small chart over its dates, its listings,
+   changes and fills as Up next's dated rows (.ov-row.up-row) */
+.med-find{margin-top:var(--sp-2)}
+svg.med-one{display:block;width:100%;margin:var(--sp-2) 0 var(--sp-1)}
+.med-ledger{list-style:none;margin:0;padding:0}
+.med-ledger>li:last-child{border-bottom:0}
+.med-ledger>li>.n{text-align:left;justify-self:start}
+@media (forced-colors:active){ .ov-cal-key i{forced-color-adjust:none} }   /* the dose calendar's key keeps its swatches, as its cells do (a background is dropped, #409) */
 /* the Medications tab (#275, medications.js). Current and Past as the Overview's ledger rows (#1288, .ov-row): the last
    fill's date badge, the name with its words and when under it, the strip of its six months (ckSpanStrip, at a
    sparkline's 120 px, as Key labs' column) and its schedule; in columns under a header where the card has the room
@@ -2087,6 +2095,12 @@ svg.ck-span,svg.ck-span svg{display:block;width:100%;height:28px;overflow:visibl
 .dose-item .mr-acts{padding-left:var(--sp-5)}
 .dose-week{margin:var(--sp-1) 0 var(--sp-2);font-weight:var(--fw-semibold)}
 table.data.doseweeks td,table.data.doseweeks th{text-align:right}
+/* (#1290) its last 8 weeks as a calendar (ckCalendar), this week's words beside it; under them where there's no room */
+.dose-cal{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:flex-start;margin-bottom:var(--sp-2)}
+.dose-cal>svg.ck-cal{flex:0 0 auto;width:170px;max-width:100%}
+.dose-cal-says{flex:1 1 10em;min-width:0}
+.dose-cal-says>.dose-week{margin-top:0}
+.dose-cal-says>.hint{margin:0}
 table.data.doseweeks td:first-child,table.data.doseweeks th:first-child{text-align:left}
 .dose-today{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--grid);padding:var(--sp-1) 0}
 .dose-slot{flex:0 0 72px;color:var(--ink2);font-variant-numeric:tabular-nums}

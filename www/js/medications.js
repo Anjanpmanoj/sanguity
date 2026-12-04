@@ -78,7 +78,7 @@ function medRows(label, heads, list, row) {
       const f = medLastFill(m), d = f && zdate(f.ts), o = row(m, f);
       return el("li", {class: "ov-row med-row", "data-med-key": m.key, onclick: () => openMedication(m)},
         el("span", {class: "up-date" + (f ? "" : " none"), "aria-hidden": "true"}, ...(f ? [el("b", {text: d.getDate()}),
-          el("small", {text: d.getFullYear() === zdate(Date.now()).getFullYear() ? d.toLocaleDateString(undefined, {month: "short"}) : ckMonth(f.ts)})]   // ("Nov ’25" in another year)
+          el("small", {text: medBadgeMonth(f.ts)})]   // ("Nov ’25" in another year, meds.js)
           : [el("small", {text: "No fill"})])),
         el("button", {class: "cell-btn n", type: "button", text: m.name, "aria-label": `${m.name}: its history`}),
         el("span", {class: "s"}, ...o.s), el("span", {class: "r"}, ...o.r), medStrip(m, o.to),

@@ -119,7 +119,9 @@ function medLogSection(m) {
   const ds = dosesOf(m), write = canEdit(), cur = mrCurrent(m), timed = mrOf(m).some(r => !r.asneeded);
   if (!ds.length && !(write && cur) && !timed) return [];
   const out = [el("div", {class: "sect", text: "Doses logged"})];
-  if (ds.length || timed) out.push(el("p", {class: "dose-week", text: doseWeekSaid([m])}));
+  const week = (ds.length || timed) && el("p", {class: "dose-week", text: doseWeekSaid([m])});
+  if (ds.length) out.push(el("div", {class: "dose-cal"}, ...doseCal(ds, week)));   // the weeks' calendar beside the words (#1290)
+  else if (week) out.push(week);
   if (ds.length) {
     const weeks = doseWeeks(ds).slice(0, 8);
     out.push(scrollBox({class: "tablewrap", "aria-label": "Doses logged, week by week", style: {maxHeight: "none"}},
@@ -152,6 +154,24 @@ function medLogSection(m) {
   if (write && cur) out.push(el("div", {class: "btns"}, el("button", {class: "btn needs-server", type: "button", text: "Log a dose", onclick: () => doseForm(m, null)})));
   out.push(el("p", {class: "hint", text: "What was logged, as it was said: taken, taken late or skipped. A record kept for the person, not medical advice."}), msg);
   return out;
+}
+
+/* (#1290) a medication's last 8 weeks of its log as a calendar (chartkit.js ckCalendar), beside week, this week's words
+   (doseWeekSaid), with how many days have a dose logged and the calendar's key under them: a day's cell darker for more
+   doses logged as taken that day (taken late too: 1, 2, 3 or more), never by what a schedule gave; a day with none, or
+   only skipped, the empty cell, its tooltip saying what was logged. To today, or to its last dose where that's older.
+   -> [the calendar, its words] */
+const DOSE_CAL = 56;
+function doseCal(ds, week) {
+  const today = dayTs(zToday()), last = dayTs(doseDay(ds.at(-1))), b = last >= today - (DOSE_CAL - 1) * DAY ? today : last, a = b - (DOSE_CAL - 1) * DAY;
+  const lo = isoDay(a), hi = isoDay(b), days = new Map();
+  for (const d of ds) { const k = doseDay(d); if (k >= lo && k <= hi) (days.get(k) || days.set(k, []).get(k)).push(d); }
+  const said = `Doses logged on ${days.size} of the ${DOSE_CAL} days from ${fmtD(a)} to ${fmtD(b)}`;
+  const tip = (t, v) => { const c = doseCounts(v); return [el("b", {text: fmtD(t)}), el("br"),
+    [c.taken && `${c.taken} taken` + (c.late ? ` (${c.late} late)` : ""), c.skipped && `${c.skipped} skipped`].filter(Boolean).join(", ")]; };
+  return [ckCalendar(days, a, b, {level: v => Math.min(3, doseCounts(v).taken), tip, label: said + "; a day darker for more doses taken."}),
+    el("div", {class: "dose-cal-says"}, ...present(week), el("p", {class: "hint", text: said + "."}),
+      el("div", {class: "ov-cal-key", "aria-hidden": "true"}, el("i", {class: "l0"}), "None taken · Taken", ...[1, 2, 3].map(i => el("i", {class: "l" + i})), "1, 2, 3+"))];
 }
 
 /* the log / correct form, in the drawer. d: the dose (null: a new one); preset: {status, slot, amount, unit, asneeded} */

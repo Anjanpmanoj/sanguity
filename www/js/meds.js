@@ -49,7 +49,7 @@ const MED_ROW = 18;
    layer all draw it: its shades, ticks and marks from app.css's classes, never a fill here. selectable: its marks open
    what they are (the Medications tab, the Timeline), its doses logged on its spans (medlog.js, #235) */
 function medRow(g, m, x, y, L, R, opts = {}) {
-  const st = (opts.selectable ? "ev" : "") + (opts.selectable && medShown() === m ? " sel" : "");
+  const st = (opts.selectable ? "ev" : "") + (opts.selectable && !opts.here && medShown() === m ? " sel" : "");   // here: in its own drawer (#1290)
   ckLane(g, [{y,
     spans: m.spans.map((s, n) => ({ts: s.ts, te: medEnd(s), alt: n % 2 === 1, change: n > 0 && m.changes.some(c => c.t === s.from), stop: s.stopped, open: s.open,
       cls: st, attrs: {"data-med": m.i, "data-span": n}})),
@@ -153,34 +153,84 @@ CHART_LAYERS.push({
 }
 
 /* ---------------------------------------------------------------- the drawer: one medication's history */
+/* (#1290) the drawer laid out as the Overview's cards: its finding first, in a sentence from the records (.ov-feat-find:
+   "Listed since 4 Mar 2025 with no end in the records; 1 dose change; 3 pharmacy fills, the last on 2 Nov 2026"), then
+   the medication over its own dates (medChart), then its listings, changes and fills as dated ledger rows (medDayRows).
+   Its head says only what it is (Medication history, Your own entry), so the dates are said once */
+function medFind(m) {
+  const n = (k, one) => `${k} ${one}${k === 1 ? "" : "s"}`, s0 = m.spans[0], last = m.spans.at(-1), f = medLastFill(m), k = m.fills.length;
+  const out = [!m.spans.length ? "No listing in the records"
+    : last.open ? `${m.own ? "From" : "Listed since"} ${fmtD(s0.ts)} with no end ${m.own ? "date" : "in the records"}`
+    : m.stop ? `${m.own ? "From" : "Listed from"} ${fmtD(s0.ts)}; stopped ${fmtD(dayTs(m.stop))}`
+    : last.te != null ? `${m.own ? "From" : "Listed from"} ${fmtD(s0.ts)} to ${fmtD(last.te)}` : `Listed since ${fmtD(s0.ts)}`];
+  if (m.changes.length) out.push(n(m.changes.length, "dose change"));
+  if (k) out.push(k === 1 ? `1 pharmacy fill, on ${fmtD(f.ts)}` : `${n(k, "pharmacy fill")}, ${m.spans.length ? "" : `the first on ${fmtD(m.fills[0].ts)}, `}the last on ${fmtD(f.ts)}`);
+  else if (!m.own) out.push("no pharmacy fill in the records");
+  return out.join("; ") + ".";
+}
+/* (#1290) the medication over its own dates, a week either side, as the lane draws it (medRow, chartkit.js ckLane): its
+   listings, where the dose changed and where it stopped, its fills and their supply, the doses logged; at the drawer's
+   width, drawn again as that changes (ckSoloRO). A mark says what it is on hover; a listing or a fill opens it */
+function medChart(m, find) {
+  const ds = dosesOf(m), a0 = medFrom(m), b0 = Math.max(medTo(m), ...ds.map(d => d.ts)), pad = Math.max(7 * DAY, (b0 - a0) * .03), a = a0 - pad, b = b0 + pad;
+  const svg = el("svg:svg", {class: "med-one", role: "img", "aria-label": `${m.name}, ${fmtD(a0)} to ${fmtD(b0)}: ${find} `
+    + (ds.length ? `${ds.length} dose${ds.length === 1 ? "" : "s"} logged, marked on its bars.` : "No dose logged.")});
+  svg._draw = () => {
+    const w = Math.round(svg.getBoundingClientRect().width), k = ckK();
+    if (!w || (w === svg._w && k === svg._k)) return;
+    svg._w = w; svg._k = k;
+    const L = 4, R = w - 10, x = ckScale(a, b, L, R), y = 12, plotB = 28, tk = ckTimeTicks(a, b, x, w), g = [];
+    for (const t of tk.ticks) g.push(el("svg:line", {class: "gridline", x1: x(t.t), x2: x(t.t), y1: 0, y2: plotB}));
+    ckAxis(g, tk, L, R, plotB, plotB + 16);
+    medRow(g, m, x, y, L, R, {selectable: true, here: true});
+    svg.setAttribute("viewBox", `0 0 ${w} ${plotB + ckAxisH(tk.rows)}`); svg.setAttribute("height", plotB + ckAxisH(tk.rows));
+    svg.replaceChildren(...g);
+  };
+  const ds0 = ev => ev.target.dataset || {};
+  svg.addEventListener("pointermove", ev => { const d = ds0(ev); d.med != null ? medTip(m, d, ev) : hideTip(); });
+  svg.addEventListener("pointerleave", hideTip);
+  svg.addEventListener("click", ev => {
+    const d = ds0(ev), s = d.span != null && m.spans[+d.span], e = d.fill ? byId.get(+d.fill) : s && s.ids?.length ? byId.get(s.ids[0]) : null;
+    if (e) { hideTip(); openEvent(e); }
+  });
+  ckSoloRO.observe(svg);
+  return svg;
+}
+/* a day's badge's month: "Nov", or "Nov ’25" in another year (as the Medications tab's rows, medications.js medRows) */
+const medBadgeMonth = ts => { const d = zdate(ts); return d.getFullYear() === zdate(Date.now()).getFullYear() ? d.toLocaleDateString(undefined, {month: "short"}) : ckMonth(ts); };
+/* (#1290) a list of dated ledger rows, as the Overview's Up next (.ov-row.up-row): rows [{ts, say, r, s, open}], the
+   day in a badge (seen, not said: r says the date), say the row's one button where it opens something (open), else
+   plain words; under it r, when, and s, the rest, where there is any */
+function medDayRows(cls, label, rows) {
+  return el("ul", {class: "med-ledger " + cls, "aria-label": label}, rows.map(o => el("li", {class: "ov-row up-row" + (o.open ? "" : " still"), onclick: o.open},
+    el("span", {class: "up-date", "aria-hidden": "true"}, el("b", {text: zdate(o.ts).getDate()}), el("small", {text: medBadgeMonth(o.ts)})),
+    o.open ? el("button", {class: "cell-btn n", type: "button", text: o.say}) : el("span", {class: "n plain", text: o.say}),
+    el("span", {class: "r", text: o.r}), o.s ? el("span", {class: "s", text: o.s}) : null)));
+}
 function openMedication(m) {
   if (!m) return;
   state.selEv = null;
   const last = m.spans[m.spans.length - 1];
-  const body = drawerHead("med", m.name, (m.own ? "Your own entry · " : "Medication history · ") + (m.spans.length ? `${fmtD(m.spans[0].ts)} – ${last.open ? (m.own ? "no end date" : "no end in the records") : fmtD(last.te)}` : `pharmacy fills only, from ${fmtD(m.fills[0].ts)}`));   // drawer.js (#270)
+  const body = drawerHead("med", m.name, m.own ? "Your own entry" : "Medication history");   // drawer.js (#270); its dates in the finding (#1290)
   drawer.dataset.med = m.key;   // (medShown)
-  // its key facts, as every record's (#406): what the head says (when it started, that the records give no end) isn't
-  // said again
-  body.append(...present(drawerFacts([["Started", m.spans.length ? fmtD(m.spans[0].ts) : ""], ["Stopped", m.stop ? fmtD(dayTs(m.stop)) : ""],
-    ["Why it stopped", m.stop && last.reason || ""],
-    ["Dose changes", m.changes.length ? String(m.changes.length) : ""], ["Pharmacy fills", m.fills.length ? String(m.fills.length) : ""],
-    ["RxNorm", (m.rxnorm || []).join(", ")]], "facts")));
+  const find = medFind(m);
+  body.append(el("p", {class: "ov-feat-find med-find", text: find}), medChart(m, find));
+  // its key facts, as every record's (#406): those the finding doesn't say
+  body.append(...present(drawerFacts([["Why it stopped", m.stop && last?.reason || ""], ["RxNorm", (m.rxnorm || []).join(", ")]], "facts")));
   body.append(...medMineSection(m));   // your own entry, or your change beside the records', and Edit (medmine.js, #1092)
   const listed = m.listed ? m.listed.spans : m.own ? [] : m.spans;   // what the records list (none: your own entry)
-  if (listed.length) {
-    body.append(el("div", {class: "sect", text: "What the records list"}), scrollBox({class: "tablewrap", "aria-label": "What the records list", style: {maxHeight: "none"}}, el("table", {class: "data medspans"},
-      el("thead", {}, el("tr", {}, ["When", "Listed as", "Status", "Prescribed by", "Source"].map(h => el("th", {text: h})))),
-      el("tbody", {}, listed.map(s => el("tr", {class: "link", title: "Open this listing", onclick: () => openEvent(byId.get(s.ids[0]))},
-        el("td", {text: medSpanWhen(s)}), el("td", {}, el("button", {class: "cell-btn", type: "button", text: medSpanSays(s)})), el("td", {text: s.status || ""}), el("td", {text: s.prescriber || ""}),
-        el("td", {text: (s.sources.length ? s.sources : [...new Set(s.ids.map(id => importName(byId.get(id)?.imp)).filter(Boolean))]).join(", ")})))))));
-  }
-  if (m.changes.length) body.append(el("div", {class: "sect", text: "Changes"}), el("ul", {class: "medchanges"},
-    ...m.changes.map(c => el("li", {}, el("b", {text: fmtD(dayTs(c.t))}), ` · ${c.from} → ${c.to}`))));
+  const opens = id => { const e = id != null && byId.get(id); return e ? () => openEvent(e) : null; };
+  if (listed.length) body.append(el("div", {class: "sect", text: "What the records list"}), medDayRows("medspans", "What the records list", listed.map(s => ({ts: s.ts,
+    say: [s.title !== m.name && s.title, s.dose].filter(Boolean).join(" · ") || s.title || m.name, r: medSpanWhen(s), open: opens(s.ids?.[0]),   // (its name the drawer's, said once)
+    s: [s.status, s.prescriber && "Prescribed by " + s.prescriber, ...(s.sources?.length ? s.sources : [...new Set((s.ids || []).map(id => importName(byId.get(id)?.imp)).filter(Boolean))])].filter(Boolean).join(" · ")}))));
+  if (m.changes.length) body.append(el("div", {class: "sect", text: "Changes"}), medDayRows("medchanges", "Changes", m.changes.map(c => ({ts: dayTs(c.t),
+    say: `${c.from} → ${c.to}`, r: fmtD(dayTs(c.t)), open: opens(c.id)}))));
   if (m.fills.length) {
-    body.append(el("div", {class: "sect", text: "Pharmacy fills"}), scrollBox({class: "tablewrap", "aria-label": "Pharmacy fills", style: {maxHeight: "none"}}, el("table", {class: "data medfills"},
-      el("thead", {}, el("tr", {}, ["Date", "Drug", "Pharmacy", "Supply"].map(h => el("th", {text: h})))),
-      el("tbody", {}, m.fills.map(f => el("tr", {class: "link", title: "Open this fill", onclick: () => openEvent(byId.get(f.id))},
-        el("td", {text: fmtD(f.ts)}), el("td", {}, el("button", {class: "cell-btn", type: "button", text: f.title})), el("td", {text: f.pharmacy || ""}), el("td", {text: f.supply ? `${f.supply} days` : ""})))))));
+    // the drug's name only on a fill that names it otherwise (each fill on its own, so the others don't repeat it);
+    // the pharmacy only where it's given
+    const other = f => f.title && f.title.toLowerCase() !== m.name.toLowerCase(), days = f => f.supply ? `${f.supply} days’ supply` : "";
+    body.append(el("div", {class: "sect", text: "Pharmacy fills"}), medDayRows("medfills", "Pharmacy fills", m.fills.map(f => ({ts: f.ts,
+      say: other(f) ? f.title : days(f) || "Filled", r: [fmtD(f.ts), other(f) && days(f)].filter(Boolean).join(" · "), s: f.pharmacy || "", open: opens(f.id)}))));
   }
   body.append(...medReminderSection(m));   // its schedule, and its reminders through the calendar feed (#1094, #162)
   body.append(...medLogSection(m));        // the doses logged (medlog.js, #235)
@@ -194,6 +244,9 @@ function openMedication(m) {
     el("div", {class: "btns"}, el("button", {class: "btn", type: "button", text: "Zoom timeline to this medication", onclick: () => {
       const a = medFrom(m), b = medTo(m), pad = Math.max(7 * DAY, (b - a) * .05); setRange(a - pad, b + pad); pickTab("timeline"); }})));
   showDrawer();
+  // its chart and its log's calendar drawn now, at the drawer's width, not when the resize observer gets to them: so
+  // drawn again in place (medAgain, drawer.js drawerKeep) it's as tall as it was when its scroll is put back (#1290)
+  for (const svg of body.querySelectorAll("svg.med-one, svg.ck-cal")) svg._draw?.();
   renderTimeline();
 }
 /* the medication's history drawn again after a change: when the drawer shows it already, in place, as it was (its
