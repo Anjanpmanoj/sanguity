@@ -75,7 +75,7 @@ PAIRS = TEXT + [
     ("--mark-sel", "--hm-out1", 3, "the heatmap's ring under the pointer, on its lightest red")] + [
     ("--surface", f"--hm-out{lv}", 3, f"the heatmap's ▲ or ▼ and its ring, in the card's colour, on its {what} red") for lv, what in (
     (2, "second (60%)"), (3, "third (80%)"), (4, "deepest (--crit)"))] + [
-    # the app's bar on its wine (#1271): the sidebar, the top bar and a phone's tabs, words and icons alike 4.5:1
+    # the app's bar on its wine (#1271): the sidebar and its rail (a share link's header too), words and icons alike 4.5:1
     (fg, bg, 4.5, what) for fg, bg, what in (
     ("--side-ink", "--side", "the bar's words and icons, its focus ring"),
     ("--side-mut", "--side", "the bar's quieter words and icons (a tab's icon, Search)"),

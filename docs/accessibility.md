@@ -95,10 +95,12 @@ colour (#1266), since every hue already names a kind of record. Each
 is one token in `www/css/tokens.css`, declared once as a `light-dark()` pair: the system's theme picks the colour
 unless the person chose one (`data-theme` on `<html>`), and `tests/browser_check.py` checks that both ways give the
 same colours. A card is white on the pale grey page in light; in dark each step up (page, card, a field or menu on a card)
-is lighter. The app's bar (the sidebar, the icon rail, the top bar and a phone's tabs, #1271) is the brand's wine in
+is lighter. The app's bar (the sidebar and the icon rail, #1271) is the brand's wine in
 both themes, its words and icons light on it (`--side-ink`, `--side-mut`), the tab shown on a lighter ground
 (`--side-sel`). A share link's header uses the same pairs on the same wine (#1277), so the bar's rows below hold for it
-too.
+too. On a phone the top bar (a share link's header too) and the tabs at the screen's foot are on the page's own grounds (#1316): the top bar on
+`--page` and the tabs on `--surface`, each edged by a hairline (`--ring`), their names in `--muted` and the tab shown in
+ink (`--accent`, semibold, its icon in a pill of the accent at 10%), Add filled in ink as everywhere else.
 
 The wine's grounds are all its ink over it: a row under the pointer at 7% (`--side-hov`), the tab shown and the profile
 at 12% (`--side-sel`), the profile with its menu open or under the pointer at 16%, and Add, the one filled control, at

@@ -503,11 +503,12 @@ main.sets.with-nav>.set-nav{grid-column:1;grid-row:1 / span 50;position:sticky;t
 header.topbar{flex-wrap:nowrap;gap:var(--sp-3);padding:var(--sp-2) var(--sp-5)}
 header.topbar .tabs{flex:none;overflow-x:auto;scrollbar-width:none}
 header.topbar .tabs::-webkit-scrollbar{display:none}
-/* the top bar in the sidebar's look at every width (#1271): the brand's wine, its words in --side-ink and the quieter
-   ones in --side-mut, a row or button under the pointer on --side-hov and the tab shown on --side-sel as the sidebar's
-   row is, the focus ring in the wine's ink (the accent is too dark on it), and Add the one filled control. So passing
-   1100 px moves things and changes nothing else (the sidebar, below). Its menus keep the page's colours: they set
-   their own */
+/* the sidebar and its rail in the brand's wine (#1271): its words in --side-ink and the quieter ones in --side-mut, a
+   row or button under the pointer on --side-hov and the tab shown on --side-sel, the focus ring in the wine's ink (the
+   accent is too dark on it), and Add the one filled control. So passing 1100 px moves things and changes nothing else
+   (the sidebar, below). On a phone the top bar and its tabs are on the page's own ground (#1316, below). Its menus
+   keep the page's colours: they set their own */
+@media (min-width:701px){
 header.topbar{border-bottom:0;background:var(--side);color:var(--side-ink)}
 header.topbar :focus-visible:not(.menu-list *){outline-color:var(--side-ink)}
 header.topbar .brand-drop{fill:color-mix(in srgb,var(--side-mut) 60%,var(--side-ink))}
@@ -534,6 +535,22 @@ header.topbar #userMenuBtn{border-color:transparent}
 header.topbar #addMenuBtn{border-color:transparent;background:var(--side-ink);color:var(--side);font-weight:var(--fw-semibold)}
 header.topbar #addMenuBtn>.menu-caret{color:inherit}
 header.topbar #addMenuBtn:is(:hover,:active,[aria-expanded="true"]){background:color-mix(in srgb,var(--side-ink) 86%,var(--side));color:var(--side)}
+}
+/* a phone's top bar on the page's ground (#1316): the brand in its own colours, a hairline under it, its buttons
+   edged as a card's controls are, Add filled in ink; the tabs (a row in it on a short screen, else the bar at the
+   foot, below) in the page's colours */
+@media (max-width:700px){
+header.topbar{border-bottom:1px solid var(--ring);background:var(--page);color:var(--ink)}
+header.topbar :is(.iconbtn,.menu-btn){border-color:var(--ring);background:none;color:var(--ink)}
+header.topbar :is(.iconbtn,.menu-btn):not(:disabled):is(:hover,:active,[aria-expanded="true"]){background:var(--hover)}
+header.topbar .profile-btn.menu-btn{border-color:transparent;background:var(--hover)}
+header.topbar .profile-btn.menu-btn:not(:disabled):is(:hover,:active,[aria-expanded="true"]){background:color-mix(in srgb,var(--ink) 10%,transparent)}
+header.topbar #userMenuBtn{border-color:transparent}
+header.topbar #addMenuBtn{border-color:transparent;background:var(--accent-fill);color:var(--on-accent);font-weight:var(--fw-semibold)}
+header.topbar #addMenuBtn:not(:disabled):is(:hover,:active,[aria-expanded="true"]){background:color-mix(in srgb,var(--accent-fill) 86%,var(--on-accent));color:var(--on-accent)}
+header.topbar #addMenuBtn>.menu-caret{color:inherit}
+header.topbar #addMenuBtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+}
 .brand-link{display:flex;align-items:center;gap:var(--sp-2);color:inherit;text-decoration:none;border-radius:var(--r-sm)}
 .brand-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .menu{position:relative;flex:none}
@@ -579,14 +596,17 @@ header.topbar.prof-row .profile-pick{order:4;flex-basis:100%;max-width:none}
 @media (max-width:700px) and (min-height:501px){
   html:has(header.topbar>.tabs:not([hidden])){--tabbar:calc(57px + env(safe-area-inset-bottom,0px));--tabbar-room:calc(var(--tabbar) + 8px)}   /* (focus's ring clear of it, #767) */
   header.topbar .tabs{position:fixed;inset:auto 0 0;z-index:20;width:auto;gap:0;padding:0 0 env(safe-area-inset-bottom,0px);border-radius:0;
-    background:var(--side);border-top:1px solid var(--side-line);overflow:visible}   /* the top bar's wine, edged as the sidebar's rules are (#1271) */
+    background:var(--surface);border-top:1px solid var(--ring);overflow:visible}   /* a card's ground, a hairline over it (#1316) */
   header.topbar .tabs>:is(a,.menu){flex:1 1 0;min-width:0}
-  header.topbar :is(.tabs>a,.tab-more){flex-direction:column;justify-content:center;gap:2px;width:100%;min-height:56px;padding:var(--sp-1) 0;border-radius:0;font-size:var(--fs-1)}
+  header.topbar :is(.tabs>a,.tab-more){flex-direction:column;justify-content:center;gap:2px;width:100%;min-height:56px;padding:var(--sp-1) 0;border-radius:0;font-size:var(--fs-2);
+    color:var(--muted);box-shadow:none}
+  header.topbar :is(.tabs>a,.tab-more):hover{color:var(--ink)}
+  header.topbar :is(.tabs>[aria-current="page"],.tab-more.tab-cur){color:var(--accent);font-weight:var(--fw-semibold)}   /* the tab shown in ink, its icon in an ink-tinted pill */
   .tabs>a>.icon,.tab-more>.menu-ico{display:block;box-sizing:content-box;padding:var(--sp-1) var(--sp-4);border-radius:var(--r-pill);font-size:var(--fs-5)}
   .tab-more>.menu-caret{display:none}
   header.topbar :is(.tabs>a,.tabs>.menu>.tab-more):is(*,:hover){background:none}   /* (More's cell too: only its pill takes the hover or current ground, #1271) */
-  header.topbar .tabs>a:hover>.icon,header.topbar .tab-more:hover>.menu-ico{background:var(--side-hov)}
-  header.topbar :is(.tabs>[aria-current="page"]>.icon,.tab-cur>.menu-ico){background:var(--side-sel)}   /* the sidebar's current row, as a pill round its icon (#1271) */
+  header.topbar .tabs>a:hover>.icon,header.topbar .tab-more:hover>.menu-ico{background:var(--hover)}
+  header.topbar :is(.tabs>[aria-current="page"]>.icon,.tab-cur>.menu-ico){background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent)}
   .tabs>a[data-short]::after{content:attr(data-short) / ""}
   @media (forced-colors:active){ header.topbar .tabs>[aria-current="page"]:is(*,:hover),header.topbar .tabs .tab-more.tab-cur:is(*,:hover){forced-color-adjust:auto;background:none;color:CanvasText}
     header.topbar :is(.tabs>[aria-current="page"]>.icon,.tab-cur>.menu-ico){forced-color-adjust:none;background:Highlight;color:HighlightText} }
@@ -597,7 +617,7 @@ header.topbar.prof-row .profile-pick{order:4;flex-basis:100%;max-width:none}
 @media (max-width:480px){ header :is(.brand-word,.profile-role){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap} }
 @media (max-width:700px) and (min-height:501px){ .tabs>a[data-short]>.tab-long{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   /* a tab narrower than its name (larger text, #622): its icon alone */
-  header.topbar .tabs>:is(a,.menu){container-type:inline-size;font-size:var(--fs-1)}
+  header.topbar .tabs>:is(a,.menu){container-type:inline-size;font-size:var(--fs-2)}
   @container (max-width:4.4em){ :is(.tab-long,.menu-word){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap} .tabs>a[data-short]::after{content:none} } }
 /* ---- sheets (#269, nav.js phoneSheet): a heading and ✕ (a handle to swipe it down by too), then what scrolls; a menu
    in one is its list of items, 44 px each, as the top bar's menus and the period's are on a phone; the period's date
@@ -1206,7 +1226,7 @@ details.res[open]>summary>.icon{transform:rotate(180deg)}
   .tabs::-webkit-scrollbar{display:none}
   .tabs>a{padding:var(--sp-1) var(--sp-3);flex:none}
   header .spacer{display:none}
-  main{padding:var(--sp-3) var(--sp-3) var(--sp-7)}
+  main{padding:var(--sp-3) var(--sp-4) var(--sp-7)}
   .filters{padding:var(--sp-2) var(--sp-3);gap:var(--sp-2);position:relative}
   .ftoggle{display:inline-block;margin-left:auto;order:-1}   /* beside the Events heading (#tlEvents h3, below) */
   #tlEvents h3{order:-2;flex:1 0 calc(100% - 7em)}   /* Filters beside it, the rest under them */
@@ -2197,8 +2217,9 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
 /* the share link's header in the sidebar's wine (#1277): no sidebar without a session, but its identity. The brand in
    --side-ink, "Shared read-only" as the profile's role is drawn, and the theme button as the bar's icon buttons are,
    its focus ring in the wine's ink. On screen only: printed, the header keeps the page's colours (a printer drops the
-   wine and would leave light words on white paper) */
-@media screen{
+   wine and would leave light words on white paper). On a phone it is on the page's ground with a hairline under it, as
+   the app's own top bar is there (#1316, below) */
+@media screen and (min-width:701px){
   .share-page>header{border-bottom:0;background:var(--side);color:var(--side-ink)}
   .share-page>header :focus-visible{outline-color:var(--side-ink)}
   .share-page>header .brand-drop{fill:color-mix(in srgb,var(--side-mut) 60%,var(--side-ink))}
@@ -2208,6 +2229,7 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
   .share-page>header .iconbtn{border-color:var(--side-line);background:none;color:var(--side-ink)}
   .share-page>header .iconbtn:not(:disabled):is(:hover,:active){background:var(--side-hov);color:var(--side-ink)}
 }
+@media screen and (max-width:700px){ .share-page>header{border-bottom:1px solid var(--ring);background:var(--page)} }
 .share .share-hd,.share .share-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2)}
 .share :is(.share-hd,.share-tools)>*{margin:0}
 .share .share-count{color:var(--ink2);font-weight:var(--fw-medium)}
