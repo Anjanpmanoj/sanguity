@@ -286,15 +286,16 @@ function watchTiles() {
         labSpark(s, s.pts.filter(p => p.ts > last.ts - 365 * DAY), {band: false})));
       continue;
     }
-    // the 4 weeks before only with 4 weeks of history; "as of" its last day where the watch stopped syncing (as labTile's)
+    // the 4 weeks before only with 4 weeks of history; "as of" its last day where the watch stopped syncing, as labTile's:
+    // on a line of its own, with no "·" to start a line (#389, #1315)
     const cur = avg(s, now - 7 * DAY, now), base = s.pts[0].ts <= now - 28 * DAY ? avg(s, now - 35 * DAY, now - 7 * DAY) : null, stale = now < dayTs(zToday()) - 2 * DAY;
     const label = {hr_rest: "Resting heart rate", sleep: "Sleep", steps: "Steps", hr: "Heart rate, average"}[s.key];
     const fmt = v => s.key === "steps" ? Math.round(v).toLocaleString("en-US") : s.key === "sleep" ? v.toFixed(1) : Math.round(v).toString();
     out.push(el("button", {class: "tile", onclick: () => { setPeriod("30d"); pickTab("health"); }},
       el("span", {class: "lbl", text: label}),
       el("span", {class: "val"}, cur == null ? "–" : fmt(cur), el("small", {text: s.key === "sleep" ? "h / night" : s.key === "steps" ? "/ day" : "bpm"})),
-      el("span", {class: "delta"}, ...keepDates((cur != null && base != null ? `${chgWords(cur - base, fmt(Math.abs(cur - base)))} vs prior 4 weeks`
-        : cur == null ? "no readings in the last 7 days" : "not enough history yet") + (stale ? ` · as of ${fmtD(now)}` : ""))),
+      el("span", {class: "delta"}, ...keepDates(cur != null && base != null ? `${chgWords(cur - base, fmt(Math.abs(cur - base)))} vs prior 4 weeks`
+        : cur == null ? "no readings in the last 7 days" : "not enough history yet"), ...(stale ? [" ", el("br"), ...keepDates(`as of ${fmtD(now)}`)] : [])),
       ckSpark(s.pts.filter(p => p.ts > now - 30 * DAY), {band: false, color: "var(--measure)",
         trend: rolling(s.pts.map(p => [p.ts, p[1]]), 7).filter(([t]) => t > now - 30 * DAY)})));
   }
