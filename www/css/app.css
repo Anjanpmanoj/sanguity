@@ -781,7 +781,22 @@ svg text{fill:var(--muted);font-size:var(--fs-1)}
 .ov-out-say{margin:0 0 var(--sp-1);font-weight:var(--fw-semibold)}
 .ov-out{margin-bottom:var(--sp-4)}
 .lab-panel{font-size:var(--fs-2);font-weight:var(--fw-semibold);color:var(--ink2);margin:0 0 var(--sp-2)}   /* a panel's name over its labs, as everywhere they're grouped (labGroups, #279, #441) */
-.tiles.ov-read{--tile:min(140px,calc(50% - var(--sp-3)));--tile-fill:auto-fit}   /* five a row where there's room (and as .tiles on a phone, #722); auto-fit, so a wide card leaves no empty track */
+.tiles.ov-read{--tile:min(140px,calc(50% - var(--sp-3)));--n:99;--k:99;--f:max(var(--tile),var(--tile-em));
+  grid-template-columns:repeat(auto-fit,minmax(clamp((100% - (var(--n) - 1) * var(--sp-3)) / var(--n) - 1px,(var(--n) * var(--f) + (var(--n) - 1) * var(--sp-3) - 100%) * 999,
+    clamp((100% - (var(--k) - 1) * var(--sp-3)) / var(--k) - 1px,(var(--k) * var(--f) + (var(--k) - 1) * var(--sp-3) - 100%) * 999,min(100%,var(--f)))),1fr))}
+/* Readings' tiles (#1278): all --n in a row where each gets --f, else --k a row (half of them, rounded up: five as three
+   and two, four as two and two), else as many as fit (two a row on a phone, as .tiles, #722). So the demo's five aren't
+   four and a lone Weight at 1440, as auto-fit alone gave. Where even --k don't fit, a lone last tile can still come
+   (five on a phone as two, two and one; seven at 600 px as three, three and one), and more than eight are always as
+   many as fit. The clamps are .stats.three's trick; --n and --k from the tile count, below */
+.tiles.ov-read:has(>:nth-child(1):last-child){--n:1;--k:1}
+.tiles.ov-read:has(>:nth-child(2):last-child){--n:2;--k:1}
+.tiles.ov-read:has(>:nth-child(3):last-child){--n:3;--k:2}
+.tiles.ov-read:has(>:nth-child(4):last-child){--n:4;--k:2}
+.tiles.ov-read:has(>:nth-child(5):last-child){--n:5;--k:3}
+.tiles.ov-read:has(>:nth-child(6):last-child){--n:6;--k:3}
+.tiles.ov-read:has(>:nth-child(7):last-child){--n:7;--k:4}
+.tiles.ov-read:has(>:nth-child(8):last-child){--n:8;--k:4}
 .st{display:inline-flex;align-items:center;gap:3px;font-size:var(--fs-1);font-weight:var(--fw-semibold);white-space:nowrap}
 .st.hi,.st.lo,.st.flag{color:var(--crit)}
 .ov-cols{display:grid;grid-template-columns:1.2fr 1fr;gap:0 var(--sp-5);align-items:start}
