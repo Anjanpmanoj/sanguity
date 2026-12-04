@@ -138,8 +138,8 @@
       <div class="list-hd" id="hmHd"><h2>Lab heatmap</h2>
         <div class="lab-find"><input type="search" id="hmQ" placeholder="Filter lab names…" aria-label="Filter lab names" aria-describedby="hmQn" autocomplete="off" spellcheck="false"><span class="n" id="hmQn"></span></div></div>
       <p class="fsum" id="hmSum" hidden></p>
-      <p class="hint">Each column is a day with a blood draw, side by side however far apart in time; each row a lab, colored by where it sat against its reference range.</p>
-      <div class="about-words" hidden><p>A gray strip is a hospital stay, and + a procedure. The number at a row's end counts its results outside their reference range in these dates. Hover a cell for the value, and click to open that day.</p></div>
+      <p class="hint" id="hmFind" hidden></p>   <!-- what it shows, in a sentence (#1298, heatmap.js) -->
+      <div class="about-words" hidden><p>Each column is a day with a blood draw, side by side however far apart in time; each row a lab, colored by where it sat against its reference range.</p><p>A gray strip is a hospital stay, and + a procedure. The number at a row's end counts its results outside their reference range in these dates. Hover a cell for the value, and click to open that day.</p></div>
       <div class="hm-legend" id="hmLegend"></div>
       <div class="hm-wrap" id="hmWrap"><svg id="hm" class="pz" role="img" aria-label="Heatmap of lab values against reference ranges. Table, beside Grid above it, shows every result as a table."></svg><svg id="hmAxis" class="pz" aria-hidden="true"></svg></div>
       <div id="hmTable" hidden></div>
@@ -148,14 +148,15 @@
     <div class="cmp" id="labsCompare" hidden>
       <div class="card" id="cmpCard">
         <div class="list-hd" id="cmpHd"><h2>Compare labs</h2><span class="spacer"></span></div>
-        <p class="hint">Up to three labs on one scale: each result placed within its own reference range, 0% at its low limit and 100% at its high.</p>
-        <div class="about-words" hidden><p>Each result is placed against the range printed on its own report (or one you set under Labs and ranges, on the profile's page, where the report gives none), so labs in different units share one axis: 50% is the middle of a result's range, 120% above its high limit by a fifth of the range's width. A result whose report gives only one limit, or none, can't be placed, and is listed in the table only.</p><p>Hover the chart, or step through it with the arrow keys, to see each lab's result nearest that date.</p></div>
+        <p class="hint" id="cmpFind" hidden></p>   <!-- each lab's latest place, in a sentence (#1298, compare.js) -->
+        <div class="about-words" hidden><p>Up to three labs on one scale: each result placed within its own reference range, 0% at its low limit and 100% at its high.</p><p>Each result is placed against the range printed on its own report (or one you set under Labs and ranges, on the profile's page, where the report gives none), so labs in different units share one axis: 50% is the middle of a result's range, 120% above its high limit by a fifth of the range's width. A result whose report gives only one limit, or none, can't be placed, and is listed in the table only.</p><p>Hover the chart, or step through it with the arrow keys, to see each lab's result nearest that date.</p></div>
         <div class="cmp-pick" id="cmpPick"></div>
         <div id="cmpBody"></div>
       </div>
       <div class="card" id="cmpMsCard">
         <div class="list-hd" id="cmpMsHd"><h2>Before and after a milestone</h2><span class="spacer"></span></div>
-        <p class="hint">Each lab's median place in its own range before the milestone and from it on, from the results in this period. It shows what the records hold, not what caused a difference.</p>
+        <p class="hint">It shows what the records hold, not what caused a difference.</p>   <!-- kept in sight, a guard on how the medians are read (#1298) -->
+        <div class="about-words" hidden><p>Each lab's median place in its own range before the milestone and from it on, from the results in this period.</p></div>
         <div class="cmp-pick" id="cmpMsPick"></div>
         <div id="cmpMsBody"></div>
       </div>
@@ -165,6 +166,7 @@
       <div class="list-hd" id="ltHd"><h2>Latest results<span id="ltNew"></span></h2>
         <div class="lab-find"><input type="search" id="ltQ" placeholder="Filter lab names…" aria-label="Filter lab names" aria-describedby="ltQn" autocomplete="off" spellcheck="false"><span class="n" id="ltQn"></span></div>
         <label class="toggle"><input type="checkbox" id="ltFlag"> Flagged only</label></div>
+      <p class="hint" id="ltFind" hidden></p>   <!-- what it shows, in a sentence (#1298, latest.js) -->
       <div class="lt-show"><span id="ltShowL">Show</span><div class="seg wrap" id="ltShow" role="radiogroup" aria-labelledby="ltShowL"><label><input type="radio" name="ltShow" value="all" checked>Everything</label><label><input type="radio" name="ltShow" value="new">New since I last looked</label><label><input type="radio" name="ltShow" value="day">The latest draw day</label></div></div>
       <p class="fsum" id="ltSum" hidden></p>
       <p class="hint" id="ltSays"></p>

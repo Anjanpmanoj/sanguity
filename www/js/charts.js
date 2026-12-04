@@ -146,13 +146,13 @@ panZoom(chartsBox, {...mainWindow,
   plot: ev => { const s = ev.target.closest?.(".chart svg, .ck-axis"); return s && s._geom ? s : null; }, span: svgSpan,   // the charts' one axis too (#293)
   start: () => chartsBox.querySelectorAll(".chart svg").forEach(o => o._hover && o._hover(null)), data: () => seriesSpan(SERIES.filter(s => !s.watch && state.sel.has(s.name))),
   draw: () => { chartsBox.querySelectorAll(".chart svg").forEach(svg => { if (svg._s && svg._geom) drawChart(svg, svg._s, inWindow(svg._s), svg._read, true); }); labAxisDraw(); drawTrack(true); stripDraw(); },   // and their one axis (#293), and the event track over them (#294)
-  end: () => { renderFilters(); renderCharts(); save(); },
+  end: () => { renderFilters(); labsHead(); renderCharts(); save(); },
   twin: p => p.isConnected ? p : p.matches(".ck-axis") ? chartsBox.querySelector(".ck-axis")   // (a chart by its lab and unit: a lab in two units, #438)
     : [...chartsBox.querySelectorAll(".chart svg.ck")].find(o => o._s?.name === p._s?.name && o._s?.unit === p._s?.unit)});
 // Labs, as a heatmap: the same date window; columns are draw days, so the time axis is the column area
 panZoom($("#hmWrap"), {...mainWindow,
   plot: ev => ev.target.closest?.("#hm, #hmAxis") && $("#hm")._geom ? $("#hm") : null, span: svgSpan, data: () => seriesSpan(hmLabs().filter(labMatch)),
-  draw: () => { renderHeatmap(true); stripDraw(); }, end: () => { renderFilters(); renderHeatmap(); save(); }, twin: () => $("#hm")});   // renderHeatmap lives in a later file: call it, do not reference it at load
+  draw: () => { renderHeatmap(true); stripDraw(); }, end: () => { renderFilters(); labsHead(); renderHeatmap(); save(); }, twin: () => $("#hm")});   // renderHeatmap lives in a later file: call it, do not reference it at load
 // the Timeline (#631): its lanes drawn again once a frame, and the overview strip's window with them; its list once let go
 panZoom(tlSvg, {...mainWindow, plot: () => tlSvg._geom ? tlSvg : null, span: svgSpan, data: () => [state.min, Math.max(state.max, state.last)],
   draw: () => { renderTimeline(true); stripDraw(); }, end: () => renderAll()});
@@ -374,8 +374,18 @@ function renderLabs() {
     return save();
   }
   for (const b of $("#labsView").children) b.setAttribute("aria-pressed", b.dataset.view === state.labsView);
+  labsHead();
   if (hm) renderHeatmap(); else if (cmp) renderCompare(); else if (lt) renderLatest(); else { renderSeriesList(); renderCharts(); }
   save();
+}
+/* Labs' headline, in the page header over every view (app.js tabHead, #1298): the latest draw in the period shown, in
+   the Overview's words (lab-ledger.js drawFinding), each lab's result as it was up to the period's end; with no draw
+   in it, the tab's name. Drawn again when the period moves (renderLabs, and the views' pan and zoom) */
+function labsHead() {
+  const days = EV.filter(e => e.k === "lab" && e.ts >= state.from && e.ts <= state.to).map(e => e.ts);
+  const draw = days.length ? Math.max(...days) : 0, past = draw && zdate(draw).getFullYear() !== zdate(Date.now()).getFullYear();
+  const find = draw ? drawFinding(draw, {upTo: state.to, year: past}) : null;   // the year said for a draw in a past year
+  tabHead(find ? find.replace(/(\p{L}{3,}\.?) (\d{1,2})(, \d{4})? draw/u, "$1\u00a0$2$3 draw") + "." : null);   // "Oct 17" kept whole on a phone
 }
 $("#labsView").onclick = ev => { const b = ev.target.closest("button[data-view]"); if (!b || b.dataset.view === state.labsView) return; hideTip(); state.labsView = labsPicked = b.dataset.view; renderLabs(); tabAddress(true); };   // #labs, #labs-heatmap, #labs-compare or #labs-latest (#208, #297, #993), Back returning to the view before (#442); the view picked, where Labs opens (#997)
 /* a lab on Labs as a chart, or as its table, from the drawer (a lab's panel's Chart these results or Show them as a

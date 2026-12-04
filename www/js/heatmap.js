@@ -64,6 +64,18 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
   const days = new Map();
   for (const s of rows) for (const p of s.pts) if (p.ts >= state.from && p.ts <= state.to) { const k = isoDay(p.ts); if (!days.has(k)) days.set(k, dayTs(k)); }
   const cols = [...days.entries()].sort((a, b) => a[1] - b[1]), colOf = new Map(cols.map(([d], i) => [d, i]));
+  // each row's results outside their own range in the period, counted at its end (#300), as many as it has ▲, ▼ and ◆;
+  // the heading's hint says how many of the heatmap's labs have one, whatever the name filter, as Latest's (#1298); the
+  // ◆ alone said apart (lab-ledger.js labsOutWords)
+  const cellPts = rows.map(hmDays);   // each row's results by day (#471)
+  const outOf = m => { let n = 0; for (const ps of m.values()) for (const p of ps) if (hmMark(p)) n++; return n; };
+  const outN = cellPts.map(outOf);
+  const allPts = state.labQ ? all.map(hmDays) : cellPts, allN = state.labQ ? allPts.map(outOf) : outN;
+  const hmOdd = m => [...m.values()].every(ps => ps.every(p => hmMark(p) !== "H" && hmMark(p) !== "L"));
+  const outL = allN.filter(n => n).length, oddL = allPts.filter((m, i) => allN[i] && hmOdd(m)).length;
+  const find = allPts.some(m => m.size) ? labsOutWords(all.length, outL - oddL, oddL, k => k ? "on at least one draw day" : "on any draw day") : null;
+  $("#hmFind").textContent = find ? find + "." : "";
+  $("#hmFind").hidden = !find;
   $("#hmBack")?.remove();
   if (rows.length && !cols.length) $("#hmWrap").before(Object.assign(wayBack("lab draws"), {id: "hmBack"}));   // #382
   if (asTable) { hmTable(rows, cols, grp); return; }
@@ -80,9 +92,6 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
     svg.setAttribute("viewBox", `0 0 ${avail} 96`); svg.setAttribute("width", avail); svg.setAttribute("height", 96); svg.setAttribute("aria-label", hmSays(0, 0));
     svg._geom = {L: LW, R: avail - 8, w: avail}; axis.replaceChildren(); axis.setAttribute("height", 0); return;
   }
-  const cellPts = rows.map(hmDays);   // each row's results by day (#471)
-  // each row's results outside their own range in the period, counted at its end (#300), as many as it has ▲, ▼ and ◆
-  const outN = cellPts.map(m => { let n = 0; for (const ps of m.values()) for (const p of ps) if (hmMark(p)) n++; return n; });
   const RW = Math.ceil(labelW(String(Math.max(...outN)), "")) + 10;   // their column, right of the grid
   // columns always fit the width (fractional widths are fine, under 1 px too: #476, ten years on a phone); zoom in to
   // get wider cells. On the kit's scale (chartkit.js ckScale): a column's index to its left edge

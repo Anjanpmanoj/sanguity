@@ -30,7 +30,7 @@ function cmpSeries(labs = cmpLabs()) {
 function renderCompare() {
   const labs = cmpLabs(), body = $("#cmpBody"), pick = $("#cmpPick");
   if (labs.length < 2) {
-    pick.replaceChildren(); $("#cmpMsCard").hidden = true; $("#cmpHd .view-seg")?.remove();
+    pick.replaceChildren(); $("#cmpMsCard").hidden = true; $("#cmpHd .view-seg")?.remove(); $("#cmpFind").hidden = true;
     body.replaceChildren(emptyState("Comparing needs two labs whose reports print a low and a high limit, each with two results or more."));
     return;
   }
@@ -45,6 +45,7 @@ function renderCompare() {
     el("span", {class: "read", id: "cmpRead" + i}))));
   const hd = $("#cmpHd"); hd.querySelector(".view-seg")?.remove(); hd.append(viewSeg("#cmp", "the labs compared", renderCompare));
   const placed = slots.map(r => ({...r, pts: cmpPlaced(r.s)})), inP = r => r.s.pts.filter(p => p.ts >= state.from && p.ts <= state.to);
+  const find = cmpFind(placed); $("#cmpFind").textContent = find || ""; $("#cmpFind").hidden = !find;   // (none placed: wayBack says so)
   const kids = [];
   if (!placed.some(r => r.pts.length)) kids.push(wayBack("results of the labs compared"));   // #382
   if (state.tables.has("#cmp")) kids.push(cmpTable(slots));
@@ -140,8 +141,20 @@ function cmpDraw(svg, live) {
 /* the chart's words, its name (chartKeys): each lab's results placed in the period and the latest's place (both of two
    at its time, #904), and the milestones. on: the slots' labs with their results placed ({s, pts}) */
 const cmpSays = on => `Labs compared within their own ranges, ${fmtD(state.from)} to ${fmtD(state.to)}, 0% at each result's low limit and 100% at its high: `
-  + on.map(r => { const last = ckLast(r.pts); return `${nice(r.s.name)}, ${r.pts.length} result${r.pts.length === 1 ? "" : "s"}${last.length ? `, latest ${ckEach(last, cmpPlace)} of ${last.length > 1 ? "their ranges" : "its range"}` : ""}`; }).join("; ")
+  + on.map(r => `${nice(r.s.name)}, ${r.pts.length} result${r.pts.length === 1 ? "" : "s"}${ckLast(r.pts).length ? ", latest " + cmpLatest(r) : ""}`).join("; ")
   + `. Left and right arrow keys step through the dates.${msSay(state.from, state.to) ? " " + msSay(state.from, state.to) : ""}`;
+/* a lab's latest place in the period (both of two at its time, #904): "62% of its range", "" for none */
+const cmpLatest = r => { const last = ckLast(r.pts); return last.length ? `${ckEach(last, cmpPlace)} of ${last.length > 1 ? "their ranges" : "its range"}` : ""; };
+/* the card's hint under its heading (#1298): each lab's latest place in the period, as the chart's words say it
+   (cmpSays): "Latest place in each lab's range: Hemoglobin 62%, Ferritin 117%"; the labs with none placed in it named
+   once after them. -> null when none of them has one (the empty state under it says so) */
+const cmpFind = on => {
+  const has = on.filter(r => ckLast(r.pts).length), none = on.filter(r => !ckLast(r.pts).length).map(r => nice(r.s.name));
+  if (!has.length) return null;
+  const names = none.length > 1 ? none.slice(0, -1).join(", ") + " and " + none.at(-1) : none[0];
+  return `Latest place in ${has.length > 1 ? "each lab's" : "its"} range: ${has.map(r => `${nice(r.s.name)} ${ckEach(ckLast(r.pts), cmpPlace)}`).join(", ")}`
+    + (none.length ? `; none in this period for ${names}` : "") + ".";
+};
 /* the chart as a table: every result of the labs compared in the period, newest first, with its place in its range (or
    why it has none) */
 function cmpTable(slots) {
@@ -258,5 +271,5 @@ const cmpMsSays = (rows, m) => `Each lab's median place in its own range before 
 panZoom($("#labsCompare"), {...mainWindow,
   plot: ev => { const s = ev.target.closest?.("#cmpSvg"); return s && s._geom ? s : null; }, span: svgSpan,
   start: () => $("#cmpSvg")?._hover?.(null), data: () => seriesSpan((cmpSel ? cmpSeries() : []).filter(Boolean)),
-  draw: () => { const s = $("#cmpSvg"); if (s?._geom) cmpDraw(s, true); stripDraw(); }, end: () => { renderFilters(); renderCompare(); save(); },
+  draw: () => { const s = $("#cmpSvg"); if (s?._geom) cmpDraw(s, true); stripDraw(); }, end: () => { renderFilters(); labsHead(); renderCompare(); save(); },
   twin: () => $("#cmpSvg")});   // kept where it was on the screen (charts.js, #895)

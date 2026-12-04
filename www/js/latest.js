@@ -193,6 +193,12 @@ function renderLatest() {
     : [!n ? `No lab has a result ${ltPeriod()}.` + longer(none)
       : `Each lab's latest result ${ltPeriod()}.` + (none ? ` ${none} more ${none === 1 ? "has" : "have"} none in it.` : "")];   // (with none in the period, said once: #1027)
   $("#ltSays").replaceChildren(...says);
+  // the heading's hint (#1298): how many of the labs Show lists are outside their range at their latest, whatever the
+  // filters (lab-ledger.js labsOutWords; ◆, a flag that says neither way, said apart)
+  const nw = show === "new" ? " new" : "", outR = rows.filter(r => r.last.some(p => flagOut(p[4]))).length, oddR = rows.filter(ltFlagged).length - outR;
+  const find = labsOutWords(n, outR, oddR, k => `at ${k > 1 ? "their" : "its"} latest${nw} result${k > 1 ? "s" : ""}`);
+  $("#ltFind").textContent = find ? find + "." : "";
+  $("#ltFind").hidden = !find;
   ltSaid = says.filter(x => typeof x === "string" && !/^\s*·?\s*$/.test(x)).join("").trim(); ltN = n;
   const by = new Map(shown.map(r => [r.s, r])), groups = labGroups(byFrequency(shown.map(r => r.s)));
   $("#ltRows").replaceChildren(...!n ? []
