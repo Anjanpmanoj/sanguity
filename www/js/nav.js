@@ -492,9 +492,14 @@ const SgNav = (() => {
   const moreManage = group("Manage", moreSrc, moreProf, moreSet);
   more.list.append(moreManage);
   manageHere = moreManage.querySelector("[aria-current=page]");
+  /* (#1316) on the records page beside the sidebar or its rail, Add is in the page's top bar (index.html #pageAdd, at
+     its right, after the Overview's period), not at the column's foot: one Add on the screen either way */
+  const pageAdd = document.getElementById("pageAdd");
   function sideMode() {   // Search where it's seen, so focus meets it in that order too
     if (barSide()) { if (search.previousElementSibling !== wrap) wrap.after(search); }
     else if (search.parentNode !== menus) menus.prepend(search);
+    if (pageAdd && barSide()) { if (add.wrap.parentNode !== pageAdd) pageAdd.append(add.wrap); }
+    else if (add.wrap.parentNode !== menus) user.wrap.before(add.wrap);
     railTips();
     railCur = null;   // (its current item shown again in the column it's now in, railShow)
     barH();

@@ -126,7 +126,8 @@ label.switch:has(>input:disabled){cursor:default}
      order, arrow keys move: the journal form's kinds), or <label><input type="radio" name="…">Light</label> each, in a
      <fieldset> with its <legend> (the radio stays for the keyboard and forms, see-through over its label: Settings).
      Under 700 px every one wraps, its choices then their words; add "wrap" for that wider too, where they may not fit.
-     Selected: an accent tint, a bar under it and bold text. Forced colors: the system's highlight.
+     One rounded box on the card's surface, its choices pills in it; the selected one filled in ink (--accent-fill, its
+     words --on-accent: dark on light, light on dark). Forced colors: the system's highlight.
    ON OR OFF, a toggle chip (.toggle): each shows or hides something by itself, so several can be on.
      <button type="button" class="toggle" aria-pressed="true|false"><span class="key"></span>Visits <span class="n">31</span></button>
      or <label class="toggle"><input type="checkbox" id="…"> Journal</label> (the box see-through over its chip). The key
@@ -136,19 +137,18 @@ label.switch:has(>input:disabled){cursor:default}
      grey and the text muted: told apart by more than opacity, in light, dark and forced colors.
      Its words wrap inside it where it's wider than its row (larger text on a phone, #647).
    Both: an ARIA state is always "true" or "false" (el() writes a boolean so), and focus shows as an accent outline.
-   Their heights are the button's (#258): a segment and a chip 32 px, Chart | Table's small one 24 px, all 44 px on a phone
-   or a touch screen.
+   Their heights are the button's (#258): a segment's pill 30 px and a chip 32 px, Chart | Table's small pill 24 px, all
+   44 px on a phone or a touch screen.
    AN ACTION CHIP (.chip): a pill that does one thing to a list, "+ Ferritin" to add a suggestion, "Iron ×" to take one
    away; in a row of .chips. */
-.seg{display:inline-flex;gap:1px;max-width:100%;min-width:0;margin:0;padding:0;border:1px solid var(--axis);border-radius:var(--r-sm);overflow:hidden;background:var(--axis)}
-.seg>button,.seg>label{position:relative;flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:30px;margin:0;border:0;border-radius:0;
-  background:var(--raised);padding:var(--sp-1) var(--sp-3);color:var(--ink2);font-size:inherit;font-weight:var(--fw-medium);line-height:1.45;text-align:center;white-space:nowrap;cursor:pointer}
-.seg>button:hover,.seg>label:hover{color:var(--ink)}
-.seg>[aria-pressed="true"],.seg>[aria-checked="true"],.seg>label:has(>input:checked){background:color-mix(in srgb,var(--accent) 15%,var(--raised));
-  color:var(--ink);font-weight:var(--fw-semibold);box-shadow:inset 0 -2px 0 var(--accent)}
+.seg{display:inline-flex;gap:0;max-width:100%;min-width:0;margin:0;padding:var(--sp-1);border:1px solid var(--ring);border-radius:var(--r-md);background:var(--surface)}
+.seg>button,.seg>label{position:relative;flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:30px;margin:0;border:0;border-radius:var(--r-sm);
+  background:transparent;padding:var(--sp-1) var(--sp-3);color:var(--ink2);font-size:inherit;font-weight:var(--fw-medium);line-height:1.45;text-align:center;white-space:nowrap;cursor:pointer}
+.seg>button:hover,.seg>label:hover{color:var(--ink);background:var(--hover)}
+.seg>:is(button,label):is([aria-pressed="true"],[aria-checked="true"],:has(>input:checked)){background:var(--accent-fill);color:var(--on-accent)}   /* (over :hover's) */
 .seg>label>input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
 .seg>label:has(>input:disabled){cursor:default}
-.seg>button:focus-visible,.seg>label:has(>input:focus-visible){outline:2px solid var(--accent);outline-offset:-2px;z-index:1}
+.seg>button:focus-visible,.seg>label:has(>input:focus-visible){outline:2px solid var(--accent);outline-offset:1px;z-index:1}
 .seg.wrap{flex-wrap:wrap}
 .seg.wrap>button,.seg.wrap>label{white-space:normal}
 button.toggle,label.toggle{--tone:var(--accent);position:relative;display:inline-flex;align-items:center;gap:var(--sp-2);min-height:32px;margin:0;border:1px solid var(--axis);border-radius:var(--r-chip);
@@ -165,8 +165,8 @@ button.toggle,label.toggle{--tone:var(--accent);position:relative;display:inline
 .toggle>input{position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:inherit;opacity:0;cursor:pointer}
 .toggle:has(>input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}   /* the chip, when the box inside it has focus */
 .toggle:has(>input[aria-disabled=true]),.toggle>input[aria-disabled=true]{cursor:default}   /* on, and can't be put off: its tip says why (#444) */
-.seg.view-seg{font-size:var(--fs-2)}
-.seg.view-seg>button{min-height:22px;padding:0 var(--sp-2)}   /* 24 px with the group's edge */
+.seg.view-seg{font-size:var(--fs-2);padding:calc(var(--sp-1) / 2)}
+.seg.view-seg>button{min-height:24px;padding:0 var(--sp-2)}   /* the pill itself 24 px, the target's least (WCAG 2.5.8) */
 .chips{display:flex;gap:var(--sp-2);flex-wrap:wrap}
 .chip{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:32px;margin:0;border:1px solid var(--ring);border-radius:var(--r-pill);background:var(--raised);
   padding:0 var(--sp-3);color:var(--ink2);font:inherit;font-size:var(--fs-3);font-weight:var(--fw-medium);cursor:pointer}
@@ -176,12 +176,12 @@ button.toggle,label.toggle{--tone:var(--accent);position:relative;display:inline
   .seg>button,.seg>label{flex:1 1 auto;white-space:normal}
   button.toggle,label.toggle{padding:0 var(--sp-3)}
 }
-@media (max-width:640px),(pointer:coarse){ .seg>button,.seg>label,.seg.view-seg>button{min-height:42px} button.toggle,label.toggle,.chip{min-height:44px} }
+@media (max-width:640px),(pointer:coarse){ .seg>button,.seg>label,.seg.view-seg>button{min-height:44px} button.toggle,label.toggle,.chip{min-height:44px} }
 @media (forced-colors:active){   /* selected or shown: the system's highlight, kept as is (no text backplate over it), under the pointer too
   (:is(*,:hover) as strong as the :hover rules above: their own ink on Highlight was 1.1:1, #1197) */
-  .seg{background:CanvasText;border-color:CanvasText}
+  .seg{background:Canvas;border-color:CanvasText}
   .seg>button,.seg>label{background:Canvas;color:CanvasText}
-  .seg>:is([aria-pressed="true"],[aria-checked="true"]):is(*,:hover),.seg>label:has(>input:checked){forced-color-adjust:none;background:Highlight;color:HighlightText;box-shadow:none}
+  .seg>:is(button,label):is([aria-pressed="true"],[aria-checked="true"],:has(>input:checked)):is(*,:hover){forced-color-adjust:none;background:Highlight;color:HighlightText;box-shadow:none}
   button.toggle,label.toggle{background:Canvas;color:CanvasText;border:1px dashed CanvasText}
   .toggle[aria-pressed="true"],.toggle:has(>input:checked){forced-color-adjust:none;background:Highlight;color:HighlightText;border:1px solid Highlight}
   .toggle::before{color:inherit}
@@ -685,7 +685,8 @@ main:not(:has(>#view-timeline:not([hidden]))) #tabHd>.tl-head{display:none}
 @media (min-width:701px){
   main:has(>#view-timeline:not([hidden])) #tabHd:has(>.tl-head:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 var(--sp-5);align-items:start}
   #tabHd>:not(.tl-head){grid-column:1}
-  #tabHd>.tl-head{grid-column:2;grid-row:1 / span 2;margin:var(--sp-1) 0 0}
+  #tabHd>.page-bar{grid-column:1 / -1}   /* the bar across, the switch beside the headline under it */
+  #tabHd>.tl-head{grid-column:2;grid-row:2 / span 2;margin:var(--sp-3) 0 0}
 }
 /* on the narrowest phones (320 px) the switch's buttons a little narrower, so the pill and it still share one row (#696) */
 @media (max-width:340px){ #tabHd>.tl-head>#tlView>button{padding-inline:var(--sp-2)} }
@@ -3376,9 +3377,41 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
    guide) is .page-hd-sm: a group's name rather than a sentence, so a step smaller where there's room, the same on a
    phone. Laid out in flow, not a grid, so an empty status line in it (#pageMsg) adds no gap */
 .page-hd{margin:var(--sp-2) 0 var(--sp-5)}
-.page-title{margin:0;font-family:var(--font-headline);font-size:clamp(var(--fs-6),3.1vw,var(--fs-7));line-height:1.1;font-weight:var(--fw-bold);letter-spacing:-.02em;text-wrap:balance;max-width:26ch;
+.page-title{margin:0;font-family:var(--font-headline);font-size:clamp(var(--fs-6),3.1vw,var(--fs-7));line-height:1.08;font-weight:var(--fw-semibold);letter-spacing:-.02em;text-wrap:balance;max-width:24ch;
   min-width:0;overflow-wrap:break-word}   /* a word wider than the screen ("(experimental)" at 320 px with 200% text, #1048) broken, not past it (#1315) */
-.page-lead{margin:var(--sp-2) 0 0;color:var(--ink2);font-size:var(--fs-4)}
+.page-lead{margin:var(--sp-2) 0 0;color:var(--ink2);font-size:var(--fs-4);line-height:1.5}
+/* the records page's header (#1316, index.html #tabHd): a bar on the page's ground first, the tab's name (its h1) at
+   its left, the Overview's period and Add (nav.js, beside the sidebar and its rail) at its right; on the Overview it
+   stays at the top as the page scrolls. The headline under it is the page's large type (an h2, .page-title). On a
+   phone the name is said, not shown (the tab bar says it), Add is in the top bar, and the period fills the row */
+#tabHd{margin-top:0}
+.page-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin:calc(var(--sp-4) * -1) 0 0;padding:var(--sp-4) 0;background:var(--page)}
+.page-bar-title{margin:0 auto 0 0;min-width:0;font-size:var(--fs-5);font-weight:var(--fw-semibold);line-height:1.3;letter-spacing:-.01em;overflow-wrap:break-word}
+.page-bar-tools{display:flex;min-width:0;max-width:100%}
+.page-bar-tools:empty,.page-bar-add:not(:has(>:not([hidden]))){display:none}   /* nothing in it, or only a hidden Add (a viewer who can't add) */
+.page-bar-tools .seg{flex-wrap:wrap}
+.page-bar-add #addMenuBtn{min-height:38px;border-color:transparent;border-radius:var(--r-md);background:var(--accent-fill);color:var(--on-accent);font-weight:var(--fw-semibold);padding-inline:var(--sp-3) var(--sp-4)}
+.page-bar-add #addMenuBtn:is(:hover,[aria-expanded="true"]){background:color-mix(in srgb,var(--accent-fill) 86%,var(--on-accent))}
+.page-bar-add #addMenuBtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.page-bar-add #addMenuBtn>.menu-caret{color:inherit}
+@media (pointer:coarse){.page-bar-add #addMenuBtn{min-height:44px}}   /* a touch target, as every button (the id outranks the touch rule) */
+#tabHd>#tabHead{margin-top:var(--sp-3)}
+@media (min-width:701px){
+  /* (the header's box let go of on the Overview, so the bar stays stuck over the whole page, not only over the header) */
+  main:has(>#view-overview:not([hidden])) #tabHd{display:contents}
+  main:has(>#view-overview:not([hidden])) .page-bar{position:sticky;top:0;z-index:5}
+  main>#view-overview{margin-top:var(--sp-5)}
+  html:has(#view-overview:not([hidden])){scroll-padding-top:calc(var(--sp-7) + var(--sp-5))}   /* focus clear of the bar stuck over it */
+}
+@media (max-width:700px){
+  .page-bar{margin:0;padding:0}
+  .page-bar-title{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}   /* said, not shown (.vh's) */
+  .page-bar-tools{flex:1 1 100%}
+  .page-bar-tools .seg{display:flex;width:100%}   /* one row where its words fit (390 px), else two: wrapped, never scrolled */
+  .page-bar-tools .seg>button{padding-inline:var(--sp-2);white-space:nowrap}
+  .page-bar:has(>.page-bar-tools:not(:empty)){margin-bottom:var(--sp-3)}
+  #tabHd>#tabHead{margin-top:0}
+}
 .page-lead :is(b,strong){color:var(--ink);font-weight:var(--fw-semibold)}
 .page-hd-sm .page-title{font-size:var(--fs-6);max-width:none}
 /* on a records tab the period bar comes under the header (index.html), a row of the page's own rather than a band

@@ -23,12 +23,18 @@
 </header>
 <p class="sync-warn" id="syncWarn" role="region" aria-label="Connected sources" aria-live="polite" hidden></p>   <!-- a landmark when shown, said as it is (#1061) -->
 <main>
-  <!-- the page header (#1270, app.css .page-hd): the tab's name its h1, over its sections' h2s (#255); where the tab has
-       a headline (the Overview's draw), the h1 kept for screen readers and the headline and its lead shown (app.js tabHead).
-       The period bar comes under it, so every tab starts with its header -->
+  <!-- the page header (#1270, app.css .page-hd): a bar on the page's ground, stuck to the top beside the sidebar, with
+       the tab's name its h1 (the page's only one, over its sections' h2s, #255), the Overview's period (overview.js
+       ovPeriodSeg) and Add (nav.js: here beside the sidebar and its rail, in the top bar on a phone); then, where the
+       tab has a headline (the Overview's draw), the headline as an h2 in the page's large type and its lead under it
+       (app.js tabHead). The period bar comes under it, so every tab starts with its header -->
   <div class="page-hd" id="tabHd">
-    <h1 class="page-title" id="tabTitle">Overview</h1>
-    <p class="page-title" id="tabHead" hidden></p>
+    <div class="page-bar" id="pageBar">
+      <h1 class="page-bar-title" id="tabTitle">Overview</h1>
+      <div class="page-bar-tools" id="pageTools"></div>
+      <div class="page-bar-add" id="pageAdd"></div>
+    </div>
+    <h2 class="page-title" id="tabHead" hidden></h2>
     <p class="page-lead" id="tabLead" hidden></p>
     <!-- the Timeline's view (#277), on its headline's row (#1292), the period's pill beside it on a phone (#696, core.js
          phoneBar); shown only with the Timeline tab (app.css), and only when there's a journal to switch to (timeline.js) -->

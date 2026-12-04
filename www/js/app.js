@@ -113,18 +113,20 @@ const doseOffer = () => $("#doseLink").toggleAttribute("data-none", !DATA || !ME
 $("#optMarks").onchange = e => { state.marks = e.target.checked; renderCharts(); save(); };
 $("#optSmooth").onchange = e => { state.smooth = e.target.checked; renderCharts(); save(); };
 /* the page header's headline slot (#1270, index.html #tabHd): a tab's renderer gives its headline sentence and the lead
-   under it (text or nodes), shown in the header's type with the tab's h1 (#tabTitle) kept for screen readers; with
-   no sentence, the h1 itself is the title shown, any lead under it. renderAll empties it before the tab draws, so a
-   tab without a headline of its own shows its name, never the last tab's sentence */
+   under it (text or nodes), the sentence an h2 in the page's large type under the bar with the tab's name, its h1
+   (#tabTitle), always in sight there; with no sentence, the bar's name alone, any lead under it. renderAll empties it
+   (and the bar's tools, the Overview's period) before the tab draws, so a tab without a headline of its own shows its
+   name, never the last tab's sentence */
 function tabHead(head, ...lead) {
   const h = $("#tabHead"), l = $("#tabLead"), kids = present(...lead);
   h.textContent = head || ""; h.hidden = !head;
   l.replaceChildren(...kids); l.hidden = !kids.length;
-  $("#tabTitle").classList.toggle("vh", !!head);
+  $("#tabTitle").classList.remove("vh");   // (an empty profile's card hid it, emptyCard)
 }
 function renderAll() {
   if (!DATA) return;   // no records (an empty profile's card, #199): nothing to draw, as when the window is resized
   tabHead();
+  $("#pageTools").replaceChildren();
   renderFilters();
   renderFilterSum();   // what the filters leave out, and the Filters button's count (#190, filters.js)
   $("#optMarks").checked = state.marks; $("#optSmooth").checked = state.smooth;
@@ -159,7 +161,7 @@ function emptyCard(head, ...kids) {
   const main = document.querySelector("main");
   mainKids ??= [...main.childNodes];
   const hd = mainKids.find(n => n.id === "tabHd"), h1 = hd.querySelector("h1");   // the page header (#1270): only its h1, unseen, the card saying it
-  h1.textContent = head; h1.classList.add("vh"); hd.querySelectorAll("p").forEach(p => p.hidden = true);
+  h1.textContent = head; h1.classList.add("vh"); hd.querySelectorAll("p, h2").forEach(p => p.hidden = true);
   viewTitle(head);   // the browser tab's title says it too (#518: "Sanguity" alone; the tab's name once records come)
   // (offline with no records kept, the banner has the page's h1: offline.js notAvailable, #424)
   const bar = mainKids.find(n => n.classList?.contains("filters"));   // the period bar, hidden, kept in the page for what reads it (core.js)

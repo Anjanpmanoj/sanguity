@@ -7737,7 +7737,7 @@ def main():
             # ---- the Overview grouped by question (#274): Today (today's doses, what's coming up, the watch's last sync),
             # Key labs, Readings, the Health record and Recent, in that order at every width; today's doses and the next
             # appointment on the first screen at 1400 and 390 px (under the top bar, above a phone's tab bar). The page
-            # header's lead (#1270, overview.js ovHeadline) names the next appointment ("Next: …") over Today now: on a
+            # header's lead (#1270, overview.js ovHeadline) names the next appointment ("Next up: …") over Today now: on a
             # phone that is the first screen's next appointment, with Up next's heading still on it, where its first row
             # was (it's under the fold at 390 px, #1315); beside the sidebar, Up next's first row as before
             OV274 = r"""() => { scrollTo(0, 0); const v = document.getElementById('view-overview'), tabs = document.querySelector('nav.tabs')?.getBoundingClientRect();
@@ -7747,7 +7747,7 @@ def main():
               const nx = upFrom(zToday())[0], lead = document.getElementById('tabLead');
               return {h2: [...v.querySelectorAll('.ov-h h2')].map(h => h.textContent), doses: seen('#ovDoses h3'), dosesRow: seen('#ovDoses .dose-today'),
                 ahead, up: seen('#ovUpcoming h3'), next: seen('#ovUpcoming .ov-row'),
-                headNext: !!nx && !lead.hidden && lead.textContent.startsWith('Next: ') && lead.textContent.includes(nx.title || 'Appointment') && box(lead),
+                headNext: !!nx && !lead.hidden && lead.textContent.startsWith('Next up: ') && lead.textContent.includes(nx.title || 'Appointment') && box(lead),
                 fits: document.documentElement.scrollWidth <= innerWidth}; }"""
             got274 = {}
             for width, height in ((1400, 860), (390, 844), (320, 640)):
@@ -7858,8 +7858,8 @@ def main():
             check("…Key labs: no “In range” on the tiles, the changes' date said once in the header and not again on a tile",
                   labs274["ok"] == 0 and labs274["inRange"] == 0 and labs274["since"] and labs274["sinceOnTiles"] == 0, labs274)
             # #460: one line of hint under Key labs at 390 px, its dates; the rest behind its ⓘ, with no "click". Its tiles are
-            # the ledger's rows now (lab-ledger.js, #1268): the ⓘ says what a row shows, the last 6 months where it said the
-            # sparklines' (#1315)
+            # the ledger's rows now (lab-ledger.js, #1268): the ⓘ says what a row shows, its trend over the period shown (the Overview's
+            # page-wide period, #1316) where it said the sparklines' (#1315)
             page.set_viewport_size({"width": 390, "height": 844})
             settle(300)
             kl460 = js(r"""() => { const h = document.querySelector('#view-overview .ov-h:has(+ #ovOut)'), p = h.querySelector('.hint'), tops = [];
@@ -7867,7 +7867,7 @@ def main():
               for (let n; (n = w.nextNode());) for (const m of n.data.matchAll(/\S+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
                 for (const x of r.getClientRects()) if (x.width > 0 && !tops.some(t => Math.abs(t - x.top) < 4)) tops.push(x.top); }
               const b = h.querySelector('.info > button'), words = b && document.getElementById(b.getAttribute('aria-controls')).textContent;
-              return [tops.length, p.textContent, b?.getAttribute('aria-label'), !!words && /^Each row: .*the last 6 months/.test(words) && !/click/i.test(words + p.textContent)]; }""")
+              return [tops.length, p.textContent, b?.getAttribute('aria-label'), !!words && /^Each row: .*its trend over the period shown \(/.test(words) && !/click/i.test(words + p.textContent)]; }""")
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(200)
             check("…Key labs has one line of hint at 390 px, its latest draw and the changes' date, the rest behind its ⓘ (#460)",
@@ -18726,7 +18726,8 @@ def main():
             # the records page (Body and activity, the longest tab's name) and every page with the bar: the column no wider
             # than itself, nothing in it over anything else or outside it, and the page you're on in sight in it. A short
             # window scrolls the column, Add and your menu stuck at its foot: what's scrolled under them, or above its top,
-            # is counted only for what of it is in sight. The profile's name, where it's shown (the sidebar's; the rail
+            # is counted only for what of it is in sight (on the records page Add is in the page's top bar, #pageAdd, #1316,
+            # so only what's in the column is counted). The profile's name, where it's shown (the sidebar's; the rail
             # shows its initial), at its floor (6 em, or whole if shorter). (Each page in a context of its own, so the
             # records page here is left as it is)
             T785 = r"""() => { const r = e => e.getBoundingClientRect(), hd = document.querySelector('header.topbar'), H = r(hd), bad = [];
@@ -18738,7 +18739,7 @@ def main():
               const parts = [['brand', document.querySelector('header .brand-name svg.brand')], ['brand word', document.querySelector('header .brand-word')], ['name', name],
                 ['role', document.querySelector('#profileMenuBtn .profile-role')], ['caret', document.querySelector('#profileMenuBtn .menu-caret')],
                 ...[...document.querySelectorAll('header .tabs > a, #tabMoreBtn')].map(a => [a.id, a]), ...['barSearch', 'addMenuBtn', 'userMenuBtn', 'installBtn'].map(id => [id, document.getElementById(id)])]
-                .filter(([, e]) => shown(e)).map(([k, e]) => [k, e, k === 'name' ? (b => ({left: b.left, right: b.left + name.clientWidth, top: b.top, bottom: b.bottom}))(r(e)) : r(e)])
+                .filter(([, e]) => shown(e) && hd.contains(e)).map(([k, e]) => [k, e, k === 'name' ? (b => ({left: b.left, right: b.left + name.clientWidth, top: b.top, bottom: b.bottom}))(r(e)) : r(e)])
                 .map(([k, e, b]) => [k, !col || e.closest('.bar-menus') ? b : {left: b.left, right: b.right, top: Math.max(b.top, H.top), bottom: Math.min(b.bottom, H.bottom, F)}])   // (#1272: what's in sight of it)
                 .filter(([, b]) => b.bottom - b.top > 1);
               const here = col && [...hd.querySelectorAll(':is(.tabs, .side-manage) > [aria-current=page]')].find(shown);
@@ -27131,15 +27132,16 @@ def main():
             js("v => v === null ? localStorage.removeItem('ht-profile') : localStorage.setItem('ht-profile', v)", was_profile)
             # ---- the same top bar on every page (#264): the brand, the profile menu (#170: each profile by name and your
             # role, the profile's own pages, New profile), the records tabs as links, Add and your menu. The page follows
-            # the profile picked and keeps its section; the address's ?profile= and this browser follow it
+            # the profile picked and keeps its section; the address's ?profile= and this browser follow it. (On the records page
+            # beside the sidebar or its rail, Add is in the page's top bar, #pageAdd, #1316: counted there, in any order)
             was_profile = js("localStorage.getItem('ht-profile')")
             both = [["My records", "owner"], ["Second person", "owner"]]
             bar_is = """() => ({brand: !!document.querySelector('header.topbar .brand-name'), tabs: [...document.querySelectorAll('header.topbar nav.tabs a[id^=tab-]')].map(a => a.textContent),
-                menus: [...document.querySelectorAll('header.topbar [aria-haspopup=menu]')].filter(b => b.checkVisibility()).map(b => b.id),
+                menus: [...document.querySelectorAll('header.topbar [aria-haspopup=menu], #pageAdd [aria-haspopup=menu]')].filter(b => b.checkVisibility()).map(b => b.id).sort(),
                 profiles: [...document.querySelectorAll('#profileMenuList [role=menuitemradio]')].map(b => [b.childNodes[1].textContent, b.querySelector('.menu-note').textContent]),
                 pages: [...document.querySelectorAll('#profileMenuList a[role=menuitem]')].map(a => a.textContent), one: document.querySelectorAll('#profile').length === 1
                   && !!document.querySelector('header.topbar #profilePick > select#profile[hidden]') && !document.querySelector('main #profile, main label.set-profile')})"""
-            want_bar = {"brand": True, "tabs": ["Overview", "Body and activity", "Medications", "Timeline", "Labs", "Costs"], "menus": ["profileMenuBtn", "addMenuBtn", "userMenuBtn"],
+            want_bar = {"brand": True, "tabs": ["Overview", "Body and activity", "Medications", "Timeline", "Labs", "Costs"], "menus": ["addMenuBtn", "profileMenuBtn", "userMenuBtn"],
                         "profiles": both, "pages": ["My records' profile", "Emergency card", "Sources", "New profile"], "one": True}   # (#1166: the profile's own page, by its name)
             bars = {}
             filled = "!!document.querySelector('#profileMenuList [data-pid]')"
