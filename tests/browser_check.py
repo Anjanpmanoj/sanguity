@@ -28034,7 +28034,8 @@ def main():
             for path, ready in (("settings.html?profile=1#watch", "#watch #watchRotate"), ("connect.html", "#noSources:not([hidden])"),
                                 ("providers.html", "#srcNote:not([hidden])")):
                 zb.goto(base + "/" + path)
-                zb.wait_for_selector(ready, timeout=10000)
+                zb.wait_for_selector(ready, state="attached", timeout=10000)
+                zb.evaluate("document.getElementById('watchSetup')?.setAttribute('open', '')")   # (#1309: the phone's setup, put away once it has sent something)
                 said[path] = zb.inner_text("main")
             check("…the everyday pages name no server setting, file or command for them", not any(jargon.search(t) for t in said.values()),
                   {k: jargon.findall(t) for k, t in said.items()})
@@ -28151,7 +28152,13 @@ def main():
             # shown once, then masked: an iPhone | Android switch, a card per step, each value with Copy and its QR code,
             # and a live check that waits for the first upload and turns to Received when it comes
             page.goto(base + "/sources.html?profile=1#phone")
-            page.wait_for_selector("#watch #watchRotate", timeout=10000)
+            page.wait_for_selector("#watch #watchRotate", state="attached", timeout=10000)
+            # (#1309) the phone has sent something: the days with data over the setup, put away behind "Set up again"
+            setup1309 = js("""[document.getElementById('watchSetup').open, document.querySelector('#watchSetup > summary').textContent,
+                !!document.querySelector('#watchDays'), /^The phone sent readings .+; \\d+ days? with data in the last 30\\.$/.test(document.querySelector('.set-found').textContent)]""")
+            check("…once the phone has sent something, Phone and watch says so in a sentence, the days with data drawn over its setup, put away (#1309)",
+                  setup1309 == [False, "Set up again", True, True], setup1309)
+            js("document.getElementById('watchSetup').open = true")
             check("watch card: the server's original secret is still this profile's", "original receiver secret" in page.inner_text("#watch"),
                   page.inner_text("#watch")[:300])
             check("…saying when the phone last sent something (#284: Received, with a ✓)", page.inner_text("#watchLast").startswith("Received ")
@@ -28177,7 +28184,8 @@ def main():
                   phone1103[0] == ["F-Droid", "https://f-droid.org/packages/com.owen282000.lifedashboard/", "_blank"]
                   and "127.0.0.1" in phone1103[1] and "a phone can't reach it" in phone1103[2] and ("General → Host" in phone1103[2] or "Ask your admin" in phone1103[2]), phone1103)
             page.reload()
-            page.wait_for_selector("#watch #watchRotate", timeout=10000)
+            page.wait_for_selector("#watch #watchRotate", state="attached", timeout=10000)
+            js("document.getElementById('watchSetup').open = true")
             check("…the phone chosen is remembered (#284)", js("document.querySelector('#watch .w-os [aria-pressed=true]').dataset.os") == "android")
             page.click("#watchRotate")
             answer_ask(page)
@@ -28232,7 +28240,8 @@ def main():
                   js("document.documentElement.scrollWidth"))
             page.set_viewport_size({"width": 1400, "height": 900})
             page.reload()
-            page.wait_for_selector("#watch .w-secret", timeout=10000)
+            page.wait_for_selector("#watch .w-secret", state="attached", timeout=10000)
+            js("document.getElementById('watchSetup').open = true")
             page.click("#watch .w-os [data-os=iphone]")
             masked = js("document.querySelector('#watch .w-secret').textContent")
             check("…then only its last characters", masked.endswith(made[-4:]) and made not in page.content(), masked)
@@ -31511,6 +31520,7 @@ def main():
             check("…saved, and the connection then syncs on a schedule", True)
             page.reload()
             page.wait_for_function("document.getElementById('connList').textContent.includes('Attachments left out')", timeout=20000)
+            js("document.querySelectorAll('#connList .conn-more').forEach(d => d.open = true)")   # (#1309: behind its Details)
             chosen = page.inner_text(".conn-chosen")
             check("the connection says what it pulls, without the kind left unticked", "lab results" in chosen
                   and "visits" not in chosen and "only when you ask" not in chosen, chosen)
@@ -31592,6 +31602,7 @@ def main():
                   page.get_by_role("button", name="Remove medications it brought").count() == 1)
             page.locator(".conn-options").get_by_role("button", name="Save").click()
             page.wait_for_function("document.getElementById('connList').textContent.includes('Saved. The next sync')", timeout=10000)
+            js("document.querySelectorAll('#connList .conn-more').forEach(d => d.open = true)")
             check("…saved for the next sync", "medications" not in page.inner_text(".conn-chosen"), page.inner_text(".conn-chosen"))
             # ---- a connection made before #228: its access doesn't cover the new kinds, so they ask for a sign-in (#228)
             conn_id = js(f"fetch('api/profiles/{conn_pid}/connections').then(r => r.json()).then(j => j.connections[0].id)")

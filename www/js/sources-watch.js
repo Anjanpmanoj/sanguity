@@ -4,8 +4,14 @@
    with the phone's camera, the text reaches the phone the app is on). The secret is shown once, when it's made; after
    that only its last characters. Above the steps, a live check: "Waiting for the first upload…", asking the server
    every few seconds while this section is in sight, turns to "Received just now" when the phone's upload arrives.
-   The Sources page signs in and chooses the profile (sources-page.js). */
-"use strict";   // $, el, api, ask, sayIn, announce, icon, aboutWords, copyBtn come from util.js; qrShow from qr.js; fmtWhen, fmtD from dates.js
+   The Sources page signs in and chooses the profile (sources-page.js).
+   Once the phone has sent something (#1309), the card is its status: the live check, then the days with data in the
+   last 30 as a calendar (chartkit.js ckCalendar, from the profile's watch summary), and the steps behind "Set up
+   again"; before the first upload, or while waiting for one with a new secret, the steps stay open. The group's state
+   in a sentence under its title (watchFound, for sidebar.js o.found: "The phone sent readings just now; 30 days with
+   data in the last 30"). */
+"use strict";   // $, el, api, ask, sayIn, announce, icon, aboutWords, copyBtn come from util.js; qrShow from qr.js; fmtWhen, fmtD, isoDay from dates.js
+const DAY = 864e5;   // (core.js's, which this page doesn't load: the kit's calendar counts in it, #1309)
 (() => {
   async function call(path, method = "GET", body, opts = {}) {
     const r = await api(path, {method, body: body === undefined ? undefined : JSON.stringify(body), ...opts});
@@ -14,7 +20,7 @@
     if (!r.ok) throw new Error((typeof j.detail === "string" && j.detail) || r.status + " " + r.statusText);
     return j;
   }
-  let ME = null, PID = null, ST = null, SECRET = null, gen = 0, timer = 0;
+  let ME = null, PID = null, ST = null, SECRET = null, DAYS = null, gen = 0, timer = 0;
   const OS = {iphone: "iPhone", android: "Android"}, OS_KEY = "sg-phone-os";
   let os = (() => { try { const v = localStorage.getItem(OS_KEY); if (OS[v]) return v; } catch (e) { /* no storage: guessed */ }
     return /Android/i.test(navigator.userAgent) ? "android" : "iphone"; })();
@@ -22,11 +28,53 @@
   async function loadWatch() {
     const box = $("#watch"), p = ME.profiles.find(x => x.id === PID), mine = ++gen;
     clearTimeout(timer);
-    box.hidden = true; SECRET = null;
+    box.hidden = true; SECRET = null; ST = null; DAYS = null;
+    sideFound();   // (sidebar.js: the last profile's sentence goes)
     if (!p || (p.role !== "owner" && p.role !== "editor")) { box.replaceChildren(); return; }
-    try { const st = await call(`profiles/${PID}/watch/receiver`); if (mine === gen) drawWatch(st); }
+    try {
+      const st = await call(`profiles/${PID}/watch/receiver`);
+      if (mine !== gen) return;
+      if (st.last && (st.has_secret || st.legacy)) DAYS = await days();
+      if (mine === gen) drawWatch(st);
+    }
     catch (e) { box.replaceChildren(el("h2", {text: "Phone and watch"}), el("p", {class: "msg bad", role: "alert", text: e.message})); box.hidden = false; }
   }
+
+  /* ---- the days with data in the last 30 (#1309): each day's count of measures in the profile's watch summary (the
+     phone's, with any Apple Health import merged in, as the Health tab reads it), as a Map of "YYYY-MM-DD" to that
+     count; null when it can't be read, an empty Map when there's none. The summary comes whole (the endpoint has no
+     window), read once per profile and again when an upload arrives: small enough for now */
+  const SPAN = 30;
+  async function days(opts) {
+    try {
+      const r = await api(`profiles/${PID}/watch`, opts);
+      if (r.status === 204) return new Map();
+      if (!r.ok) return null;
+      const w = await r.json(), from = isoDay(Date.now() - (SPAN - 1) * DAY), out = new Map();
+      for (const m of w.metrics || []) for (const [d] of m.pts || []) if (d >= from) out.set(d, (out.get(d) || 0) + 1);
+      return out;
+    } catch (e) { return null; }
+  }
+  const nDays = n => `${n} day${n === 1 ? "" : "s"}`;
+  /* the calendar: a cell a day, a step of the kit's sequential scale for how many measures that day, its count said
+     over it. Its key says fewer to more, not darker: the steps run lighter in dark mode */
+  function picture() {
+    if (!DAYS) return null;
+    const b = Date.now(), a = b - (SPAN - 1) * DAY, n = DAYS.size;
+    const words = `${nDays(n)} with data in the last ${SPAN}, ${fmtD(a)} to ${fmtD(b)}`;
+    return el("div", {class: "w-days", id: "watchDays"},
+      el("h3", {text: `Days with data, the last ${SPAN}`}),
+      el("p", {class: "hint", text: n ? `${fmtD(a)} to ${fmtD(b)}: a cell a day; the key below runs from fewer kinds of measure to more.` : `Nothing from ${fmtD(a)} to ${fmtD(b)}.`}),
+      n ? ckCalendar(DAYS, a, b, {level: v => v < 4 ? 1 : v < 9 ? 2 : 3, tip: null, label: capFirst(words) + "."}) : null,
+      n ? el("div", {class: "ov-cal-key", "aria-hidden": "true"}, el("i", {class: "l0"}), "No data", " · Fewer", ...[1, 2, 3].map(i => el("i", {class: "l" + i})), "More measures") : null);
+  }
+  /* the group's state, under its title (sidebar.js o.found): only what the receiver and the summary said; null till then */
+  window.watchFound = () => {
+    if (!ST) return null;
+    if (!(ST.has_secret || ST.legacy)) return ["The phone isn't set up yet: make a secret, then set up the phone app with it."];
+    if (waiting()) return [ST.last ? "Waiting for the phone's first upload with the new secret." : "Set up: waiting for the phone's first upload."];
+    return [`The phone sent readings ${ago(ST.last)}` + (DAYS ? `; ${nDays(DAYS.size)} with data in the last ${SPAN}.` : ".")];
+  };
 
   /* ---- the live check: what the server last heard from the phone, kept up to date while it can be seen */
   const ago = s => { const d = Date.now() / 1000 - s;
@@ -56,9 +104,15 @@
           if (mine !== gen) return;
           const before = ST.last;
           ST = {...ST, last: st.last, ready: st.ready};
-          if (st.last && st.last !== before) announce("The phone's upload arrived: received just now.");
+          if (st.last && st.last !== before) {
+            announce("The phone's upload arrived: received just now.");
+            const d = await days(background());   // its days again, and the picture with them (#1309)
+            if (mine !== gen) return;
+            if (d) { DAYS = d; const was = $("#watchDays"), now = picture(); if (was) was.replaceWith(now); else $("#watchLive").after(now); }
+          }
         } catch (e) { /* tried again next time */ }
         liveLine();
+        sideFound();
       }
       poll();
     }, now ? 0 : waiting() ? 5000 : 30000);
@@ -159,19 +213,25 @@
         for (const x of pick.children) x.setAttribute("aria-pressed", x === ev.currentTarget);
         $("#watchSteps").replaceWith(steps());
       }})));
+    // (#1309) once the phone has sent something, the setup is put away behind "Set up again"; before, it's open
+    const got = (st.has_secret || st.legacy) && !waiting() && !!st.last;
     box.replaceChildren(...present(
       el("h2", {text: "Upload from the phone"}),   // (the group, Phone and watch, holds Cycle tracking too: its title is the h1, #409)
       el("p", {class: "hint", text: "Health Auto Export (iPhone) or Life Dashboard (Android) sends watch, sleep and scale readings here."}),
       aboutWords("Health Auto Export reads Apple Health, and Life Dashboard reads Health Connect. Garmin, Fitbit, Withings and other apps come through them, by writing to Apple Health or Health Connect.",
         "Each profile has its own secret, so each person's phone uploads to their own profile. Readings are split into days in the phone's own time zone."),
       el("p", {class: "w-live", id: "watchLive"}),
+      got ? picture() : null,
       st.ready ? null : el("p", {class: "msg bad", text: "The watch receiver isn't ready for this profile's own secret yet: " +
         (admin ? `it needs a folder for the receiver's secrets on the server (${GUIDE}).` : "ask your admin to finish setting it up.") +
         " Uploads with a secret made here won't be taken until then."}),
-      el("div", {class: "w-pick"}, el("span", {id: "watchOsLbl", text: "Set up on"}), pick),
-      steps()));
+      el("details", {class: "more w-setup", id: "watchSetup", open: got ? null : ""},
+        el("summary", {text: got ? "Set up again" : "Setting it up"}),
+        el("div", {class: "w-pick"}, el("span", {id: "watchOsLbl", text: "Set up on"}), pick),
+        steps())));
     liveLine();
     box.hidden = false;
+    sideFound();
     poll();
   }
 

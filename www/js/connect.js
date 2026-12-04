@@ -6,7 +6,12 @@
    (#101), and a warning when it stopped syncing (#102). window.sanguityImport.follow (import-jobs.js) shows the first pull's preview.
    The Sources page signs in and chooses the profile (sources-page.js). window.SgConnect tells providers.js, which
    finds your provider in the connect step, the sources this server has set up, and opens the connect form for one;
-   a "connect:sources" event on document says they're read again. */
+   a "connect:sources" event on document says they're read again.
+   Each connection is a ledger row (#1309, the Overview's .ov-row): its name and host, how it's doing (a dot, --good or
+   --crit, and words), when it last pulled, what its latest import brought by kind (import-jobs.js importParts, each
+   count with its kind's icon in its colour), and its controls in ink; the rest (what it pulls, the last pull by
+   resource type, the attachments left out) behind Details. The group's state in a sentence under its title
+   (connFound, for sidebar.js o.found). */
 "use strict";   // $, el and api come from util.js
 (() => {
   async function call(path, method = "GET", body, opts = {}) {
@@ -164,28 +169,66 @@
       })));
   }
 
-  function card(c, canEdit) {
-    const box = el("div", {class: "prof conn-item" + (c.state === "needs reconnect" || c.warning ? " conn-bad" : ""), id: "conn-" + c.id});
-    box.append(el("b", {text: c.source}), el("span", {class: "tag", text: c.host}));
-    box.append(el("p", {text: PHASE[c.phase] || c.phase}));
-    if (c.warning && c.warning.kind !== "access") box.append(el("p", {class: "msg bad conn-warning", text: c.warning.text}));
+  /* how a connection is doing, in a few words, and its dot: "ok" (--good), "bad" (--crit: it needs you), or none
+     (words only: its first pull under way, the vendor down last time, disconnected) */
+  function stateOf(c) {
+    if (c.state === "disconnected") return {state: "off", st: "Disconnected"};
+    if (c.state === "needs reconnect") return {state: "bad", st: "Access ended"};
+    if (c.warning) return {state: "bad", st: "Stopped syncing"};
+    if (c.error && c.error_kind !== "unavailable") return {state: "bad", st: "Last pull failed"};
+    if (c.phase.startsWith("first pull")) return {state: "off", st: c.phase === "first pull preview" ? "First pull ready to review"
+      : c.phase === "first pull saving" ? "Saving its first pull" : c.phase === "first pull" ? "Pulling for the first time" : "First pull not saved"};
+    if (c.error) return {state: "off", st: "Vendor unavailable last time"};
+    return {state: "ok", st: "Syncing"};
+  }
+  /* how long ago, for its row ("2 h ago"); a date once it's a week or more (sources-overview.js's) */
+  function ago(s) {
+    const d = Date.now() / 1000 - s;
+    return d < 60 ? "just now" : d < 3600 ? `${Math.floor(d / 60)} min ago` : d < 86400 ? `${Math.floor(d / 3600)} h ago`
+      : d < 7 * 86400 ? `${Math.floor(d / 86400)} day${d < 2 * 86400 ? "" : "s"} ago` : "on " + fmtD(s * 1000);
+  }
+  /* what its latest import brought, by kind (the import history's words and icons, #1308), and whether its last pull
+     since brought nothing new */
+  function brought(c, imp) {
+    const rep = c.report && c.report.types ? Object.entries(c.report.types).filter(([t]) => t !== "Patient") : null;
+    const none = rep && rep.length && rep.every(([, x]) => !x.n) && (!imp || c.last_sync > imp.at);
+    const parts = imp && typeof sanguityImport !== "undefined" ? sanguityImport.importParts(imp.counts) : [];
+    if (!parts.length && !none) return null;
+    return el("p", {class: "s conn-brought"}, none ? `Its last pull brought nothing new${parts.length ? "." : ""}` : "",
+      parts.length ? el("span", {}, `${none ? " " : ""}Its latest import, ${fmtD(imp.at * 1000)}: `,
+        ...parts.flatMap((x, i) => [i ? ", " : "", el("span", {class: "conn-kn"}, x.mark(), x.text)])) : ".");
+  }
+
+  function card(c, canEdit, imp) {
+    const {state, st} = stateOf(c), live = c.state !== "disconnected";
+    const box = el("li", {class: "ov-row still conn-item", id: "conn-" + c.id, "data-state": state});
+    const at = live ? c.last_sync : c.disconnected;
+    box.append(el("span", {class: "n conn-n"}, icon("plug"), el("span", {}, el("b", {text: c.source}), " ", el("span", {class: "conn-host", text: c.host}))),
+      el("span", {class: "conn-st", text: st}),
+      el("span", {class: "r conn-r"}, at ? el("time", {datetime: new Date(at * 1000).toISOString(), title: when(at), text: (live ? "Pulled " : "") + ago(at)})
+        : live ? "Not pulled yet" : ""));
+    // what needs saying now: a first pull's step, a warning, an error
+    if (c.phase.startsWith("first pull")) box.append(el("p", {class: "s", text: PHASE[c.phase] || c.phase}));
+    if (c.warning && c.warning.kind !== "access") box.append(el("p", {class: "s msg bad conn-warning", text: c.warning.text}));
     if (c.error && c.state === "active") {
-      box.append(el("p", {class: c.error_kind === "unavailable" ? "muted" : "msg bad",
+      box.append(el("p", {class: "s " + (c.error_kind === "unavailable" ? "muted" : "msg bad"),
         text: (c.error_kind === "unavailable" ? "Vendor unavailable: " : "Last pull failed: ") + c.error}));
-    } else if (c.error && c.state === "needs reconnect") box.append(el("p", {class: "msg bad", text: c.error}));
-    if (c.state !== "disconnected") {
-      box.append(el("p", {class: "muted", text: `Last pull ${when(c.last_sync)}` + (c.next_sync && c.state === "active" ? ` · next ${when(c.next_sync)}` : "")
-        + ` · ${plural(c.imports, "import")} in the history` + (c.credential === "access" ? " · no refresh token: sign in again when access runs out" : "")}));
-      box.append(el("p", {class: "muted conn-chosen", text: chosenLine(c)}));
-      const rep = reportLine(c.report);
-      if (rep) box.append(rep);
-      for (const w of (c.report && c.report.warnings) || []) box.append(el("p", {class: "muted", text: w}));
-      const sk = skippedList(c, canEdit);
+    } else if (c.state === "needs reconnect") box.append(el("p", {class: "s msg bad", text: c.error || PHASE[c.phase]}));
+    if (live) {
+      const b = brought(c, imp);
+      if (b) box.append(b);
+      const rep = reportLine(c.report), sk = skippedList(c, canEdit);
+      box.append(el("details", {class: "more conn-more"}, el("summary", {text: "Details"}),
+        c.phase === "syncing" ? el("p", {text: PHASE.syncing}) : null,
+        el("p", {class: "muted", text: `Last pull ${when(c.last_sync)}` + (c.next_sync && c.state === "active" ? ` · next ${when(c.next_sync)}` : "")
+          + ` · ${plural(c.imports, "import")} in the history` + (c.credential === "access" ? " · no refresh token: sign in again when access runs out" : "")}),
+        el("p", {class: "muted conn-chosen", text: chosenLine(c)}),
+        rep, ...((c.report && c.report.warnings) || []).map(w => el("p", {class: "muted", text: w}))));
       if (sk) box.append(sk);
-    } else box.append(el("p", {class: "muted", text: `Disconnected ${when(c.disconnected)}`}));
-    if (!canEdit || c.state === "disconnected") return box;
-    const row = el("div", {class: "row"}), msg = el("span", {class: "msg", role: "status"});
-    const act = (label, fn, primary) => el("button", {class: "btn small" + (primary ? " primary" : ""), type: "button", text: label,
+    }
+    if (!canEdit || !live) return box;
+    const row = el("div", {class: "row conn-acts"}), msg = el("span", {class: "msg", role: "status"});
+    const act = (label, fn, primary) => el("button", {class: "btn small" + (primary ? " primary" : " quiet"), type: "button", text: label,
       onclick: async () => { sayIn(msg, ""); try { await fn(); } catch (e) { sayIn(msg, e.message, true); } }});
     if (c.state === "needs reconnect") row.append(act("Sign in again", async () => {
       location.assign((await call(`profiles/${PID}/connections/${c.id}/reconnect`, "POST")).url); }, true));
@@ -218,20 +261,38 @@
     return box;
   }
 
+  let IMPS = {pid: null, key: "", list: []};   // the last import history read, and the connections' counts it went with
   async function load(note, polled = false) {   // polled: the page's own refresh, not use (#1063)
     clearTimeout(timer);
     if (!PID) return;
     let d;
     const pid = PID;
-    try { d = await call(`profiles/${pid}/connections`, "GET", undefined, polled ? background() : {}); }
-    catch (e) { if (pid === PID) $("#connList").replaceChildren(el("p", {class: "msg bad", role: "alert", text: e.message})); return; }
+    // (#1309) the import history, for what each connection's latest import brought; its row without, if it can't be
+    // read. Read with the list when it's used, but the page's own polls keep the last one unless an import was saved
+    // meanwhile (a connection's count of imports changed): the history is the heavier read
+    const readImps = () => call(`profiles/${pid}/imports`, "GET", undefined, background()).then(j => j.imports || [], () => []);
+    const keep = polled && IMPS.pid === pid;
+    let imps;
+    try {
+      [d, imps] = await Promise.all([call(`profiles/${pid}/connections`, "GET", undefined, polled ? background() : {}),
+        keep ? null : readImps()]);
+      const key = d.connections.map(c => c.id + ":" + c.imports).join();
+      if (keep) imps = key === IMPS.key ? IMPS.list : await readImps();
+      if (pid === PID) IMPS = {pid, key, list: imps};
+    }
+    catch (e) { if (pid === PID) { $("#connList").replaceChildren(el("p", {class: "msg bad", role: "alert", text: e.message})); said = null; sideFound(); } return; }
     if (pid !== PID) return;   // another profile was picked meanwhile: its own load draws it
     const live = d.connections.filter(c => c.state !== "disconnected"), gone = d.connections.filter(c => c.state === "disconnected");
-    const list = [...live.map(c => card(c, d.can_connect))];
+    const latest = c => imps.find(e => e.connection_id === c.id && e.state === "active");   // (newest first)
+    const list = [live.length ? el("ul", {class: "conn-rows"}, ...live.map(c => card(c, d.can_connect, latest(c)))) : null];
     if (!live.length) list.push(el("p", {class: "muted", text: "This profile has no connected sources."}));
-    if (gone.length) list.push(el("details", {}, el("summary", {text: `Disconnected (${gone.length})`}), ...gone.map(c => card(c, false))));
+    if (gone.length) list.push(el("details", {class: "conn-gone"}, el("summary", {text: `Disconnected (${gone.length})`}), el("ul", {class: "conn-rows"}, ...gone.map(c => card(c, false)))));
     if (note) { const m = el("p", {class: "msg"}); sayIn(m, note); list.unshift(m); }
-    $("#connList").replaceChildren(...list);
+    $("#connList").replaceChildren(...list.filter(Boolean));
+    said = sentence(live);
+    sideFound();   // sidebar.js
+    // #reconnect is said, not shown (#1309): the headline's warning and the row's state say it on the page; it stays as
+    // the alert a screen reader hears when access ends
     const ended = live.filter(c => c.state === "needs reconnect");
     $("#reconnect").hidden = !ended.length;
     $("#reconnect").textContent = ended.length ? `${ended.map(c => c.source).join(", ")}: access ended. Sign in again below to keep the records up to date.` : "";
@@ -265,6 +326,19 @@
     if (live.some(c => c.phase === "first pull" || c.phase === "first pull saving")) timer = setTimeout(() => load(undefined, true), 2000);
   }
 
+  /* the group's state, under its title (#1309, sidebar.js o.found): a connection that needs you, as a warning (--warn,
+     never --crit), then what's connected and when it last pulled; null till the list has been read */
+  let said = null;
+  function sentence(live) {
+    const warns = live.filter(c => c.state === "needs reconnect" || c.warning)
+      .map(c => ({warn: c.state === "needs reconnect" ? `${c.source} needs you to sign in again.` : `${c.source} has stopped syncing.`}));
+    if (!live.length) return ["No portal or health plan is connected to this profile."];
+    const last = Math.max(0, ...live.map(c => c.last_sync || 0));
+    return [...warns, (live.length === 1 ? `${live[0].source} is connected` : `${live.length} portals and health plans are connected`)
+      + (last ? `; the last pull was ${ago(last)}.` : "; nothing pulled yet.")];
+  }
+  window.connFound = () => said;
+
   /* the connect step of finding your provider (providers.js): the sources set up here, and connecting one */
   window.SgConnect = {sources: [], canConnect: false, connect(id) {
     const s = SgConnect.sources.find(x => x.id === id);
@@ -282,7 +356,7 @@
     if (ME.user.is_admin) $("#noSources").replaceChildren("No portal or health plan is set up on this server yet: as an admin, you set them up under ",
       el("a", {href: "settings.html#admin", text: "Settings → Connected sources"}), ".");
     PID = SgSources.pid();
-    $("#profile").addEventListener("change", () => { PID = SgSources.pid(); load(); });
+    $("#profile").addEventListener("change", () => { PID = SgSources.pid(); said = null; sideFound(); load(); });
     $("#mine").hidden = false;
     load(params.has("connected") ? "Connected. The first pull starts now; its preview shows here when it's ready." : null);
   })();

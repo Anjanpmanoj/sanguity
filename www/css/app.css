@@ -1665,6 +1665,18 @@ dialog.ins-desk:not([open]){display:none}
 .w-live.wait::before{content:"";flex:none;width:.6em;height:.6em;border-radius:var(--r-pill);background:var(--accent);animation:sg-pulse calc(var(--dur-2) * 4) var(--ease-out) infinite alternate}
 .w-pick{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin:0 0 var(--sp-3)}
 .w-more{margin:0 0 var(--sp-2);padding-left:var(--sp-4)}
+/* (#1309) once the phone has sent something: the days with data as a calendar (ckCalendar, the Overview's key), and
+   the setup behind "Set up again" (a details.more, its steps at the card's own size and ink); the steps at a readable
+   measure where the page is wide */
+#watch .w-days{margin:0 0 var(--sp-4)}
+#watch .w-days h3{margin:0;font-size:var(--fs-3);font-weight:var(--fw-semibold)}
+#watch .w-days>.hint{margin:2px 0 var(--sp-2)}
+#watch .w-days svg.ck-cal{max-width:22rem}
+#watch .w-setup{margin:0}
+#watch .w-setup>:not(summary){max-width:none;color:var(--ink);font-size:var(--fs-3)}
+#watch .w-setup>summary{margin-bottom:var(--sp-2)}
+#watch .w-setup>.w-pick{margin-top:var(--sp-2)}
+@media (min-width:1100px){ #watch .w-setup .steps{max-width:46rem} }
 /* find your provider (providers.js, #93) */
 .dir .dir-src{border-left:3px solid var(--warn);padding:var(--sp-1) 0 var(--sp-1) var(--sp-3);margin:var(--sp-2) 0 var(--sp-3);font-size:var(--fs-3)}
 .dir .dir-src p{margin:0 0 var(--sp-2)}
@@ -1699,8 +1711,41 @@ dialog.ins-desk:not([open]){display:none}
 .dir a{overflow-wrap:anywhere}
 /* connected sources (connect.html) */
 .conn code{background:color-mix(in srgb,var(--ink) 5%,var(--raised));padding:1px var(--sp-1);border-radius:var(--r-sm);user-select:all;overflow-wrap:anywhere}
-.conn .conn-item.conn-bad{border-left:3px solid var(--crit);padding-left:var(--sp-3)}
-.conn .conn-alert{border-left:3px solid var(--crit);padding:var(--sp-1) 0 var(--sp-1) var(--sp-3);margin:var(--sp-3) 0;font-weight:var(--fw-medium)}
+/* (#1309) a connection a ledger row (the Overview's .ov-row): name and host | how it's doing (a dot, --good or --crit) |
+   when it last pulled, then, under them past the icon, what needs saying, what its latest import brought by kind, its
+   Details and its controls in ink. Where its card is narrow, how it's doing goes under the name */
+.conn .conn-rows{list-style:none;margin:0;padding:0;container-type:inline-size}
+.conn .conn-gone>.conn-rows{margin-top:var(--sp-2)}
+.conn #connList>.conn-rows{margin-bottom:var(--sp-4)}
+.conn .conn-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:var(--sp-4);row-gap:var(--sp-1);align-items:baseline;
+  padding:var(--sp-3) var(--sp-1);overflow-wrap:anywhere;--in:calc(1em + var(--sp-2))}   /* --in: past the icon */
+.conn .conn-item:last-child{border-bottom:0}
+.conn .conn-item:hover{background:none}
+.conn .conn-item>:not(.n,.conn-st,.r){grid-column:1 / -1;margin:0 0 0 var(--in);min-width:0}
+.conn .conn-n{display:flex;gap:var(--sp-2);align-items:baseline;min-width:0}
+.conn .conn-n>.icon{flex:none;color:var(--ink2);align-self:flex-start;margin-top:.2em}
+.conn .conn-n>span{min-width:0}
+.conn .conn-host{margin-left:var(--sp-1);font-weight:var(--fw-regular);font-size:var(--fs-2);color:var(--muted);overflow-wrap:anywhere}   /* a long portal host wraps at 320 px */
+.conn .conn-st{font-size:var(--fs-3);white-space:nowrap}
+.conn .conn-item>.conn-st::before{content:"";display:inline-block;width:8px;height:8px;margin-right:var(--sp-2);border-radius:var(--r-pill);vertical-align:1px}
+.conn .conn-item[data-state=ok]>.conn-st::before{background:var(--good)}
+.conn .conn-item[data-state=bad]>.conn-st::before{background:var(--crit)}
+.conn .conn-item[data-state=off]>.conn-st{color:var(--ink2)}
+.conn .conn-item[data-state=off]>.conn-st::before{display:none}   /* words only, no dot */
+.conn .conn-item>.r{margin:0;text-align:right;white-space:nowrap}
+.conn .conn-brought{color:var(--ink);font-size:var(--fs-3)}
+.conn .conn-kn{white-space:nowrap}   /* a count kept beside its icon */
+.conn .conn-kn>.imp-k{width:.95em;height:.95em;padding:3px;margin-right:var(--sp-1);vertical-align:-.3em}
+.conn .conn-item>details.more{margin-bottom:0}
+.conn .conn-acts{margin-top:var(--sp-1);gap:var(--sp-1) var(--sp-2);flex-wrap:wrap}
+.conn .conn-acts>.btn.quiet{color:var(--accent)}   /* a quiet control, in ink */
+.conn .conn-item>.conn-acts{margin-left:calc(var(--in) - var(--sp-2))}   /* the quiet controls' words in line with the row's, */
+.conn .conn-acts>.btn.primary:first-child,.conn .conn-acts>.msg{margin-left:var(--sp-2)}   /* on every line they wrap to; a filled one's edge there */
+@container (width < 30rem){
+  .conn .conn-item{grid-template-columns:minmax(0,1fr) auto}
+  .conn .conn-item>.conn-st{grid-row:2;grid-column:1;margin-left:var(--in);white-space:normal}
+  .conn .conn-item>.r{grid-row:1;grid-column:2}
+}
 .conn .conn-warn li{color:var(--ink2);font-size:var(--fs-3);margin:var(--sp-1) 0;overflow-wrap:anywhere}
 .conn .conn-disc{border-top:1px solid var(--grid);margin-top:var(--sp-2);padding-top:var(--sp-2)}
 .conn p,.conn dd{overflow-wrap:anywhere}

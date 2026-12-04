@@ -31,6 +31,7 @@
      deductible and out-of-pocket max, #1305);
    - ckHour, ckHourTicks, ckSpread: a day's hours as an axis, and a value's spread at each point, its median and
      percentile bands (#303, the glucose card's 24-hour profile, health.js).
+   - ckCalendar: days as a calendar, a week a column (the Overview's year of steps; Phone and watch's last 30 days, #1309).
    CHART_LAYERS (trends.js) and TL_LANES (timeline.js) stay the plug-ins of Labs' event track and the Timeline.
    Plain script, loaded in order by index.html (and by Sources, the guide and the upload dialog for the import review's
    ckStack, #1307); all files share one global scope. */
@@ -709,14 +710,15 @@ function ckFlagNames(g, items, L, R, top) {
    one of the sequential steps by level(v) (0: none, 1 to 3: --seq3 to --seq1), the months named over their first week
    where there's room, Mon, Wed and Fri beside the rows where they're tall enough. Drawn at its box's width, and again as
    that changes (ckSoloRO). days: Map of "YYYY-MM-DD" to a value; a..b the times it covers; tip(t, v): a cell's words on
-   hover. Decorative for screen readers (label: what it shows, in words).
+   hover, or null for none (a page without core.js's tooltip: Sources' Phone and watch, #1309). Decorative for screen
+   readers (label: what it shows, in words).
    Two options, both off by default (#1283, Body and activity's workouts): minCell, a cell's least width in px: where
    the box hasn't room for every week at that, only the latest weeks that fit are drawn, and onSpan(t0), with the first
    day drawn (a when all are), gives the label for them, called as that changes (the caller says the span shown);
    sparse: the days without a value as one path, not a rect each, so a long calendar of few days costs little (#763);
    years: the months named with their year ("Nov ’25", ckMonth) where the weeks drawn cross a year or number more than
    60, every third month at least over 60 weeks, so two Novembers can be told apart (#561, Body and activity's) */
-function ckCalendar(days, a, b, {level, tip, label = "", minCell = 0, onSpan = null, sparse = false, years = false}) {
+function ckCalendar(days, a, b, {level, tip = null, label = "", minCell = 0, onSpan = null, sparse = false, years = false}) {
   const svg = el("svg:svg", {class: "ck-cal", role: "img", "aria-label": label});
   svg._draw = () => {
     const W = Math.round(svg.getBoundingClientRect().width), K = ckK();
@@ -744,7 +746,7 @@ function ckCalendar(days, a, b, {level, tip, label = "", minCell = 0, onSpan = n
       if (dd === 0 && m !== lastM) { lastM = m; months.push({x: cx, text: withY ? ckMonth(t) : zdate(t).toLocaleDateString(undefined, {month: "short"})}); }
       if (sparse && v == null) { empty.push(ckRoundRect(cx, cy, cs, row - gap, cs > 6 ? 2.5 : 0)); continue; }
       const r = el("svg:rect", {x: cx, y: cy, width: cs, height: row - gap, rx: cs > 6 ? 2.5 : 0, fill: fills[v == null ? 0 : level(v)]});
-      if (v != null) { r.addEventListener("pointermove", ev => showTip(tip(t, v), ev)); r.addEventListener("pointerleave", hideTip); }
+      if (v != null && tip) { r.addEventListener("pointermove", ev => showTip(tip(t, v), ev)); r.addEventListener("pointerleave", hideTip); }
       g.push(r);
     }
     const mw = Math.max(0, ...months.map(c => labelW(c.text, ""))) + 8 * K, step = [1, 2, 3, 6, 12].find(s => (!withY || weeks <= 60 || s >= 3) && s * 4.35 * col >= mw) || 12;
