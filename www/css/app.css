@@ -443,13 +443,35 @@ main.sets.with-nav>*{grid-column:2}
 /* sticky, and within the window (#550): taller than that (a short window), it scrolls in itself, focus brought into view
    in it; 4 px of room inside, so focus rings aren't cut */
 main.sets.with-nav>.set-nav{grid-column:1;grid-row:1 / span 50;position:sticky;top:72px;max-height:calc(100dvh - 76px);overflow:auto;padding:var(--sp-1);margin:calc(-1 * var(--sp-1))}
-.set-nav input[type=search]{width:100%;margin-bottom:var(--sp-3)}
+/* its search box (#1274): wider than a phone a quiet field, no edge or ground until it's pointed at or in use, so the
+   app's own Search (the sidebar's field, or the top bar's button below 1100 px) is the one search in sight; its
+   magnifier and words (--muted, 4.5:1) say what it is. A phone keeps the field's look */
+.set-nav .set-find{display:flex;margin-bottom:var(--sp-2)}
+.set-nav .set-find>input{flex:1;width:100%}
+.set-nav .set-find>input::placeholder{color:var(--muted);opacity:1}
+@media (min-width:761px){
+  .set-nav .set-find>input{border-color:transparent;border-radius:var(--r-md);background:none}
+  .set-nav .set-find>input:hover{background:var(--hover)}
+  .set-nav .set-find>input:is(:focus,:not(:placeholder-shown)){border-color:var(--field-line);background:var(--raised)}
+}
 .set-nav-list,.set-nav-grp>ul{list-style:none;margin:0;padding:0}
-.set-nav-part{display:block;font-size:var(--fs-1);color:var(--muted);text-transform:none;margin:var(--sp-3) var(--sp-2) var(--sp-1);font-weight:var(--fw-semibold)}
+/* its rows in the app sidebar's shape, in the page's colours (#1274): a part's name in .side-hd's type over them, an icon
+   and a name a row, the one shown filled, its words semibold and its icon in ink; pointed at, a lighter fill */
+.set-nav-part{display:block;margin:var(--sp-3) var(--sp-3) var(--sp-1);color:var(--muted);font-size:var(--fs-2);font-weight:var(--fw-medium)}
 .set-nav-list>li:first-child>.set-nav-part{margin-top:2px}   /* (a part's list, named by it: sidebar.js, #991) */
-.set-nav-list a{display:block;position:relative;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);color:var(--ink2);text-decoration:none;font-size:var(--fs-3)}   /* relative: its "not saved" words, said only, stay in the row a phone scrolls */
-.set-nav-list a:hover{background:var(--hover);color:var(--ink)}
-.set-nav-list a[aria-current="page"]{background:var(--hover);color:var(--ink);font-weight:var(--fw-semibold);box-shadow:inset 3px 0 0 var(--accent)}
+.set-nav-list a{display:flex;align-items:center;position:relative;min-height:36px;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-md);color:var(--ink2);
+  text-decoration:none;font-size:var(--fs-3);font-weight:var(--fw-medium)}   /* relative: its "not saved" words, said only, stay in the row a phone scrolls */
+.set-nav-list a>.icon{color:var(--muted)}
+.set-nav-list a:hover{background:color-mix(in srgb,var(--hover) 60%,transparent);color:var(--ink)}
+.set-nav-list a[aria-current="page"]{background:var(--hover);color:var(--ink);font-weight:var(--fw-semibold)}
+.set-nav-list a[aria-current="page"]>.icon{color:var(--ink)}
+/* from 1100 px to 1299 px the app's sidebar is beside it: narrower, and closer to the page, so a setting's name and its
+   control still sit side by side (#1274: at 1100 px every row went one under the other) */
+@media (min-width:1100px) and (max-width:1299px){
+  main.sets.with-nav{grid-template-columns:196px minmax(0,1fr);column-gap:var(--sp-4)}
+  .sets .set-row-lbl{min-width:min(100%,12rem)}
+  .sets .set-row-ctl{min-width:min(100%,18rem)}
+}
 .sets .grp-off,.sets .set-off{display:none}
 .sets [inert][aria-busy=true]{animation:sg-dim var(--dur-2) calc(var(--dur-2) * 1.5) both}   /* the last profile's, till the next is drawn (setShow): dimmed once that takes 0.3 s */
 @keyframes sg-dim{to{opacity:.55}}
@@ -461,10 +483,14 @@ main.sets.with-nav>.set-nav{grid-column:1;grid-row:1 / span 50;position:sticky;t
   .set-nav-list{overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
   .set-nav-list::-webkit-scrollbar{display:none}
   .set-nav-part{display:none}
-  .set-nav-list a{white-space:nowrap;border:1px solid var(--ring);padding:var(--sp-1) var(--sp-3);font-size:var(--fs-3)}
-  .set-nav-list a[aria-current="page"]{box-shadow:none;border-color:var(--accent)}
+  /* a row of chips (#1274): .chip's pill, the one shown pressed in ink as a pressed chip is (its tint and edge) */
+  .set-nav-list a{min-height:32px;white-space:nowrap;border:1px solid var(--ring);border-radius:var(--r-pill);background:var(--raised);padding:0 var(--sp-3)}
+  .set-nav-list a:hover{border-color:var(--ink2);background:var(--raised)}
+  .set-nav-list a[aria-current="page"]{background:color-mix(in srgb,var(--accent) 15%,var(--raised));border-color:var(--accent);color:var(--ink);font-weight:var(--fw-medium)}
+  .set-nav-list a[aria-current="page"]>.icon{color:var(--ink)}
   .set-nav-new{margin-left:var(--sp-1);padding-left:var(--sp-3);border-left:1px solid var(--ring)}
 }
+@media (max-width:640px),(pointer:coarse) and (max-width:760px){ .set-nav-list a{min-height:44px} }   /* a chip's height there (#258) */
 /* the top bar (nav.js, #264): brand, the profile menu, the records tabs, then Add and the person's menu; the tabs take
    the room left, those that don't fit going under More (#265). They never shrink, so More is always whole (#395): the
    profile's name is cut short first (nav.js fit()) */

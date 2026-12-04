@@ -52,7 +52,8 @@ function sideNav(o) {
   }
   const search = el("input", {type: "search", id: pre + "Find", placeholder: o.find, "aria-label": o.find, autocomplete: "off"});
   const list = el("ul", {class: "set-nav-list"});
-  const nav = el("nav", {class: "set-nav", id: o.id, "aria-label": page() + " sections"}, search, list);
+  // the search box under a magnifier, a quiet field beside the app's sidebar, whose Search is the one in sight (#1274)
+  const nav = el("nav", {class: "set-nav", id: o.id, "aria-label": page() + " sections"}, el("span", {class: "search-box set-find"}, icon("search"), search), list);
   const none = el("div", {id: pre + "None", hidden: ""});
   const lone = el("button", {class: "btn small", type: "button", id: pre + "Reset", hidden: ""});   // a lone card's Reset, beside the h1
   let current = null, chosen = false, pending = false, drawn = null, shown = [], loneInfo = null, fromTop = false;
