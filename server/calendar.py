@@ -35,7 +35,10 @@ Each event's UID is a keyed hash of the profile and the record (its source key, 
 calendar app replaces an event on the next fetch rather than adding a copy, and the UID tells nothing.
 Times: the records hold local times with no zone. The feed is made with the zone of the browser that set it up
 (calendar_feeds.tz) and sends UTC; if this server doesn't know that zone, local "floating" times (RFC 5545 3.3.5),
-which calendar apps show as written, with X-WR-TIMEZONE naming the zone.
+which calendar apps show as written, with X-WR-TIMEZONE naming the zone. A time an import gave with Z or an offset is
+that instant, written in UTC even when the feed's zone isn't known here. The feed's "today" (from which appointments
+are listed, expected labs kept and medication reminders begun) and the day a time with Z or an offset falls on are the
+person's own time zone setting's, as the pages' Up next has it, else the feed's zone (#1280, day_zone).
 """
 import hashlib, hmac, re
 from datetime import date, datetime, timedelta, timezone
@@ -240,30 +243,65 @@ def add(d, n, unit):
 
 # ---------------------------------------------------------------- what's in a feed
 
-def _day(t):
+def _aware(t):
+    """Whether a record's "t" is a time with Z or a 4-digit offset ("+0000" or "+00:00"), the same test as the pages'
+    zParse (dates.js), so the feed and the pages agree on which times are instants (#1280)."""
+    return len(t) > 10 and t[10] in "T " and re.search(r"(Z|[+-]\d{2}:?\d{2})$", t, re.I) is not None
+
+
+def _day(t, zone=None):
+    """A record's day from its "t". A time with Z or an offset is an instant, so its day is the one it falls on in zone
+    (#1280: it was the date as written, UTC's for a Z, so an evening appointment west of Greenwich was a day late and an
+    early one east of it a day early, and left out as past); a date alone, or a time without an offset (a wall time),
+    is the day it says, as the Overview's Up next takes it (overview.js upDay)."""
+    t = str(t)
     try:
-        return date.fromisoformat(str(t)[:10])
+        d = date.fromisoformat(t[:10])
     except ValueError:
         return None
+    if zone is not None and _aware(t):
+        try:
+            return datetime.fromisoformat(t.replace(" ", "T").replace("z", "Z").replace("Z", "+00:00")).astimezone(zone).date()
+        except ValueError:
+            pass
+    return d
 
 
-def _when(t):
-    """(date, datetime or None) from a record's "t": "2026-12-01" or "2026-12-01T10:30[:00]"."""
-    d = _day(t)
+def _when(t, zone=None):
+    """(date, datetime or None) from a record's "t": "2026-12-01", "2026-12-01T10:30[:00]" or one with Z or an offset,
+    whose day is the one in zone (_day)."""
+    d = _day(t, zone)
     if d is None:
         return None, None
     t = str(t)
     if len(t) > 10 and t[10] in "T ":
         try:
-            dt = datetime.fromisoformat(t[:19].replace(" ", "T"))
-            return d, dt.replace(tzinfo=None) if dt.tzinfo is None else dt
+            dt = datetime.fromisoformat(t.replace(" ", "T").replace("z", "Z").replace("Z", "+00:00"))
+            # an instant only when _day took it as one; else (a 2-digit "+00", say) the wall time it says, on its day
+            return d, dt if _aware(t) else dt.replace(tzinfo=None)
         except ValueError:
-            pass
+            try:
+                return d, datetime.fromisoformat(t[:19].replace(" ", "T"))
+            except ValueError:
+                pass
     return d, None
 
 
-def appointments(db, pid, today):
-    """The profile's upcoming appointments from today on, each with the label of the import it came from."""
+def day_zone(db, feed, zone=None):
+    """The zone a feed's days are taken in (#1280): its person's own time zone setting ("dates.timeZone"), the one the
+    pages use (dates.js), so the feed and the Overview's Up next give an appointment the same day; else the feed's own
+    zone (zone, from the browser that set it up); None (each time's date as written) when neither is known here."""
+    if "user_id" in feed.keys() and feed["user_id"] is not None:
+        from . import settings
+        mine = _zone(settings.effective(db, None, feed["user_id"])["dates.timeZone"][0])
+        if mine is not None:
+            return mine
+    return zone
+
+
+def appointments(db, pid, today, zone=None):
+    """The profile's upcoming appointments from today on, each with the label of the import it came from. zone: the
+    one an appointment's day is taken in, for a time with Z or an offset (_day, #1280)."""
     from . import records
     out, seen = [], set()
     for r in db.execute("SELECT id, origin, format, meta FROM imports WHERE profile_id=? ORDER BY id", (pid,)):
@@ -272,7 +310,7 @@ def appointments(db, pid, today):
         for u in meta.get("upcoming") or []:
             if not isinstance(u, dict):
                 continue
-            d, dt = _when(u.get("t"))
+            d, dt = _when(u.get("t"), zone)
             if d is None or d < today or d > today + timedelta(days=AHEAD_DAYS):
                 continue
             ident = u.get("key") or f"{u.get('t')}|{u.get('title')}|{u.get('where')}"
@@ -281,7 +319,8 @@ def appointments(db, pid, today):
             seen.add(ident)
             out.append({"day": d, "at": dt, "title": str(u.get("title") or "").strip(), "where": str(u.get("where") or "").strip(),
                         "who": str(u.get("who") or "").strip(), "source": label, "ident": "upcoming|" + ident})
-    out.sort(key=lambda a: (a["day"], a["at"] or datetime.min))
+    wall = lambda dt: dt.astimezone(zone or timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt   # (aware and naive don't compare)
+    out.sort(key=lambda a: (a["day"], wall(a["at"]) if a["at"] else datetime.min))
     return out
 
 
@@ -387,7 +426,8 @@ def build(db, feed, base_url, now=None):
     """The feed as iCalendar text (str, CRLF line ends)."""
     now = now or datetime.now(timezone.utc)
     zone = _zone(feed["tz"])
-    today = (now.astimezone(zone) if zone else now).date()
+    days_in = day_zone(db, feed, zone)   # the person's own zone, as the pages (#1280)
+    today = (now.astimezone(days_in) if days_in else now).date()
     full = feed["details"] == "full"
     pid, secret = feed["profile_id"], _uid_secret(db)
     link = base_url.rstrip("/") + f"/?profile={pid}"
@@ -405,6 +445,8 @@ def build(db, feed, base_url, now=None):
             ev += when
         elif all_day:
             ev += ["DTSTART;VALUE=DATE:" + start.strftime("%Y%m%d"), "DTEND;VALUE=DATE:" + end.strftime("%Y%m%d")]
+        elif start.tzinfo is not None:   # an import that gave a zone: that instant, in UTC whatever the feed's zone (#1280)
+            ev += ["DTSTART:" + _stamp(start.astimezone(timezone.utc)), "DTEND:" + _stamp(end.astimezone(timezone.utc))]
         elif zone is not None:
             ev += ["DTSTART:" + _stamp(start.replace(tzinfo=zone).astimezone(timezone.utc)),
                    "DTEND:" + _stamp(end.replace(tzinfo=zone).astimezone(timezone.utc))]
@@ -419,7 +461,7 @@ def build(db, feed, base_url, now=None):
             ev += ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + escape(summary), "TRIGGER:PT0M", "END:VALARM"]
         lines.extend(ev + ["END:VEVENT"])
 
-    for a in appointments(db, pid, today):
+    for a in appointments(db, pid, today, days_in):
         if full:
             summary = a["title"] or "Appointment"
             bits = [f"With {a['who']}" if a["who"] else None, f"From {a['source']}" if a["source"] else None]
@@ -429,9 +471,7 @@ def build(db, feed, base_url, now=None):
         if a["at"] is None:   # a day with no time: all day
             event(a["ident"], summary, desc, a["day"], a["day"] + timedelta(days=1), True, a["where"] if full else None)
         else:
-            start = a["at"]
-            if start.tzinfo is not None:   # an import that gave a zone: that instant
-                start = start.astimezone(zone or timezone.utc).replace(tzinfo=None)
+            start = a["at"]   # aware when the import gave a zone: that instant (event)
             event(a["ident"], summary, desc, start, start + timedelta(minutes=APPOINTMENT_MINUTES), False,
                   a["where"] if full else None)
 
