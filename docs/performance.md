@@ -155,8 +155,8 @@ so it isn't preloaded; it arrives about 0.4 s after the page is ready, and the h
   turned each sleep-stage list into a lookup once per night instead of once (`hData` in `www/js/health.js`). Both
   grew with the square of the days: about 3,650 nights made it seconds. The readings are now put in time order and
   the nearby ones found from there, and each lookup is made once.
-- **Costs** lists 200 amounts at a time under its out-of-pocket card, with **Show 200 more**, as its claims table
-  already did; a payment that is open stays listed. Ten years of claims and payments were 1,724 rows drawn on every
+- **Costs** lists the first 25 amounts under its out-of-pocket card, with **Show all N** for the rest, as its claims
+  table does (#1304; 200 at a time before); a payment that is open stays listed. Ten years of claims and payments were 1,724 rows drawn on every
   change.
 - **Dates** are formatted with one formatter per format, kept (`_fmt` in `www/js/dates.js`), instead of a new one
   for every date shown; the timeline and Costs show thousands.

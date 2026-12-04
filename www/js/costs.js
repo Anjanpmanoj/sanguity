@@ -6,7 +6,9 @@
    and the table; "paid", payments and bills (#278). Claims and Payments and bills follow the records bar's period
    (#171, core.js; "All" is every claim on file). by: the chart's bars, "month" or "year" ("": by year once the claims
    shown span more than four years); more: a view's More figures open */
-const costState = {q: "", cat: "", deniedOnly: false, sort: "d", dir: -1, limit: 200, by: "", seen: null, view: "summary", more: false};
+const costState = {q: "", cat: "", deniedOnly: false, sort: "d", dir: -1, limit: 25, by: "", seen: null, view: "summary", more: false};
+/* a list's first rows (#1304): the claims and every amount paid or owed start at 25, Show all N raising the limit */
+const COST_FIRST = 25;
 const COST_VIEWS = [["summary", "Summary"], ["claims", "Claims"], ["paid", "Payments and bills"]];
 
 /* a summary tile (#260): the one tile component (app.css), its label, its figure and a line under it, a date in it
@@ -111,6 +113,19 @@ function claimFigures(rows) {
     statTile("Billed by providers", usd(billed), chg("billed", billed) || "list prices, before insurance", null, spark("billed"))];
 }
 function costRows() { return inPeriod(DATA.costs || []); }
+/* a view's two columns where there's room (#1304, .cost-grid, app.css), as the Overview's (.ov-grid): main, what the
+   view is about (its figures, its chart, its list); side, the cards beside it (on Claims the breakdowns, on Payments
+   the bills and the tax-year report). foot: what goes under main, after side in the page's order, so one column (under
+   1100 px, docked, a phone) keeps the order the view had: on Claims and Payments the long list last. With nothing
+   beside, no grid: main the page's width */
+function costGrid(box, main, side, foot = []) {
+  main = present(main); side = present(side); foot = present(foot);
+  if (!side.length) { box.append(...main, ...foot); return; }
+  box.append(el("div", {class: "cost-grid"}, el("div", {class: "cost-main"}, ...main), el("div", {class: "cost-side"}, ...side),
+    foot.length ? el("div", {class: "cost-main cost-foot"}, ...foot) : null));
+}
+/* Show all N under a list started short (#1304): the rest drawn, focus on the first row added (#443) */
+const showAll = (n, onclick) => el("button", {class: "btn mt-2 cost-all", type: "button", text: `Show all ${n.toLocaleString("en-US")}`, onclick});
 /* a card's head in the Overview's style (#1301, overview.js .ov-card-h): its h3, and its controls at the row's end
    (wrapped under it where there's no room). attrs the h3's own: tabindex -1 where focus is put on it (the command
    palette's costJump, a picked type of care). Under it one line of hint at most, the rest behind its ⓘ */
@@ -194,7 +209,7 @@ function drawCosts() {
   }
   // a new period starts at the top of the lists, with no payment open
   const seen = [state.preset, state.from, state.to].join();
-  if (costState.seen !== seen) { costState.seen = seen; costState.limit = 200; paidState.q = ""; paidState.open = null; paidState.limit = 200; }
+  if (costState.seen !== seen) { costState.seen = seen; costState.limit = COST_FIRST; paidState.q = ""; paidState.open = null; paidState.limit = COST_FIRST; }
   const rows = costRows();
   // Summary | Claims | Payments and bills (#278, #1163): one year's answers, the insurance story, the money paid; with
   // no claims, no Claims
@@ -218,7 +233,9 @@ function drawCosts() {
   const billed = sumOf(rows, "billed"), paid = sumOf(rows, "paid"), owe = sumOf(rows, "owe");
   const denied = rows.filter(isDenied).length;
   const tile = statTile;
-  costFigures(box, claimFigures(rows),
+  // (#1304) the figures, the chart and the claims in the main column, the breakdowns beside them
+  const main = el("div"), side = [];
+  costFigures(main, claimFigures(rows),
   [tile("Discounts & not covered", usd(Math.max(0, billed - paid - owe)), "network discounts, write-offs, denials"),
     tile("Claims", rows.length.toLocaleString("en-US"), `${rows.filter(r => r.kind === "pharmacy").length} pharmacy fills`),
     tile("Denied", denied.toLocaleString("en-US"), denied ? `${rows.filter(r => /PROVIDER_DENIED/i.test(r.status)).length} provider-denied` : "")],
@@ -240,7 +257,7 @@ function drawCosts() {
   const owed = v => v >= 0.005, cash = v => (v < 1 ? usd2 : usd)(v);
   if (rows.length) mc.append(el("p", {class: "ov-feat-find", text: owed(peak[1].owe) ? (buckets.filter(b => owed(b[1].owe)).length > 1 ? `Your share peaked at ${cash(peak[1].owe)} in ${when(peak[0])}.`
     : `Your share was ${cash(peak[1].owe)}, all in ${when(peak[0])}.`) : "No share for you is listed on these claims."}));
-  box.append(mc);
+  main.append(mc);
   if (state.tables.has("#costBars")) mc.append(stacked(chartTable([by === "year" ? "Year" : "Month", "Insurance paid", "Your share", "Billed", "Claims"],
     [...buckets].reverse().map(([k, m]) => [when(k),
       usd(m.paid), usd(m.owe), usd(m.billed), m.n.toLocaleString("en-US")]))));
@@ -253,9 +270,9 @@ function drawCosts() {
   // category + provider breakdowns
   const two = el("div", {class: "ov-cols"});
   const catCard = el("div", {class: "card ov-card"}, costHead("By type of care"), el("p", {class: "hint", text: "Grouped from billing codes on each claim."}),
-    aboutWords("Click a row to list those claims below."));   // the hint one line, the rest behind its ⓘ (#1301)
+    aboutWords("Click a row to list those claims."));   // the hint one line, the rest behind its ⓘ (#1301)
   const provCard = el("div", {class: "card ov-card"}, costHead("Top providers"), el("p", {class: "hint", text: "Ranked by total cost (insurance paid + your share)."}));
-  two.append(catCard, provCard); box.append(two);
+  two.append(catCard, provCard); side.push(two);
   barList(catCard, groupCosts(rows, r => r.cat), k => { costState.cat = costState.cat === k ? "" : k; toClaims(); }, costState.cat);
   barList(provCard, groupCosts(rows, r => r.prov || "(unknown)").slice(0, 10), k => { costState.q = k; toClaims(); });
   // pharmacy
@@ -268,7 +285,7 @@ function drawCosts() {
       el("tbody", {}, g.map(x => el("tr", {class: "link", onclick: () => { costState.q = x.key; costState.cat = "Pharmacy"; toClaims(); }},
         el("td", {}, el("button", {class: "cell-btn", type: "button", text: x.key})), el("td", {class: "num", text: x.n}), el("td", {text: fmtD(dayTs(x.first))}), el("td", {text: fmtD(dayTs(x.last))}),
         el("td", {class: "num", text: usd(x.paid)}), el("td", {class: "num", text: usd(x.owe)}))))))));
-    box.append(pc);
+    side.push(pc);
   }
   // claims table
   const tc = el("div", {class: "card ov-card", id: "costTable"});
@@ -308,9 +325,9 @@ function drawCosts() {
       ...money.map(k => el("td", {class: "num", text: usd(r[k])})),
       // its status only when it isn't the usual one (#278): "processed", or "paid" from a FHIR plan
       el("td", {class: isDenied(r) ? "abn" : null, text: (s => /^(processed|paid)?$/.test(s) ? "" : s)((r.status || "").replace(/_/g, " ").toLowerCase())}))))))));
-  if (list.length > costState.limit) tc.append(el("button", {class: "btn mt-2", type: "button", text: `Show ${Math.min(200, list.length - costState.limit)} more`,
-    onclick: () => { const n = costState.limit; costState.limit += 200; renderCosts(); $(`#costTable tbody tr:nth-child(${n + 1}) .cell-btn`)?.focus(); }}));   // the first one added (#443)
-  box.append(tc);
+  if (list.length > costState.limit) tc.append(showAll(list.length,
+    () => { const n = costState.limit; costState.limit = list.length; renderCosts(); $(`#costTable tbody tr:nth-child(${n + 1}) .cell-btn`)?.focus(); }));   // the first one added (#443)
+  costGrid(box, [...main.children], side, [tc]);
   claimsFit(tc.querySelector(".tablewrap"));   // stacked now, not a frame late (#467)
 }
 /* ---- out of pocket (#55): payments typed in or from a payments file uploaded, and claims' shares with no payment.
@@ -318,7 +335,7 @@ function drawCosts() {
    (server/oop.py, DATA.oop); this counts each once: a payment that arrived twice once, a claim's share only until a
    payment is matched to it. Out of pocket is oop.py's one definition (#1163): the claims' shares counted and the
    payments for care, never premiums (a row's "premium", the server's; oopOf adds them up for a period) */
-const paidState = {q: "", open: null, limit: 200};   // limit: the amounts listed, 200 more at a time like the claims (#201)
+const paidState = {q: "", open: null, limit: COST_FIRST};   // limit: the amounts listed, the first 25, then all, like the claims (#201, #1304)
 /* where a payment came from, one label each wherever it's said (#1163): its row, its editor, the hint (taxreport.py
    says the same in its CSV) */
 const OOP_SRC = {typed: "Typed in by you", file: "From a payments file you uploaded", records: "Imported with your records"};
@@ -439,7 +456,7 @@ function renderPaid(box, claimRows) {
   if (!all.length) {
     card.append(head1, el("p", {class: "hint"}, "No out-of-pocket payments yet, and no claim lists a share for you to pay. ",
       canEdit() ? el("a", {href: `sources.html?profile=${PROFILE.id}#payment`, text: "Type in a payment"}) : null));
-    box.append(...present(card, billCard())); return;
+    costGrid(box, card, billCard()); return;
   }
   const rows = paidRows(), counted = rows.filter(r => r.counted);
   const sum = xs => xs.reduce((a, r) => a + r.counted, 0);
@@ -477,7 +494,8 @@ function renderPaid(box, claimRows) {
     y[r.hsa] += r.counted; y.n++; if (r.receipt != null) y.rc++;
     years.set(r.d.slice(0, 4), y);
   }
-  costFigures(box, head, tiles, years.size ? el("div", {id: "oopTax", class: "mt-3"}, el("h4", {class: "sub", text: "HSA and FSA, by year"}),   // in the figures' card (#442), under its h3 (#448, #1301)
+  const main = el("div");   // (#1304) the figures and the running totals in the main column, the list under them
+  costFigures(main, head, tiles, years.size ? el("div", {id: "oopTax", class: "mt-3"}, el("h4", {class: "sub", text: "HSA and FSA, by year"}),   // in the figures' card (#442), under its h3 (#448, #1301)
     scrollBox({class: "tablewrap", "aria-label": "HSA and FSA, by year"}, stacked(el("table", {class: "data"},   // stacked where narrow (#443)
       el("thead", {}, el("tr", {}, ["Year", "HSA", "FSA", "Amounts", "With a receipt"].map((h, i) => el("th", {class: i ? "num" : null, text: h})))),
       el("tbody", {}, [...years.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([y, v]) => el("tr", {},
@@ -548,7 +566,7 @@ function renderPaid(box, claimRows) {
     if (b) { b.scrollIntoView({block: "nearest"}); const over = (th.checkVisibility() ? th.getBoundingClientRect().bottom : 0) - b.getBoundingClientRect().top; if (over > -8) scrollBy(0, -over - 8); } };
   const shown = Math.max(paidState.limit, list.findIndex(r => oopKey(r) === paidState.open) + 1);   // the open one too
   const open = paidState.open && rows.find(r => oopKey(r) === paidState.open), edit = open && oopEditor(open);
-  // the amounts in the page's own scroll, 200 at a time (Show more), as the claims are: no box that scrolls inside it
+  // the amounts in the page's own scroll, the first 25, then Show all (#1304), as the claims are: no box that scrolls inside it
   // (#448; none on Costs, app.css, #456)
   tw.append(scrollBox({class: "tablewrap", "aria-label": "Every amount paid or owed"}, stacked(el("table", {class: "data oop"},
     el("thead", {}, el("tr", {}, ["Date", "Paid to", "For", "Where the number came from", "HSA/FSA", "Amount"].map((h, i) => el("th", {class: i === 5 ? "num" : null, text: h})))),
@@ -564,13 +582,14 @@ function renderPaid(box, claimRows) {
       el("td", {class: "num", style: {whiteSpace: "nowrap", color: r.amount < 0 ? "var(--good-text)" : null},
         text: (r.amount < 0 ? `${usd2(-r.amount)} refund` : usd2(r.amount)) + (r.dup != null ? " · counted once" : "")})),
       r === open ? el("tr", {class: "oop-open"}, el("td", {colspan: 6}, edit)) : null].filter(Boolean)))))));
-  if (list.length > shown) tw.append(el("button", {class: "btn mt-2", type: "button", text: `Show ${Math.min(200, list.length - shown)} more`,
-    onclick: () => { paidState.limit = shown + 200; renderCosts(); document.querySelectorAll("#paidTable tbody tr[data-oop] .cell-btn")[shown]?.focus(); }}));   // the first one added
+  if (list.length > shown) tw.append(showAll(list.length,
+    () => { paidState.limit = list.length; renderCosts(); document.querySelectorAll("#paidTable tbody tr[data-oop] .cell-btn")[shown]?.focus(); }));   // the first one added
   if (edit && !edit.parentElement) tw.append(edit);   // its row not listed (a row above picked since): under the list
   card.append(tw);
   // (#1163) the running totals second, under the figures they add up (#1303: at the foot they were under 100 and more
-  // payments), then the bills, short and to act on (#1128), the tax-year report (#1136), and the list of every amount last
-  box.append(...present(cum, billCard(), taxCard(), card));
+  // payments), then the bills, short and to act on (#1128), the tax-year report (#1136), and the list of every amount
+  // last; in two columns (#1304) the bills and the report beside the figures, the list under them
+  costGrid(box, [...main.children, cum], [billCard(), taxCard()], [card]);
 }
 /* ---- plan years (#1127): how much of the deductible and the out-of-pocket max the claims' shares have met, per plan
    year typed in here (owners and editors), else per calendar year with no limits. The sums are the server's
@@ -692,8 +711,7 @@ function renderSummary(box) {
     aboutWords({name: "the summary"}, "Your insurer's claims and the payments recorded, for one plan or calendar year, picked beside the views.",
       "Out of pocket is what care cost you: your share of the claims with no payment recorded, and the payments for care, each counted once. Premiums are never in it.",
       "What went to the deductible is only known where your claims say it."));
-  box.append(card);
-  if (!y) { card.append(el("p", {class: "hint", text: "No claims or payments yet: they're summed here by plan or calendar year."})); box.append(planCard(null)); return; }
+  if (!y) { card.append(el("p", {class: "hint", text: "No claims or payments yet: they're summed here by plan or calendar year."})); box.append(card, planCard(null)); return; }
   // each figure's months as a sparkline (#1302), the year's to today; and in the line under it the change from the
   // year before it on file, to the same point in it where this year is still going, where that kind of row on file
   // reaches back to its start. Worked out from the rows as the server sums them (costplan.years): the claims' share
@@ -713,7 +731,8 @@ function renderSummary(box) {
       statTile("Not yet paid", usd(y.notPaid), "claim shares and bills with no payment recorded", "sumOwed"),   // no months of its own (#1302)
       statTile("Insurance paid", usd(y.insurancePaid), chg.paid || "per the claims", "sumIns", spark(claims, r => r.paid))]));
   // the plan meters next, on a phone's first screen; then premiums, the HSA and the FSA, each a line of its own
-  box.append(planCard(y), el("div", {class: "card ov-card", id: "sumMore"}, costHead("Premiums, HSA and FSA"),
+  // (#1304) in two columns the year's figures and the plan meters in the main one, premiums, HSA and FSA beside them
+  costGrid(box, [card, planCard(y)], el("div", {class: "card ov-card", id: "sumMore"}, costHead("Premiums, HSA and FSA"),
     el("div", {class: "sum-lines", id: "sumLines"}, ...[["Premiums paid", y.premiums, "insurance premiums, apart from out of pocket"],
       ["Paid with an HSA", y.hsa, "tagged HSA"], ["Paid with an FSA", y.fsa, "tagged FSA"]].map(([l, v, s]) =>
       el("div", {class: "ov-row still"}, el("span", {class: "n", text: l}), el("span", {class: "v", text: usd(v)}), el("span", {class: "s", text: s}))))));

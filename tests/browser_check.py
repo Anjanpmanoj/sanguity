@@ -9292,20 +9292,24 @@ def main():
             js("state.tables.clear(); costState.more = false; renderCosts()")
             page.click("#costView button:text-is('Claims')")
             settle(300)
-            figs = "[...document.querySelectorAll('#view-costs > .cost-figs > .stats .tile .lbl')].map(l => l.textContent)"
-            more = "(d => d && [d.open, d.querySelectorAll('.tile').length, d.querySelector('summary').textContent])(document.querySelector('#view-costs > .cost-figs > details.cost-more'))"
+            figs = "[...document.querySelectorAll('#view-costs .cost-figs > .stats .tile .lbl')].map(l => l.textContent)"
+            more = "(d => d && [d.open, d.querySelectorAll('.tile').length, d.querySelector('summary').textContent])(document.querySelector('#view-costs .cost-figs > details.cost-more'))"
             seg278 = js("(s => s && [s.getAttribute('role'), [...s.children].map(b => [b.textContent, b.getAttribute('aria-pressed')])])(document.getElementById('costView'))")
             claims278 = [seg278, js(figs), js(more), js("document.activeElement.textContent")]
             js("window.scrollTo(0, 0)")
             # (#1303) with the finding over it and the milestones named, the share plot is what's on the first screen
             chart278 = js("""(() => { const s = document.getElementById('costChart'), r = s && s.getBoundingClientRect();
                 return r && [Math.round(r.top), Math.round(r.top + s._geom.B1 * r.height / s.viewBox.baseVal.height), innerHeight]; })()""")
+            js("costState.limit = 1e9; renderCosts()")   # every claim listed, not the first 25 (#1304): the denied ones may be further down
+            settle(200)
             money278 = js("""(() => { const t = document.querySelector('#costTable table'), money = [...t.querySelectorAll('th.num, td.num')];
                 return [[...t.tHead.rows[0].cells].filter(c => c.classList.contains('num')).map(c => c.textContent.trim()), money.length,
                   money.every(c => getComputedStyle(c).textAlign === 'right' && getComputedStyle(c).fontVariantNumeric.includes('tabular-nums'))]; })()""")
             status278 = js("""(() => { const rows = [...document.querySelectorAll('#costTable tbody tr')], shown = rows.map(r => r.cells[7].textContent);
                 return [rows.length, shown.filter(s => /^(processed|paid)$/i.test(s)).length, shown.filter(Boolean)]; })()""")
             want_denied = js("costRows().filter(r => !/^(processed|paid)?$/i.test(r.status || '')).length")
+            js("costState.limit = COST_FIRST; renderCosts()")
+            settle(200)
             check("Costs (#278, #1163): Summary | Claims | Payments and bills, pick one, on Claims, focus on it; three figures, your share, paid by insurance and billed, the rest under More figures, shut",
                   claims278 == [["group", [["Summary", "false"], ["Claims", "true"], ["Payments and bills", "false"]]], ["Your share", "Paid by insurance", "Billed by providers"], [False, 3, "More figures"], "Claims"],
                   claims278)
@@ -9317,7 +9321,7 @@ def main():
             page.click("#costView button:text-is('Payments and bills')")
             settle(300)
             paid278 = [js(figs), js(more), js("document.activeElement.textContent"), js("[!!document.getElementById('paidCard'), !!document.getElementById('costTable')]")]
-            page.click("#view-costs > .cost-figs > details.cost-more summary")
+            page.click("#view-costs .cost-figs > details.cost-more summary")
             page.click("#costView button:text-is('Claims')")
             settle(200)
             page.click("#costView button:text-is('Payments and bills')")
@@ -9396,7 +9400,7 @@ def main():
             # bordered; the Overview's insurance card (#1279: a figure and two ledger rows) in the same order
             fig_look = """sel => [...document.querySelectorAll(sel)].map(t => { const c = getComputedStyle(t);
                 return [t.querySelector('.lbl').textContent, t.tagName, !!t.closest('.card'), c.backgroundColor, c.borderTopColor]; })"""
-            costs442 = js(fig_look, "#view-costs > .cost-figs > .stats .tile")
+            costs442 = js(fig_look, "#view-costs .cost-figs > .stats .tile")
             js("switchTab('overview')")
             settle(300)
             ov442 = js("[...document.querySelectorAll('#ovCosts :is(.ov-cost-fig .lbl, .ov-row .n)')].map(x => x.textContent)")
@@ -9451,16 +9455,16 @@ def main():
                   "the claims stacked where they don't fit their box (#465), the others under 560, each cell named by its column; the page fits, axe finds nothing (#443)",
                   not sides443 and not axe443 and n443 == {"costTable:Date", "view-costs:Drug", "view-costs:Month", "paidTable:Date", "oopTax:Year", "paidRun:Month", "planCard:Date"} and stacked443 == 3,   # (the plan years' calendar, #1127)
                   [sides443[:6], axe443[:4], sorted(n443), stacked443])
-            # #443: Show 200 more (here, with the claims shown 20 at a time) leaves focus on the first claim it adds, not <body>
+            # #443: Show all (#1304; here, with the claims shown 20 at a time) leaves focus on the first claim it adds, not <body>
             js("costState.limit = 20; renderCosts()")
             settle(200)
-            more443 = js("(b => b && [b.textContent, b.type])([...document.querySelectorAll('#costTable > button')].find(b => /^Show \\d+ more$/.test(b.textContent)))")
-            page.locator("#costTable > button", has_text=re.compile(r"^Show \d+ more$")).click()
+            more443 = js("(b => b && [b.textContent, b.type])([...document.querySelectorAll('#costTable > button')].find(b => /^Show all \\d+$/.test(b.textContent)))")
+            page.locator("#costTable > button", has_text=re.compile(r"^Show all \d+$")).click()
             settle(300)
             after443 = js("""(f => [f.tagName, !!f.closest('#costTable tbody'), f.closest('tr') ? [...f.closest('tbody').rows].indexOf(f.closest('tr')) : null,
                 document.querySelectorAll('#costTable tbody tr').length])(document.activeElement)""")
-            js("costState.limit = 200; renderCosts()")
-            check("…Show more on the claims, a button of type button, leaves focus on the first claim added (#443)",
+            js("costState.limit = 25; renderCosts()")
+            check("…Show all on the claims, a button of type button, leaves focus on the first claim added (#443)",
                   more443 and more443[1] == "button" and after443[:3] == ["BUTTON", True, 20] and after443[3] > 20, [more443, after443])
             # #467: …and where the claims are stacked (measured as they're drawn, not a frame late), that claim is in sight:
             # at 390×844, 568×320 and 320×640, Show more by Enter from 50 claims shown
@@ -9472,11 +9476,11 @@ def main():
                 page.set_viewport_size({"width": w467, "height": h467})
                 js("costState.limit = 50; renderCosts()")
                 settle(250)
-                js("(b => { b.scrollIntoView({block: 'center'}); b.focus(); })([...document.querySelectorAll('#costTable > button')].find(b => /^Show \\d+ more$/.test(b.textContent)))")
+                js("(b => { b.scrollIntoView({block: 'center'}); b.focus(); })([...document.querySelectorAll('#costTable > button')].find(b => /^Show all \\d+$/.test(b.textContent)))")
                 page.keyboard.press("Enter")
                 settle(400)
                 more467[f"{w467}×{h467}"] = js(SIGHT467)
-            js("costState.limit = 200; renderCosts()")
+            js("costState.limit = 25; renderCosts()")
             page.set_viewport_size({"width": 1400, "height": 900})
             check("…and with the claims stacked, at 390×844, 568×320 and 320×640, that claim is in sight, not pushed off by the rows stacking a frame late (#467)",
                   all(v[:3] == ["BUTTON", 50, True] and v[3] >= 0 and v[4] <= v[5] and v[6] for v in more467.values()), more467)
@@ -9661,7 +9665,7 @@ def main():
             for w448 in (320, 375, 390, 1400):
                 page.set_viewport_size({"width": w448, "height": 900})
                 settle(250)
-                figs448[w448] = [js(LAYOUT448, "#view-costs > .cost-figs > .stats .tile")]
+                figs448[w448] = [js(LAYOUT448, "#view-costs .cost-figs > .stats .tile")]
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(250)
             check("…Costs' three claims figures at 320, 375, 390 and 1400 px: in one row, or one under another, each as wide",
@@ -21356,7 +21360,7 @@ def main():
             js("paidState.q = ''; applyPreset('all')")
             settle(300)
             page.click("#costView button:text-is('Payments and bills')")   # payments are under What you paid, the HSA's and FSA's
-            page.click("#view-costs > .cost-figs > details.cost-more summary")      # totals under its More figures (#278)
+            page.click("#view-costs .cost-figs > details.cost-more summary")      # totals under its More figures (#278)
             settle(300)
             pay = js("oopRows().filter(r => r.type === 'pay' && r.who === 'Lakeside Clinic (fictional)' && r.amount === 50)"
                      ".map(r => [r.src, r.hsa, r.claim && r.claim.title, r.receipt != null, r.match])")
@@ -21576,7 +21580,7 @@ def main():
             settle(300)
             cards1146 = {}
             for v in ("summary", "claims", "paid"):
-                cards1146[v] = js("v => { costState.view = v; renderCosts(); return [...document.querySelectorAll('#view-costs > .card[id]')].map(c => c.id); }", v)
+                cards1146[v] = js("v => { costState.view = v; renderCosts(); return [...document.querySelectorAll('#view-costs .card[id]:not(.card .card)')].map(c => c.id); }", v)
             check("Costs' cards are each in their view, nothing saying what's further down (#1163): the plan years in the Summary, "
                   "Payments and bills the running totals (#1303), its bills, the tax-year report, then every amount",
                   cards1146["summary"] == ["sumCard", "planCard", "sumMore"] and "planCard" not in cards1146["claims"] and "billCard" not in cards1146["claims"]
@@ -31938,6 +31942,7 @@ def main():
             page.wait_for_function("!document.getElementById('view-costs').hidden", timeout=5000)
             js("applyPreset('all')")
             settle(200)
+            js("costState.limit = 1e9; renderCosts()")   # every claim listed, not the first 25 (#1304)
             rows = js("[...document.querySelectorAll('#costTable tbody tr')].map(tr => [...tr.cells].map(td => td.textContent))")
             ins = set(js("DATA.costs.map(c => c.ins)"))
             check("the Costs tab shows the claims from the Blue Button export and from the health plan's API",
@@ -32721,7 +32726,7 @@ def main():
             dock467, fold467 = {}, set()
             for w in (1300, 1400):
                 frp.set_viewport_size({"width": w, "height": 900})
-                frp.evaluate("switchTab('costs', 'claims')")
+                frp.evaluate("switchTab('costs', 'claims'); costState.limit = 1e9; renderCosts()")   # claim 60 listed, past the first 25 (#1304)
                 frp.wait_for_timeout(250)
                 for i in (20, 60):
                     for how in ("Escape", "✕"):

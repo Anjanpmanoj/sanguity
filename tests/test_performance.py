@@ -485,7 +485,7 @@ FRAMES_JS = "() => new Promise(r => requestAnimationFrame(() => requestAnimation
 def page_times(viewport, throttle=1):
     """{tab: median ms to the page ready, loaded on that tab}, {tab: median ms of its first draw with the period
     "All"}, {tab: its elements}, {tab: the median frame of a drag across its charts (PAN_JS, #292)}, any script or console errors, what Costs' out-of-pocket list shows before and
-    after Show 200 more, Body and activity's sections with their cards (#276), the Timeline's list shown whole
+    after Show all N (#1304), Body and activity's sections with their cards (#276), the Timeline's list shown whole
     (TL_ALL_JS, #277), and Body and activity with every card on Table (H_TABLES_JS, #460: its draw and elements are
     the tab's "health, every table"). throttle: Chromium's CPU slowdown (4: a phone)."""
     from playwright.sync_api import sync_playwright
@@ -530,14 +530,15 @@ def page_times(viewport, throttle=1):
             if tab == "health":
                 sections = page.evaluate("() => [...document.querySelectorAll('#view-health .h-sec')].map(s => [s.id, [...s.querySelectorAll('.card')].map(c => c.id)])")
             draw_ms[tab] = round(statistics.median(runs))
-        # Costs lists the out-of-pocket amounts 200 at a time (the page is still on it): Show 200 more adds the next
-        # 200, the first of them focused. They're in its What you paid view (#278)
+        # Costs lists the first 25 out-of-pocket amounts (the page is still on it): Show all N adds the rest, the first
+        # of them focused (#1304). They're in its Payments and bills view (#278)
         page.evaluate("() => { costState.view = 'paid'; renderCosts(); }")
         rows = "() => document.querySelectorAll('#paidTable tbody tr').length"
         more = page.locator("#paidTable > button.btn")
         paged = [page.evaluate(rows), more.inner_text()]
+        want = page.evaluate("() => paidRows().length")
         more.click()
-        paged += [page.evaluate(rows), page.evaluate("() => document.querySelector('#paidTable tbody tr:nth-child(201)').contains(document.activeElement)")]   # its button (#202)
+        paged += [page.evaluate(rows) == want, page.evaluate("() => document.querySelector('#paidTable tbody tr:nth-child(26)').contains(document.activeElement)")]   # its button (#202)
         tl_all = page.evaluate(TL_ALL_JS)
         runs = []
         for n in range(RUNS):   # Body and activity again, every card on Table (#460)
@@ -579,7 +580,7 @@ class PageBudgets(unittest.TestCase):
     def test_desktop(self):
         ready_ms, draw_ms, elements, errors, paged, sections, tl_all, tables, pan_ms = page_times({"width": 1400, "height": 900})
         self.assertEqual(errors, [])
-        self.assertEqual(paged, [200, "Show 200 more", 400, True])
+        self.assertEqual([paged[0], paged[1].startswith("Show all "), *paged[2:]], [25, True, True, True], paged)
         self.assertEqual(sections, SECTIONS, "Body and activity's sections (#276)")
         self.assertTrue(tables["all"] and tables["more"] > 0, f"Body and activity, every card on Table, paged (#460): {tables}")
         self.check_timeline(tl_all, "")

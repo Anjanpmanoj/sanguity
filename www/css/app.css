@@ -2375,6 +2375,22 @@ table.fold td:nth-child(7){order:-2;color:var(--ink);font-weight:var(--fw-semibo
 .fold td:nth-child(5)::before{content:"Billed "}
 .fold td:nth-child(6)::before{content:"· Insurance paid "}
 .fold tbody tr::after{content:"";flex-basis:100%}
+/* (#1304) a Costs view in two columns where there's room, as the Overview's (.ov-grid): its figures, chart and list on
+   the left (.cost-main), the cards beside them on the right (.cost-side), the list under the left's top (.cost-foot) so
+   one column keeps the view's order. Two from 1100 px (the sidebar's), one under it and docked until the drawer leaves
+   the room 1100 px has (1700 px, the drawer 600). Beside, the breakdowns one under another */
+.cost-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0 var(--sp-5);align-items:start}
+@media (min-width:1100px){
+  .cost-grid{grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);grid-template-rows:auto 1fr}
+  .cost-main{grid-column:1;grid-row:1}
+  .cost-side{grid-column:2;grid-row:1 / span 2}
+  .cost-foot{grid-row:2}
+  .cost-side .ov-cols{grid-template-columns:minmax(0,1fr)}
+}
+@media (min-width:1100px) and (max-width:1699px){
+  html.sg-docked .cost-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  html.sg-docked :is(.cost-main,.cost-side,.cost-foot){grid-column:1;grid-row:auto}
+}
 /* the records bar's one period (#171, its controls #191 below) */
 /* opaque: an open select's list can't show a see-through background, and drew white under light text in dark mode */
 select option,select optgroup{background:var(--raised);color:var(--ink)}
