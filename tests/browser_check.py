@@ -20224,6 +20224,8 @@ def main():
             # records' page (its lab names to match): tabbed through, nothing focused is under its bar, which sits at the
             # dialog's foot (no phone tabs under a dialog), and the dialog's own scroll padding keeps focus clear of it;
             # Cancel each time, focus then on the card's result
+            # (#1316: measured as the bar at its card's foot, nothing under it but the card's padding, and the card at the
+            # dialog's, under it only the sheet's padding: the redesign's card padding, 24 px, put a fixed 40 px past it)
             page.goto(base + "/?profile=1")
             page.wait_for_function("typeof booted !== 'undefined' && booted && PROFILE && PROFILE.id === 1", timeout=20000)
             drop489 = """([name, text]) => { const dt = new DataTransfer(); dt.items.add(new File([text], name, {type: 'text/xml'}));
@@ -20239,7 +20241,9 @@ def main():
                                        "(document.querySelectorAll('dialog.up-dlg[open] .import-job'))", timeout=30000)
                 settle(600)
                 n489, under489 = under_bar(page, "dialog.up-dlg .job:last-child")
-                foot489 = js("Math.round(document.querySelector('dialog.up-dlg').getBoundingClientRect().bottom - document.querySelector('dialog.up-dlg .job:last-child .imp-actions').getBoundingClientRect().bottom)")
+                foot489 = js("""(c => { const s = getComputedStyle(c), b = c.getBoundingClientRect().bottom;
+                    return [Math.round(b - parseFloat(s.paddingBottom) - parseFloat(s.borderBottomWidth) - c.querySelector('.imp-actions').getBoundingClientRect().bottom),
+                      Math.round(document.querySelector('dialog.up-dlg').getBoundingClientRect().bottom - b)]; })(document.querySelector('dialog.up-dlg .job:last-child'))""")
                 js("[...document.querySelectorAll('dialog.up-dlg .job:last-child .imp-actions button')].find(b => b.textContent === 'Cancel').focus()")
                 page.keyboard.press("Enter")
                 page.wait_for_function("document.querySelector('dialog.up-dlg .job:last-child .import-job').textContent.startsWith('Cancelled.')", timeout=10000)
@@ -20249,7 +20253,7 @@ def main():
             page.set_viewport_size({"width": 1400, "height": 900})
             check("…a C-CDA's review in the dialog, tabbed through at 1400 and 375 px: nothing focused under its bar, which sits at the dialog's foot; "
                   "after Cancel, focus on the card's result (#489)",
-                  all(n > 3 and not under and foot < 40 and res for _, n, under, foot, res in dlg489), dlg489)
+                  all(n > 3 and not under and abs(foot[0]) <= 1 and foot[1] < 24 and res for _, n, under, foot, res in dlg489), dlg489)
             # (#497) in a profile of its own with a visit, on index.html?profile=N (the address the page's own links give),
             # at 844 x 390: a CSV with a lab name to match dropped into the dialog (kept a series of its own: nothing
             # remembered); tabbed back from its Add, the table's header covers no focused box; added, its "See them on the
@@ -21010,9 +21014,12 @@ def main():
                 settle(200)
                 fit285[w285] = js("""[document.documentElement.scrollWidth, [...document.querySelectorAll('.man-row > *')].filter(e => e.checkVisibility())
                     .every(e => e.getBoundingClientRect().right <= document.getElementById('manLabs').getBoundingClientRect().right + .5),
-                  new Set([...document.querySelectorAll('.man-row:first-child :is(input, select)')].map(i => Math.round(i.getBoundingClientRect().bottom))).size]""")
-            check("the Type them in tab fits 375 px, and its result rows their card at 375 to 1400 px, one line a result at 1400 (#285)",
-                  all(v[0] <= w and v[1] for w, v in fit285.items()) and fit285[1400][2] == 1, fit285)
+                  new Set([...document.querySelectorAll('.man-row:first-child :is(input, select)')].map(i => Math.round(i.getBoundingClientRect().bottom))).size,
+                  new Set(['date', 'time', 'test'].map(f => Math.round(document.querySelector(`.man-row:first-child [data-f=${f}]`).getBoundingClientRect().bottom))).size]""")
+            # (#1310, #1316: at 1400 px Add a record's chips are a column beside the forms, which leaves the results' list under
+            # the 55em of one line a result: two lines a result there, the date, time and test, then the rest)
+            check("the Type them in tab fits 375 px, and its result rows their card at 375 to 1400 px, two lines a result at 1400 beside the chips (#285, #1310)",
+                  all(v[0] <= w and v[1] for w, v in fit285.items()) and fit285[1400][2:] == [2, 1], fit285)
             page.set_viewport_size({"width": 1400, "height": 900})
             page.click("#manSave")
             page.wait_for_function("document.getElementById('manMsg').textContent.startsWith('Saved')", timeout=10000)
