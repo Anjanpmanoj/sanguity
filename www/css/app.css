@@ -1856,8 +1856,21 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
   .acct .share-latest>tbody>tr{grid-template-columns:repeat(3,minmax(0,1fr))}
   .acct .share-latest>tbody>tr>th,.acct .share-latest>tbody>.share-hist>td{grid-column:1/-1;border:0;padding:0}
 }
+/* printed (#1276): a records tab or a signed-in page without the app's controls: no top bar, sidebar, rail or phone
+   tabs (header.topbar, Manage's links in it), no skip link, toasts or group bar, and Settings' own sidebar gone too;
+   an open record's drawer isn't printed either, docked or not (a fixed panel over the page's right side), nor the
+   room a docked one keeps. The room they took given back (the body's padding, --bar-h, --tabbar, --tabbar-room and
+   --sg-foot 0), the page white and light, its content the page's whole width from the left margin. !important where
+   the screen's rule wins otherwise: --bar-h is set on the element by nav.js and --sg-foot by util.js (sgFoot), and
+   the sidebar's and rail's rules come later. A share link's page, below */
 @media print{
   :root{color-scheme:light}
+  :root,html:has(header.topbar>.tabs:not([hidden])){--bar-h:0px!important;--tabbar:0px;--tabbar-room:0px;--sg-foot:0px!important}
+  body:has(>header.topbar){padding:0!important;background:none}
+  :is(header.topbar,.skip-link,.sg-toasts,.sg-bar,#drawer),main.sets.with-nav>.set-nav{display:none!important}
+  html.sg-docked body{margin-right:0}
+  body:has(>header.topbar) main{max-width:none;margin:0;padding-inline:0}
+  body:has(>header.topbar) main.sets.with-nav{display:block}
   body.share-page{background:none}
   .share-page>header{position:static;padding:0 0 var(--sp-2)}
   .share-page>header .iconbtn,.share-bar,.share :is(.share-hd,.share-tools)>.btn,.share-count>span,.share-latest .share-open .icon,.share-page>.skip-link{display:none}
