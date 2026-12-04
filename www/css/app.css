@@ -80,6 +80,7 @@ svg.qr{display:block;width:min(100%,200px);height:auto;color-scheme:light;color:
 @media (max-width:640px),(pointer:coarse){ :is(.btn,.iconbtn),.btn:is(.small,.large){min-height:44px} .btn.quiet[aria-label]:is(*,.small):has(>svg.icon:only-child){min-width:44px} }
 @media (forced-colors:active){
   .btn:is(.primary,.danger){border-color:ButtonText}   /* a filled button keeps its edge (#202) */
+  .btn:is(.primary,.danger):not(:disabled):is(*,:hover,:active){color:ButtonText}   /* and its words the system's, not the fill's own (#1316) */
   :is(.btn,.iconbtn)[aria-pressed="true"]:is(*,:hover){forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight;box-shadow:none}
 }
 /* ---- a field (#259): every text field, number, date, search box, select and textarea, the same look on every page:
@@ -503,6 +504,13 @@ main.sets.with-nav>.set-nav{grid-column:1;grid-row:1 / span 50;position:sticky;t
 header.topbar{flex-wrap:nowrap;gap:var(--sp-3);padding:var(--sp-2) var(--sp-5)}
 header.topbar .tabs{flex:none;overflow-x:auto;scrollbar-width:none}
 header.topbar .tabs::-webkit-scrollbar{display:none}
+/* in forced colours the wine's tokens are the system's (#1316): the bar is drawn in Canvas and CanvasText as the page
+   is, and its words' own colour is the system's text too, not the wine's light ink on the system's light ground (a
+   check reading a word's colour as written, as axe-core does, found 1.2:1). Its rows' grounds and rules follow */
+@media (forced-colors:active){
+  header.topbar,.share-page>header{--side:Canvas;--side-ink:CanvasText;--side-mut:CanvasText;--side-dim:CanvasText;--side-avatar:Canvas;
+    --side-sel:transparent;--side-hov:transparent;--side-line:CanvasText}
+  header.topbar .profile-btn>.profile-init{border:1px solid CanvasText;color:CanvasText} }   /* the initials in it, their circle drawn round them (outranking the sidebar's own, below) */
 /* the sidebar and its rail in the brand's wine (#1271): its words in --side-ink and the quieter ones in --side-mut, a
    row or button under the pointer on --side-hov and the tab shown on --side-sel, the focus ring in the wine's ink (the
    accent is too dark on it), and Add the one filled control. So passing 1100 px moves things and changes nothing else
@@ -3457,6 +3465,7 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
 .page-bar-add #addMenuBtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .page-bar-add #addMenuBtn>.menu-caret{color:inherit}
 @media (pointer:coarse){.page-bar-add #addMenuBtn{min-height:44px}}   /* a touch target, as every button (the id outranks the touch rule) */
+@media (forced-colors:active){ :is(header.topbar,.page-bar-add) #addMenuBtn:is(*,:not(:disabled):is(:hover,:active,[aria-expanded="true"])){border-color:ButtonText;color:ButtonText} }   /* Add, filled, as a filled button is (above, #202, #1316) */
 #tabHd>#tabHead{margin-top:var(--sp-3)}
 @media (min-width:701px){
   /* (the header's box let go of on the Overview, so the bar stays stuck over the whole page, not only over the header) */
