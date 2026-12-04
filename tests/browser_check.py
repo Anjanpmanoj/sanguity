@@ -8192,14 +8192,14 @@ def main():
                   and all(len(ax291[f"all {w}"]["rows"][0][1]) >= 2 and all(re.match(r"^20\d\d$", y) for y in ax291[f"all {w}"]["rows"][0][1]) for w in (1400, 320))
                   and all(re.match(r"^[A-Z][a-z]{2} 20\d\d$", m) for w in (1400, 320) for m in ax291[f"30d {w}"]["rows"][0][1])
                   and all(re.match(r"^\d{1,2}$", d) for d in ax291["30d 1400"]["rows"][0][0]), ax291)
-            # #293: the reference band is neutral, ink at about 6% with solid hairline edges, never a status colour, on
-            # every Labs chart, the lab panel's strip and the Overview's sparklines; its numbers at the right of the plot
+            # #293: the reference band is the --range wash (Redesign 8, #1315: the owner's choice over ink at 6%), the
+            # legend's key in the same, with solid hairline edges in --field-line, never a status colour, on every Labs chart, the lab panel's strip and the Overview's sparklines; its numbers at the right of the plot
             # and inside it ("13.5–17.5 on report"); the unit the value axis's title; each chart 200–220 px tall; one time
             # axis under the stack, the kit's, on every chart's scale and lined up with them, and no labels under a
             # chart; the crosshair still at one date on every chart. In light and dark, at 1400 and 320 px
             BANDS293_JS = r"""() => {
               const probe = c => { const i = document.createElement('i'); i.style.color = c; document.body.append(i); const v = getComputedStyle(i).color; i.remove(); return v; };
-              const status = ['--good', '--good-text', '--crit', '--crit-fill', '--accent'].map(t => probe(`var(${t})`)), ink = probe('var(--ink)');
+              const status = ['--good', '--good-text', '--crit', '--crit-fill', '--accent'].map(t => probe(`var(${t})`)), range = probe('var(--range)'), line = probe('var(--field-line)');
               const ax = document.querySelector('#charts .ck-axis'), ar = ax?.getBoundingClientRect(), bad = [];
               const charts = [...document.querySelectorAll('#charts .chart svg.ck')].map(s => {   // not the event track over them (#294)
                 const g = s._geom, r = s.getBoundingClientRect(), name = s.getAttribute('aria-label').split(':')[0], ref = s.querySelector('.ck-ref');
@@ -8209,11 +8209,14 @@ def main():
                 return [name, +s.getAttribute('height') - (g.T0 || 0), !s.querySelector('.ck-unit') && s.closest('.chart').querySelector('.hd .unit').textContent.startsWith(s._s.unit), ref?.textContent || null];   // its unit in its header only (#675); the first's milestones' names over its plot (#1299)
               });
               let n = 0;
+              const key = document.querySelector('.legend i.refband'), wash = +(range.match(/[\d.]+/g)[3] ?? 1);
+              if (!key || getComputedStyle(key).backgroundColor !== range) bad.push(`the legend's key not the band's wash: ${key && getComputedStyle(key).backgroundColor}`);
+              if (!(wash > 0 && wash <= .2)) bad.push(`--range not a wash: ${range}`);
               for (const m of document.querySelectorAll('#charts :is(.refband, .refedge), .lab-strip :is(.refband, .refedge), #view-overview .spark :is(.refband, .refedge)')) {
                 const c = getComputedStyle(m), col = m.matches('.refedge') ? c.stroke : c.fill; n++;
                 if (status.includes(col)) bad.push(`${m.getAttribute('class')} in a status colour`);
-                if (m.matches('.refedge') && c.strokeDasharray !== 'none') bad.push('a dashed edge');
-                if (m.matches('.refband') && (col !== ink || +c.fillOpacity > .08 || +c.opacity !== 1)) bad.push(`a band not ink at about 6%: ${col} ${c.fillOpacity} ${c.opacity}`);
+                if (m.matches('.refedge') && (c.strokeDasharray !== 'none' || col !== line)) bad.push(`an edge dashed or not --field-line: ${col} ${c.strokeDasharray}`);
+                if (m.matches('.refband') && (col !== range || +c.fillOpacity !== 1 || +c.opacity !== 1)) bad.push(`a band not the --range wash: ${col} ${c.fillOpacity} ${c.opacity}`);
               }
               return {charts, marks: n, axes: document.querySelectorAll('#charts .ck-axis').length, axisLabels: ax ? ax.querySelectorAll('text').length : 0, bad};
             }"""
@@ -8240,7 +8243,7 @@ def main():
             js("(w => { state.sel = w[0]; if (w[1]) document.documentElement.dataset.theme = w[1]; else delete document.documentElement.dataset.theme; renderLabs(); })(window._was293)")
             settle(300)
             ref293 = re.compile(r"^(-?[\d.]+–-?[\d.]+|[≤≥] -?[\d.]+) (on report|from settings)$")
-            check("Labs (#293): the reference band is ink at about 6% with solid edges, never a status colour, on the charts, the lab panel's strip "
+            check("Labs (#293): the reference band is the --range wash (#1315), as its legend's key, with solid --field-line edges, never a status colour, on the charts, the lab panel's strip "
                   "and the Overview's sparklines; its numbers inside the plot; the unit in the chart's header, not over its numbers too (#675); each chart 200–220 px tall; "
                   "one time axis under the stack, lined up with every chart and none under each; in light and dark, at 1400 and 320 px",
                   all(not v["bad"] and v["marks"] > 0 for v in got293.values())
@@ -8393,7 +8396,7 @@ def main():
                 page.focus("#dbody svg.lab-strip")
                 page.keyboard.press("End")
                 settle(150)
-                keys755, at755 = js(PAINT755), js("(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('#dbody svg.lab-strip circle[fill=none]').getBoundingClientRect())")
+                keys755, at755 = js(PAINT755), js("(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('#dbody svg.lab-strip circle.ck-ring').getBoundingClientRect())")   # the ring's fill in app.css now (.ck-ring, #1266)
                 page.keyboard.press("Escape")
                 page.mouse.move(at755[0] - 3, at755[1])
                 page.mouse.move(*at755)
