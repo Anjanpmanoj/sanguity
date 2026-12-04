@@ -15,10 +15,10 @@ const statTile = (label, value, sub, id) => el("div", {class: "tile", id: id || 
   el("span", {class: "lbl", text: label}), el("span", {class: "val", text: value}), sub ? el("span", {class: "delta"}, keepDates(sub)) : null);
 /* a view's figures (#278): three to read first, the rest (and after them, more) under More figures, open or shut as
    last left; in a card, so the tiles are tinted, not bordered like the tiles that open something (#442); top: what
-   comes first in it, a view's heading (What you paid's, so the h3 in its More figures follows its h2: #448). The three
+   comes first in it, the card's head (What you paid's, so the h4 in its More figures follows its h3: #448, #1301). The three
    in one row, or one under another where a third is too narrow (.stats.three, app.css) */
 function costFigures(box, head, rest, more, top = []) {
-  const card = el("div", {class: "card cost-figs"}, ...top, threeFigures(head));
+  const card = el("div", {class: "card ov-card cost-figs"}, ...top, threeFigures(head));
   if (rest.length || more) card.append(el("details", {class: "more cost-more", open: costState.more || null, ontoggle: e => { costState.more = e.target.open; }},
     el("summary", {text: "More figures"}), rest.length ? el("div", {class: "stats"}, ...rest) : null, more));
   box.append(card);
@@ -65,15 +65,47 @@ function claimFigures(rows) {
     statTile("Billed by providers", usd(billed), "list prices, before insurance")];
 }
 function costRows() { return inPeriod(DATA.costs || []); }
+/* a card's head in the Overview's style (#1301, overview.js .ov-card-h): its h3, and its controls at the row's end
+   (wrapped under it where there's no room). attrs the h3's own: tabindex -1 where focus is put on it (the command
+   palette's costJump, a picked type of care). Under it one line of hint at most, the rest behind its ⓘ */
+const costHead = (title, attrs, ...ctl) => (c => el("div", {class: "ov-card-h"}, el("h3", {...attrs, text: title}),
+  c.length ? el("div", {class: "cost-hd-ctl"}, ...c) : null))(present(...ctl));
+/* each view's headline sentence in the page header (#1301, app.js tabHead), as the Overview's (ovHeadline): what the
+   view found, from the figures it shows and in their words, the period under it. Arithmetic only, nothing judged, no
+   provider or insurer named. Nothing to say (no year summed, nothing paid or owed): the tab's name */
+function costHero(view) {
+  const per = capFirst(periodLabel((DATA.costs || []).length ? "all claims on file" : "everything on file"));
+  if (view === "summary") {
+    const [, y] = summaryYears();
+    if (!y) return tabHead();
+    const when = y.plan != null ? `the plan year from ${fmtD(dayTs(y.start))}` : y.start.slice(0, 4);
+    return tabHead((y.paid >= 0.5 ? `You paid ${usd(y.paid)} for care in ${when}` : `No payment for care is recorded in ${when}`)
+      + (y.notPaid >= 0.5 ? `; ${usd(y.notPaid)} is not yet paid.` : "; nothing is recorded as not yet paid."));
+  }
+  if (view === "claims") {
+    const rows = costRows(), billed = sumOf(rows, "billed"), paid = sumOf(rows, "paid"), owe = sumOf(rows, "owe");
+    if (!rows.length) return tabHead("No claims in this period.", per + ".");
+    return tabHead((billed >= 0.5 ? `Insurance paid ${Math.round(paid / billed * 100)}% of ${usd(billed)} billed` : `Insurance paid ${usd(paid)}`)
+      + `; your share was ${usd(owe)}.`, `${per} · ${rows.length.toLocaleString("en-US")} claim${rows.length === 1 ? "" : "s"}`);
+  }
+  if (!oopRows().length) return tabHead();
+  // out of pocket as the view's first figure counts it (oopOf), and the part of it tagged HSA or FSA; premiums apart
+  const o = oopOf(paidRows().filter(r => r.counted)), tagged = t => o.care.filter(r => r.hsa === t).reduce((a, r) => a + r.counted, 0);
+  const from = [["HSA", tagged("HSA")], ["FSA", tagged("FSA")]].filter(([, v]) => v >= 0.5).map(([t, v], i) => `${usd(v)}${i ? "" : " of it"} from an ${t}`);
+  tabHead(`${usd(o.total)} out of pocket${from.length ? ", " + listOf(from) : ""}.`, per + (o.prem.length ? " · premiums not included" : ""));
+}
 /* where the claims came from, one wording (#1163): imported from the insurer's files (each insurer's name and months),
-   a health plan's connection, or typed in */
-function claimsFrom(rows) {
+   a health plan's connection, or typed in. named false: shorter, the months only, first to last, no insurer named
+   (#1301: the line beside the views, one line on a phone; the names behind its ⓘ) */
+function claimsFrom(rows, named = true) {
   const g = {file: [], sync: [], manual: []};
   for (const r of rows) { const o = sourceOf(byId.get(r.id)?.imp)?.origin; (g[o] || g.file).push(r); }
-  const span = xs => (t => t ? ` (${t})` : "")(insurerSpans(xs).map(([n, a, b]) => `${n}, ${monthYear(a)} – ${monthYear(b)}`).join("; "));
-  const parts = [g.file.length && "from your insurer's claims you imported" + span(g.file), g.sync.length && "from your health plan's connection" + span(g.sync),
-    g.manual.length && "typed in by you"].filter(Boolean);
-  return parts.length ? (s => s[0].toUpperCase() + s.slice(1) + ".")(listOf(parts)) : "";
+  const span = xs => (t => t ? (named ? ` (${t})` : " " + t) : "")((ss => named ? ss.map(([n, a, b]) => `${n}, ${monthYear(a)} – ${monthYear(b)}`).join("; ")
+    : ss.length ? `${monthYear(ss.map(x => x[1]).sort()[0])} – ${monthYear(ss.map(x => x[2]).sort().at(-1))}` : "")(insurerSpans(xs)));
+  const parts = named ? [g.file.length && "from your insurer's claims you imported" + span(g.file), g.sync.length && "from your health plan's connection" + span(g.sync),
+    g.manual.length && "typed in by you"].filter(Boolean)
+    : [g.file.length && "imported" + span(g.file), g.sync.length && "from your plan's connection" + span(g.sync), g.manual.length && "typed in"].filter(Boolean);
+  return parts.length ? (s => s[0].toUpperCase() + s.slice(1) + ".")(named ? listOf(parts) : "claims " + listOf(parts)) : "";
 }
 /* a table that stacks where its box is narrow (#443): each row its first cell, then the others, each named by its
    column (labelCells, util.js; table.stack, app.css), so no Costs table scrolls sideways. n: the table or its box */
@@ -110,6 +142,7 @@ function drawCosts() {
   const box = $("#view-costs"); box.replaceChildren();
   const claims = !!(DATA.costs || []).length;
   if (!claims && !((DATA.outOfPocket || {}).payments || []).length && !((DATA.oop || {}).bills || []).length && !billState.first) {
+    tabHead();   // the tab's name, not the last view's headline (#1301)
     box.append(costsEmpty());
     return;
   }
@@ -117,7 +150,6 @@ function drawCosts() {
   const seen = [state.preset, state.from, state.to].join();
   if (costState.seen !== seen) { costState.seen = seen; costState.limit = 200; paidState.q = ""; paidState.open = null; paidState.limit = 200; }
   const rows = costRows();
-  const periodText = periodLabel(claims ? "all claims on file" : "everything on file");
   // Summary | Claims | Payments and bills (#278, #1163): one year's answers, the insurance story, the money paid; with
   // no claims, no Claims
   const views = COST_VIEWS.filter(([k]) => claims || k !== "claims");
@@ -127,22 +159,30 @@ function drawCosts() {
     // app.js), Back returning to the one before (#442), and kept for the next visit (save(), core.js; #456)
     el("div", {class: "seg", id: "costView", role: "group", "aria-label": "Show the costs as"}, ...views.map(([k, l]) =>
       el("button", {type: "button", "aria-pressed": costState.view === k, text: l, onclick: () => { if (costState.view !== k) { costState.view = k; hideTip(); keepFocus(renderCosts); save(); tabAddress(true); } }}))),
-    costState.view === "claims" ? el("span", {class: "hint", style: {margin: 0}, text: claimsFrom(DATA.costs)}) : null));   // where the claims came from (#1163)
+    costState.view === "summary" ? sumYearPick() : null,   // the Summary's year beside the views, its own period (#1301)
+    // where the claims came from (#1163), the insurers named behind its ⓘ, not under the headline (#1301)
+    costState.view === "claims" ? el("span", {class: "cost-from"}, el("span", {class: "hint", style: {margin: 0}, text: claimsFrom(DATA.costs, false)}),
+      aboutWords({title: "where the claims came from"}, claimsFrom(DATA.costs))) : null),
+    // the view's one h2, under the tab's h1, its cards' titles h3s (#1301): named by the switcher's pressed button, so
+    // for screen readers only, as the h1 is under a headline
+    el("h2", {class: "vh", text: COST_VIEWS.find(([k]) => k === costState.view)[1]}));
+  costHero(costState.view);
   if (costState.view === "summary") { renderSummary(box); return; }
-  if (costState.view === "paid") { renderPaid(box, rows, periodText); return; }
+  if (costState.view === "paid") { renderPaid(box, rows); return; }
   const billed = sumOf(rows, "billed"), paid = sumOf(rows, "paid"), owe = sumOf(rows, "owe");
   const denied = rows.filter(isDenied).length;
   const tile = statTile;
   costFigures(box, claimFigures(rows),
   [tile("Discounts & not covered", usd(Math.max(0, billed - paid - owe)), "network discounts, write-offs, denials"),
     tile("Claims", rows.length.toLocaleString("en-US"), `${rows.filter(r => r.kind === "pharmacy").length} pharmacy fills`),
-    tile("Denied", denied.toLocaleString("en-US"), denied ? `${rows.filter(r => /PROVIDER_DENIED/i.test(r.status)).length} provider-denied` : "")]);
+    tile("Denied", denied.toLocaleString("en-US"), denied ? `${rows.filter(r => /PROVIDER_DENIED/i.test(r.status)).length} provider-denied` : "")],
+    null, [costHead("The claims added up")]);
   // the chart, by month or by year
   const ds = rows.map(r => r.d).sort(), span = ds.length ? (+ds.at(-1).slice(0, 4) - +ds[0].slice(0, 4)) * 12 + (+ds.at(-1).slice(5, 7) - +ds[0].slice(5, 7)) + 1 : 0;
   const by = costState.by || (span > 48 ? "year" : "month");
   // every Costs control draws the tab again with focus kept on it (store.js keepFocus), or given back to what it
   // belongs to, never left on <body> (#448)
-  const mc = el("div", {class: "card"}, el("div", {class: "list-hd"}, el("h2", {text: `Insurance claims by ${by} · ${periodText}`}), el("span", {class: "spacer"}),
+  const mc = el("div", {class: "card ov-card"}, costHead(`Insurance claims by ${by}`, {},   // its period the header's (#1301)
       el("div", {class: "seg", id: "costBy", role: "group", "aria-label": "Group the claims"}, ...[["month", "By month"], ["year", "By year"]].map(([k, l]) =>
         el("button", {type: "button", "aria-pressed": by === k, text: l, onclick: () => { costState.by = k; keepFocus(renderCosts); }}))),
       viewSeg("#costBars", "the claims by " + by, renderCosts)));   // Chart | Table (#60)
@@ -158,8 +198,9 @@ function drawCosts() {
   }
   // category + provider breakdowns
   const two = el("div", {class: "ov-cols"});
-  const catCard = el("div", {class: "card"}, el("h2", {text: "By type of care"}), el("p", {class: "hint", text: "Grouped from billing codes on each claim. Click a row to list those claims below."}));
-  const provCard = el("div", {class: "card"}, el("h2", {text: "Top providers"}), el("p", {class: "hint", text: "Ranked by total cost (insurance paid + your share)."}));
+  const catCard = el("div", {class: "card ov-card"}, costHead("By type of care"), el("p", {class: "hint", text: "Grouped from billing codes on each claim."}),
+    aboutWords("Click a row to list those claims below."));   // the hint one line, the rest behind its ⓘ (#1301)
+  const provCard = el("div", {class: "card ov-card"}, costHead("Top providers"), el("p", {class: "hint", text: "Ranked by total cost (insurance paid + your share)."}));
   two.append(catCard, provCard); box.append(two);
   barList(catCard, groupCosts(rows, r => r.cat), k => { costState.cat = costState.cat === k ? "" : k; toClaims(); }, costState.cat);
   barList(provCard, groupCosts(rows, r => r.prov || "(unknown)").slice(0, 10), k => { costState.q = k; toClaims(); });
@@ -167,7 +208,7 @@ function drawCosts() {
   const rx = rows.filter(r => r.kind === "pharmacy");
   if (rx.length) {
     const g = groupCosts(rx, r => r.title.replace(/\s+\d.*$/, ""));
-    const pc = el("div", {class: "card"}, el("h2", {text: `Prescriptions (${rx.length} fills)`}));
+    const pc = el("div", {class: "card ov-card"}, costHead(`Prescriptions (${rx.length} fills)`));
     pc.append(scrollBox({class: "tablewrap", "aria-label": "Prescriptions, by drug"}, stacked(el("table", {class: "data"},   // in the page's scroll (#456)
       el("thead", {}, el("tr", {}, ["Drug", "Fills", "First", "Last", "Insurance paid", "Your share"].map((h, i) => el("th", {class: i === 1 || i > 3 ? "num" : null, text: h})))),
       el("tbody", {}, g.map(x => el("tr", {class: "link", onclick: () => { costState.q = x.key; costState.cat = "Pharmacy"; toClaims(); }},
@@ -176,7 +217,7 @@ function drawCosts() {
     box.append(pc);
   }
   // claims table
-  const tc = el("div", {class: "card", id: "costTable"});
+  const tc = el("div", {class: "card ov-card", id: "costTable"});
   const cats = [...new Set(rows.map(r => r.cat))].sort();
   let list = rows.filter(r => (!costState.cat || r.cat === costState.cat) && (!costState.deniedOnly || isDenied(r)) &&
     (!costState.q || `${r.title} ${r.prov} ${r.cat} ${r.ins}`.toLowerCase().includes(costState.q.toLowerCase())));
@@ -190,7 +231,7 @@ function drawCosts() {
   // with filters on: what they keep, with Reset filters, and the totals for the claims shown (#190, filters.js)
   const on = !!(costState.q || costState.cat || costState.deniedOnly);
   const totals = `${on ? "For the claims shown: billed" : `${list.length} claims · billed`} ${usd(sumOf(list, "billed"))} · insurance paid ${usd(sumOf(list, "paid"))} · your share ${usd(sumOf(list, "owe"))}`;
-  tc.append(el("h2", {tabindex: -1, text: "Claims"}), el("div", {class: "toolbar", style: {marginTop: "8px"}}, q, sel, den),
+  tc.append(costHead("Claims", {tabindex: -1}), el("div", {class: "toolbar", style: {marginTop: "8px"}}, q, sel, den),
     filterLine(on ? [`Showing ${list.length.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")} claims`, costState.cat && `type of care: ${costState.cat}`,
       costState.q && `matching “${costState.q.trim()}”`, costState.deniedOnly && "denied only"] : [],
       () => { Object.assign(costState, {q: "", cat: "", deniedOnly: false}); renderCosts(); }, () => $("#costTable input.search")),
@@ -281,7 +322,7 @@ async function sendMark(body, msg, key) {
 function oopEditor(r) {
   const msg = el("p", {class: "hint oop-msg"});   // shown and said by sayIn (util.js, #209)
   const box = el("div", {class: "oop-edit", id: "oopEdit"});
-  box.append(el("h3", {class: "sub", text: r.type === "claim" ? `Your share of “${r.claim.title}”, ${fmtD(dayTs(r.d))}`
+  box.append(el("h4", {class: "sub", text: r.type === "claim" ? `Your share of “${r.claim.title}”, ${fmtD(dayTs(r.d))}`
     : `${usd2(r.amount)} to ${r.who || "(no payee)"}, ${fmtD(dayTs(r.d))}`}));
   const lines = [];
   if (r.type === "pay") {
@@ -336,13 +377,13 @@ function oopEditor(r) {
   box.append(msg);
   return box;
 }
-function renderPaid(box, claimRows, periodLabel) {
+function renderPaid(box, claimRows) {
   const all = oopRows(), claims = !!(DATA.costs || []).length;
-  const card = el("div", {class: "card", id: "paidCard"});
-  // the view's heading and its ⓘ, named for what it's about, not the period (#447)
-  const h2 = el("div", {class: "set-hd"}, el("h2", {text: `Out of pocket · ${periodLabel}`}));
+  const card = el("div", {class: "card ov-card", id: "paidCard"});
+  // the figures' card's head and its ⓘ, named for what it's about, the period the page header's (#447, #1301)
+  const head1 = costHead("Out of pocket");
   if (!all.length) {
-    card.append(h2, el("p", {class: "hint"}, "No out-of-pocket payments yet, and no claim lists a share for you to pay. ",
+    card.append(head1, el("p", {class: "hint"}, "No out-of-pocket payments yet, and no claim lists a share for you to pay. ",
       canEdit() ? el("a", {href: `sources.html?profile=${PROFILE.id}#payment`, text: "Type in a payment"}) : null));
     box.append(...present(card, billCard())); return;
   }
@@ -358,8 +399,8 @@ function renderPaid(box, claimRows, periodLabel) {
     : ways.length > 2 && w[3] || ways.length > 1 && w[2] || w[0])) + ".";
   // the view's heading, its figures under it in their card (#448); its hint one line, where the amounts came from, and
   // the rest behind its ⓘ: how each amount is counted (#280, #465)
-  h2.append(aboutWords({title: "what you paid"}, from(true), "A payment that arrived two ways is counted once, and a claim's share only until a payment is matched to it. Click a row below to see where its number came from."));
-  const top = [h2, el("p", {class: "hint", text: from(false)})];
+  const top = [head1, aboutWords({name: "what you paid"}, from(true), "A payment that arrived two ways is counted once, and a claim's share only until a payment is matched to it. Click a row below to see where its number came from."),
+    el("p", {class: "hint", text: from(false)})];
   const tile = statTile, o = oopOf(counted), forCare = o.care.filter(r => r.type === "pay"), n = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
   const typed = sum(forCare.filter(r => r.src === "typed")), file = sum(forCare.filter(r => r.src === "file")), imp = sum(forCare.filter(r => r.src === "records"));
   const hsa = sum(counted.filter(r => r.hsa === "HSA")), fsa = sum(counted.filter(r => r.hsa === "FSA"));
@@ -382,18 +423,17 @@ function renderPaid(box, claimRows, periodLabel) {
     y[r.hsa] += r.counted; y.n++; if (r.receipt != null) y.rc++;
     years.set(r.d.slice(0, 4), y);
   }
-  costFigures(box, head, tiles, years.size ? el("div", {id: "oopTax", class: "mt-3"}, el("h3", {class: "sub", text: "HSA and FSA, by year"}),   // in the figures' card (#442), under its h2 (#448)
+  costFigures(box, head, tiles, years.size ? el("div", {id: "oopTax", class: "mt-3"}, el("h4", {class: "sub", text: "HSA and FSA, by year"}),   // in the figures' card (#442), under its h3 (#448, #1301)
     scrollBox({class: "tablewrap", "aria-label": "HSA and FSA, by year"}, stacked(el("table", {class: "data"},   // stacked where narrow (#443)
       el("thead", {}, el("tr", {}, ["Year", "HSA", "FSA", "Amounts", "With a receipt"].map((h, i) => el("th", {class: i ? "num" : null, text: h})))),
       el("tbody", {}, [...years.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([y, v]) => el("tr", {},
         el("td", {text: y}), ...[usd2(v.HSA), usd2(v.FSA), v.n, v.rc].map(t => el("td", {class: "num", text: t}))))))))) : null, top);
-  // cumulative: share listed vs bills paid. The view's cards each titled by an h2, as the claims' are (#442, #448)
+  // cumulative: share listed vs bills paid. The view's cards each titled by an h3, as the claims' are (#442, #448, #1301)
   let cum = null;   // (#1163) at the foot of the view, after every amount
   if (claims) {   // Chart | Table (#60): the table by month
     const bills = pays.filter(r => r.group === "Medical bills");
-    cum = el("div", {class: "card", id: "paidRun"});
-    cum.append(el("div", {class: "list-hd"}, el("h2", {text: "Your share and the bills you paid, running totals"}),
-      el("span", {class: "spacer"}), viewSeg("#paidCum", "the running totals", renderCosts)));
+    cum = el("div", {class: "card ov-card", id: "paidRun"});
+    cum.append(costHead("Your share and the bills you paid, running totals", {}, viewSeg("#paidCum", "the running totals", renderCosts)));
     if (state.tables.has("#paidCum")) {
       const m = new Map();
       for (const [d, a, i] of [...claimRows.filter(r => r.owe).map(r => [r.d, r.owe, 0]), ...bills.map(r => [r.d, r.amount, 1])]) {
@@ -413,8 +453,8 @@ function renderPaid(box, claimRows, periodLabel) {
   }
   // breakdowns, then every amount
   const two = el("div", {class: "ov-cols mt-3"});
-  const g1 = el("div", {}, el("h3", {class: "sub", text: "What it was for"})), g2 = el("div", {}, el("h3", {class: "sub", text: "Who was paid"}));
-  two.append(g1, g2); card.append(el("h2", {text: "Every amount paid or owed"}), two);
+  const g1 = el("div", {}, el("h4", {class: "sub", text: "What it was for"})), g2 = el("div", {}, el("h4", {class: "sub", text: "Who was paid"}));
+  two.append(g1, g2); card.append(costHead("Every amount paid or owed"), two);
   const grp = keyFn => { const m = new Map(); for (const r of counted) { const k = keyFn(r), g = m.get(k) || {key: k, n: 0, v: 0}; g.n++; g.v += r.counted; m.set(k, g); } return [...m.values()].sort((a, b) => b.v - a.v); };
   // the list scrolled to, focus on its first control, in sight (HSA only, Reset filters or a date), not left on the
   // row above the screen (#462)
@@ -522,19 +562,19 @@ function planForm(p) {   // a plan year typed: new (p null) or changed
       if (Number.isNaN(body[k])) { sayIn(msg, `Type the ${$(`label[for=plan-${k}] span`).textContent.replace(/ \(optional\)/, "").toLowerCase()} as an amount, such as 3000.`, true); $("#plan-" + k).focus(); return; }
     }
     costSend(p ? `plans/${p.id}` : "plans", p ? "PUT" : "POST", body, msg, () => { planState.edit = null; summaryState.year = body.start;   // the Summary on it (#1163)
-      requestAnimationFrame(() => { ($(p ? `#plan-${p.id} .plan-change` : "#planAdd") || $("#planCard h2")).focus(); announce("Plan year saved."); }); });
+      requestAnimationFrame(() => { ($(p ? `#plan-${p.id} .plan-change` : "#planAdd") || $("#planCard h3")).focus(); announce("Plan year saved."); }); });
   }}), el("button", {class: "btn", type: "button", text: "Cancel", onclick: back}));
-  return el("div", {class: "oop-edit", id: "planEdit"}, el("h3", {class: "sub", text: p ? "Change the plan year" : "Add a plan year"}), form, msg);
+  return el("div", {class: "oop-edit", id: "planEdit"}, el("h4", {class: "sub", text: p ? "Change the plan year" : "Add a plan year"}), form, msg);
 }
 /* the plan meters of the Summary's year y (#1127; #1163: one year, the Summary's own, not the records bar's period) */
 function planCard(y) {
   const o = DATA.oop || {}, plans = o.plans || [], byId_ = new Map(plans.map(p => [p.id, p]));
   const claimOf = new Map((DATA.costs || []).map(c => [c.id, c]));
-  const card = el("div", {class: "card", id: "planCard"}, el("div", {class: "list-hd"}, el("h2", {tabindex: -1, text: "Deductible and out-of-pocket max"}), el("span", {class: "spacer"}),
+  const card = el("div", {class: "card ov-card", id: "planCard"}, costHead("Deductible and out-of-pocket max", {tabindex: -1},
     canEdit() ? el("button", {class: "btn needs-server", type: "button", id: "planAdd", "aria-expanded": planState.edit === "new", text: "Add a plan year",
       onclick: () => { planState.edit = planState.edit === "new" ? null : "new"; keepFocus(renderCosts); $("#plan-start")?.focus(); }}) : null),
-    el("p", {class: "hint", text: y && y.plan != null ? "Your share on each claim in the plan year, and the part toward the deductible."
-      : "By calendar year. Add a plan year for your deductible and out-of-pocket max."}));
+    el("p", {class: "hint", text: y && y.plan != null ? "Your share, and the part toward the deductible."
+      : "By calendar year, until a plan year is added."}));   // one line (#1301); the button says how
   if (planState.edit === "new") card.append(planForm(null));
   if (!y) card.append(el("p", {class: "hint", text: "No claim lists a share for you to pay yet, and no plan year is typed in."}));
   if (y) {
@@ -542,7 +582,7 @@ function planCard(y) {
     // (#1163) no claim of the year says what went to the deductible: no meter at $0, the claims' silence said instead
     const none = y.claims.length > 0 && y.noSplit === y.claims.length;
     const split = y.noSplit && !none ? `${y.noSplit} of ${y.claims.length} claims don't say how much went to the deductible` : "";
-    part.append(el("h3", {class: "sub", text: p ? `Plan year ${fmtD(dayTs(y.start))} to ${fmtD(dayTs(y.end))}` : plans.length ? `${y.start.slice(0, 4)}, outside the plan years typed in` : y.start.slice(0, 4)}));
+    part.append(el("h4", {class: "sub", text: p ? `Plan year ${fmtD(dayTs(y.start))} to ${fmtD(dayTs(y.end))}` : plans.length ? `${y.start.slice(0, 4)}, outside the plan years typed in` : y.start.slice(0, 4)}));
     if (p) {
       part.append(none ? planUnsaid("Deductible") : planMeter("Deductible", y.towardDeductible, p.deductible, split), planMeter("Out-of-pocket max", y.share, p.oop));
       if (p.familyDeductible != null) part.append(none ? planUnsaid("Family deductible") : planMeter("Family deductible", y.towardDeductible, p.familyDeductible, "this profile's claims only"));
@@ -562,7 +602,7 @@ function planCard(y) {
         el("button", {class: "btn needs-server", type: "button", text: "Remove", onclick: async () => {
           if (await ask({title: `Remove the plan year from ${fmtD(dayTs(p.start))}?`, message: "The claims stay as they are.", action: "Remove", danger: true}))
             costSend(`plans/${p.id}`, "DELETE", null, msg, () => { if (planState.edit === p.id) planState.edit = null; summaryState.year = null;
-              requestAnimationFrame(() => { ($("#planAdd") || $("#planCard h2")).focus(); announce(`Removed the plan year from ${fmtD(dayTs(p.start))}.`); }); });
+              requestAnimationFrame(() => { ($("#planAdd") || $("#planCard h3")).focus(); announce(`Removed the plan year from ${fmtD(dayTs(p.start))}.`); }); });
         }})), msg);
       if (planState.edit === p.id) part.append(planForm(p));
     }
@@ -581,24 +621,29 @@ function summaryYears() {
   return [ys, y];
 }
 const yearName = y => y.plan != null ? `Plan year ${fmtD(dayTs(y.start))} to ${fmtD(dayTs(y.end))}` : `${y.start.slice(0, 4)}, calendar year`;
+/* the Summary's year, picked beside the views (#1301: it's the view's own period, not the records bar's) */
+function sumYearPick() {
+  const [ys, y] = summaryYears();
+  return ys.length ? el("label", {class: "cost-year", for: "sumYear"}, el("span", {text: "Year"}),
+    el("select", {id: "sumYear", onchange: e => { summaryState.year = e.target.value; planState.edit = null; keepFocus(renderCosts); }},
+      ...ys.map(x => el("option", {value: x.start, selected: x === y || null, text: yearName(x)})))) : null;
+}
 function renderSummary(box) {
-  const [ys, y] = summaryYears(), n = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
-  const pick = el("select", {id: "sumYear", onchange: e => { summaryState.year = e.target.value; planState.edit = null; keepFocus(renderCosts); }},
-    ...ys.map(x => el("option", {value: x.start, selected: x === y || null, text: yearName(x)})));
-  const card = el("div", {class: "card cost-figs", id: "sumCard"}, el("div", {class: "set-hd"}, el("h2", {text: "Summary"}),
-    aboutWords({title: "the summary"}, "Your insurer's claims and the payments recorded, for one plan or calendar year, picked here.",
+  const [, y] = summaryYears(), n = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
+  // its head the year it sums (#1301), the words on how behind its ⓘ
+  const card = el("div", {class: "card ov-card cost-figs", id: "sumCard"}, costHead(y ? yearName(y) : "The year's figures"),
+    aboutWords({name: "the summary"}, "Your insurer's claims and the payments recorded, for one plan or calendar year, picked beside the views.",
       "Out of pocket is what care cost you: your share of the claims with no payment recorded, and the payments for care, each counted once. Premiums are never in it.",
-      "What went to the deductible is only known where your claims say it.")),
-    ys.length ? el("div", {class: "oop-form"}, el("label", {for: "sumYear"}, el("span", {text: "Year"}), pick)) : null);
+      "What went to the deductible is only known where your claims say it."));
   box.append(card);
   if (!y) { card.append(el("p", {class: "hint", text: "No claims or payments yet: they're summed here by plan or calendar year."})); box.append(planCard(null)); return; }
-  card.append(el("p", {class: "hint", text: `Your insurer's claims and the payments recorded, for the ${y.plan != null ? "plan" : "calendar"} year.`}),
+  card.append(el("p", {class: "hint", text: `Claims and payments in the ${y.plan != null ? "plan" : "calendar"} year.`}),
     fourFigures([statTile("Your share of claims", usd(y.share), `from ${n(y.claimCount, "claim")}`, "sumShare"),
       statTile("You paid for care", usd(y.paid), "payments recorded; premiums not included", "sumPaid"),
       statTile("Not yet paid", usd(y.notPaid), "claim shares and bills with no payment recorded", "sumOwed"),
       statTile("Insurance paid", usd(y.insurancePaid), "per the claims", "sumIns")]));
   // the plan meters next, on a phone's first screen; then premiums, the HSA and the FSA, each a line of its own
-  box.append(planCard(y), el("div", {class: "card", id: "sumMore"}, el("h2", {text: "Premiums, HSA and FSA"}),
+  box.append(planCard(y), el("div", {class: "card ov-card", id: "sumMore"}, costHead("Premiums, HSA and FSA"),
     el("div", {class: "sum-lines", id: "sumLines"}, ...[["Premiums paid", y.premiums, "insurance premiums, apart from out of pocket"],
       ["Paid with an HSA", y.hsa, "tagged HSA"], ["Paid with an FSA", y.fsa, "tagged FSA"]].map(([l, v, s]) =>
       el("div", {class: "ov-row still"}, el("span", {class: "n", text: l}), el("span", {class: "v", text: usd(v)}), el("span", {class: "s", text: s}))))));
@@ -658,17 +703,17 @@ function billForm(b) {   // a bill typed: new (b null) or changed
       catch (e) { sayIn(msg, "The bill's file wasn't saved: " + e.message, true); return; }
     }
     costSend(b ? `bills/${b.id}` : "bills", b ? "PUT" : "POST", body, msg, () => { billState.edit = null;
-      requestAnimationFrame(() => { ($(b ? `#bill-${b.id} .bill-change` : "#billAdd") || $("#billCard h2")).focus(); announce("Bill saved."); }); });
+      requestAnimationFrame(() => { ($(b ? `#bill-${b.id} .bill-change` : "#billAdd") || $("#billCard h3")).focus(); announce("Bill saved."); }); });
   }}), el("button", {class: "btn", type: "button", text: "Cancel", onclick: back}));
-  return el("div", {class: "oop-edit", id: "billEdit"}, el("h3", {class: "sub", text: b ? "Change the bill" : "Add a bill"}), form, msg);
+  return el("div", {class: "oop-edit", id: "billEdit"}, el("h4", {class: "sub", text: b ? "Change the bill" : "Add a bill"}), form, msg);
 }
 function billCard() {
   const all = (DATA.oop || {}).bills || [], list = state.preset === "all" ? all : all.filter(b => b.service >= isoDay(state.from) && b.service <= isoDay(state.to));
   if (!all.length && !canEdit()) return null;
-  const card = el("div", {class: "card", id: "billCard"}, el("div", {class: "list-hd"}, el("h2", {tabindex: -1, text: "Bills"}), el("span", {class: "spacer"}),
+  const card = el("div", {class: "card ov-card", id: "billCard"}, costHead("Bills", {tabindex: -1},
     canEdit() ? el("button", {class: "btn needs-server", type: "button", id: "billAdd", "aria-expanded": billState.edit === "new", text: "Add a bill",
       onclick: () => { billState.edit = billState.edit === "new" ? null : "new"; keepFocus(renderCosts); $("#bill-service")?.focus(); }}) : null),
-    el("p", {class: "hint", text: "A provider's bill beside what your plan says you owe for it."}),
+    el("p", {class: "hint", text: "A bill beside what your plan says you owe."}),
     aboutWords("Each bill is lined up with the claim of the same provider and date of service, and what that claim says you owe."));
   if (billState.edit === "new") card.append(billForm(null));
   if (!list.length) card.append(emptyState(all.length ? "No bill in this period." : "No bills typed in yet.", null, {cls: ""}));   // (#494)
@@ -682,7 +727,7 @@ function billCard() {
       lines.push(`Paid ${usd2(b.paid)}${p ? ` on ${fmtD(dayTs(p.d))}` : ""}, the payment matched by provider, amount and date.`);
     }
     if (b.due) lines.push(`Due ${fmtD(dayTs(b.due))}.`);
-    const part = el("div", {id: "bill-" + b.id, class: "mt-3 bill-lines"}, el("h3", {class: "sub", text: `${b.provider}, ${fmtD(dayTs(b.service))} · ${usd2(b.amount)}`}),
+    const part = el("div", {id: "bill-" + b.id, class: "mt-3 bill-lines"}, el("h4", {class: "sub", text: `${b.provider}, ${fmtD(dayTs(b.service))} · ${usd2(b.amount)}`}),
       ...lines.map((l, i) => el("p", {class: i ? "hint" : null, text: l})));
     const btns = el("div", {class: "btns my-2"});
     if (b.file != null && byId.get(b.file)) btns.append(el("button", {class: "btn", type: "button", text: "Open the bill", onclick: () => openEvent(byId.get(b.file))}));
@@ -694,7 +739,7 @@ function billCard() {
           costSend(`bills/${b.id}`, "DELETE", null, msg, () => { if (billState.edit === b.id) billState.edit = null;
             const at = [...document.querySelectorAll("#billCard .bill-lines")].findIndex(x => x.id === "bill-" + b.id);
             requestAnimationFrame(() => {   // focus on the next bill's Remove, else the one before's, else Add a bill (#1204)
-              focusNear([...document.querySelectorAll("#billCard .bill-lines")], Math.max(at, 0), ".btns button:last-child", $("#billAdd") || $("#billCard h2"));
+              focusNear([...document.querySelectorAll("#billCard .bill-lines")], Math.max(at, 0), ".btns button:last-child", $("#billAdd") || $("#billCard h3"));
               announce(`Removed the bill from ${b.provider}.`); }); });
       }}));
     if (btns.childNodes.length) part.append(btns);
@@ -750,9 +795,9 @@ function taxCard() {
       CFG.costs = {...CFG.costs, taxStart: v}; taxState.year = null; keepFocus(renderCosts); $("#taxMonth")?.focus(); announce("Tax year start saved.");
     } catch (x) { sayIn(msg, "Couldn't save it: " + x.message, true); }
   }}, ...MONTH_NAMES.map((n, i) => el("option", {value: String(i + 1), selected: i + 1 === m || null, text: n}))) : null;
-  const card = el("div", {class: "card", id: "taxCard"}, el("h2", {tabindex: -1, text: "Tax-year report"}),
-    el("p", {class: "hint", text: "One zip of a tax year's payments, to keep or to give your tax adviser."}),
-    aboutWords("The zip holds a printable summary, a spreadsheet (CSV) of every payment and the receipts on file, each named by its row.",
+  const card = el("div", {class: "card ov-card", id: "taxCard"}, costHead("Tax-year report", {tabindex: -1}),
+    el("p", {class: "hint", text: "A tax year's payments in one zip."}),
+    aboutWords("To keep, or to give your tax adviser.", "The zip holds a printable summary, a spreadsheet (CSV) of every payment and the receipts on file, each named by its row.",
       "It says what was paid, when and to whom; what counts for taxes, check with a tax adviser."),
     el("div", {class: "oop-form"}, el("label", {for: "taxYear"}, el("span", {text: "Tax year"}), year),
       month ? el("label", {for: "taxMonth"}, el("span", {text: "Tax year starts in"}), month) : el("p", {class: "hint", text: `The tax year starts in ${MONTH_NAMES[m - 1]}.`}),
@@ -762,13 +807,13 @@ function taxCard() {
   return card;
 }
 /* ---- a card of a view, found from the command palette (#1127, #1128, #1136: its Plan years, Bills and Tax-year
-   report, palette.js TAB_VIEWS): its view opened, focus on its heading. Each card is in the view it belongs to
+   report, palette.js TAB_VIEWS): its view opened, focus on its heading, the card's h3 (#1301). Each card is in the view it belongs to
    (#1163: the plan years in the Summary, bills and the report in Payments and bills), so nothing says "further down" */
 const COST_CARDS = {plan: ["summary", "planCard"], bill: ["paid", "billCard"], tax: ["paid", "taxCard"]};
 function costJump(k) {
   const [view, id] = COST_CARDS[k];
   if (costState.view !== view) { costState.view = view; hideTip(); renderCosts(); save(); tabAddress(true); }
-  const h = $(`#${id} h2`);
+  const h = $(`#${id} h3`);
   if (h) { h.scrollIntoView({block: "center", behavior: smoothly()}); h.focus({preventScroll: true}); }
 }
 /* ---- the charts (#300), on the chart kit (chartkit.js): its scales, value grid, time axis, crosshair and pinned
@@ -838,7 +883,7 @@ function groupCosts(rows, keyFn) {
    sight, not left on the row above the screen (#462, as Body's tiles do, #455) */
 function toClaims() {
   keepFocus(renderCosts);
-  const t = $("#costTable"); t.scrollIntoView({behavior: smoothly()}); t.querySelector("h2").focus({preventScroll: true});
+  const t = $("#costTable"); t.scrollIntoView({behavior: smoothly()}); t.querySelector("h3").focus({preventScroll: true});
 }
 function barList(card, groups, onPick, active) {
   const max = Math.max(1, ...groups.map(g => g.paid + g.owe));

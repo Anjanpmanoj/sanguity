@@ -9339,7 +9339,7 @@ def main():
                   [...document.querySelectorAll('#sumLines .ov-row')].map(r => [r.querySelector('.n').textContent, r.querySelector('.v').textContent]),
                   document.querySelector('label[for=sumYear] span')?.textContent, document.getElementById('sumYear')?.selectedOptions[0]?.value,
                   (r => r && Math.round(r.bottom) <= low)(document.querySelector('#sumCard .stats.four')?.getBoundingClientRect()),
-                  (r => r && Math.round(r.bottom) <= low)(document.querySelector('#planCard h3.sub')?.nextElementSibling?.getBoundingClientRect()), document.documentElement.scrollWidth]; }"""
+                  (r => r && Math.round(r.bottom) <= low)(document.querySelector('#planCard h4.sub')?.nextElementSibling?.getBoundingClientRect()), document.documentElement.scrollWidth]; }"""
             js("applyPreset('30d'); summaryState.year = null; costState.view = 'summary'; renderCosts(); scrollTo(0, 0)")   # (a short period: the Summary's year isn't it)
             sum1163 = {}
             for w, h in ((1400, 900), (412, 915), (320, 800)):
@@ -9542,9 +9542,9 @@ def main():
             # list and gives focus to what that brings into sight: the claims' heading, or the amounts' first control (HSA
             # only); not left on the row, above the screen. At 1400×900 and 390×844, by Enter, the row scrolled to mid-screen
             picks462 = [
-                ("claims", "a type of care", "document.querySelector('#view-costs .ov-cols > .card .ov-row')", "#costTable > h2", "cat"),
-                ("claims", "a provider", "document.querySelectorAll('#view-costs .ov-cols > .card')[1].querySelector('.ov-row')", "#costTable > h2", "q"),
-                ("claims", "a drug", "[...document.querySelectorAll('#view-costs .card')].find(c => /^Prescriptions/.test(c.querySelector('h2')?.textContent)).querySelector('tbody .cell-btn')", "#costTable > h2", "q"),
+                ("claims", "a type of care", "document.querySelector('#view-costs .ov-cols > .card .ov-row')", "#costTable h3", "cat"),
+                ("claims", "a provider", "document.querySelectorAll('#view-costs .ov-cols > .card')[1].querySelector('.ov-row')", "#costTable h3", "q"),
+                ("claims", "a drug", "[...document.querySelectorAll('#view-costs .card')].find(c => /^Prescriptions/.test(c.querySelector('h3')?.textContent)).querySelector('tbody .cell-btn')", "#costTable h3", "q"),
                 ("paid", "what it was for", "document.querySelector('#paidCard .ov-cols .ov-row')", "#paidTable .toggle", "paid"),
                 ("paid", "who was paid", "document.querySelectorAll('#paidCard .ov-cols > div')[1].querySelector('.ov-row')", "#paidTable .toggle", "paid"),
             ]
@@ -9649,8 +9649,8 @@ def main():
                   walk476_ok(*walk476en), walk476en)
             check("…and a claim opened at 1300 and 1400 px from the window's bottom has its whole row in sight once the drawer has docked (#473)",
                   len(dock473) == 4 and all(v[0] >= 0 and v[1] >= 0 and v[3] for v in dock473.values()), dock473)
-            check("…the headings in order in both views, More figures open: What you paid's HSA and FSA by year an h3 under its h2",
-                  all(in_order(h) for h in heads448.values()) and any(h.startswith("H3 HSA and FSA, by year") for h in heads448["paid"]), heads448)
+            check("…the headings in order in both views, More figures open: What you paid's HSA and FSA by year an h4 under its card's h3 (#1301)",
+                  all(in_order(h) for h in heads448.values()) and any(h.startswith("H4 HSA and FSA, by year") for h in heads448["paid"]), heads448)
             # #448: Costs' three claims figures at 320, 375, 390 and 1400 px: three in a row, or one under another, never
             # two and one (the Overview's are a figure and two rows since #1279)
             LAYOUT448 = """sel => { const ts = [...document.querySelectorAll(sel)], r = ts.map(t => t.getBoundingClientRect());
@@ -9678,7 +9678,7 @@ def main():
                 for view in ("claims", "paid"):
                     js("v => { costState.view = v; renderCosts(); }", view)
                     settle(250)
-                    n456.update(js("[...document.querySelectorAll('#view-costs .tablewrap')].map(w => w.closest('.card').querySelector('h2')?.textContent.split(' ')[0])"))
+                    n456.update(js("[...document.querySelectorAll('#view-costs .tablewrap')].map(w => w.closest('.card').querySelector('h3')?.textContent.split(' ')[0])"))
                     box456 += [f"{w456}×{h456}, {view}: {b}" for b in js(BOXES456)]
             js("state.tables.clear(); costState.more = false; renderCosts()")
             check("Costs (#456): no box scrolls inside the page at 390×844 or 568×320, both views, every claim on file, the charts as tables and More figures open",
@@ -16061,7 +16061,7 @@ def main():
                     const hs = [...v.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(seen);
                     const cards = [...v.querySelectorAll('.card')].filter(c => seen(c) && !c.parentElement.closest('.card'));
                     return {h2: [...new Set(hs.filter(h => h.tagName === 'H2').map(st))], cards: cards.map(c => {
-                      const h = c.querySelector(':scope > :is(h2, h3), :scope > :is(.set-hd, .list-hd, summary) > :is(h2, h3)');
+                      const h = c.querySelector(':scope > :is(h2, h3), :scope > :is(.set-hd, .list-hd, summary) > :is(h2, h3), :scope:is(#view-costs *) > .ov-card-h :is(h2, h3)');   // Costs' card heads (#1301)
                       if (!h) return null;
                       const over = hs.filter(x => !x.closest('.card') && x.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
                       return [h.textContent.trim().slice(0, 32), over ? +over.tagName[1] : 1, +h.tagName[1], st(h)]; }).filter(Boolean)}; })()""")])
@@ -16657,7 +16657,7 @@ def main():
             settle(300)
             check("…Costs counts the claims in them, and says so",
                   js("costRows().length > 0 && costRows().every(r => r.d >= isoDay(state.from) && r.d <= isoDay(state.to))")
-                  and "the last year" in page.inner_text("#view-costs .card h2"), page.inner_text("#view-costs .card h2"))   # the claims chart's heading (#278)
+                  and "the last year" in page.inner_text("#tabLead").lower(), page.inner_text("#tabLead"))   # the headline's lead (#278, #1301: was the claims chart's heading)
             open_tab("overview")
             check("…the Overview has no records bar", js("getComputedStyle(document.querySelector('.filters')).display") == "none")
             year = js("periodYears().find(y => (DATA.costs || []).some(r => r.d.startsWith(y)))")
@@ -21413,7 +21413,7 @@ def main():
             js("applyPreset('all'); planState.edit = null; summaryState.year = DATA.oop.years[0].start; Object.assign(costState, {view: 'summary'}); renderCosts()")
             settle(300)
             y1127 = js("DATA.oop.years[0]")
-            cal1127 = js("[...document.querySelectorAll('#planCard h3.sub')].map(h => h.textContent)")
+            cal1127 = js("[...document.querySelectorAll('#planCard h4.sub')].map(h => h.textContent)")
             # (#1163) this profile's claims (UHC's, BCBS's and the spreadsheet's) say nothing of the deductible: that's said,
             # not "$0 toward the deductible"; with them saying (as the server would count them), the part toward it; and
             # the demo's medical claims (profile 1's) say it, as an EOB file does
@@ -21590,7 +21590,7 @@ def main():
                 settle(400)
                 page.keyboard.press("Enter")
                 settle(600)
-                pal1146[q] = [js("state.tab"), js("document.activeElement.closest('.card')?.id"), js("document.activeElement.tagName")] == ["costs", want, "H2"]
+                pal1146[q] = [js("state.tab"), js("document.activeElement.closest('.card')?.id"), js("document.activeElement.tagName")] == ["costs", want, "H3"]   # its card's h3 (#1301)
             check("…the command palette finds them: “deductible” Plan years, “add a bill” Bills, “tax report” the Tax-year report, each focused on Costs",
                   all(pal1146.values()), pal1146)
             empty1146 = js("""(() => { const had = [DATA.costs, DATA.outOfPocket, DATA.oop]; DATA.costs = []; DATA.outOfPocket = {payments: []}; DATA.oop = {...DATA.oop, bills: [], payments: [], claims: []};
