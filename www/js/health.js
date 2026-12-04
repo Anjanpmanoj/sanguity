@@ -471,7 +471,7 @@ function renderHealth() {
     }
     if (!state.tables.has("#h-activity")) hChart(act, a, b, {h: 190, fmtY: v => v >= 1000 ? ckNum(v / 1000) + "k" : ckNum(v), label: long ? "Steps, weekly averages" : "Steps", noun: long ? "week" : "day", nav: stBars, layers: [
       ...(sT ? [tgtLayer(sT)] : []),
-      {type: "bars", data: stBars.map(p => [p[0], p[1]]), keys: ["steps"], colors: [C.steps], opacity: .3, every: long ? 7 * DAY : DAY},
+      {type: "bars", data: stBars.map(p => [p[0], p[1]]), keys: ["steps"], colors: [C.steps], opacity: .22,   /* light enough for the average line in --measure over it to keep 3:1 */ every: long ? 7 * DAY : DAY},
       {type: "line", data: rolling(H.steps, long ? 30 : 7), color: C.avg, width: 2, gap: 10, trend: true}],
       tip: t => { const p = nearest(stBars, t, long ? 4 : .6); return p && {t: p[0], rows: [el("div", {class: "v", text: `${Math.round(p[1]).toLocaleString("en-US")} steps${long ? " / day avg" : ""}`}), el("div", {class: "s", text: long ? "Week of " + fmtD(p[0] - 3 * DAY) : fmtD(p[0])}),
         sSide(p) ? el("div", {class: "s", text: tgtWord(sSide(p))}) : null]}; }});

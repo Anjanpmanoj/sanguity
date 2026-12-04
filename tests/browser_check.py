@@ -7819,6 +7819,7 @@ def main():
             # person's order, by panel when labGroups (#279) groups them
             labs274 = js(r"""() => { const v = document.getElementById('view-overview'), hint = v.querySelector('.ov-h:has(+ #ovOut) .hint').textContent;
               const since = (hint.match(/changes since (.+?)(?: ·|$)/) || [])[1] || null;
+              const seriesBy = n => SERIES.find(s => s.name === n);   // (overview.js's was removed, #1269)
               const keys = keyLabTiles(CFG.overview.keyLabs, SERIES, JSON.stringify(CFG.overview.keyLabs) === JSON.stringify(DEFAULT_SETTINGS.overview.keyLabs)).filter(n => seriesBy(n)?.pts.length);
               const lastDraw = Math.max(...EV.filter(e => e.k === 'lab').map(e => e.ts));
               const flagged = keys.filter(n => seriesBy(n).pts.at(-1)[4]).map(n => [nice(n), seriesBy(n).pts.at(-1).ts < lastDraw - 2 * DAY]);

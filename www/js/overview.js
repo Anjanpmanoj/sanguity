@@ -11,7 +11,7 @@ function insurerSpans(rows) {   // [[insurer, first date, last date]] in order o
   return [...by.entries()].map(([n, [a, b]]) => [n, a, b]).sort((p, q) => p[1].localeCompare(q[1]));
 }
 /* a tile's sparkline (chartkit.js ckSpark, #299): a lab's latest in its colour, the watch's and scale's a measure (#301) */
-const spark = (s, pts, {band = true} = {}) => ckSpark(pts, {band, color: s.watch ? "var(--measure)" : "var(--c-lab)"});
+/* (labSpark, lab-ledger.js: a lab's sparkline in its colour) */
 /* a tile or row to its lab's chart on Labs, over the last 6 months (the records bar's "6m") */
 function goSeries(name) { state.sel.add(name); state.labsView = "chart"; setPeriod("6m"); pickTab("labs"); }
 // beside every out-of-range colouring (Labs has the same line in index.html)
@@ -284,7 +284,7 @@ function watchTiles() {
         ucOrig(s, last) ? el("span", {class: "orig", text: "Reported " + ucOrig(s, last)}) : null,   // #41
         el("span", {class: "delta"}, keepDates((d != null ? `${chgWords(d, Math.abs(d).toFixed(1), " " + s.unit)} since ${lcLabel(pm.label)} · ${fmtD(last.ts)}` : fmtD(last.ts))
           + (gone ? ` · ${gone} scale reading${gone === 1 ? "" : "s"} left out` : ""))),
-        spark(s, s.pts.filter(p => p.ts > last.ts - 365 * DAY), {band: false})));
+        labSpark(s, s.pts.filter(p => p.ts > last.ts - 365 * DAY), {band: false})));
       continue;
     }
     // the 4 weeks before only with 4 weeks of history; "as of" its last day where the watch stopped syncing (as labTile's)

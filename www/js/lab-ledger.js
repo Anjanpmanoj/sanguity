@@ -8,6 +8,8 @@
 const nResults = n => `${n} result${n === 1 ? "" : "s"}`;
 /* a result with a range to be within: a low, a high, or a flag (a report's own H or L counts as one) */
 const labHasRange = p => p[2] != null || p[3] != null || !!p[4];
+/* a series' sparkline (chartkit.js ckSpark) in its colour: the labs' blue, a watch's or the scale's --measure */
+const labSpark = (s, pts, {band = true} = {}) => ckSpark(pts, {band, color: s.watch ? "var(--measure)" : "var(--c-lab)"});
 
 /* ---- a ledger row's cells for a lab's result `last` in its series s, against the result before it, prev (null for
    none): -> {pos, val, orig, spark, chg, sure}
@@ -27,7 +29,7 @@ function labLedgerCells(s, last, prev, {upTo = null} = {}) {
     pos: ckPosStrip(last, {out: !!st && st.cls !== "ok"}),
     val: el("span", {class: "val"}, last[5] || fmtNum(last[1]), el("small", {text: s.unit})),
     orig: ucOrig(s, last) ? el("span", {class: "orig", text: "Reported " + ucOrig(s, last)}) : null,
-    spark: ckSpark(recent.filter(p => Number.isFinite(p[1])).length < 2 ? [] : recent, {band: true, color: s.watch ? "var(--measure)" : "var(--c-lab)"}),
+    spark: labSpark(s, recent.filter(p => Number.isFinite(p[1])).length < 2 ? [] : recent),
     chg: !prev ? null : sure ? labChgWords(prev, last) : "change not worked\u00a0out", sure,
   };
 }
