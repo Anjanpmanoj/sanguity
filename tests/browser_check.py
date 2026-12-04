@@ -7454,8 +7454,11 @@ def main():
             ys = []
             lines = [ln.strip() for ln in p_.extract_text(visitor_text=lambda t, cm, tm, fd, fs: ys.append(tm[5] * cm[3] + cm[5]) if t.strip() else None).splitlines()]
             lines514.append(lines)
+            # (a row's lines after the section's heading where the page has it: the page's headline over it can name a
+            # flagged test, "Magnesium ▲ High on …", #1314; as test_performance.py's)
+            sec505 = lines.index("Lab results") if "Lab results" in lines else -1
             pages505.append([[i for i, ln in enumerate(lines) if ln == head505][:1], round(min(ys)) if ys else 792,
-                             [i for i, ln in enumerate(lines) if any(ln.startswith(t) for t in tests509) and not ln.endswith(": every result")][:1]])
+                             [i for i, ln in enumerate(lines) if i > sec505 and any(ln.startswith(t) for t in tests509) and not ln.endswith(": every result")][:1]])
         hp.emulate_media(media="screen")
         apart514s["ten years"] = apart514(lines514, renamed514["ten years"])
         check("…printed with every history open, a year's, six months' and ten years' link: no test its lab names otherwise has its row on "
