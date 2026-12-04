@@ -596,6 +596,51 @@ def pdf(path, pages):
     os.replace(path + ".tmp", path)
 
 
+# ------------------------------------------------------------------ a schedule and four weeks of logged doses (#1286)
+# The current medications' schedule lines and the doses logged against them, as an export's data.json lists them
+# ("reminders" and "doses", server/export.py), so Today, the lane and the drawer have something to show. They are the
+# profile's own, not the import's: server/demo.py puts them back (export.restore). Acyclovir twice a day, Allopurinol
+# once, Ondansetron As needed; doses from four weeks before END to the day before, mostly taken, a few late, two
+# skipped. Each day draws from its own generator, not R, so nothing else in the demo moves. When each was logged ("at")
+# is the dose's own wall-clock time kept as if it were UTC: the demo has no time zone of its own (its lines' "tz" is
+# empty, so they follow the viewer's), and the same entry by the same person at the same moment isn't added twice.
+# DOSE_BY is server/demo.py's DEMO_BY: a setup build that is the demo replaces the entries by it on each start.
+DOSE_FROM, DOSE_BY, EVERY_DAY = END - timedelta(days=28), "demo", ["mo", "tu", "we", "th", "fr", "sa", "su"]
+TABLET = {"amount": 1, "unit": "tablet"}
+SCHEDULE = [("Acyclovir 400 mg tablet", ["08:00", "20:00"]), ("Allopurinol 300 mg tablet", ["08:00"])]
+
+
+def stamp(t):   # a wall-clock time, as if UTC, as the whole seconds a logged entry keeps for when it was written
+    return int((t - datetime(1970, 1, 1)).total_seconds())
+
+
+set_on = stamp(datetime(DOSE_FROM.year, DOSE_FROM.month, DOSE_FROM.day, 7, 30))
+reminders = [{"med": name.split()[0].lower(), "name": name, "times": times, "amounts": [TABLET] * len(times), "days": EVERY_DAY,
+              "from": DOSE_FROM.isoformat(), "until": None, "tz": "", "on": True, "paused": False, "by": DOSE_BY, "at": set_on}
+             for name, times in SCHEDULE]
+reminders.append({"med": "ondansetron", "name": "Ondansetron 8 mg tablet", "times": [], "amounts": [], "days": EVERY_DAY,
+                  "from": DOSE_FROM.isoformat(), "until": None, "tz": "", "asneeded": True, "dose": TABLET, "on": False,
+                  "paused": False, "by": DOSE_BY, "at": set_on})
+doses = []
+skipped = {END - timedelta(days=19), END - timedelta(days=6)}   # an evening dose of Acyclovir each
+for i in range(28):
+    d = DOSE_FROM + timedelta(days=i)
+    RD = random.Random(d.toordinal() * 31 + 1286)
+    for name, times in SCHEDULE:
+        for slot in times:
+            h, m = map(int, slot.split(":"))
+            when, status, note = datetime(d.year, d.month, d.day, h, m) + timedelta(minutes=RD.randint(0, 25)), "taken", ""
+            if d in skipped and name.startswith("Acyclovir") and slot == "20:00":
+                status, note = "skipped", "Away from home overnight"
+            elif RD.random() < 0.06:
+                when, status = when + timedelta(minutes=RD.randint(120, 200)), "late"
+            doses.append({"med": name.split()[0].lower(), "name": name, "t": when.strftime("%Y-%m-%dT%H:%M"), "status": status,
+                          "note": note, "slot": slot, **TABLET, "by": DOSE_BY, "at": stamp(when)})
+    if RD.random() < 0.18:   # Ondansetron now and then, As needed
+        when = datetime(d.year, d.month, d.day, RD.randint(10, 21), RD.choice((5, 20, 35, 50)))
+        doses.append({"med": "ondansetron", "name": "Ondansetron 8 mg tablet", "t": when.strftime("%Y-%m-%dT%H:%M"), "status": "taken",
+                      "note": "", "slot": None, **TABLET, "asneeded": True, "by": DOSE_BY, "at": stamp(when)})
+
 # ------------------------------------------------------------------ write
 events.sort(key=lambda e: e["t"])
 lab_series = [{"name": n, "unit": LABS[n][0], "panel": LABS[n][1], "n": len(p), "pts": sorted(p), "txt": []} for n, p in series.items()]
@@ -606,7 +651,7 @@ data = {"built": at(END, 6), "source": "Sanguity demo data (fictional)", "events
         "outOfPocket": {"payments": payments},   # (#1163) a payments file's: no account, transfers or balance
         "milestones": [{"date": DX.isoformat(), "label": "Diagnosis", "primary": True}, {"date": TX.isoformat(), "label": "Treatment start"},
                        {"date": TX_END.isoformat(), "label": "End of treatment"}],
-        "clinicWeights": sorted(clinic_weights)}
+        "clinicWeights": sorted(clinic_weights), "reminders": reminders, "doses": doses}
 WATCH_DIR = WATCH_DIR or os.path.join(OUT, "watch")
 os.makedirs(WATCH_DIR, exist_ok=True)
 os.makedirs(os.path.join(OUT, "files"), exist_ok=True)

@@ -97,6 +97,13 @@ class FirstRun(unittest.TestCase):
         self.assertGreater(len(data["events"]), 100)
         self.assertEqual(data["source"], "Sanguity demo data (fictional)")   # said under the records, too
         self.assertEqual(c.get(f"/api/profiles/{shown}/watch").status_code, 200)   # its watch and scale data
+        # (#1286) its current medications' schedule and four weeks of logged doses, as the profile's own
+        self.assertEqual(sorted((r["med"], r["asneeded"]) for r in data["reminders"]),
+                         [("acyclovir", False), ("allopurinol", False), ("ondansetron", True)])
+        self.assertGreater(len(data["doses"]), 80)
+        self.assertEqual({d["status"] for d in data["doses"]}, {"taken", "late", "skipped"})
+        self.assertTrue({d["med"] for d in data["doses"]} <= {m["key"] for m in data["medications"]})
+        self.check_renew(shown)
         # its document opens, from the profile's own folder, sealed there like everything it keeps
         ids = ",".join(str(e["id"]) for e in data["events"])
         details = c.get(f"/api/profiles/{shown}/details?ids={ids}").json()["details"]
@@ -114,6 +121,38 @@ class FirstRun(unittest.TestCase):
         # asked again, the one there is
         r = c.post("/api/settings/install/demo", headers=H)
         self.assertEqual(r.json()["id"], shown)
+
+    def check_renew(self, pid):
+        """(#1286) a setup build that is the demo, made again a day later (docker/setup.py regenerates it on each
+        start): the doses and lines the demo wrote are replaced by the new build's, so they move forward with its
+        dates; a dose a person logged and a line they changed stay, and that medication gets no second line."""
+        from datetime import date, timedelta
+        from server import export, med_log
+        out = os.path.join(TMP, "demo-later")
+        subprocess.run([sys.executable, "-I", demo.GENERATOR, out, "--end", (date.today() + timedelta(days=1)).isoformat(),
+                        "--watch", os.path.join(out, "watch")], check=True, capture_output=True)
+        with open(os.path.join(out, "data.json"), encoding="utf-8") as f:
+            later = json.load(f)
+        db = dbm.connect()
+        try:
+            mine = med_log.add(db, pid, {"id": None, "username": "ada"}, {"med": "acyclovir", "name": "Acyclovir 400 mg tablet",
+                               "t": "2026-01-01T09:00", "status": "taken", "note": "", "slot": None})
+            line = db.execute("SELECT id, body FROM med_reminders WHERE profile_id=? ORDER BY id LIMIT 1", (pid,)).fetchone()
+            db.execute("UPDATE med_reminders SET changed=1, changed_name='ada' WHERE id=?", (line["id"],))
+            n = lambda: db.execute("SELECT COUNT(*) FROM med_doses WHERE profile_id=?", (pid,)).fetchone()[0]   # noqa: E731
+            before = n()
+            demo.own_parts(db, pid, later, renew=True)
+            db.commit()
+            self.assertEqual(n(), len(later["doses"]) + 1)   # the new build's, and the one logged here
+            self.assertNotEqual(before, 0)
+            self.assertTrue(db.execute("SELECT 1 FROM med_doses WHERE id=?", (mine,)).fetchone())
+            self.assertEqual(db.execute("SELECT MAX(created) FROM med_doses WHERE profile_id=? AND created_name=?",
+                                        (pid, demo.DEMO_BY)).fetchone()[0], max(d["at"] for d in later["doses"]))
+            meds = sorted(export._dec(r[0])["med"] for r in db.execute("SELECT body FROM med_reminders WHERE profile_id=?", (pid,)))
+            self.assertEqual(meds, ["acyclovir", "allopurinol", "ondansetron"])   # the changed line kept, none beside it
+            self.assertTrue(db.execute("SELECT 1 FROM med_reminders WHERE id=?", (line["id"],)).fetchone())
+        finally:
+            db.close()
 
     def test_3_remove_demo_removes_only_it(self):
         c = client()

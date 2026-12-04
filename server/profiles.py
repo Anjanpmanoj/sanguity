@@ -313,13 +313,23 @@ def sync_build(db, pid=None):
             # a bad build must not take the app down: the profile keeps its last good copy (if any) and the
             # problem goes to the log; the next rebuild is tried afresh
             try:
-                import_dataset(db, p, config.BUILD_DIR, m, mirror_settings=True, origin="build")
+                import_dataset(db, p, config.BUILD_DIR, m, mirror_settings=True, origin="build", then=_demo_own(p))
                 _failed.pop(p, None)
                 activity.log(db, "reload", profile_id=p, actor=activity.SETUP_BUILD)
             except Exception as e:
                 _failed[p] = (m, f"{type(e).__name__}: {e}")   # (shown to its admins: build_error)
                 log.exception("couldn't load the built records into profile %s", p)
     return {r["id"]: _failed[r["id"]][1] for r in rows if _failed.get(r["id"], (None,))[0] == m}
+
+
+def _demo_own(pid):
+    """then() for the setup build: when it's the demo (docker/setup.py keeps it for an install that started with it), its
+    schedule and logged doses, as the profile's own, those of the build before replaced (demo.own_parts, #1286)."""
+    def then(db, data, folder):
+        if str(data.get("source") or "").startswith("Sanguity demo"):
+            from . import demo
+            demo.own_parts(db, pid, data, renew=True)
+    return then
 
 
 def build_error(pid):
