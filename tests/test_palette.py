@@ -27,7 +27,8 @@ shapes in the event track's own labelled rows, so an exemption, as tokens.css sa
 3:1 on the card, and stays 8 from the labs' colour for colour-blind eyes (#1318); the steps calendar's levels (--grid,
 then --seq3 to --seq1) are a monotone sequential ramp, each step further from the card and told apart from the next (#1318); --warn (a warning, status
 and not data, #1263) is 3:1 or more on the card in both themes and 15 or more from every kind's colour, so a warning
-never reads as a record; and Body and activity and Costs draw none of the kinds' colours but the Labs colour, on lab
+never reads as a record; the Labs heatmap's cell in range, the reference band's wash on the card, is 8 or more from
+its grey (--div-mid: a result with no range, where its reds start), for colour-blind eyes too (#1300); and Body and activity and Costs draw none of the kinds' colours but the Labs colour, on lab
 results.
 
     python tests/test_palette.py
@@ -75,9 +76,9 @@ def contrast(a, b):
 
 def tokens():
     """{name: (light, dark)} for each --c-*, --measure, --warn, --seq1 to --seq3, --grid, --other, --series-2 and 3,
-    --other-mark, --stay-line, --crit, --accent and the text's inks in tokens.css"""
+    --other-mark, --stay-line, --crit, --accent, the heatmap's grey (--div-mid) and the text's inks in tokens.css"""
     out = {}
-    for name, val in re.findall(r"--((?:c-[a-z]+)|measure|warn|seq[1-3]|grid|other|other-mark|series-[23]|ink2|ink|muted|stay-line|crit|accent):\s*([^;]+);",
+    for name, val in re.findall(r"--((?:c-[a-z]+)|measure|warn|seq[1-3]|grid|other|other-mark|series-[23]|ink2|ink|muted|stay-line|crit|accent|div-mid):\s*([^;]+);",
                                 read("www", "css", "tokens.css")):
         m = re.fullmatch(r"light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)", val.strip())
         out[name] = (m[1], m[2]) if m else (val.strip(), val.strip())
@@ -215,6 +216,19 @@ def main():
         three = [tok["c-lab"][i], s2, s3]
         print(f"{mode}: Compare's three, every pair: normal vision {min(delta(x, y) for n, x in enumerate(three) for y in three[n + 1:]):.1f}, "
               f"colour-blind {min(delta(x, y, k) for n, x in enumerate(three) for y in three[n + 1:] for k in CV):.1f}")
+    # the heatmap's cells (#1300): in range the reference band's wash (--range) on the card, told from its grey (a result
+    # with no range, where the reds start) by 8 or more, for colour-blind eyes too
+    wash = re.findall(r"--range:light-dark\(rgba\((\d+),(\d+),(\d+),([\d.]+)\),rgba\((\d+),(\d+),(\d+),([\d.]+)\)\)", read("www", "css", "tokens.css"))
+    if not wash:
+        fail("--range isn't light-dark(rgba(...),rgba(...)) in tokens.css: the heatmap's check can't read it")
+    for mode, i in (("light", 0), ("dark", 1)) if wash else ():
+        *c, a = (float(v) for v in wash[0][4 * i:4 * i + 4])
+        sf = SURFACE[mode]; card = [int(sf[j:j + 2], 16) for j in (1, 3, 5)]
+        cell = "#" + "".join(f"{round(c[j] * a + card[j] * (1 - a)):02x}" for j in range(3))
+        d = (delta(cell, tok["div-mid"][i]), min(delta(cell, tok["div-mid"][i], k) for k in MACHADO))
+        print(f"{mode}: the heatmap's cell in range {cell} on the card, {d[0]:.1f} ({d[1]:.1f} colour-blind) from its grey --div-mid")
+        if min(d) < 8:
+            fail(f"{mode}: the heatmap's in-range wash {cell} too like its grey --div-mid {tok['div-mid'][i]}: in range and no range would read alike")
     for f in ("health.js", "costs.js"):
         used = sorted(set(re.findall(r"--c-[a-z]+", read("www", "js", f))) - {"--c-lab"})
         if used:

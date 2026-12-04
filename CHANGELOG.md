@@ -38,6 +38,9 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
   shades of it, and a second or third series (Compare's second and third labs, Bills paid, a reading at a visit) has an olive and an
   indigo of its own instead of near-black ink (#1265). The new colours' contrast is measured in
   docs/accessibility.md, and a test holds the rules (#1317, #1318).
+- The Labs heatmap: a result in its range is the reference ranges' light blue band, as on the charts; out of range is
+  red in steps either way, its ▲ or ▼ saying which, and the key is one line. A result with no range to judge it by is
+  grey. In Settings, In-range results offers Blue (the default, called Grey before) or Green (#1300).
 
 ### Fixed
 - Buttons whose spoken name didn't hold the words they show now start with them, so a person using voice control can

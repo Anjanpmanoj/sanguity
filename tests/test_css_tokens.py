@@ -84,7 +84,7 @@ Then the direction's colour and type rules (#1318), which tokens.css's comments 
 (tokens.css too), a page's style and colour attributes and a script's var()s, paint keys and fonts:
   one family         no font-family, font shorthand or --font-* names a serif face or serif: Inter is the one family
   data not in the accent  an SVG fill or stroke in var(--accent) only on a chart's own controls (ACCENT_MARKS)
-  range is a band    var(--range) only in the reference band's rules (RANGE_RULES)
+  range is a band    var(--range) only in the reference band's rules (RANGE_RULES), a heatmap cell in range
   kinds only         a kind's var(--c-*) only in KIND_RULES, or in a script or page of KIND_FILES (the records' views,
                      #611), and never on a line about a warning, a banner or a .btn
   red where it is    var(--crit) and var(--crit-fill) per file, held at CRIT_ALLOWED as the raw values are
@@ -585,7 +585,9 @@ ACCENT = re.compile(r"var\(\s*--accent(?:-fill)?\s*[,)]")
 # the chart picker's stage outline and its ring (#1266)
 ACCENT_MARKS = re.compile(r"\.(?:sb-win|sb-grip|sb-a|sb-b|cc-stage|cc-ring)(?![\w-])")
 RANGE = re.compile(r"var\(\s*--range\s*[,)]")
-RANGE_RULES = {".refband", ".legend i.refband", ".ck-pos-band"}   # the reference band, its key, the range strip (#1268)
+# the reference band, its key, the range strip (#1268), and the heatmap's cell in range and its key's swatch (#1300, by
+# way of --hm-in)
+RANGE_RULES = {".refband", ".legend i.refband", ".ck-pos-band", "#hm", ".hm-legend"}
 KIND = re.compile(r"var\(\s*--c-[a-z]+\s*[,)]")
 # the rules that draw a kind in its colour: a lab's line, points and range strip, a procedure's shape on the heatmap, the
 # journal's severity bar and slider and its body map's regions, the Labs chart's key to a value's line
@@ -891,7 +893,7 @@ class CssTokens(unittest.TestCase):
                          "its kind's --c-*, --measure or a neutral ink, a mark under the pointer in --mark-sel")
 
     def test_range_is_a_band(self):   # #1318
-        """--range is the reference band's wash: only in RANGE_RULES (the band, its key, the range strip)"""
+        """--range is the reference band's wash: only in RANGE_RULES (the band, its key, the range strip, a heatmap cell in range)"""
         self.assertEqual(rule_breaks(www_texts())["range is a band"], [], "--range is a reference range's band only: a "
                          "banner or a control takes --hover with a --ring edge, a selection --accent-fill")
 

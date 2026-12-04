@@ -873,6 +873,7 @@ main:not(:has(>#view-timeline:not([hidden]))) #tabHd>.tl-head{display:none}
    (over a phone's tabs, #268) */
 .hm-wrap{overflow-x:clip}
 #hm{display:block}
+#hm,.hm-legend{--hm-in:var(--range)}   /* a result in its range: the reference band's wash, its key's swatch too (#1300, heatmap.js hmFill) */
 #hmAxis{display:block;position:sticky;bottom:var(--tabbar,0px);background:var(--surface);z-index:1}
 #hm text.row{fill:var(--ink2);font-size:var(--fs-1)}
 #hm text.hm-n{fill:var(--muted)}
@@ -888,6 +889,8 @@ svg text.hm-l2,#hm text.hm-l2{font-size:var(--fs-2)} svg text.hm-l3,#hm text.hm-
 .hm-legend>span{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
 .hm-legend i{display:inline-block;width:11px;height:11px;border-radius:2px}
 .hm-legend>span>i:first-child{margin-right:2px}
+.hm-legend i.hm-none{background:var(--div-mid)}   /* a result with no range (heatmap.js), keyed where one shows */
+.hm-legend>span:first-child>i{border-block:1px solid var(--field-line)}   /* the bare wash is faint on the card: edged as the Labs chart's band key is (.legend i.refband) */
 .hm-legend>.hm-key{display:block;white-space:normal}   /* (its marks' words wrap where a ◆ and "zoom in" make them long) */
 /* labs compared (#297, compare.js): a slot per lab, its key (chartkit.js ckSeriesKey) beside its pick and its readout
    under it; each line in its slot's ink and dash; a dumbbell's row marked while it's hovered or stepped to */
@@ -2858,7 +2861,7 @@ svg[role=application]:focus-visible{outline:2px solid var(--accent);outline-offs
 path.pt.abn{stroke-width:1.5}
 .spark{overflow:visible}.spark-abn{fill:var(--crit)}   /* (ckSpark, #299: a mark at an end past the box) */
 @media (forced-colors:active){ .spark :is(circle,.spark-abn){fill:CanvasText} .spark path:not([class]){stroke:CanvasText} }   /* its line and latest: SVG keeps the app's ink (#728) */
-/* a heatmap cell's ▲, ▼ or ◆ in a data ink, not --ink (#1264): --ink2 on the grey and the paler steps, the card's colour
+/* a heatmap cell's ▲, ▼ or ◆ in a data ink, not --ink (#1264): --ink2 on the range's wash, the grey and the lightest red, the card's colour
    on the three deepest reds (#1300) and on the green in range (#1108), 3:1 or more on each in light and dark */
 .hm-mark{fill:var(--ink2);pointer-events:none}.hm-mark.deep,[data-inrange=green] .hm-mark.mid{fill:var(--surface)}
 @media (forced-colors:active){.hm-mark,.hm-mark.deep,[data-inrange=green] .hm-mark.mid{fill:var(--ink2)}}   /* --surface is Canvas there, on cells that keep the app's colours */

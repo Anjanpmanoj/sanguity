@@ -19,14 +19,15 @@ function hmLevel(p) {
   const a = Math.abs(z), step = a <= .1 ? 1 : a <= .3 ? 2 : a <= .6 ? 3 : 4;
   return Math.sign(z) * step;
 }
-/* a level's colour: in range the neutral grey, outside it 40% to 100% of the way from it to --crit, either way (#1300:
-   red is for out of range only, and the ▲/▼ on a cell says which way; below was the blue that means a lab or its range
-   everywhere else, --div-lo), the nearest steps far enough from the grey to tell apart (#300: it's darker than it was,
-   the card's white beside it). In range is green instead where the person chose it (#1108: --in-range, set at the end
-   of tokens.css, not in forced colours): 4.6:1 and 8.2:1 on the card, light and dark */
-const hmFill = lv => lv === 0 ? "var(--in-range,var(--div-mid))" : `color-mix(in oklab, var(--div-mid), var(--crit) ${20 + Math.abs(lv) * 20}%)`;
+/* a level's colour: in range the reference band's wash, as a range is drawn everywhere else (#1300: --range, by way of
+   app.css's --hm-in; it was a neutral grey, --div-mid), outside it 40% to 100% of the way from that grey to --crit,
+   either way (#1300: red is for out of range only, and the ▲/▼ on a cell says which way; below was the blue that means
+   a lab), the nearest steps far enough from the grey to tell apart (#300: it's darker than it was, the card's white
+   beside it). In range is green instead where the person chose it (#1108: --in-range, set at the end of tokens.css, not
+   in forced colours): 4.6:1 and 8.2:1 on the card, light and dark */
+const hmFill = lv => lv === 0 ? "var(--in-range,var(--hm-in))" : `color-mix(in oklab, var(--div-mid), var(--crit) ${20 + Math.abs(lv) * 20}%)`;
 /* a result's mark, its flag's as Labs marks it: ▲ above, ▼ below (its level), ◆ for a flag its report gives that
-   says neither, on a value inside its range (an "A": the range's grey, its flag said and counted); "" for none */
+   says neither, on a value inside its range (an "A": the range's wash, its flag said and counted); "" for none */
 const hmMark = p => { const lv = hmLevel(p); return lv > 0 ? "H" : lv < 0 ? "L" : p[4] ? "A" : ""; };
 /* a row's results in the period by day, each of them in time order (#471): a day can hold two draws' results, an
    outside lab's typed in on a clinic draw's day, and the last no longer hides the others. -> Map(day -> [point]) */
@@ -108,15 +109,18 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
   // split between a day's draws (#476)
   const thin = cw < 3 || cellPts.some(m => [...m.values()].some(ps => ps.length > 1 && cw / ps.length < 3 && ps.some(hmMark)));
   const dia = cellPts.some(m => [...m.values()].some(ps => ps.some(p => flagSaysNeither(hmMark(p)))));
-  // the key on one line where there's room, in the Overview's calendar key's style (#1300): the grey in range, the red's
+  // the key on one line where there's room, in the Overview's calendar key's style (#1300): the wash in range, the red's
   // steps from a little out to far out (how far, as a share of the range's width, in its tip), and the marks that say
   // which way
   const sw = lv => el("i", {style: {background: hmFill(lv)}});
-  $("#hmLegend").replaceChildren(el("span", {}, sw(0), " in range"),
+  // a result with no range to judge it by is the opaque grey (#1300), keyed where one shows, as the ◆ is
+  const noRange = cellPts.some(m => [...m.values()].some(ps => ps.some(p => hmLevel(p) == null)));
+  $("#hmLegend").replaceChildren(...present(el("span", {}, sw(0), " in range"),
+    noRange ? el("span", {}, el("i", {class: "hm-none"}), " no range") : null,
     el("span", {title: "How far outside its range, as a share of the range's width"}, "a little out ", sw(1), sw(2), sw(3), sw(4), " far out"),
     el("span", {class: "hm-key", title: dia ? "◆: flagged by its report, as neither above nor below" : null}, el("b", {"aria-hidden": "true", text: "▲"}), " above, ",
       el("b", {"aria-hidden": "true", text: "▼"}), " below", dia ? [", ", el("b", {"aria-hidden": "true", text: "◆"}), " flagged"] : null,
-      thin ? " (zoom in or show the table to see them)" : null));   // (wrapped on a phone, all of it said)
+      thin ? " (zoom in or show the table to see them)" : null)));   // (wrapped on a phone, all of it said)
   // the counts' heading, "Outside", "Outside or flagged" with a ◆ (#819), right of the names' column on the first
   // panel's line: on as many lines as its room there takes, each word whole, the rows lower to make room over it (#849:
   // at 200% text on a phone its one line widened the grid past its box, which cut the counts off)
@@ -162,7 +166,7 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
     g.push(el("svg:text", {class: "hm-n " + lc, x: W - 4, y: baseY(ry), "text-anchor": "end", text: outN[i].toLocaleString("en-US")}));
     // a day's results side by side in its cell, each its own colour and mark (#471)
     const cells = [...cellPts[i]].flatMap(([d, ps]) => ps.map((p, j) => ({k: d, ps, p, j, lv: hmLevel(p), x: colX(colOf.get(d)) + j * cw / ps.length})));
-    const fill = lv => lv == null ? "var(--grid)" : hmFill(lv);
+    const fill = lv => lv == null ? "var(--div-mid)" : hmFill(lv);   // a result with no range to judge it by: the grey (#1300: --grid was too like the wash)
     if (cw < 1) {
       // columns under a pixel wide (ten years on a phone): a pixel's cell each, the result furthest outside its range in
       // it (chartkit.js ckDecimate, #292), drawn as one path per level (data-lv, as a cell's), a run of pixels of one

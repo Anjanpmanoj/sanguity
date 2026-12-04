@@ -62,11 +62,17 @@ PAIRS = TEXT + [
     ("--c-visit", "a visit's colour"), ("--c-lab", "a lab's"), ("--c-imaging", "imaging's"), ("--c-procedure", "a procedure's"),
     ("--c-study", "a study's"), ("--c-message", "a message's"), ("--c-journal", "the journal's"), ("--c-cycle", "the cycle's"),
     ("--measure", "a measure's"), ("--other", "the data's neutral grey"))] + [
-    # the heatmap's out-of-range steps (#1300: --div-mid mixed toward --crit, either way, heatmap.js hmFill) under the
-    # pointer (#1054): the lightest in the selection's colour, the three deeper in the card's; the 60% step's ring is
-    # the thinnest margin (3.5:1 in light)
-    ("--mark-sel", "--hm-out1", 3, "the heatmap's ring under the pointer, on its lightest red (40%)")] + [
-    ("--surface", f"--hm-out{lv}", 3, f"the same, in the card's colour, on its {what} red") for lv, what in (
+    # the heatmap's cells (#1300): in range the reference band's wash on the card, a result with no range --div-mid,
+    # out of range --div-mid mixed toward --crit, either way (heatmap.js hmFill). On each, its ▲, ▼ or ◆ (app.css
+    # .hm-mark) and its ring under the pointer (#1054): --ink2 and the selection's colour on the wash, the grey and the
+    # lightest red, the card's colour on the three deeper; the 60% step is the thinnest margin (3.5:1 in light)
+    ("--ink2", "--range/--surface", 3, "the heatmap's ◆ on a cell in range, the reference band's wash"),
+    ("--mark-sel", "--range/--surface", 3, "the heatmap's ring under the pointer, on a cell in range"),
+    ("--ink2", "--div-mid", 3, "the heatmap's ◆ on a result with no range, its grey"),
+    ("--mark-sel", "--div-mid", 3, "the heatmap's ring under the pointer, on that grey"),
+    ("--ink2", "--hm-out1", 3, "the heatmap's ▲ or ▼ on its lightest red (40%)"),
+    ("--mark-sel", "--hm-out1", 3, "the heatmap's ring under the pointer, on its lightest red")] + [
+    ("--surface", f"--hm-out{lv}", 3, f"the heatmap's ▲ or ▼ and its ring, in the card's colour, on its {what} red") for lv, what in (
     (2, "second (60%)"), (3, "third (80%)"), (4, "deepest (--crit)"))] + [
     # the app's bar on its wine (#1271): the sidebar, the top bar and a phone's tabs, words and icons alike 4.5:1
     (fg, bg, 4.5, what) for fg, bg, what in (

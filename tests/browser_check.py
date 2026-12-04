@@ -8889,20 +8889,20 @@ def main():
                   and sum(a for a, _ in hm300["table"]) == cells[0], hm300)
             check("…a panel with one row on it is in Other, the table's too; and its hint says the columns are draw days side by side, not even time",
                   hm300["groups"] and all(n > 1 or g == "Other" for g, n in hm300["groups"]) and "however far apart in time" in hm300["hint"], [hm300["groups"], hm300["hint"]])
-            # "in range" a grey that reads as a result on the card (it was #f0efec, as the card nearly), in light and dark;
-            # the legend's in-range key is it
-            HM300C = r"""() => { const lum = c => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map(v => +v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
-                const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
-                const card = getComputedStyle(document.getElementById('labsHeatmap')).backgroundColor, key = getComputedStyle(document.querySelectorAll('#hmLegend i')[0]).backgroundColor;
+            # "in range" the reference band's wash, --range (#1300; from #300 a grey that read as a result, it was #f0efec,
+            # as the card nearly), in light and dark; the legend's in-range key is it
+            HM300C = r"""() => { const p = document.createElement('i'); p.style.color = 'var(--range)'; document.getElementById('labsHeatmap').append(p);
+                const range = getComputedStyle(p).color; p.remove();
+                const key = getComputedStyle(document.querySelectorAll('#hmLegend i')[0]).backgroundColor;
                 const mid = getComputedStyle(document.querySelector('#hm rect.cell[data-lv="0"]')).fill;
-                return {mid: Math.round(cr(mid, card) * 100) / 100, key: key === mid}; }"""
+                return {mid, range, key: key === mid}; }"""
             theme300, c300 = js("document.documentElement.dataset.theme || null"), {}
             for t in ("light", "dark"):
                 js("t => { document.documentElement.dataset.theme = t; renderHeatmap(); }", t)
                 c300[t] = js(HM300C)
             js("t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; renderHeatmap(); }", theme300)
-            check("…“in range” a grey that reads as a result against the card, 1.5:1 at least, the legend's key the same, in light and dark (#300)",
-                  all(v["mid"] >= 1.5 and v["key"] for v in c300.values()), c300)
+            check("…“in range” the reference band's wash, the legend's key the same, in light and dark (#1300)",
+                  all(v["mid"] == v["range"] and v["key"] for v in c300.values()) and c300["light"]["mid"] != c300["dark"]["mid"], c300)
             # Body and activity: each card's charts, or one table; a chart steps from the keyboard
             js("state.tables.clear(); switchTab('health')")
             settle(500)
@@ -24265,9 +24265,9 @@ def main():
                   got457 == ["light", "light", "light"], got457)
             js(api_put, ["settings/user/theme", th457[0]])
             js("([t, own]) => { if (own) localStorage.setItem('ht-theme', own); applyTheme(t); }", th457)
-            # #1108: In-range results, Grey (the default) or Green, the person's own: Green shows at once on Settings, then
-            # the heatmap's in-range cells are green in light and dark (from the first frame, theme.js), the grey as before
-            # in forced colours; Grey puts the grey back
+            # #1108: In-range results, Blue (the default, "grey") or Green, the person's own: Green shows at once on Settings,
+            # then the heatmap's in-range cells are green in light and dark (from the first frame, theme.js), the reference
+            # band's wash as before in forced colours (#1300); Blue puts the wash back
             page.goto(base + "/settings.html?profile=1#display")
             page.wait_for_selector("#sec-appearance #inRange-green", timeout=10000)
             ir_was = js(api_get, "settings/user")["inRange"]
@@ -24289,9 +24289,9 @@ def main():
                 page.wait_for_function(ir_cell, timeout=10000)
                 return [first, js(ir_cell)]
             ir_got = {k: ir_heat(*k) for k in (("light", "none"), ("dark", "none"), ("dark", "active"))}
-            check("In-range results Green (#1108): saved as the person's own, shown at once, and the heatmap's in-range cells green in light and dark, grey in forced colours",
+            check("In-range results Green (#1108): saved as the person's own, shown at once, and the heatmap's in-range cells green in light and dark, the band's wash in forced colours",
                   ir_now == "green" and ir_got == {("light", "none"): ["green", "rgb(46, 133, 64)"], ("dark", "none"): ["green", "rgb(118, 194, 140)"],
-                                                   ("dark", "active"): ["green", "rgb(74, 74, 81)"]}, [ir_now, ir_got])
+                                                   ("dark", "active"): ["green", "rgba(57, 135, 229, 0.16)"]}, [ir_now, ir_got])
             page.emulate_media(color_scheme="light", forced_colors="none")
             page.goto(base + "/settings.html?profile=1#display")
             page.wait_for_selector("#sec-appearance #inRange-grey", timeout=10000)
@@ -24304,7 +24304,7 @@ def main():
             ir_off += ir_heat("light")
             page.click(f"#labsView button[data-view={ir_view[0]}]")   # (Labs' view as it was)
             settle(300)
-            check("…Grey (the default, as before): the in-range cells grey again (#1108)", ir_off == [None, None, None, "rgb(205, 205, 210)"], ir_off)
+            check("…Blue (the default, as before): the in-range cells the reference band's wash again (#1108, #1300)", ir_off == [None, None, None, "rgba(42, 120, 214, 0.1)"], ir_off)
             js(api_put, ["settings/user/inRange", ir_was])
             page.emulate_media(color_scheme=None)
             page.goto(base + "/settings.html?profile=1#display")   # (back where the checks after it start)

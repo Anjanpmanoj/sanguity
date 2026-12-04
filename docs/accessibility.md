@@ -108,7 +108,10 @@ the accent at 15% over a field's ground, edged in the accent: a control's state 
 
 A reference range is `--range`, the labs' blue (`--c-lab`) at 10% (16% in dark), as a band on a chart and on the range
 strip beside a lab's value. It's a ground, not a mark: the lab's line and marks, and the strip's dot, are 3:1 or more on
-it, the dot laid on the band over the strip's grey track; out of range, the dot is `--crit` on the track.
+it, the dot laid on the band over the strip's grey track; out of range, the dot is `--crit` on the track. The Labs
+heatmap's cells in range are the same wash (#1300): a cell's ◆ and its ring under the pointer are 3:1 or more on it, as
+the ▲ and ▼ are on each step of red, and a result with no range to judge it by is the heatmap's grey (`--div-mid`), told
+apart from the wash.
 
 This table is measured, not estimated: `python3 tools/contrast.py` resolves the tokens in Chromium in the system's
 light and dark and in a chosen light and dark theme, lays a translucent token over the surface it's on, and prints
@@ -190,10 +193,15 @@ stands off the page by its white and its edge, not by contrast, and the bar's ru
 | `--mark-sel` | `--c-cycle` | the same, on a mark in the cycle's | 5.70 (#000000 on #b26fa4) | 3.94 (#ffffff on #d55181) | 3:1 |
 | `--mark-sel` | `--measure` | the same, on a mark in a measure's | 5.07 (#000000 on #06899d) | 3.24 (#ffffff on #0b9db3) | 3:1 |
 | `--mark-sel` | `--other` | the same, on a mark in the data's neutral grey | 3.80 (#000000 on #68686f) | 3.38 (#ffffff on #8b8b93) | 3:1 |
-| `--mark-sel` | `--hm-out1` | the heatmap's ring under the pointer, on its lightest red (40%) | 7.93 (#000000 on #ca918b) | 5.15 (#ffffff on #8b6363) | 3:1 |
-| `--surface` | `--hm-out2` | the same, in the card's colour, on its second (60%) red | 3.52 (#ffffff on #c57268) | 4.70 (#121214 on #ad6f6c) | 3:1 |
-| `--surface` | `--hm-out3` | the same, in the card's colour, on its third (80%) red | 4.76 (#ffffff on #bd5045) | 6.02 (#121214 on #cf7b74) | 3:1 |
-| `--surface` | `--hm-out4` | the same, in the card's colour, on its deepest (--crit) red | 6.54 (#ffffff on #b3261e) | 7.60 (#121214 on #f2877c) | 3:1 |
+| `--ink2` | `--range` on `--surface` | the heatmap's ◆ on a cell in range, the reference band's wash | 9.21 (#3f3f46 on #eaf2fb) | 10.50 (#d4d4d8 on #182535) | 3:1 |
+| `--mark-sel` | `--range` on `--surface` | the heatmap's ring under the pointer, on a cell in range | 18.52 (#000000 on #eaf2fb) | 15.52 (#ffffff on #182535) | 3:1 |
+| `--ink2` | `--div-mid` | the heatmap's ◆ on a result with no range, its grey | 6.59 (#3f3f46 on #cdcdd2) | 5.95 (#d4d4d8 on #4a4a51) | 3:1 |
+| `--mark-sel` | `--div-mid` | the heatmap's ring under the pointer, on that grey | 13.26 (#000000 on #cdcdd2) | 8.79 (#ffffff on #4a4a51) | 3:1 |
+| `--ink2` | `--hm-out1` | the heatmap's ▲ or ▼ on its lightest red (40%) | 3.94 (#3f3f46 on #ca918b) | 3.49 (#d4d4d8 on #8b6363) | 3:1 |
+| `--mark-sel` | `--hm-out1` | the heatmap's ring under the pointer, on its lightest red | 7.93 (#000000 on #ca918b) | 5.15 (#ffffff on #8b6363) | 3:1 |
+| `--surface` | `--hm-out2` | the heatmap's ▲ or ▼ and its ring, in the card's colour, on its second (60%) red | 3.52 (#ffffff on #c57268) | 4.70 (#121214 on #ad6f6c) | 3:1 |
+| `--surface` | `--hm-out3` | the heatmap's ▲ or ▼ and its ring, in the card's colour, on its third (80%) red | 4.76 (#ffffff on #bd5045) | 6.02 (#121214 on #cf7b74) | 3:1 |
+| `--surface` | `--hm-out4` | the heatmap's ▲ or ▼ and its ring, in the card's colour, on its deepest (--crit) red | 6.54 (#ffffff on #b3261e) | 7.60 (#121214 on #f2877c) | 3:1 |
 | `--side-ink` | `--side` | the bar's words and icons, its focus ring | 14.07 (#f6e9ec on #3a0f1b) | 16.21 (#f6e9ec on #1b0a10) | 4.5:1 |
 | `--side-mut` | `--side` | the bar's quieter words and icons (a tab's icon, Search) | 7.22 (#caa0ab on #3a0f1b) | 8.32 (#caa0ab on #1b0a10) | 4.5:1 |
 | `--side-ink` | `--side-sel` on `--side` | the tab shown, and the profile's name, on their ground | 10.37 (#f6e9ec on #512934) | 12.28 (#f6e9ec on #35252a) | 4.5:1 |
