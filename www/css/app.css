@@ -130,9 +130,10 @@ label.switch:has(>input:disabled){cursor:default}
    ON OR OFF, a toggle chip (.toggle): each shows or hides something by itself, so several can be on.
      <button type="button" class="toggle" aria-pressed="true|false"><span class="key"></span>Visits <span class="n">31</span></button>
      or <label class="toggle"><input type="checkbox" id="…"> Journal</label> (the box see-through over its chip). The key
-     and the count are optional; the chip's colour is --tone, set with node.style.setProperty("--tone", "var(--c-visit)")
-     (the accent if none). Shown: a tint of that colour, a solid border, a ✓, the key in colour. Hidden: outlined only, no
-     tint and no ✓, the key grey and the text muted: told apart by more than opacity, in light, dark and forced colors.
+     and the count are optional. A control, so shown is drawn in the accent (ink), as a pressed .seg is: its tint, a solid
+     border and a ✓ (#1267: a kind's colour on the chip read as data). Only the key takes a kind's colour, --tone, set with
+     node.style.setProperty("--tone", "var(--c-visit)"): the chart's key. Hidden: outlined only, no tint and no ✓, the key
+     grey and the text muted: told apart by more than opacity, in light, dark and forced colors.
      Its words wrap inside it where it's wider than its row (larger text on a phone, #647).
    Both: an ARIA state is always "true" or "false" (el() writes a boolean so), and focus shows as an accent outline.
    Their heights are the button's (#258): a segment and a chip 32 px, Chart | Table's small one 24 px, all 44 px on a phone
@@ -153,9 +154,9 @@ label.switch:has(>input:disabled){cursor:default}
 button.toggle,label.toggle{--tone:var(--accent);position:relative;display:inline-flex;align-items:center;gap:var(--sp-2);min-height:32px;margin:0;border:1px solid var(--axis);border-radius:var(--r-chip);
   background:transparent;padding:0 var(--sp-3) 0 var(--sp-2);color:var(--ink2);font-size:var(--fs-3);font-weight:var(--fw-medium);line-height:1.45;cursor:pointer}
 .toggle:hover{border-color:var(--ink2);color:var(--ink)}
-.toggle[aria-pressed="true"],.toggle:has(>input:checked){background:color-mix(in srgb,var(--tone) 15%,var(--raised));border-color:color-mix(in srgb,var(--tone) 70%,var(--ink));color:var(--ink)}
+.toggle[aria-pressed="true"],.toggle:has(>input:checked){background:color-mix(in srgb,var(--accent) 15%,var(--raised));border-color:var(--accent);color:var(--ink)}
 .toggle::before{content:"";flex:none;width:var(--fs-1);height:var(--fs-1);background:currentColor;mask:var(--icon-check) center/contain no-repeat;   /* the ✓, Lucide's (#257) */
-  color:color-mix(in srgb,var(--tone) 55%,var(--ink))}
+  color:var(--accent)}
 .toggle[aria-pressed="false"]::before,.toggle:has(>input:not(:checked))::before{content:none}
 .toggle .key{color:var(--tone)}   /* a kind's icon in its colour, the chart's key (#354) */
 .toggle .n{color:var(--ink2);font-variant-numeric:tabular-nums}
@@ -564,6 +565,11 @@ dialog.sheet[open]{display:flex;flex-direction:column;padding-bottom:env(safe-ar
 .filters{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;padding:var(--sp-3) var(--sp-5);border-bottom:1px solid var(--grid);background:var(--surface)}
 .dates{display:flex;gap:var(--sp-2);align-items:center;color:var(--muted);font-size:var(--fs-3)}
 .search{min-width:200px}
+/* a search field (#1267): the field's look with a magnifier inside it at the start, in --muted, so it reads as a search
+   and not a bare box; <span class="search-box"><svg class="icon">…#i-search</svg><input type="search"></span> */
+.search-box{position:relative;display:inline-flex;align-items:center;max-width:100%;vertical-align:middle}
+.search-box>.icon{position:absolute;left:var(--sp-2);color:var(--muted)}
+.search-box>input{padding-left:calc(var(--sp-2) + 1em + var(--sp-2))}
 main{padding:var(--sp-4) var(--sp-5) var(--sp-7);max-width:1500px;margin:0 auto}
 div.notice{max-width:1500px;margin:0 auto;padding:var(--sp-3) var(--sp-5) var(--sp-5);border-top:1px solid var(--grid);color:var(--ink2);font-size:var(--fs-2);box-sizing:border-box}
 .range-note{color:var(--ink2);font-size:var(--fs-2);margin:var(--sp-2) 0 var(--sp-2)}
@@ -951,7 +957,7 @@ details.res > div{padding:0 var(--sp-3) var(--sp-2)}
   #tlEvents h2{order:-2;flex:1 0 calc(100% - 7em)}   /* Filters beside it, the rest under them */
   #tlEvents .spacer{display:none}
   .tl-filters{display:none}   /* the kinds and the search: in the Filters sheet (core.js) */
-  .search{min-width:0;width:100%}
+  .search,.search-box{min-width:0;width:100%}
   .dates{width:100%;flex-wrap:wrap}
   .dates input{flex:1;min-width:max-content}   /* never narrower than its date: the second on a line of its own where both don't fit (#797) */
   .toolbar{gap:var(--sp-2) var(--sp-3)}
@@ -2084,7 +2090,7 @@ details.more>:not(summary){margin:var(--sp-1) 0 0;max-width:72ch}
 details.more[open]{margin-bottom:var(--sp-3)}
 details.more code{overflow-wrap:anywhere}
 /* ---- the Timeline's kinds (#189): each kind's chip (.toggle, above) with its "⋯" menu button joined on as one pill,
-   tinted with the chip while shown; its menu (Show only this, Show all) under it */
+   tinted in the accent with the chip while shown (#1267); its menu (Show only this, Show all) under it */
 .kind{position:relative;display:inline-flex;align-items:stretch}
 .kind>.toggle{border-top-right-radius:0;border-bottom-right-radius:0;padding-right:var(--sp-2)}
 /* its words as wide as in the local stand-in, a little wider (Inter's are): the rows stay as Inter arrives (#434) */
@@ -2094,11 +2100,26 @@ details.more code{overflow-wrap:anywhere}
 .kind-more{display:inline-flex;align-items:center;margin:0 0 0 -1px;border:1px solid var(--axis);border-radius:0 var(--r-chip) var(--r-chip) 0;background:transparent;
   padding:0 var(--sp-3) 0 var(--sp-2);color:var(--ink2);font:inherit;font-size:var(--fs-3);font-weight:var(--fw-bold);line-height:1;cursor:pointer}
 .kind-more:hover,.kind-more[aria-expanded="true"]{color:var(--ink);background:var(--hover)}
-.kind>.toggle[aria-pressed="true"]+.kind-more{background:color-mix(in srgb,var(--tone) 15%,var(--raised));border-color:color-mix(in srgb,var(--tone) 70%,var(--ink));color:var(--ink)}
-.kind>.toggle[aria-pressed="true"]+.kind-more:hover,.kind>.toggle[aria-pressed="true"]+.kind-more[aria-expanded="true"]{background:color-mix(in srgb,var(--tone) 28%,var(--raised))}
+.kind>.toggle[aria-pressed="true"]+.kind-more{background:color-mix(in srgb,var(--accent) 15%,var(--raised));border-color:var(--accent);color:var(--ink)}
+.kind>.toggle[aria-pressed="true"]+.kind-more:hover,.kind>.toggle[aria-pressed="true"]+.kind-more[aria-expanded="true"]{background:color-mix(in srgb,var(--accent) 28%,var(--raised))}
 .kind>.toggle:focus-visible,.kind-more:focus-visible{z-index:1}
 .kind>.menu-list{left:anchor(left);right:auto;min-width:170px}
 @media (max-width:700px){ .kind-more{padding:0 var(--sp-3) 0 var(--sp-3)} }
+/* 1100 px and wider (#1267): the chips tighter (smaller words, less room inside and between them), and the chips' box
+   out of the layout so the search follows the last chip and fills what's left of its row, not a row of its own: the
+   kinds and the search two rows at 1440 px, not four. (The box keeps its role and name: display:contents leaves a
+   group in the accessibility tree.) A shown chip's count stays --ink2: --muted on its tint is 4.3:1, under 4.5 */
+@media (min-width:1100px){
+  .tl-filters{gap:var(--sp-1)}
+  #chips{display:contents}
+  #chips :is(.toggle,.kind-more){font-size:var(--fs-2)}
+  #chips .toggle{gap:var(--sp-1);padding-left:var(--sp-1)}
+  #chips .kind>.toggle{padding-right:var(--sp-1)}
+  #chips .kind-more{padding:0 var(--sp-1)}
+  .tl-filters>.search-box{flex:1 1 150px;max-width:320px}
+  .tl-filters .search{min-width:0;width:100%}
+}
+}
 @media (forced-colors:active){
   .kind-more{background:Canvas;color:CanvasText;border:1px dashed CanvasText}
   .kind>.toggle[aria-pressed="true"]+.kind-more,.kind>.toggle[aria-pressed="true"]+.kind-more:is(:hover,[aria-expanded="true"]){forced-color-adjust:none;background:Highlight;color:HighlightText;border:1px solid Highlight}

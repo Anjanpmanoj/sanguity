@@ -393,7 +393,6 @@ function medReminderForm(m, r) {
   const dayBox = el("div", {class: "chips mr-days", role: "group", "aria-label": "Days of the week"}, ...MR_DAYS.map(([k, short]) => {
     const b = el("button", {type: "button", class: "toggle", "aria-pressed": days.has(k), "aria-describedby": id("day-" + k), text: short, onclick: () => {
       days.has(k) ? days.delete(k) : days.add(k); b.setAttribute("aria-pressed", days.has(k)); }});
-    b.style.setProperty("--tone", "var(--accent)");
     return b;
   }), MR_DAYS.map(([k, , long]) => el("span", {id: id("day-" + k), hidden: "", text: long})));
   const from = el("input", {type: "date", id: id("from"), required: true}); from.value = r ? r.from : zToday();
