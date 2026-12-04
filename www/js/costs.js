@@ -566,7 +566,7 @@ function renderPaid(box, claimRows) {
 }
 /* ---- plan years (#1127): how much of the deductible and the out-of-pocket max the claims' shares have met, per plan
    year typed in here (owners and editors), else per calendar year with no limits. The sums are the server's
-   (costplan.py, DATA.oop.years); arithmetic only, the numbers always as text, each bar their picture (aria-hidden),
+   (costplan.py, DATA.oop.years); arithmetic only, the numbers always as text, each strip their picture (aria-hidden),
    on the limit's scale */
 const planState = {edit: null};   // the plan year being typed: "new", its id, or null
 /* an amount typed in ("$1,250.00"): its number by ranges.js numberRead, the one reader (#874), once the dollar sign,
@@ -585,14 +585,16 @@ async function costSend(path, method, body, msg, then) {   // a plan year's or a
     if (j.records) storeRecords(j.records); else storePut("oop", j);   // a bill's file is a document new to the page (#1128)
   } catch (e) { sayIn(msg, "Couldn't reach the server: " + e.message, true); }
 }
-const planMeter = (label, got, of, note) => el("div", {class: "ov-row still"}, el("span", {class: "n", text: label}),
-  el("span", {class: "v", text: `${usd(got)} of ${usd(of)}`}),
-  el("span", {class: "s cost-bars"}, el("span", {class: "cost-bar-run", "aria-hidden": "true"},
-    el("span", {class: "cost-bar", style: {width: (of > 0 ? Math.min(1, Math.max(0, got / of)) * 100 : got > 0 ? 100 : 0) + "%", background: "var(--measure)"}})),
-    note ? el("span", {class: "cost-bar-note", text: note}) : null));
+/* a limit's row (#1305): its name, what's met of it, a strip (chartkit.js ckMeter, in Key labs' place for a lab's), and
+   what's left in words; a limit reached said so, in words, not in red. A note (whose claims, or the claims that don't
+   say) under the name, as a lab's range is under its */
+const planMeter = (label, got, of, note) => el("div", {class: "ov-row still plan-row"},
+  el("span", {class: "n"}, label, note ? el("span", {class: "plan-note", text: note}) : null),
+  el("span", {class: "v", text: `${usd(got)} of ${usd(of)}`}), ckMeter(got, of),
+  el("span", {class: "s", text: of - got >= 0.5 ? `${usd(of - got)} to go` : "Reached"}));
 const UNSAID = "Your claims don't say how much went to the deductible";   // (#1163: only some claims files do)
-const planUnsaid = label => el("div", {class: "ov-row still"}, el("span", {class: "n", text: label}), el("span", {class: "v", text: "Not said"}),
-  el("span", {class: "s cost-bars"}, el("span", {class: "cost-bar-note", text: UNSAID})));
+const planUnsaid = label => el("div", {class: "ov-row still plan-row"}, el("span", {class: "n", text: label}), el("span", {class: "v", text: "Not said"}),
+  el("span", {class: "s plan-unsaid", text: UNSAID}));
 function planForm(p) {   // a plan year typed: new (p null) or changed
   const msg = el("p", {class: "hint", id: "planMsg"}), id = f => "plan-" + f;
   const f = (k, label, v, type = "text") => el("label", {for: id(k)}, el("span", {text: label}),
@@ -620,7 +622,8 @@ function planCard(y) {
     canEdit() ? el("button", {class: "btn needs-server", type: "button", id: "planAdd", "aria-expanded": planState.edit === "new", text: "Add a plan year",
       onclick: () => { planState.edit = planState.edit === "new" ? null : "new"; keepFocus(renderCosts); $("#plan-start")?.focus(); }}) : null),
     el("p", {class: "hint", text: y && y.plan != null ? "Your share, and the part toward the deductible."
-      : "By calendar year, until a plan year is added."}));   // one line (#1301); the button says how
+      : canEdit() ? "By calendar year; add a plan year for its deductible and out-of-pocket max."
+      : "By calendar year, until a plan year is added."}));   // one line (#1301), pointing to the button where there's one (#1305)
   if (planState.edit === "new") card.append(planForm(null));
   if (!y) card.append(el("p", {class: "hint", text: "No claim lists a share for you to pay yet, and no plan year is typed in."}));
   if (y) {

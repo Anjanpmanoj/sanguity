@@ -26,6 +26,8 @@
      strip in a lab's ledger row (#1268); ckSpanStrip, a medication's listings, fills and doses logged as a strip in
      its ledger row (#1288); ckLane, ckDoseRuns, ckDose: medications a row each, their listings, fills and doses logged, on a time
      axis (#1289: the Medications tab's card, the Timeline's lane, Labs' layer);
+   - ckMeter: an amount toward a limit as a strip in the same language, $0 to the limit, an end tick at it (Costs'
+     deductible and out-of-pocket max, #1305);
    - ckHour, ckHourTicks, ckSpread: a day's hours as an axis, and a value's spread at each point, its median and
      percentile bands (#303, the glucose card's 24-hour profile, health.js).
    CHART_LAYERS (trends.js) and TL_LANES (timeline.js) stay the plug-ins of Labs' event track and the Timeline.
@@ -843,6 +845,18 @@ function ckDose(status, x, y, {r = 3, w = 0, cls = "dosemark " + status, attrs =
   if (status === "late") { const k = r * 1.3; return el("svg:path", {d: `M${x - k},${y}L${x},${y - k}${w ? `L${x + w},${y - k}` : ""}L${x + w + k},${y}${w ? `L${x + w},${y + k}` : ""}L${x},${y + k}Z`, class: cls, ...attrs}); }
   if (w) return el("svg:rect", {x: x - r, y: y - r, width: w + 2 * r, height: 2 * r, rx: r, class: cls, ...attrs});
   return el("svg:circle", {cx: x, cy: y, r, class: cls, ...attrs});
+}
+/* an amount got toward a limit of as a strip in ckPosStrip's language (#1305, Costs' deductible and out-of-pocket
+   max): the track $0 to the limit, the part met in --measure (never more than the track), a tick at its end for the
+   limit; a limit of $0 is met from the start, so its strip is full, as its words say "Reached" (none, the track
+   alone). Data, so never --accent and never red: a limit reached is said in words beside it. Decorative: the
+   amounts beside it say it */
+function ckMeter(got, of) {
+  const has = typeof of === "number" && of >= 0, f = !has ? 0 : of > 0 ? Math.min(1, Math.max(0, got / of)) : 1;
+  return el("svg:svg", {class: "ck-meter", "aria-hidden": "true"},
+    el("svg:rect", {class: "ck-meter-track", x: 0, y: 6, width: "100%", height: 8, rx: 4}),
+    f > 0 ? el("svg:rect", {class: "ck-meter-met", x: 0, y: 6, width: (f * 100).toFixed(1) + "%", height: 8, rx: 4}) : null,
+    has ? el("svg:line", {class: "ck-meter-end", x1: "100%", x2: "100%", y1: 2, y2: 18}) : null);
 }
 /* the axis's ends for places ps: the range, 0 to 100, always in it; a far value widens it to -100 or 300 at most (one
    past that is drawn at the edge, its mark saying which way), with room at either end */

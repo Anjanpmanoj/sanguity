@@ -21444,7 +21444,7 @@ def main():
             page.click("#planEdit button:text-is('Save')")
             page.wait_for_function("(DATA.oop.plans || []).length === 1 && !document.getElementById('planEdit')", timeout=10000)
             settle(300)
-            ROWS1127 = "[...document.querySelectorAll('#planCard .ov-row')].map(r => [r.querySelector('.n').textContent, r.querySelector('.v').textContent, r.querySelector('.cost-bar-run')?.getAttribute('aria-hidden') ?? null, r.querySelector('.cost-bar-note')?.textContent ?? ''])"
+            ROWS1127 = "[...document.querySelectorAll('#planCard .ov-row')].map(r => [r.querySelector('.n').firstChild.textContent, r.querySelector('.v').textContent, r.querySelector('svg.ck-meter')?.getAttribute('aria-hidden') ?? null, r.querySelector('.plan-note,.plan-unsaid')?.textContent ?? ''])"   # (#1305: a strip, its note under the name)
             rows1127 = js(ROWS1127)
             yp1127 = js("DATA.oop.years.find(y => y.plan != null)")
             # (#1163) this profile's claims say nothing of the deductible: no meter at $0, that's said; with some saying

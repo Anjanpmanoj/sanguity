@@ -107,7 +107,7 @@ ALLOWED = {
     "www/js/chartkit.js": {"script styles": 1},   # a legend key's colour (ckLegend, #291): Labs' and Body and activity's four, as one
     "www/js/core.js": {"script styles": 7},
     # its spacing is on lines #333 left alone: margins of 8 and 12 px (on the scale, written out)
-    "www/js/costs.js": {"script styles": 16, "px spacing": 1},
+    "www/js/costs.js": {"script styles": 15, "px spacing": 1},
     "www/js/cycle.js": {"script styles": 1},
     # the colour and the spacing are a record's own frame (srcdoc), which doesn't load the tokens: its text, its margin
     # and its table cells' padding

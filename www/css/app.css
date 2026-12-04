@@ -2312,6 +2312,28 @@ details.more.cost-more>:not(summary){max-width:none;color:var(--ink);font-size:v
 .cost-bar-run{display:flex;gap:2px;min-width:0}
 svg text.cum-end{fill:var(--ink);font-weight:var(--fw-semibold)}   /* the running totals' ends, in ink (#250, #300); the bars' notes too (.ov-row .s) */
 @media (forced-colors:active){ .ov-row[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px} .cost-bar{forced-color-adjust:none;background:CanvasText!important} }
+/* the Summary's deductible and out-of-pocket max (#1305, costs.js planMeter): a row each in Key labs' columns, its name
+   (a note under it), what's met of the limit, its strip (chartkit.js ckMeter) and what's left; where the card is too
+   narrow (before the name would wrap), the strip on a line of its own under the name and what's left under it, so
+   every row's strip is the card's width and their ends line up, as a lab's row folds */
+#planCard{container-type:inline-size}
+.ov-row.plan-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(9.5em,auto) minmax(96px,1.4fr) minmax(7em,.8fr);
+  grid-template-areas:"n v bar s";column-gap:var(--sp-4);row-gap:var(--sp-1);align-items:center}
+.plan-row>.n{grid-area:n;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--sp-2)}
+.plan-row>.v{grid-area:v;text-align:right;white-space:nowrap}
+.plan-row>svg.ck-meter{grid-area:bar}
+.plan-row>.s{grid-area:s;text-align:right}
+.plan-row>.s.plan-unsaid{grid-column:3 / -1;text-align:left}
+.plan-note{flex-basis:100%;font-size:var(--fs-1);color:var(--muted);font-weight:var(--fw-regular)}
+svg.ck-meter{display:block;width:100%;height:20px;overflow:visible}
+.ck-meter-track{fill:var(--grid)}
+.ck-meter-met{fill:var(--measure)}
+.ck-meter-end{stroke:var(--ink2);stroke-width:2}
+@container (width < 40rem){
+  .ov-row.plan-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n v" "bar bar" "s s"}
+  .plan-row>.s.plan-unsaid{grid-column:1 / -1}
+}
+@media (forced-colors:active){ .ck-meter-track{fill:none;stroke:CanvasText;stroke-width:1} .ck-meter-met{fill:CanvasText} .ck-meter-end{stroke:CanvasText} }
 /* chart text #346's rule doesn't reach (its own rule later or more specific), and the heatmap's axis, an SVG that
    keeps its theme's background: in the system's colours (#657) */
 @media (forced-colors:active){ #hm text:is(.row,.grp,.hm-n),#hm text.row.renamable:is(:hover,:focus),svg text:is(.medname,.cum-end,.db-name){fill:CanvasText} #hmAxis{background:Canvas} }
