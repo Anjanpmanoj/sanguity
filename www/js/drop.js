@@ -2,7 +2,7 @@
    over the page show a veil saying where they'd go: the profile shown, for its owners and editors (someone who can
    only view it, or a page offline, is told why not, and the drop does nothing). Dropped, they upload at once:
    into the page's own drop target, where it has one (Sources → Upload files, which it shows first; the guide's step
-   2), else into one in a dialog over the page, its scripts (import-jobs.js, import.js) loaded then. The dialog's
+   2), else into one in a dialog over the page, its scripts (chartkit.js, import-jobs.js, import.js) loaded then. The dialog's
    import goes through to its review there; on the records page, what it saved is drawn at once.
    Nothing dropped is kept anywhere but on its way to the server. A drag that isn't files (text, a link, a tab being
    moved in Settings) is left alone; files dropped while another modal dialog is open are kept from the browser, which
@@ -103,11 +103,12 @@ const SgDrop = (() => {
       here.target.zone.scrollIntoView({block: "nearest", behavior: smoothly()});
       return here.target.take(items);
     }
-    try { for (const s of ["js/import-jobs.js", "js/import.js"]) await script(s); }
+    try { for (const s of ["js/chartkit.js", "js/import-jobs.js", "js/import.js"]) await script(s); }   // (the kit: the review's split, #1307)
     catch (err) { toast("Couldn't open the upload: " + err.message); return; }
     open().take(items);
   }
   const script = src => typeof dropTarget !== "undefined" && src === "js/import.js" || typeof sanguityImport !== "undefined" && src === "js/import-jobs.js"
+    || typeof ckStack !== "undefined" && src === "js/chartkit.js"
     ? Promise.resolve() : new Promise((ok, fail) => document.head.append(el("script", {src, onload: ok, onerror: () => fail(new Error("the page's files didn't load"))})));
 
   /* the dialog: one per profile, its cards kept while the page is open (another drop adds to them) */

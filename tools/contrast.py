@@ -38,6 +38,7 @@ PAIRS = TEXT + [
     ("--warn", "--surface", 3, "a warning's edge (#1263), a callout on a card"),
     ("--warn", "--raised", 3, "a warning's edge (#1263), a late backup's badge in a menu"),
     ("--warn", "--page", 4.5, "a warning's words: a settings page's header, two-factor sign-in off (#1311)"),
+    ("--seq1", "--surface", 3, "the import review's split on its card: what's new (#1307; already here --muted, possibly the same --warn)"),
     ("--milestone", "--surface", 4.5, "a milestone's label on a chart (its dashed rule needs 3)"),
     ("--cursor", "--surface", 3, "a chart's cursor, a crosshair or an ECG trace's"),
     ("--mark-sel", "--surface", 3, "a mark's outline under the pointer or selected (#1266)"),

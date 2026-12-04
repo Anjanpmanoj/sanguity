@@ -15,7 +15,8 @@
    moves to the review once it's ready, unless it has gone somewhere else on the page meanwhile; after its Add or
    Cancel, to the line saying how it went (#489). fresh(card) draws a review again, as the server reads it now (#490), keeping the choices made (#497).
    Plain script: no inline code (the pages' CSP allows scripts from js/ only); from other files it needs util.js (el,
-   icon, kindIcon, CAT_OF, keepDates, aboutWords for the ⓘ, #280, sayIn, announce, smoothly) and dates.js. */
+   icon, kindIcon, CAT_OF, keepDates, aboutWords for the ⓘ, #280, sayIn, announce, smoothly), dates.js and chartkit.js
+   (ckStack, the review's split, #1307). */
 "use strict";
 (function () {
   const STAGES = {queued: "Waiting for another import to finish…", detecting: "Recognising the files…",
@@ -148,8 +149,9 @@
 
   /* ---- the review (#282): what an import ready to review would add, and the choices to make before it's saved.
      jobReview(job, card) fills the card (the card's frame, its stage line and focus are the job's, above) and resolves
-     with the job once it's saved (or failed) or cancelled. In it: the format and the dates; a tile per kind of record
-     in the Timeline's colours with a few of each; how many are new, already here or possibly the same; the lab names
+     with the job once it's saved (or failed) or cancelled. In it: a headline of what it brings (#1307), the format and
+     the dates under it; how many are new, already here or possibly the same; a tile per kind of record in the
+     Timeline's colours with a few of each; the lab names
      to match, a table whose series are typed with a list to pick from; results possibly the same as another source's
      and the duplicates, each acted on only when ticked; and a bar at the foot whose button says what it adds. */
   const KEEP = "";   // a lab name kept as a series of its own: no series has an empty name
@@ -238,8 +240,8 @@
     const boxes = [];
     const part = node("details", {class: "imp-same", open: ""},
       node("summary", {text: `${plural(listed.length, ["result", "results"])} possibly in the profile already, from another source`}),
-      node("p", {class: "howto"}, "Each of these has the same test, time and value as a result another source brought. " +
-        "Tick the ones that are the same result to show them once; nothing is merged unless you tick it. ",
+      node("p", {class: "howto"}, "Each of these has the same test, time and value as a result another source brought. " +   // (#855: exact copies, #825)
+        "Exact copies (the same lab, unit, time and value) show once on their own; tick the others that are the same result to show them once. ",
         about("results shown once", "Values are compared with their units converted. A result shown once lists both sources, and you can undo the link " +
         "later from the result's panel.")),
       node("ul", {}, listed.map(x => {
@@ -340,8 +342,9 @@
       })),
       d.more ? node("p", {class: "hint", text: `…and ${d.more.toLocaleString("en-US")} more.`}) : null,
       watch ? node("p", {class: "hint", text: `Of these, not listed and always skipped: ${watch}.`}) : null)
-      : all ? node("p", {class: "hint", text: !n ? `Already here, skipped: ${watch}.` : `Already here: ${dups}, skipped` + (watch ? `, ${watch} among them.` : ".")})
+      : all ? node("p", {class: "hint imp-dups-line", text: !n ? `Already here, skipped: ${watch}.` : `Already here: ${dups}, skipped` + (watch ? `, ${watch} among them.` : ".")})
       : null;
+    // (.imp-dups-line: the one line said where there's no list, named so it's found wherever it sits in the review)
     // what the ticked ones add, by count key: a result's n results, an event one of its kind
     const ticked = () => items.filter(it => boxes.get(it)?.checked);
     // the boxes ticked, by ref, and ticked again in a review drawn again (#497)
@@ -415,38 +418,63 @@
   // a kind's icon in its colour, by its colour attribute (SVG's presentation of color: the CSS's currentColor, .imp-k)
   const toned = (i, c) => { i.classList.add("imp-k"); i.setAttribute("color", c); return i; };
 
-  // a tile per kind, with a few of what's new of it (the job's samples, latest first)
+  /* a tile per kind, as the Overview's (#1307): its icon in the kind's colour and its name, the count, a one-line hint,
+     and a few of what's new of it (the job's samples, latest first) as small dated rows of the ledger (.ov-row). In a
+     narrow card (a phone) the tiles are compact, two a row: the rows give way to the hint of the latest one's day, so
+     the counts and the split fit about one screen (app.css) */
   function tiles(j) {
     const c = j.counts || {}, s = j.samples || {}, list = counted(c);
     if (!list.length) return null;
     const rows = k => k === "results" ? (s.results || []).map(r => [r.t, `${r.name} ${valueText(r)}`])
       : (k in (s.events || {}) ? s.events[k] : s[k] || []).map(r => [r.t, r.title]);
-    return node("div", {class: "tiles imp-tiles"}, list.map(x => {
-      const some = rows(x.k).filter(r => r[1]);
+    return node("div", {class: "imp-kinds"}, node("div", {class: "tiles imp-tiles"}, list.map(x => {
+      const some = rows(x.k).filter(r => r[1]), latest = some.find(r => r[0]);
+      const tests = x.k === "results" ? [forTests(x.n, c.series).trim(), (c.kinds || {}).lab ? "from " + plural(c.kinds.lab, KIND.lab) : ""].filter(Boolean).join(", ") : "";
       return node("div", {class: "tile"},
-        node("span", {class: "lbl"}, toned(x.mark(), x.tone), cap(x.words[x.n === 1 ? 0 : 1])),
+        node("span", {class: "lbl"}, toned(x.mark(), x.tone), node("span", {text: cap(x.words[x.n === 1 ? 0 : 1])})),
         node("span", {class: "val", text: x.n.toLocaleString("en-US")}),
-        x.k === "results" && (forTests(x.n, c.series) || (c.kinds || {}).lab) ? node("span", {class: "delta", text: [forTests(x.n, c.series).trim(),
-          (c.kinds || {}).lab ? "from " + plural(c.kinds.lab, KIND.lab) : ""].filter(Boolean).join(", ")}) : null,
-        some.length ? node("ul", {}, some.map(([t, what]) => node("li", {}, t ? node("span", {class: "d", text: day(t)}) : null, " ", what)),
-                           x.n > some.length ? node("li", {class: "more", text: `and ${(x.n - some.length).toLocaleString("en-US")} more`}) : null) : null);
-    }));
+        tests ? node("span", {class: "delta", text: tests}) : null,
+        latest ? node("span", {class: "delta imp-latest", text: (x.n > 1 ? "Latest\u00a0" : "") + day(latest[0]).replace(/ /g, "\u00a0")}) : null,   // (its day kept whole, and with its word)
+        some.length ? node("div", {class: "imp-rows"}, some.map(([t, what]) => node("div", {class: "ov-row still"},
+            node("span", {class: "r", text: t ? day(t) : ""}), node("span", {class: "n plain", text: what}))),
+          x.n > some.length ? node("p", {class: "more", text: `and ${(x.n - some.length).toLocaleString("en-US")} more`}) : null) : null);
+    })));
   }
 
-  // how many records are new, already here or possibly the same as another source's: a bar in three parts and its key.
-  // A wearable's data counts beside them (#500: a later export's new day and workout, and those it has already)
-  function split(j) {
+  /* how many records are new, already here or possibly the same as another source's: [key, n, words] each. A wearable's
+     data counts beside them (#500: a later export's new day and workout, and those it has already) */
+  function splitParts(j) {
     const c = j.counts || {}, same = (j.possible || []).length, copies = copiesHere(j);
     const records = counted(c).filter(x => x.record || WATCH.has(x.k)).reduce((a, x) => a + x.n, 0);
     const here = allHere(j) + copies + updatesHere(j) + changedHere(j);   // (updated in place, #869, #920: not in what's new)
-    const parts = [["new", Math.max(0, records - same - copies), "new"], ["here", here, "already here"], ["same", same, "possibly the same"]];
-    const total = parts.reduce((a, p) => a + p[1], 0);
-    if (!total) return null;
-    let x = 0;
-    const bar = el("svg:svg", {class: "imp-bar", viewBox: `0 0 ${total} 1`, preserveAspectRatio: "none", "aria-hidden": "true", focusable: "false"},
-      parts.filter(p => p[1]).map(([k, n]) => { const r = el("svg:rect", {class: k, x, y: 0, width: n, height: 1}); x += n; return r; }));
-    return node("div", {class: "imp-split"}, bar,
-      node("ul", {}, parts.map(([k, n, words]) => node("li", {class: k}, node("b", {text: n.toLocaleString("en-US")}), " " + words))));
+    return {records, parts: [["new", Math.max(0, records - same - copies), "new"], ["here", here, "already here"], ["same", same, "possibly the same"]]};
+  }
+  /* ...drawn by the chart kit as one stacked bar and its key (#1307): what's new in the first sequential data step,
+     what's here already in --muted, what's possibly the same in the warning colour (a thing to see to below); never the
+     controls' --accent */
+  const SPLIT = {new: "var(--seq1)", here: "var(--muted)", same: "var(--warn)"};
+  function split(j) {
+    const {parts} = splitParts(j), box = ckStack(parts.map(([k, n, words]) => [n, SPLIT[k], words]), {cls: "imp-split"});
+    box?.querySelectorAll(".legend>span").forEach((s, i) => s.classList.add(parts[i][0]));   // (each key's part by its name: .new, .here, .same)
+    return box;
+  }
+
+  /* the review's headline (#1307): what the upload brings, from the counts and the split. "19 new records: 11 lab
+     results, 2 medications, 2 visits and 4 others; none already in this profile". The kinds are the records counted
+     most first, four named, else three and the rest summed; then what's already here and possibly the same.
+     Where some of what it brings is a copy or possibly the same, so fewer are new than it brings, it says both. Where
+     nothing's new, what there is already */
+  function headline(j) {
+    const {records, parts} = splitParts(j), [nw, here, same] = parts.map(p => p[1]);
+    const list = j.new ? counted(j.counts || {}).filter(x => x.record || WATCH.has(x.k)).sort((a, b) => b.n - a.n) : [];
+    if (!list.length || !records) return here ? `Nothing new: ${plural(here, ["record", "records"])} already in this profile` : "Nothing new to add";
+    const named = (list.length > 4 ? list.slice(0, 3) : list).map(x => plural(x.n, x.words).replace(" ", "\u00a0"));   // (a count kept with its word)
+    if (list.length > 4) named.push(plural(list.slice(3).reduce((a, x) => a + x.n, 0), ["other", "others"]).replace(" ", "\u00a0"));
+    const kinds = named.length > 1 ? named.slice(0, -1).join(", ") + " and " + named.at(-1) : named[0];
+    const tail = [here ? `${here.toLocaleString("en-US")} already in this profile` : "", same ? `${same.toLocaleString("en-US")} possibly the same as another source's` : ""].filter(Boolean);
+    const rest = tail.length ? tail.join(" and ") : "none already in this profile";
+    return nw === records ? `${plural(nw, ["new record", "new records"])}: ${kinds}; ${rest}`
+      : `${plural(records, ["record", "records"])} in this upload: ${kinds}; ${nw.toLocaleString("en-US")} new, ${rest}`;
   }
 
   // the button's words: what it adds (#282), "Add 6 lab results", or null when it adds nothing
@@ -563,12 +591,13 @@
         });
         fill(card,
           node("p", {class: "imp-state", text: stateWords(j)}),
-          node("h3", {class: "imp-title"}, keepDates([j.label || j.importer, range].filter(Boolean).join(" · "))),
+          node("h3", {class: "imp-title", text: headline(j)}),   // (#1307: what it brings; the format and its dates under it, then the split it draws)
+          node("p", {class: "imp-from"}, keepDates([j.label || j.importer, range].filter(Boolean).join(" · "))),
           node("p", {class: "hint", text: j.new ? `Nothing is saved until you ${saveVerb(j)} with the button at the foot.`
             : sgNothing(j) ? "Nothing in this upload is left to add to this profile. Cancel it to remove the upload."
             : "Everything in this upload is in this profile already. Tick a duplicate to add it again anyway, or cancel."}),
           j.importer === "pdf-labs" ? node("p", {class: "howto", text: "Experimental: check each value against the PDF before adding."}) : null,   // (#1122)
-          ...signs, j.new ? tiles(j) : null, restoredLine(j.restores, false), split(j), labs.part, same.part, dups.part, copiesLine(j), updatesLine(j), changedLine(j), changes.part, notes(j),
+          ...signs, split(j), j.new ? tiles(j) : null, restoredLine(j.restores, false), labs.part, same.part, dups.part, copiesLine(j), updatesLine(j), changedLine(j), changes.part, notes(j),
           node("div", {class: "sg-bar imp-actions", role: "region", "aria-label": "Add or cancel this import"},
             node("span", {class: "sg-bar-what"}, node("span", {class: "sg-bar-n", text: "Not saved yet"}), msg),
             node("span", {class: "sg-bar-acts"}, cancel, add)));

@@ -9,7 +9,8 @@
    - ckBand, ckBandLabel, ckBandLabels: the reference band, each result's own range, neutral, and its numbers at the
      right; a lab's every step said with its source (#752);
    - ckDecimate: a series with more points than pixels, drawn with what each pixel shows (#292);
-   - ckLegend: a chart's key, each mark keyed as it's drawn (a line for a line);
+   - ckLegend: a chart's key, each mark keyed as it's drawn (a line for a line); ckStack, a whole split into its parts
+     as one stacked bar over its key (the import review's, #1307);
    - ckCross, ckRing, ckSync, ckTip: the crosshair and the ring on a point, at one time on every time chart of a view,
      and the hover's readout pinned to the top of the plot beside it; ckAt, ckNearest, ckEach, ckOne: every result at
      the time hovered or stepped to, each said (#848), ckTimes every time's; ckRead, ckReadAt: a chart's readout in its
@@ -31,7 +32,8 @@
    - ckHour, ckHourTicks, ckSpread: a day's hours as an axis, and a value's spread at each point, its median and
      percentile bands (#303, the glucose card's 24-hour profile, health.js).
    CHART_LAYERS (trends.js) and TL_LANES (timeline.js) stay the plug-ins of Labs' event track and the Timeline.
-   Plain script, loaded in order by index.html; all files share one global scope. */
+   Plain script, loaded in order by index.html (and by Sources, the guide and the upload dialog for the import review's
+   ckStack, #1307); all files share one global scope. */
 "use strict";
 /* ---- scales */
 /* d0..d1 onto r0..r1 (a value's B..T, a time's L..R), and back with .inv */
@@ -378,6 +380,27 @@ function ckDecimate(items, px, w, {lo = p => p[1], hi = lo || (p => p[1]), ends 
 function ckLegend(items, tag = "div") {
   return el(tag, {class: "legend"}, ...items.map(([c, t, k]) => el("span", {},
     el("i", {class: k === 1 ? "dot" : k || null, style: {[k === "ring" ? "borderColor" : "background"]: c}}), t)));
+}
+
+/* ---- a whole split into its parts, one stacked bar (the import review's new, already here and possibly the same,
+   #1307): parts [[n, colour, words]], in order, each a stretch of the bar as its share, any part there is a sliver wide
+   at least (24 in a thousand: about 6 px of a phone's bar, so one in a thousand still shows past the gap and the
+   pill's rounded end; its exact count is the key's), a hairline of the card between touching parts so they don't rest on hue
+   alone. Its key under it (ckLegend): every part's count and words, those at 0 too. The bar is decorative for screen
+   readers, as the key says it all. cls: the box's own class. -> a div of class "ck-stack", or null with nothing to split */
+function ckStack(parts, {cls = ""} = {}) {
+  const total = parts.reduce((a, p) => a + p[0], 0);
+  if (!total) return null;
+  const W = 1000, there = parts.filter(p => p[0] > 0), raw = there.map(p => Math.max(24, p[0] / total * W));
+  const k = W / raw.reduce((a, w) => a + w, 0), marks = [], gaps = [];
+  let x = 0;
+  there.forEach(([, c], i) => {
+    if (i) gaps.push(el("svg:line", {class: "ck-stack-gap", x1: x, x2: x, y1: 0, y2: 1}));
+    marks.push(el("svg:rect", {x, y: 0, width: raw[i] * k, height: 1, fill: c}));
+    x += raw[i] * k;
+  });
+  const bar = el("svg:svg", {class: "ck-stack-bar", viewBox: `0 0 ${W} 1`, preserveAspectRatio: "none", "aria-hidden": "true", focusable: "false"}, ...marks, ...gaps);
+  return el("div", {class: ("ck-stack " + cls).trim()}, bar, ckLegend(parts.map(([n, c, words]) => [c, `${n.toLocaleString("en-US")} ${words}`])));
 }
 
 /* ---- the crosshair, synced: a chart sets svg._hover(t), which puts its crosshair (and whatever else it marks) at its

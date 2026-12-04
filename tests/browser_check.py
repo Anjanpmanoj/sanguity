@@ -19615,17 +19615,19 @@ def main():
             check("the upload is stored, unpacked and ready", up and up["state"] == "ready" and
                   sorted(uploads.manifest(db, 2, up["id"])) == ["export/README.txt", "export/summary.xml"])
             card = js(f"{last_card}.innerText")
-            # the review (#282): the format and dates, a tile per kind in the Timeline's colours with a few of each, how
-            # many are new, already here or possibly the same, and a bar at the foot whose button says what it adds
-            rv = js(f"""(c => ({{title: c.querySelector('.imp-title')?.textContent,
+            # the review (#282): a headline of what it brings (#1307), the format and dates under it, a tile per kind in the
+            # Timeline's colours with a few of each, how many are new, already here or possibly the same (the kit's ckStack),
+            # and a bar at the foot whose button says what it adds
+            rv = js(f"""(c => ({{head: c.querySelector('.imp-title')?.textContent, title: c.querySelector('.imp-from')?.textContent,
                 tiles: [...c.querySelectorAll('.imp-tiles .tile')].map(t => [t.querySelector('.lbl').textContent, t.querySelector('.val').textContent,
-                  t.querySelectorAll('ul li:not(.more)').length, getComputedStyle(t.querySelector('.imp-k')).color]),
-                split: [...c.querySelectorAll('.imp-split li')].map(li => li.textContent),
+                  t.querySelectorAll('.imp-rows .ov-row').length, getComputedStyle(t.querySelector('.imp-k')).color]),
+                split: [...c.querySelectorAll('.imp-split .legend > span')].map(li => li.textContent),
                 buttons: [...c.querySelectorAll('.imp-actions button')].map(b => b.textContent),
                 sticky: getComputedStyle(c.querySelector('.imp-actions')).position}}))({last_card})""")
-            check("the import stops at its review (#22, #282): the format and dates, a tile per kind in its colour with a few of each, "
-                  "new / already here / possibly the same, and a sticky bar whose button says what it adds",
-                  card.startswith("Ready to import") and (rv["title"] or "").startswith("C-CDA") and " · " in rv["title"]
+            check("the import stops at its review (#22, #282): a headline of what it brings (#1307), the format and dates, a tile per kind in its colour "
+                  "with a few of each, new / already here / possibly the same, and a sticky bar whose button says what it adds",
+                  card.startswith("Ready to import") and (rv["head"] or "").startswith("19 new records: ") and (rv["head"] or "").endswith("none already in this profile")
+                  and (rv["title"] or "").startswith("C-CDA") and " · " in rv["title"]
                   and {"Visits", "Lab results", "Medications", "Hospital stay"} <= {t[0] for t in rv["tiles"]} and all(t[2] >= 1 for t in rv["tiles"])
                   and len({t[3] for t in rv["tiles"]}) >= 3 and rv["split"] == ["19 new", "0 already here", "0 possibly the same"]
                   and rv["buttons"] == ["Cancel", "Add 19 records"] and rv["sticky"] == "sticky", rv)   # (#1103: 19, its urine colour, a text result, counted)
@@ -19714,7 +19716,7 @@ def main():
                                  files=[os.path.join(ROOT, "tests", "fixtures", "importers", "fhir", "bundle", "patient-everything.json")])
             page.wait_for_function(f"/^(Ready to import|All duplicates|Not imported)/.test({last_card}?.textContent || '') && {last_card}.querySelector('.imp-tiles')", timeout=30000)
             stay1102 = js(f"""(c => [...c.querySelectorAll('.imp-tiles .tile')].filter(t => /stay/i.test(t.querySelector('.lbl').textContent))
-                .map(t => [...t.querySelectorAll('ul li:not(.more)')].map(li => li.textContent)))({last_card})""")
+                .map(t => [...t.querySelectorAll('.imp-rows .ov-row')].map(r => [...r.children].map(s => s.textContent).join(' '))))({last_card})""")
             check("the review says a day in the person's zone, as the Timeline does: a stay from 21:40 in Chicago is Jun 11 in London (#1102)",
                   stay1102 == [["Jun 11, 2025 Hospital stay · Riverside General Hospital"]], stay1102)
             js(f"[...{last_card}.querySelectorAll('.imp-actions button')].find(b => b.textContent === 'Cancel').click()")
@@ -20001,7 +20003,7 @@ def main():
             t530.set_input_files("#pickFiles", files=[{"name": "export.zip", "mimeType": "application/zip", "buffer": buf.getvalue()}])
             t530.wait_for_function(f"/^Ready to import/.test({last_card}?.textContent)", timeout=30000)
             rev530 = f"""(c => [[...c.querySelectorAll('.imp-tiles .tile .lbl')].some(t => /cycle/i.test(t.textContent)),
-                c.querySelector('.imp-split li.new').textContent])({last_card})"""
+                c.querySelector('.imp-split .legend > .new').textContent])({last_card})"""
             seen530 = [t530.evaluate(rev530)]
             t530.locator("a[href='#phone']:visible").first.click()
             t530.click("#cycleOff")
@@ -20098,7 +20100,7 @@ def main():
                                 + hk534("BloodPressureSystolic", "mmHg", "2026-11-09 09:00:00 -0500", 118, "Test Cuff")
                                 + hk534("BloodPressureDiastolic", "mmHg", "2026-11-09 09:00:00 -0500", 76, "Test Cuff") + "</Correlation>\n"
                                 + hk534("BodyTemperature", "degC", "2026-11-10 07:05:00 -0500", "36.8"))
-            new534 = t534.evaluate(f"{last_card}.querySelector('.imp-split li.new').textContent")
+            new534 = t534.evaluate(f"{last_card}.querySelector('.imp-split .legend > .new').textContent")
             saved534 = add534()
             t534.click("#sgToasts .sg-toast:last-child button:text-is('Undo…')")
             undo534 = answer_ask(t534)
@@ -21841,7 +21843,7 @@ def main():
             check("the review lists the unknown lab name in its table, the profile's Hemoglobin series suggested and typed in, a list of the series to pick from (#23, #282)",
                   labs is not None and "Hemoglobin Lvl" in labs["text"] and labs["value"] == "Hemoglobin"
                   and "same name written another way, same unit" in labs["why"] and labs["options"] > 3, labs)
-            tiles = js(f"[...{last_card}.querySelectorAll('.imp-tiles .tile')].map(t => [t.querySelector('.lbl').textContent, t.querySelector('.val').textContent, t.querySelector('ul li').textContent])")
+            tiles = js(f"[...{last_card}.querySelectorAll('.imp-tiles .tile')].map(t => [t.querySelector('.lbl').textContent, t.querySelector('.val').textContent, t.querySelector('.imp-rows .ov-row').textContent])")
             check("…the CSV's review: a tile of its lab result with the result in it, and a button saying what it adds (#282)",
                   len(tiles) == 1 and tiles[0][:2] == ["Lab result", "1"] and "Hemoglobin Lvl 12.9 g/dL" in tiles[0][2]
                   and js(f"{last_card}.querySelector('.imp-actions .primary').textContent") == "Add 1 lab result", tiles)
@@ -21986,7 +21988,7 @@ def main():
             page.click(f"#srcWait li[data-job='{stale}'] button:text-is('Review')")
             page.wait_for_function(f"/^(Ready to import|All duplicates)/.test(document.querySelector('#srcReview .import-job[data-job=\"{stale}\"]')?.textContent)", timeout=15000)
             r490 = js(f"""(c => [c.closest('.job').querySelector('.job-hd h3').textContent, c.querySelector('.imp-state').textContent,
-                c.querySelector('.imp-split li.here b').textContent, (c.querySelector('.imp-dups summary') || c.querySelector('.imp-split + p.hint'))?.textContent,
+                c.querySelector('.imp-split .legend > .here').textContent.split(' ')[0], (c.querySelector('.imp-dups summary') || c.querySelector('p.imp-dups-line'))?.textContent,
                 c.querySelector('.imp-actions .primary').textContent])(document.querySelector('#srcReview .import-job[data-job="{stale}"]'))""")
             check("a preview left open, the same records saved since: Waiting for you says they're all in the profile already, and its Review, "
                   "titled by its format, shows them as already here, the bar's count and the list's the same (#490)",
@@ -22129,7 +22131,7 @@ def main():
             page.set_input_files("#pickFiles", files=[{"name": "export-again.zip", "mimeType": "application/zip", "buffer": buf497.getvalue()}])
             page.wait_for_function(f"/^(All duplicates|Ready to import)/.test({last_card}.textContent) && {last_card}.closest('.job').querySelector('h3').textContent === 'export-again.zip'", timeout=30000)
             js(f"{last_card}.querySelector('.imp-dups').open = true")
-            dup497 = js(f"""(c => [c.querySelector('.imp-state').textContent, !!c.querySelector('.imp-tiles'), [...c.querySelectorAll('.imp-split li')].map(li => li.textContent),
+            dup497 = js(f"""(c => [c.querySelector('.imp-state').textContent, !!c.querySelector('.imp-tiles'), [...c.querySelectorAll('.imp-split .legend > span')].map(li => li.textContent),
                 c.querySelector('.imp-dups summary').textContent, c.querySelectorAll('.imp-dups li').length, c.querySelectorAll('.imp-dups li input').length,
                 [...c.querySelectorAll('.imp-dups li')].map(li => li.textContent.replace(/^.*?\\d{{4}} /, '')),
                 c.querySelector('.imp-dups ul + p.hint')?.textContent, [c.querySelector('.imp-actions .primary').textContent, c.querySelector('.imp-actions .primary').disabled]])({last_card})""")
@@ -22173,7 +22175,7 @@ def main():
                         z.writestr("apple_health_export/" + os.path.relpath(os.path.join(d, n), ah497).replace(os.sep, "/"), data500)
             page.set_input_files("#pickFiles", files=[{"name": "export-later.zip", "mimeType": "application/zip", "buffer": buf500.getvalue()}])
             page.wait_for_function(f"/^Ready to import/.test({last_card}.textContent) && {last_card}.closest('.job').querySelector('h3').textContent === 'export-later.zip'", timeout=30000)
-            new500 = js(f"(c => [[...c.querySelectorAll('.imp-split li')].map(li => li.textContent), c.querySelector('.imp-title').textContent, c.querySelector('.imp-dups summary')?.textContent])({last_card})")
+            new500 = js(f"(c => [[...c.querySelectorAll('.imp-split .legend > span')].map(li => li.textContent), c.querySelector('.imp-from').textContent, c.querySelector('.imp-dups summary')?.textContent])({last_card})")
             js(f"{last_card}.querySelector('.imp-actions .primary').click()")
             page.wait_for_function(f"/^Imported/.test({last_card}.textContent)", timeout=30000)
             new500.append(js(f"{last_card}.querySelector('p').textContent"))
@@ -22399,7 +22401,7 @@ def main():
             with open(os.path.join(ROOT, "tests", "fixtures", "importers", "pdf-labs", "quest", "quest-report.pdf"), "rb") as f1122:
                 page.set_input_files("#pickFiles", files=[{"name": "quest-report.pdf", "mimeType": "application/pdf", "buffer": f1122.read()}])
             page.wait_for_function(f"document.querySelectorAll('.import-job').length && /^(Ready to import|All duplicates|Not imported)/.test({last_card}.textContent)", timeout=30000)
-            seen1122["pdf"] = js(f"[{last_card}.querySelector('.imp-title')?.textContent, {last_card}.querySelector('.howto')?.textContent]")
+            seen1122["pdf"] = js(f"[{last_card}.querySelector('.imp-from')?.textContent, {last_card}.querySelector('.howto')?.textContent]")
             js(f"[...{last_card}.querySelectorAll('.imp-actions button')].find(b => b.textContent === 'Cancel').click()")
             page.wait_for_function(f"{last_card}.textContent.startsWith('Cancelled.')", timeout=10000)
             check("PDF lab reports and Health Links say experimental (#1122): Add's Paste a Health Link, Sources' Health Link card, its "
@@ -29274,7 +29276,7 @@ def main():
                     page.set_input_files("#pickFiles", files=[{"name": name846, "mimeType": "text/xml" if k846 == "ccda" else "text/csv", "buffer": text846.encode()}])
                     page.wait_for_function(f"document.querySelectorAll('.import-job').length && "
                                            f"/^(Ready to import|All duplicates|Not imported)/.test({card846}.textContent)", timeout=30000)
-                    got846 = js(f"""(c => [c.querySelector('.imp-state').textContent, [...c.querySelectorAll('.imp-split li')].map(li => li.textContent),
+                    got846 = js(f"""(c => [c.querySelector('.imp-state').textContent, [...c.querySelectorAll('.imp-split .legend > span')].map(li => li.textContent),
                       c.querySelector('.imp-copies')?.textContent ?? null, c.querySelector('.imp-actions .primary').textContent])({card846})""")
                     (n846, p846), all846 = (M752.UPLOADED_HERE["copies"], M752.UPLOADED_POSSIBLE) if k846 == order846[1] else (0, 0), len(M752.UPLOADED)
                     # (#868: the copies' line says what each brings, its report's range, its flag or only its row in the
@@ -29371,9 +29373,9 @@ def main():
                 page.set_input_files("#pickFiles", files=[{"name": name869, "mimeType": "application/json", "buffer": text869.encode()}])
                 page.wait_for_function(f"document.querySelectorAll('.import-job').length && /^(Ready to import|All duplicates|Not imported)/.test({card846}.textContent)", timeout=30000)
                 if k869:
-                    got869 = js(f"""(c => [c.querySelector('.imp-state').textContent, [...c.querySelectorAll('.imp-split li')].map(li => li.textContent),
+                    got869 = js(f"""(c => [c.querySelector('.imp-state').textContent, [...c.querySelectorAll('.imp-split .legend > span')].map(li => li.textContent),
                       c.querySelector('.imp-copies')?.textContent ?? null, c.querySelector('.imp-updates')?.textContent ?? null,
-                      c.querySelector('.imp-actions .primary').textContent, c.querySelector('.imp-title + .hint').textContent])({card846})""")
+                      c.querySelector('.imp-actions .primary').textContent, c.querySelector('.imp-from + .hint').textContent])({card846})""")
                     n869 = M752.RESENT_HERE["updates"]
                     # (its hint in the button's words: it said "until you add it with the button" beside "Update 4 lab results")
                     want869 = ["Ready to import", ["0 new", f"{n869} already here", "0 possibly the same"], None, M752.RESENT_SAID, f"Update {n869} lab results",
@@ -29430,9 +29432,9 @@ def main():
                 page.set_input_files("#pickFiles", files=[{"name": f"portal-{k920}.json", "mimeType": "application/json", "buffer": body920.encode()}])
                 page.wait_for_function(f"document.querySelectorAll('.import-job').length && /^(Ready to import|All duplicates|Not imported)/.test({card846}.textContent)", timeout=30000)
                 if k920:
-                    got920 = js(f"""(c => [c.querySelector('.imp-state').textContent, [...c.querySelectorAll('.imp-split li')].map(li => li.textContent),
+                    got920 = js(f"""(c => [c.querySelector('.imp-state').textContent, [...c.querySelectorAll('.imp-split .legend > span')].map(li => li.textContent),
                       c.querySelector('.imp-updates')?.textContent ?? null, c.querySelector('.imp-actions .primary').textContent,
-                      c.querySelector('.imp-title + .hint').textContent])({card846})""")
+                      c.querySelector('.imp-from + .hint').textContent])({card846})""")
                     want920 = ["Ready to import", ["0 new", "2 already here", "0 possibly the same"],
                                "1 medication and 1 problem or diagnosis already here from the same source are updated with what this file says of them now, not added again.",
                                "Update 2 records", "Nothing is saved until you update the records with the button at the foot."]
