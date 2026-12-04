@@ -2372,7 +2372,7 @@ svg.ck-span,svg.ck-span svg{display:block;width:100%;height:28px;overflow:visibl
   .med-rows>.med-row,.med-rows.past>.med-row{grid-template-columns:52px minmax(0,1fr);grid-template-areas:"date n" "date s" "date r" "date c" "date strip" "date sched"}
   .med-row>svg.ck-span{margin-top:var(--sp-1)}
 }
-.med-past>summary>h2{display:inline;font-size:var(--fs-4)}
+.med-past>summary>h2{display:inline}   /* in the tab's card-title h2 style, as Today and Current are (#442, #1316) */
 .med-past>summary>.hint{display:block;margin-top:2px}   /* its one line, seen while it's closed (#1287) */
 .med-past[open]>summary{margin-bottom:var(--sp-2)}
 .med-lane{display:block;width:100%}
