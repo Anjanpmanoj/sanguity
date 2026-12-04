@@ -14,19 +14,18 @@ const COST_VIEWS = [["summary", "Summary"], ["claims", "Claims"], ["paid", "Paym
 const statTile = (label, value, sub, id) => el("div", {class: "tile", id: id || null},
   el("span", {class: "lbl", text: label}), el("span", {class: "val", text: value}), sub ? el("span", {class: "delta"}, keepDates(sub)) : null);
 /* a view's figures (#278): three to read first, the rest (and after them, more) under More figures, open or shut as
-   last left; in a card, as the Overview's are, so the tiles are tinted, not bordered like the tiles that open
-   something (#442); top: what comes first in it, a view's heading (What you paid's, so the h3 in its More figures
-   follows its h2: #448). The three in one row, or one under another where a third is too narrow (.stats.three,
-   app.css), as on the Overview */
+   last left; in a card, so the tiles are tinted, not bordered like the tiles that open something (#442); top: what
+   comes first in it, a view's heading (What you paid's, so the h3 in its More figures follows its h2: #448). The three
+   in one row, or one under another where a third is too narrow (.stats.three, app.css) */
 function costFigures(box, head, rest, more, top = []) {
   const card = el("div", {class: "card cost-figs"}, ...top, threeFigures(head));
   if (rest.length || more) card.append(el("details", {class: "more cost-more", open: costState.more || null, ontoggle: e => { costState.more = e.target.open; }},
     el("summary", {text: "More figures"}), rest.length ? el("div", {class: "stats"}, ...rest) : null, more));
   box.append(card);
 }
-/* the three figures' grid, Costs' and the Overview's (#448): in a row where a third is wide enough (.stats.three,
-   app.css) and each figure fits its tile, else one under another (.one, #456: "1 002 666 $US" in a French browser is
-   wider than a third of the Overview's column at 1280 px). Measured as its width changes and once the fonts are in */
+/* the three figures' grid (#448): in a row where a third is wide enough (.stats.three, app.css) and each figure fits
+   its tile, else one under another (.one, #456: "1 002 666 $US" in a French browser is wider than a third of a narrow
+   column). Measured as its width changes and once the fonts are in */
 const threeFit = g => {
   g.classList.remove("one");
   if (g.clientWidth && [...g.children].some(t => t.scrollWidth > t.clientWidth + 1)) g.classList.add("one");
@@ -57,13 +56,13 @@ const claimsSeen = new ResizeObserver(es => { for (const e of es) {
 } });
 document.fonts?.ready.then(() => document.querySelectorAll("table.claims:not(.fold)").forEach(t => { t.sgNeed = 0; claimsFit(t.parentElement); }));
 function claimsFold(w) { claimsSeen.observe(w); return w; }
-/* the claims' three figures, in this order wherever they're shown (#278, #442: Costs and the Overview): your share,
-   what insurance paid and what was billed; the Overview's without the line under each (sub: false) */
-function claimFigures(rows, sub = true) {
+/* the claims' three figures, in this order (#278, #442): your share, what insurance paid and what was billed. The
+   Overview's insurance card (overview.js, #1279) says them in the same order, as a figure and two rows */
+function claimFigures(rows) {
   const billed = sumOf(rows, "billed"), paid = sumOf(rows, "paid"), owe = sumOf(rows, "owe");
-  return [statTile("Your share", usd(owe), sub && "per the insurers, before your payments"),
-    statTile("Paid by insurance", usd(paid), sub && billed ? `${Math.round(paid / billed * 100)}% of billed` : ""),
-    statTile("Billed by providers", usd(billed), sub && "list prices, before insurance")];
+  return [statTile("Your share", usd(owe), "per the insurers, before your payments"),
+    statTile("Paid by insurance", usd(paid), billed ? `${Math.round(paid / billed * 100)}% of billed` : ""),
+    statTile("Billed by providers", usd(billed), "list prices, before insurance")];
 }
 function costRows() { return inPeriod(DATA.costs || []); }
 /* where the claims came from, one wording (#1163): imported from the insurer's files (each insurer's name and months),

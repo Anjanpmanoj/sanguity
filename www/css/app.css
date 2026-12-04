@@ -199,7 +199,7 @@ button.toggle,label.toggle{--tone:var(--accent);position:relative;display:inline
        <span class="delta">▲ +18 since Aug 18, 2026</span>                 the change line, balanced, a date kept whole
        <svg>…</svg>                                                         a sparkline, at the tile's foot
    in a grid of .tiles (.compact for narrower ones, .stats for a row of plain counts, .stats.three for three). The
-   Overview's key labs and home readings, its Watch & scale and insurance figures, Body and activity's and Costs'
+   Overview's key labs and home readings, its Watch & scale figures, Body and activity's and Costs'
    figures and the Timeline's counts are all this tile. A tile inside a card is tinted instead of bordered, so there's
    never an edge inside an edge (forced colours still draw it). base.css lays a tile's text out at its exact size
    (#338), so its rows keep their height when the web font arrives; a change line wraps evenly and the sparklines in a
@@ -220,8 +220,7 @@ main :is(h2,h3),.card h3,.sheet-hd h2{letter-spacing:-.02em}   /* titles in Inte
 .tiles.compact{--tile:160px}
 .stats{--tile:140px;--tile-fill:auto-fit}
 .stats.three{grid-template-columns:repeat(auto-fit,minmax(clamp((100% - 2 * var(--sp-3)) / 3 - 1px,(480px - 100%) * 999,100%),1fr))}   /* the claims'
-   three figures, Costs' and the Overview's alike (#448): in a row where a third is wide enough, else one under another,
-   never two and one */
+   three figures on Costs (#448): in a row where a third is wide enough, else one under another, never two and one */
 .stats.three.one{grid-template-columns:1fr}   /* and where a figure is wider than its third (threeFigures, costs.js, #456) */
 .stats.four{grid-template-columns:repeat(auto-fit,minmax(clamp((100% - 3 * var(--sp-3)) / 4 - 1px,(40rem - 100%) * 999,clamp((100% - var(--sp-3)) / 2 - 1px,(18rem - 100%) * 999,100%)),1fr))}   /* Costs' Summary (#1163): four in a
    row where a quarter is wide enough, else two by two, else one under another (320 px, 200% text); never three and one */
@@ -2882,6 +2881,18 @@ main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
 .ov-card>.ov-h:first-child{margin-top:0}
 .ov-card-h{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--sp-2) var(--sp-3)}
 .ov-card-h>h2,.ov-card-h>h3{margin:0;font-size:var(--fs-4)}
+/* insurance costs (#1279): your share as one figure, its months as a sparkline beside it (under it where the column is
+   narrow), then what insurance paid and what was billed as ledger rows; its foot the featured trend's (.ov-feat-foot).
+   The figure's line is 1.25 em, the display font's own height, so its digits stay inside its box (at 1.1 they ran 3 px
+   past it with text at 200%) */
+.ov-cost-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2) var(--sp-5);margin:var(--sp-3) 0 var(--sp-1)}
+.ov-cost-fig{display:grid;gap:2px}
+.ov-cost-fig .lbl{font-size:var(--fs-2);color:var(--ink2)}
+.ov-cost-fig .val{font-family:var(--font-display);font-size:var(--fs-6);font-weight:var(--fw-semibold);letter-spacing:-.02em;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ov-cost-spark{flex:1 1 140px;min-width:0;display:grid;gap:2px}
+.ov-cost-spark>svg.spark{display:block;width:100%;height:36px}
+.ov-cost-spark>.r{font-size:var(--fs-1);color:var(--muted)}
+#ovCosts>.ov-row:has(+.ov-feat-foot){border-bottom:0}
 /* the featured trend */
 .ov-feat-find{font-family:var(--font-display);font-size:var(--fs-5);font-weight:var(--fw-semibold);letter-spacing:-.01em;line-height:1.25;margin:var(--sp-3) 0 var(--sp-2);text-wrap:balance}
 .ov-feat-bar{display:flex;justify-content:flex-end;margin-bottom:var(--sp-2)}

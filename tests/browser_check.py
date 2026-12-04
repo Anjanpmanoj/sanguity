@@ -3385,12 +3385,13 @@ TILE_FIT_JS = r"""() => {
 # every word of every tile shown in a page's grids (#722; the figures' .stats too, #753): its label, value, unit, change
 # line and dates, each line of text as drawn (not its box, which a grid or flex item keeps inside) within its tile's
 # edges, the "?" beside a key lab's with it; and each tile within its grid's edges, but in a row that scrolls sideways
-# (#753: a grid's columns no wider than it). {n: tiles, past: each text or tile past its box, and by how much}
+# (#753: a grid's columns no wider than it). The Overview's insurance costs card, no tiles since #1279, has its figure
+# and its ledger rows measured as tiles. {n: tiles, past: each text or tile past its box, and by how much}
 TILE_TEXT722_JS = r"""() => { const out = {n: 0, past: []};
-  for (const t of document.querySelectorAll('main :is(.tiles, .stats) > :is(.tile, .tile-tq)')) {
+  for (const t of document.querySelectorAll('main :is(.tiles, .stats) > :is(.tile, .tile-tq), #ovCosts :is(.ov-cost-fig, .ov-row)')) {
     if (!t.checkVisibility()) continue;
     out.n++;
-    const T = t.getBoundingClientRect(), name = (t.querySelector('.lbl')?.textContent || '').trim().slice(0, 30), w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    const T = t.getBoundingClientRect(), name = (t.querySelector('.lbl, .n')?.textContent || '').trim().slice(0, 30), w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
     const G = t.parentElement.getBoundingClientRect(), g = Math.max(G.left - T.left, T.right - G.right);
     if (g > 1 && !/auto|scroll/.test(getComputedStyle(t.parentElement).overflowX)) out.past.push(`${name}: its tile ${Math.round(g)} px past its grid`);
     for (let n; (n = w.nextNode());) {
@@ -7884,7 +7885,7 @@ def main():
                       up274 and all(re.match(r"(today|tomorrow|in \d+ (days|weeks|months)) · ", r) for r in up274)
                       and d274["title"] == d274["first"] and d274["sub"].startswith("Upcoming · ") and back
                       and d274["link"] == d274["card"] and re.fullmatch(r"sharing\.html\?profile=\d+#summary", d274["card"] or ""), [up274, d274, back])
-            # ---- one tile for every tab (#260): the Overview's key labs, Readings and insurance figures,
+            # ---- one tile for every tab (#260): the Overview's key labs and Readings,
             # Body and activity's and Costs' figures are all .tile (the Timeline's counts are a line now, #277), with nothing else drawn as a
             # tile (no .stat or .ov-mini left); its parts look the same on every tab (label, value, change line), a tile
             # in a card is tinted with no edge and one on the page has the card's edge and surface
@@ -7914,8 +7915,8 @@ def main():
                   all(seen260.get(t, 0) > 0 for t in ("overview", "health", "costs")) and not odd260
                   and "rgba(0, 0, 0, 0)" in seen260.get("look card", "") and seen260.get("look card") != seen260.get("look page"),
                   odd260[:8] or seen260)
-            # #351: at 1400, 375 and 320 px no tile's value or label runs past its tile (the Overview's insurance figures
-            # wrap to another row instead), no tile overlaps another, and the values in each row of tiles share one
+            # #351: at 1400, 375 and 320 px no tile's value or label runs past its tile (a grid's tiles wrap to another
+            # row instead), no tile overlaps another, and the values in each row of tiles share one
             # baseline, however many lines their labels take (Costs' "Claim shares with no payment" and "Discounts & not
             # covered", the key labs' names beside their state)
             fit351, rows351 = [], {}
@@ -7933,8 +7934,8 @@ def main():
                   and rows351["costs-summary 320"][0] == 4, fit351[:8] or rows351)   # (#1163: the Summary's four tiles one under another at 320 px, no row to line up)
             # #722, #753: with text at 200%, at 320 to 1400 px and on a phone held sideways (TILE_SIZES753), every word of
             # every tile and figure on the records tabs inside its tile (TILE_TEXT722_JS), and none overlapping another
-            # (TILE_FIT_JS): the Overview's key labs, Readings and insurance figures, Body and activity's, and Costs' with
-            # their More figures. A value and its unit had no break between them, so the tile's column took their width
+            # (TILE_FIT_JS): the Overview's key labs and Readings (and its insurance costs card's figure and rows, #1279),
+            # Body and activity's, and Costs' with their More figures. A value and its unit had no break between them, so the tile's column took their width
             # ("126/77 mmHg" 59 px past its tile at 360 px), and two tiles a row left a date kept whole no room (#722); a
             # grid's columns had a floor in px, so "$85,758" ran 18 px under Costs' Claims at 360 px, "126/77" under Body's
             # Glucose at 768 to 1100 px and "$4,681" past What you paid's at 700 to 900 px and sideways (#753). The unit
@@ -9385,19 +9386,19 @@ def main():
             check("…no Costs text says “account”, “bank” or “export”, in any view (its ⓘs, More figures and a payment's editor open), but the empty page's "
                   "“Sanguity doesn't connect to banks, cards or HSA accounts” (#1163)",
                   all(not words1163[v] for v in ("summary", "claims", "paid")) and words1163["empty"] == [True, []], words1163)
-            # #442: the Overview's insurance costs and Costs' figures in one order and one look: figures to read (not
-            # buttons), tinted in a card, where the tiles that open something are bordered
+            # #442: Costs' figures to read (not buttons), tinted in a card, where the tiles that open something are
+            # bordered; the Overview's insurance card (#1279: a figure and two ledger rows) in the same order
             fig_look = """sel => [...document.querySelectorAll(sel)].map(t => { const c = getComputedStyle(t);
                 return [t.querySelector('.lbl').textContent, t.tagName, !!t.closest('.card'), c.backgroundColor, c.borderTopColor]; })"""
             costs442 = js(fig_look, "#view-costs > .cost-figs > .stats .tile")
             js("switchTab('overview')")
             settle(300)
-            ov442 = js(fig_look, "#view-overview .stats.three .tile")
+            ov442 = js("[...document.querySelectorAll('#ovCosts :is(.ov-cost-fig .lbl, .ov-row .n)')].map(x => x.textContent)")
             js("switchTab('costs')")
             settle(300)
-            check("the Overview's cost figures and Costs' are in one order, your share first, and one look: tinted figures in a card, not buttons (#442)",
-                  [x[0] for x in ov442] == [x[0] for x in costs442] == ["Your share", "Paid by insurance", "Billed by providers"]
-                  and all(x[1:] == costs442[0][1:] for x in ov442 + costs442) and costs442[0][1:3] == ["DIV", True] and costs442[0][4] == "rgba(0, 0, 0, 0)",
+            check("the Overview's cost figures and Costs' are in one order, your share first; Costs' one look: tinted figures in a card, not buttons (#442, #1279)",
+                  ov442 == [x[0] for x in costs442] == ["Your share", "Paid by insurance", "Billed by providers"]
+                  and all(x[1:] == costs442[0][1:] for x in costs442) and costs442[0][1:3] == ["DIV", True] and costs442[0][4] == "rgba(0, 0, 0, 0)",
                   [ov442, costs442])
             theme_before = js("document.documentElement.dataset.theme || null")
             page.set_viewport_size({"width": 375, "height": 800})
@@ -9645,8 +9646,8 @@ def main():
                   len(dock473) == 4 and all(v[0] >= 0 and v[1] >= 0 and v[3] for v in dock473.values()), dock473)
             check("…the headings in order in both views, More figures open: What you paid's HSA and FSA by year an h3 under its h2",
                   all(in_order(h) for h in heads448.values()) and any(h.startswith("H3 HSA and FSA, by year") for h in heads448["paid"]), heads448)
-            # #448: the three claims figures laid out alike on the Overview and Costs at 320, 375, 390 and 1400 px: three in
-            # a row, or one under another, never two and one
+            # #448: Costs' three claims figures at 320, 375, 390 and 1400 px: three in a row, or one under another, never
+            # two and one (the Overview's are a figure and two rows since #1279)
             LAYOUT448 = """sel => { const ts = [...document.querySelectorAll(sel)], r = ts.map(t => t.getBoundingClientRect());
                 return [ts.map(t => t.querySelector('.lbl').textContent).join(', '), new Set(r.map(x => Math.round(x.top))).size, new Set(r.map(x => Math.round(x.left))).size,
                   new Set(r.map(x => Math.round(x.width))).size]; }"""
@@ -9654,17 +9655,11 @@ def main():
             for w448 in (320, 375, 390, 1400):
                 page.set_viewport_size({"width": w448, "height": 900})
                 settle(250)
-                got = [js(LAYOUT448, "#view-costs > .cost-figs > .stats .tile")]
-                js("switchTab('overview')")
-                settle(300)
-                got.append(js(LAYOUT448, "#view-overview .stats.three .tile"))
-                js("switchTab('costs')")
-                settle(300)
-                figs448[w448] = got
+                figs448[w448] = [js(LAYOUT448, "#view-costs > .cost-figs > .stats .tile")]
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(250)
-            check("…the claims' three figures laid out alike on the Overview and Costs at 320, 375, 390 and 1400 px: in one row, or one under another, each as wide",
-                  all(c[0] == o[0] == "Your share, Paid by insurance, Billed by providers" and c[1:] == o[1:] and c[1:] in ([1, 3, 1], [3, 1, 1]) for c, o in figs448.values())
+            check("…Costs' three claims figures at 320, 375, 390 and 1400 px: in one row, or one under another, each as wide",
+                  all(c[0] == "Your share, Paid by insurance, Billed by providers" and c[1:] in ([1, 3, 1], [3, 1, 1]) for c, in figs448.values())
                   and figs448[1400][0][1:] == [1, 3, 1] and figs448[320][0][1:] == [3, 1, 1], figs448)
             # #456: no box on Costs scrolls inside the page at 390×844 or 568×320 (Prescriptions was a 360 px box, the HSA
             # and FSA by year and the charts' tables 320 px ones), both views, every claim on file, the charts as tables and
@@ -32636,7 +32631,8 @@ def main():
                       "nothing scrolling sideways, no control cut off or overlapping (1.4.10, 1.4.12, #202)", not rbad, rbad[:8] or "")
             check("at 320 px every button on every records tab and every page's groups is a 44 px target (#258)", not sizes320, sizes320[:12])
             # a French browser wrote the Overview's insurance figures wider ("4 772 $US", unbreakable): at 375 and 320 px
-            # they fit, wrapping to a second line if need be (#342). Money is written one way now, "$4,772" (#543), so these
+            # they fit, wrapping to a second line if need be (#342); since #1279 they're the costs card's figure and ledger
+            # rows (#ovCosts), each within the card. Money is written one way now, "$4,772" (#543), so these
             # layout checks get their wide figures from the amounts, a hundred times #456's below (the Overview's billed
             # "$120,000,000" as wide as French's "1 200 000 $US", a claim's "$288,425" as its "2 884 $US"), in a French
             # browser still
@@ -32644,27 +32640,31 @@ def main():
             fr_ctx.add_cookies([{k: c[k] for k in ("name", "value", "domain", "path", "httpOnly", "sameSite")} for c in page.context.cookies() if c["name"] == "sg_session"])
             frp = fr_ctx.new_page()
             frp.goto(base + "/?profile=1#overview")
-            frp.wait_for_function("typeof EV !== 'undefined' && EV.length > 0 && typeof booted !== 'undefined' && booted && document.querySelector('#view-overview .stats.three')", timeout=20000)
+            frp.wait_for_function("typeof EV !== 'undefined' && EV.length > 0 && typeof booted !== 'undefined' && booted && document.querySelector('#ovCosts')", timeout=20000)
             frp.evaluate("""(() => { const pm = primaryMs(), ov = (pm ? DATA.costs.filter(r => r.d >= pm.date) : DATA.costs).reduce((a, r) => a + (r.billed || 0), 0), k = 1.2e8 / ov;
                 for (const c of DATA.costs) for (const f of ['billed', 'paid', 'owe']) c[f] = (c[f] || 0) * k; setPeriod('all'); renderAll(); })()""")
             fr_bad, fr_seen = [], []
             for w in (375, 320):
                 frp.set_viewport_size({"width": w, "height": 800})
                 frp.wait_for_timeout(250)
-                fr_seen += frp.evaluate("[...document.querySelectorAll('#view-overview .stats.three .val')].map(v => v.textContent)")
+                fr_seen += frp.evaluate("[...document.querySelectorAll('#ovCosts :is(.ov-cost-fig .val, .ov-row .v)')].map(v => v.textContent)")
                 fr_bad += phone_fits(frp, f"Overview, fr-FR, {w} px") + [f"{w} px: “{t}” ends at {r} px, past its card's {c}" for t, r, c in frp.evaluate(
-                    "[...document.querySelectorAll('#view-overview .stats.three .val')].map(v => [v.textContent, Math.round(v.getBoundingClientRect().right), Math.round(v.closest('.card').getBoundingClientRect().right)])") if r > c]
+                    "[...document.querySelectorAll('#ovCosts :is(.ov-cost-fig .val, .ov-row .v)')].map(v => [v.textContent, Math.round(v.getBoundingClientRect().right), Math.round(v.closest('.card').getBoundingClientRect().right)])") if r > c]
             # …and (#456) with amounts five times the ten-year fixture's (in French the Overview's billed past a million, "1 002
             # 666 $US", was 17 px past its 164 px tile at 1280 px; the amounts above, as wide), at 1280, 1024 and 568 px no
-            # figure overflows its tile on the Overview or Costs: the three go one under another where one doesn't fit its third
+            # figure overflows its tile on the Overview or Costs: the three go one under another where one doesn't fit its third.
+            # The Overview's three are the costs card's figure and rows since #1279, each measured against the card's edge
             fr456, seen456 = [], []
             for w in (1280, 1024, 568):
                 frp.set_viewport_size({"width": w, "height": 900})
                 for tab in ("overview", "costs"):
                     frp.evaluate("t => switchTab(t, t === 'costs' ? 'claims' : undefined)", tab)
                     frp.wait_for_timeout(250)
-                    got = frp.evaluate("""sel => [...document.querySelectorAll(sel + ' .stats.three > .tile')].map(t => [t.querySelector('.val').textContent, t.scrollWidth - t.clientWidth,
-                        Math.round(t.querySelector('.val').getBoundingClientRect().right - t.getBoundingClientRect().right)])""", "#view-" + tab)
+                    got = frp.evaluate("""tab => tab === 'overview'
+                        ? [...document.querySelectorAll('#ovCosts :is(.ov-cost-fig .val, .ov-row .v)')].map(v => [v.textContent, 0,
+                            Math.round(v.getBoundingClientRect().right - v.closest('.card').getBoundingClientRect().right)])
+                        : [...document.querySelectorAll('#view-costs .stats.three > .tile')].map(t => [t.querySelector('.val').textContent, t.scrollWidth - t.clientWidth,
+                            Math.round(t.querySelector('.val').getBoundingClientRect().right - t.getBoundingClientRect().right)])""", tab)
                     seen456 += [g[0] for g in got]
                     fr456 += [f"{w} px, {tab}: “{v}” past its tile by {max(o, r)} px" for v, o, r in got if o > 1 or r > 1]
             # #465: with those amounts the claims need about 720 px in French, and stacked only under 680 px of box: from 700
@@ -32722,9 +32722,9 @@ def main():
                     frp.wait_for_timeout(500)
             walk476fr = walk476(frp)   # #476: What you paid's dates at 667×375, in French too
             fr_ctx.close()
-            check("the Overview's insurance figures in a French browser fit 375 and 320 px (#342)",
+            check("the Overview's insurance costs card's figure and rows in a French browser fit 375 and 320 px (#342, #1279)",
                   not fr_bad and fr_seen and all(t.startswith("$") for t in fr_seen) and any(len(re.sub(r"\D", "", t)) >= 9 for t in fr_seen), fr_bad[:6] or fr_seen)
-            check("…and with five times the ten-year fixture's amounts no figure overflows its tile at 1280, 1024 and 568 px, on the Overview or Costs (#456)",
+            check("…and with five times the ten-year fixture's amounts no figure overflows its tile or card at 1280, 1024 and 568 px, on the Overview's costs card or Costs (#456)",
                   not fr456 and len(seen456) == 18 and all(v.startswith("$") for v in seen456) and any(len(re.sub(r"\D", "", v)) >= 9 for v in seen456), fr456[:6] or seen456)
             check("…and from 700 to 800 px, every 4, the claims' table runs past neither its box nor its card, stacked where it doesn't fit, the page not scrolling sideways (#465)",
                   not fr465 and fold465 == {True, False}, fr465[:6] or fold465)

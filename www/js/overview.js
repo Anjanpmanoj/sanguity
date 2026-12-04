@@ -392,13 +392,23 @@ function ovRecord() {
     }
     right.push(ovHead("Recent"), rc);
   } else right.push(ovHead("Recent"), ovNone("The latest visits, results and other clinical records appear here."));
-  // insurance cost summary
+  // insurance costs (#1279): its h2 in its card, as Key labs' and Readings' are (a group of its own, #331, not an h3
+  // under Recent). Your share first, a figure and its months as a sparkline (a grey line, the latest month's dot in
+  // --measure, the colour of your share in Costs' chart), then what insurance paid and what was billed as rows of the ledger; in its foot, as the featured trend's, the date
+  // the claims start from (no insurer named) and Open Costs
   if ((DATA.costs || []).length) {
     const rows = DATA.costs, pm = primaryMs(), dx = pm ? rows.filter(r => r.d >= pm.date) : rows;
-    const cc = el("div", {class: "card"}, dx.length ? el("p", {class: "hint", text: `Claims from ${fmtD(dayTs(dx.reduce((m, r) => r.d < m ? r.d : m, dx[0].d)))} on (${listOf(insurerSpans(dx).map(s => s[0]), ", then ")}).`}) : null);
-    cc.append(threeFigures(claimFigures(dx, false)),   // Costs' three figures, in its order, look and layout (costs.js, #442, #448, #456)
-      ovGo("costs", "Open Costs", () => { if (pm) setPeriod(msKey(pm)); costState.view = "claims"; pickTab("costs"); }));   // the same period, on Claims (#443), as the Overview's other ways to a tab (#440)
-    right.push(ovHead(pm ? `Insurance costs since ${lcLabel(pm.label)}` : "Insurance costs"), cc);
+    const billed = sumOf(dx, "billed"), paid = sumOf(dx, "paid"), owe = sumOf(dx, "owe");
+    const by = [...costBuckets(dx, "month")], months = by.map(([k, m]) => { const ts = dayTs(k + "-15"); return Object.assign([ts, m.owe], {ts}); });
+    const spark = months.length > 2 ? el("div", {class: "ov-cost-spark"}, ckSpark(months, {band: false, color: "var(--measure)"}),
+      el("span", {class: "r", text: `By month, ${monthYear(by[0][0] + "-15")} to ${monthYear(by.at(-1)[0] + "-15")}`})) : null;   // three months or more: a line, not a dot
+    const line = (name, sub, v) => el("div", {class: "ov-row still"}, el("span", {class: "n plain", text: name}), sub ? el("span", {class: "r", text: sub}) : null, el("span", {class: "v", text: v}));
+    right.push(el("div", {class: "card ov-card", id: "ovCosts"},
+      ovHead(pm ? `Insurance costs since ${lcLabel(pm.label)}` : "Insurance costs"),
+      el("div", {class: "ov-cost-head"}, el("div", {class: "ov-cost-fig"}, el("span", {class: "lbl", text: "Your share"}), el("span", {class: "val", text: usd(owe)})), spark),
+      line("Paid by insurance", billed ? `${Math.round(paid / billed * 100)}% of billed` : "", usd(paid)),
+      line("Billed by providers", "", usd(billed)),
+      el("div", {class: "ov-feat-foot"}, dx.length ? el("span", {class: "hint", text: `Claims from ${fmtD(dayTs(dx.reduce((m, r) => r.d < m ? r.d : m, dx[0].d)))} on`}) : el("span"), ovGo("costs", "Open Costs", () => { if (pm) setPeriod(msKey(pm)); costState.view = "claims"; pickTab("costs"); }))));   // the same period, on Claims (#443), as the Overview's other ways to a tab (#440)
   }
   return [ovHead("Health record"), ...(left.length ? left : [ovNone("Active problems, allergies, immunizations and family history appear here, as the records list them.")]), ...right];
 }
