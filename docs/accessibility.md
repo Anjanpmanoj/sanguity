@@ -81,7 +81,9 @@ What can't be done here is a pass with a real screen reader: see [Still open](#s
 
 ## The colours
 
-The colours (#254, Direction A of #243, since refreshed) are cool zinc neutrals with controls, links and the focus ring
+The colours (#254, Direction A of #243, since refreshed) are warm neutrals, or cool zinc ones for a person who
+chooses Cool in Settings → Appearance (#1316: the tone, `data-tone="cool"` on `<html>`, set before the page draws as the
+theme is), with controls, links and the focus ring
 in ink (`--accent`: near-black, near-white in dark, so no control is taken for data, the data's blue being `--c-lab`),
 red for what's out of range or wrong, and green for what's in range or done. A filled button's text is `--on-accent`,
 white on the ink in light and near-black on it in dark; on the red of something that can't be undone it's `--on-crit`,
@@ -106,7 +108,7 @@ decorative, about 1.6:1: what they divide or edge is told by its words and icons
 bar is `--side-ink`, as the accent is too dark on the wine. A pressed chip, segment or toggle is its words in ink on
 the accent at 15% over a field's ground, edged in the accent: a control's state in ink, never a data colour.
 
-A reference range is `--range`, the labs' blue (`--c-lab`) at 10% (16% in dark), as a band on a chart and on the range
+A reference range is `--range`, the labs' blue (`--c-lab`) at 10% (16% in dark, 14% in the warm tone's dark), as a band on a chart and on the range
 strip beside a lab's value. It's a ground, not a mark: the lab's line and marks, and the strip's dot, are 3:1 or more on
 it, the dot laid on the band over the strip's grey track; out of range, the dot is `--crit` on the track. The Labs
 heatmap's cells in range are the same wash (#1300): a cell's ◆ and its ring under the pointer are 3:1 or more on it, as
@@ -114,109 +116,109 @@ the ▲ and ▼ are on each step of red, and a result with no range to judge it 
 apart from the wash.
 
 This table is measured, not estimated: `python3 tools/contrast.py` resolves the tokens in Chromium in the system's
-light and dark and in a chosen light and dark theme, lays a translucent token over the surface it's on, and prints
+light and dark and in a chosen light and dark theme, each in the warm tone and the cool, lays a translucent token over the surface it's on, and prints
 the WCAG contrast ratio of each pair, failing if one is under what it needs (4.5:1 for text, 3:1 for an edge or a
 focus ring) or if the system's and the chosen theme disagree. A ground app.css mixes with `color-mix()` is resolved
 the same way ("`--side-ink` at 16% on `--side`"). The rows needing "–" are decorative, shown for reference: a card
 stands off the page by its white and its edge, not by contrast, and the bar's rules as above.
 
-| Foreground | Background | What it is | Light | Dark | Needs |
-|---|---|---|---:|---:|---:|
-| `--ink` | `--page` | text | 18.10 (#09090b on #f4f4f5) | 19.06 (#fafafa on #09090b) | 4.5:1 |
-| `--ink` | `--surface` | text | 19.90 (#09090b on #ffffff) | 17.93 (#fafafa on #121214) | 4.5:1 |
-| `--ink` | `--raised` | text | 19.90 (#09090b on #ffffff) | 16.45 (#fafafa on #1b1b1f) | 4.5:1 |
-| `--ink` | `--hover` on `--surface` | text | 17.17 (#09090b on #eeeef0) | 15.60 (#fafafa on #202022) | 4.5:1 |
-| `--ink` | `--hover` on `--raised` | text | 17.17 (#09090b on #eeeef0) | 14.00 (#fafafa on #28282c) | 4.5:1 |
-| `--ink2` | `--page` | secondary text | 9.50 (#3f3f46 on #f4f4f5) | 13.46 (#d4d4d8 on #09090b) | 4.5:1 |
-| `--ink2` | `--surface` | secondary text | 10.44 (#3f3f46 on #ffffff) | 12.66 (#d4d4d8 on #121214) | 4.5:1 |
-| `--ink2` | `--raised` | secondary text | 10.44 (#3f3f46 on #ffffff) | 11.62 (#d4d4d8 on #1b1b1f) | 4.5:1 |
-| `--ink2` | `--hover` on `--surface` | secondary text | 9.01 (#3f3f46 on #eeeef0) | 11.02 (#d4d4d8 on #202022) | 4.5:1 |
-| `--ink2` | `--hover` on `--raised` | secondary text | 9.01 (#3f3f46 on #eeeef0) | 9.89 (#d4d4d8 on #28282c) | 4.5:1 |
-| `--muted` | `--page` | muted text | 5.42 (#63636b on #f4f4f5) | 7.76 (#a1a1aa on #09090b) | 4.5:1 |
-| `--muted` | `--surface` | muted text | 5.95 (#63636b on #ffffff) | 7.30 (#a1a1aa on #121214) | 4.5:1 |
-| `--muted` | `--raised` | muted text | 5.95 (#63636b on #ffffff) | 6.70 (#a1a1aa on #1b1b1f) | 4.5:1 |
-| `--muted` | `--hover` on `--surface` | muted text | 5.14 (#63636b on #eeeef0) | 6.35 (#a1a1aa on #202022) | 4.5:1 |
-| `--muted` | `--hover` on `--raised` | muted text | 5.14 (#63636b on #eeeef0) | 5.70 (#a1a1aa on #28282c) | 4.5:1 |
-| `--accent` | `--page` | a link, a selected control's text | 16.12 (#18181b on #f4f4f5) | 18.10 (#f4f4f5 on #09090b) | 4.5:1 |
-| `--accent` | `--surface` | a link, a selected control's text | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 4.5:1 |
-| `--accent` | `--raised` | a link, a selected control's text | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 4.5:1 |
-| `--accent` | `--hover` on `--surface` | a link, a selected control's text | 15.29 (#18181b on #eeeef0) | 14.81 (#f4f4f5 on #202022) | 4.5:1 |
-| `--accent` | `--hover` on `--raised` | a link, a selected control's text | 15.29 (#18181b on #eeeef0) | 13.30 (#f4f4f5 on #28282c) | 4.5:1 |
-| `--crit` | `--page` | out of range, an error | 5.95 (#b3261e on #f4f4f5) | 8.08 (#f2877c on #09090b) | 4.5:1 |
-| `--crit` | `--surface` | out of range, an error | 6.54 (#b3261e on #ffffff) | 7.60 (#f2877c on #121214) | 4.5:1 |
-| `--crit` | `--raised` | out of range, an error | 6.54 (#b3261e on #ffffff) | 6.98 (#f2877c on #1b1b1f) | 4.5:1 |
-| `--crit` | `--hover` on `--surface` | out of range, an error | 5.64 (#b3261e on #eeeef0) | 6.62 (#f2877c on #202022) | 4.5:1 |
-| `--crit` | `--hover` on `--raised` | out of range, an error | 5.64 (#b3261e on #eeeef0) | 5.94 (#f2877c on #28282c) | 4.5:1 |
-| `--good-text` | `--page` | in range, done | 5.96 (#1e6b34 on #f4f4f5) | 9.03 (#6bc08a on #09090b) | 4.5:1 |
-| `--good-text` | `--surface` | in range, done | 6.55 (#1e6b34 on #ffffff) | 8.49 (#6bc08a on #121214) | 4.5:1 |
-| `--good-text` | `--raised` | in range, done | 6.55 (#1e6b34 on #ffffff) | 7.79 (#6bc08a on #1b1b1f) | 4.5:1 |
-| `--good-text` | `--hover` on `--surface` | in range, done | 5.65 (#1e6b34 on #eeeef0) | 7.39 (#6bc08a on #202022) | 4.5:1 |
-| `--good-text` | `--hover` on `--raised` | in range, done | 5.65 (#1e6b34 on #eeeef0) | 6.63 (#6bc08a on #28282c) | 4.5:1 |
-| `--on-accent` | `--accent-fill` | a filled button's text | 17.72 (#ffffff on #18181b) | 18.10 (#09090b on #f4f4f5) | 4.5:1 |
-| `--on-accent` | `--accent` | a count's badge, a picked source's label | 17.72 (#ffffff on #18181b) | 18.10 (#09090b on #f4f4f5) | 4.5:1 |
-| `--on-crit` | `--crit-fill` | a filled button's text, for something that can't be undone | 6.54 (#ffffff on #b3261e) | 6.54 (#ffffff on #b3261e) | 4.5:1 |
-| `--field-line` | `--raised` | a field's edge, against its inside | 3.71 (#84848c on #ffffff) | 3.55 (#71717a on #1b1b1f) | 3:1 |
-| `--field-line` | `--surface` | a field's edge, a reference band's edge (#671), against the card | 3.71 (#84848c on #ffffff) | 3.87 (#71717a on #121214) | 3:1 |
-| `--field-line` | `--page` | a field's edge, against the page (sign-in, setup) | 3.38 (#84848c on #f4f4f5) | 4.12 (#71717a on #09090b) | 3:1 |
-| `--accent` | `--page` | the focus ring | 16.12 (#18181b on #f4f4f5) | 18.10 (#f4f4f5 on #09090b) | 3:1 |
-| `--accent` | `--surface` | the focus ring, a pressed chip's edge against the card | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 3:1 |
-| `--accent` | `--raised` | the focus ring, a pressed chip's edge against a menu or dialog | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 3:1 |
-| `--ink` | `--accent` at 15% on `--raised` | a pressed chip's, segment's or toggle's words, on its ground | 14.56 (#09090b on #dcdcdd) | 10.60 (#fafafa on #3c3c3f) | 4.5:1 |
-| `--crit` | `--raised` | a field marked wrong | 6.54 (#b3261e on #ffffff) | 6.98 (#f2877c on #1b1b1f) | 3:1 |
-| `--warn` | `--page` | a warning's edge (#1263), the offline banner's on the page | 5.39 (#8a5a00 on #f4f4f5) | 11.99 (#f0c35a on #09090b) | 3:1 |
-| `--warn` | `--surface` | a warning's edge (#1263), a callout on a card | 5.93 (#8a5a00 on #ffffff) | 11.28 (#f0c35a on #121214) | 3:1 |
-| `--warn` | `--raised` | a warning's edge (#1263), a late backup's badge in a menu | 5.93 (#8a5a00 on #ffffff) | 10.35 (#f0c35a on #1b1b1f) | 3:1 |
-| `--warn` | `--page` | a warning's words: a settings page's header, two-factor sign-in off (#1311) | 5.39 (#8a5a00 on #f4f4f5) | 11.99 (#f0c35a on #09090b) | 4.5:1 |
-| `--seq1` | `--surface` | the import review's split on its card: what's new (#1307; already here --muted, possibly the same --warn) | 8.10 (#184f95 on #ffffff) | 10.47 (#9ec5f4 on #121214) | 3:1 |
-| `--c-visit` | `--raised` | an Add a record chip's icon (#1310): a visit's, an upcoming appointment's | 4.95 (#008300 on #ffffff) | 3.47 (#008300 on #1b1b1f) | 3:1 |
-| `--c-lab` | `--raised` | an Add a record chip's icon (#1310): lab results' | 4.42 (#2a78d6 on #ffffff) | 4.72 (#3987e5 on #1b1b1f) | 3:1 |
-| `--c-imaging` | `--raised` | an Add a record chip's icon (#1310): imaging's | 3.20 (#eb6834 on #ffffff) | 4.42 (#d95926 on #1b1b1f) | 3:1 |
-| `--stay-line` | `--raised` | an Add a record chip's icon (#1310): a hospital stay's | 3.71 (#84848c on #ffffff) | 3.55 (#71717a on #1b1b1f) | 3:1 |
-| `--other` | `--raised` | an Add a record chip's icon (#1310): the rest's, procedures' and reports' too (#1265) | 5.53 (#68686f on #ffffff) | 5.08 (#8b8b93 on #1b1b1f) | 3:1 |
-| `--other` | `--surface` | a kind's marks without a colour of its own (chart activity, letters...), Paid by insurance | 5.53 (#68686f on #ffffff) | 5.53 (#8b8b93 on #121214) | 3:1 |
-| `--other-mark` | `--surface` | a Medications bar's fill, dose, change and stop marks, on or by the bar in --other | 8.11 (#4f4f57 on #ffffff) | 9.81 (#bbbbc3 on #121214) | 3:1 |
-| `--series-2` | `--surface` | a second series: Bills paid, a reading at a visit, a second lab compared | 3.92 (#898335 on #ffffff) | 4.78 (#898335 on #121214) | 3:1 |
-| `--series-3` | `--surface` | a third series: a third lab compared | 9.71 (#4e3680 on #ffffff) | 9.17 (#b0aff5 on #121214) | 3:1 |
-| `--milestone` | `--surface` | a milestone's label on a chart (its dashed rule needs 3) | 14.89 (#27272a on #ffffff) | 14.75 (#e4e4e7 on #121214) | 4.5:1 |
-| `--cursor` | `--surface` | a chart's cursor, a crosshair or an ECG trace's | 5.95 (#63636b on #ffffff) | 7.30 (#a1a1aa on #121214) | 3:1 |
-| `--mark-sel` | `--surface` | a mark's outline under the pointer or selected (#1266) | 21.00 (#000000 on #ffffff) | 18.71 (#ffffff on #121214) | 3:1 |
-| `--c-lab` | `--range` on `--surface` | a lab's line and marks inside its reference band (--range) | 3.89 (#2a78d6 on #eaf2fb) | 4.27 (#3987e5 on #182535) | 3:1 |
-| `--c-lab` | `--range` on `--grid` | a range strip's dot in range, on its band over the track (chartkit.js ckPos) | 3.19 (#2a78d6 on #d4dce8) | 3.51 (#3987e5 on #273345) | 3:1 |
-| `--crit` | `--grid` | a range strip's dot out of range, on the track | 5.30 (#b3261e on #e7e7ea) | 6.36 (#f2877c on #232327) | 3:1 |
-| `--mark-sel` | `--c-visit` | the same, on a mark in a visit's colour | 4.25 (#000000 on #008300) | 4.95 (#ffffff on #008300) | 3:1 |
-| `--mark-sel` | `--c-lab` | the same, on a mark in a lab's | 4.76 (#000000 on #2a78d6) | 3.64 (#ffffff on #3987e5) | 3:1 |
-| `--mark-sel` | `--c-imaging` | the same, on a mark in imaging's | 6.56 (#000000 on #eb6834) | 3.88 (#ffffff on #d95926) | 3:1 |
-| `--mark-sel` | `--c-procedure` | the same, on a mark in a procedure's | 7.46 (#000000 on #1baf7a) | 3.41 (#ffffff on #199e70) | 3:1 |
-| `--mark-sel` | `--c-study` | the same, on a mark in a study's | 9.70 (#000000 on #eda100) | 3.07 (#ffffff on #c98500) | 3:1 |
-| `--mark-sel` | `--c-message` | the same, on a mark in a message's | 3.64 (#000000 on #6250d6) | 3.13 (#ffffff on #9085e9) | 3:1 |
-| `--mark-sel` | `--c-journal` | the same, on a mark in the journal's | 3.13 (#000000 on #a02192) | 5.60 (#ffffff on #9840b7) | 3:1 |
-| `--mark-sel` | `--c-cycle` | the same, on a mark in the cycle's | 5.70 (#000000 on #b26fa4) | 3.94 (#ffffff on #d55181) | 3:1 |
-| `--mark-sel` | `--measure` | the same, on a mark in a measure's | 5.07 (#000000 on #06899d) | 3.24 (#ffffff on #0b9db3) | 3:1 |
-| `--mark-sel` | `--other` | the same, on a mark in the data's neutral grey | 3.80 (#000000 on #68686f) | 3.38 (#ffffff on #8b8b93) | 3:1 |
-| `--ink2` | `--range` on `--surface` | the heatmap's ◆ on a cell in range, the reference band's wash | 9.21 (#3f3f46 on #eaf2fb) | 10.50 (#d4d4d8 on #182535) | 3:1 |
-| `--mark-sel` | `--range` on `--surface` | the heatmap's ring under the pointer, on a cell in range | 18.52 (#000000 on #eaf2fb) | 15.52 (#ffffff on #182535) | 3:1 |
-| `--ink2` | `--div-mid` | the heatmap's ◆ on a result with no range, its grey | 6.59 (#3f3f46 on #cdcdd2) | 5.95 (#d4d4d8 on #4a4a51) | 3:1 |
-| `--mark-sel` | `--div-mid` | the heatmap's ring under the pointer, on that grey | 13.26 (#000000 on #cdcdd2) | 8.79 (#ffffff on #4a4a51) | 3:1 |
-| `--ink2` | `--hm-out1` | the heatmap's ▲ or ▼ on its lightest red (40%) | 3.94 (#3f3f46 on #ca918b) | 3.49 (#d4d4d8 on #8b6363) | 3:1 |
-| `--mark-sel` | `--hm-out1` | the heatmap's ring under the pointer, on its lightest red | 7.93 (#000000 on #ca918b) | 5.15 (#ffffff on #8b6363) | 3:1 |
-| `--surface` | `--hm-out2` | the heatmap's ▲ or ▼ and its ring, in the card's colour, on its second (60%) red | 3.52 (#ffffff on #c57268) | 4.70 (#121214 on #ad6f6c) | 3:1 |
-| `--surface` | `--hm-out3` | the heatmap's ▲ or ▼ and its ring, in the card's colour, on its third (80%) red | 4.76 (#ffffff on #bd5045) | 6.02 (#121214 on #cf7b74) | 3:1 |
-| `--surface` | `--hm-out4` | the heatmap's ▲ or ▼ and its ring, in the card's colour, on its deepest (--crit) red | 6.54 (#ffffff on #b3261e) | 7.60 (#121214 on #f2877c) | 3:1 |
-| `--side-ink` | `--side` | the bar's words and icons, its focus ring | 14.07 (#f6e9ec on #3a0f1b) | 16.21 (#f6e9ec on #1b0a10) | 4.5:1 |
-| `--side-mut` | `--side` | the bar's quieter words and icons (a tab's icon, Search) | 7.22 (#caa0ab on #3a0f1b) | 8.32 (#caa0ab on #1b0a10) | 4.5:1 |
-| `--side-ink` | `--side-sel` on `--side` | the tab shown, and the profile's name, on their ground | 10.37 (#f6e9ec on #512934) | 12.28 (#f6e9ec on #35252a) | 4.5:1 |
-| `--side-mut` | `--side-sel` on `--side` | the profile's role and caret on its ground | 5.32 (#caa0ab on #512934) | 6.30 (#caa0ab on #35252a) | 4.5:1 |
-| `--side-ink` | `--side-hov` on `--side` | a tab or button under the pointer | 11.93 (#f6e9ec on #471e2a) | 14.07 (#f6e9ec on #2a1a1f) | 4.5:1 |
-| `--side-mut` | `--side-hov` on `--side` | a tab's icon under the pointer | 6.12 (#caa0ab on #471e2a) | 7.22 (#caa0ab on #2a1a1f) | 4.5:1 |
-| `--side-ink` | `--side-ink` at 16% on `--side` | the profile's name with its menu open or under the pointer | 9.19 (#f6e9ec on #58323c) | 10.85 (#f6e9ec on #3e2e33) | 4.5:1 |
-| `--side-mut` | `--side-ink` at 16% on `--side` | the profile's role and caret on that ground | 4.71 (#caa0ab on #58323c) | 5.57 (#caa0ab on #3e2e33) | 4.5:1 |
-| `--side` | `--side-ink` | Add's words, the bar's one filled control | 14.07 (#3a0f1b on #f6e9ec) | 16.21 (#1b0a10 on #f6e9ec) | 4.5:1 |
-| `--side` | `--side-ink` at 86% on `--side` | Add's words, under the pointer or open | 10.62 (#3a0f1b on #dccacf) | 12.04 (#1b0a10 on #d7cacd) | 4.5:1 |
-| `--side-line` | `--side` | a rule on the bar, Search's edge: decorative, Search named by its icon and word | 1.63 (#5c3641 on #3a0f1b) | 1.59 (#423238 on #1b0a10) | – |
-| `--surface` | `--page` | a card against the page | 1.10 (#ffffff on #f4f4f5) | 1.06 (#121214 on #09090b) | – |
-| `--ring` | `--page` | a card's edge against the page | 1.15 (#e4e4e7 on #f4f4f5) | 1.20 (#1f1f21 on #09090b) | – |
-| `--grid` | `--surface` | a divider, a chart's grid | 1.23 (#e7e7ea on #ffffff) | 1.19 (#232327 on #121214) | – |
-| `--axis` | `--surface` | a chart's axis | 1.65 (#c9c9cf on #ffffff) | 1.66 (#3a3a40 on #121214) | – |
+| Foreground | Background | What it is | Warm light | Warm dark | Cool light | Cool dark | Needs |
+|---|---|---|---:|---:|---:|---:|---:|
+| `--ink` | `--page` | text | 16.98 (#151213 on #f6f4f3) | 17.04 (#f2eeee on #0d0b0c) | 18.10 (#09090b on #f4f4f5) | 19.06 (#fafafa on #09090b) | 4.5:1 |
+| `--ink` | `--surface` | text | 18.62 (#151213 on #ffffff) | 15.90 (#f2eeee on #171415) | 19.90 (#09090b on #ffffff) | 17.93 (#fafafa on #121214) | 4.5:1 |
+| `--ink` | `--raised` | text | 18.62 (#151213 on #ffffff) | 14.65 (#f2eeee on #201c1d) | 19.90 (#09090b on #ffffff) | 16.45 (#fafafa on #1b1b1f) | 4.5:1 |
+| `--ink` | `--hover` on `--surface` | text | 16.45 (#151213 on #f4f0ef) | 13.85 (#f2eeee on #242122) | 17.17 (#09090b on #eeeef0) | 15.60 (#fafafa on #202022) | 4.5:1 |
+| `--ink` | `--hover` on `--raised` | text | 16.45 (#151213 on #f4f0ef) | 12.54 (#f2eeee on #2d292a) | 17.17 (#09090b on #eeeef0) | 14.00 (#fafafa on #28282c) | 4.5:1 |
+| `--ink2` | `--page` | secondary text | 9.83 (#423c3e on #f6f4f3) | 12.80 (#d6cfd0 on #0d0b0c) | 9.50 (#3f3f46 on #f4f4f5) | 13.46 (#d4d4d8 on #09090b) | 4.5:1 |
+| `--ink2` | `--surface` | secondary text | 10.78 (#423c3e on #ffffff) | 11.94 (#d6cfd0 on #171415) | 10.44 (#3f3f46 on #ffffff) | 12.66 (#d4d4d8 on #121214) | 4.5:1 |
+| `--ink2` | `--raised` | secondary text | 10.78 (#423c3e on #ffffff) | 11.00 (#d6cfd0 on #201c1d) | 10.44 (#3f3f46 on #ffffff) | 11.62 (#d4d4d8 on #1b1b1f) | 4.5:1 |
+| `--ink2` | `--hover` on `--surface` | secondary text | 9.53 (#423c3e on #f4f0ef) | 10.40 (#d6cfd0 on #242122) | 9.01 (#3f3f46 on #eeeef0) | 11.02 (#d4d4d8 on #202022) | 4.5:1 |
+| `--ink2` | `--hover` on `--raised` | secondary text | 9.53 (#423c3e on #f4f0ef) | 9.42 (#d6cfd0 on #2d292a) | 9.01 (#3f3f46 on #eeeef0) | 9.89 (#d4d4d8 on #28282c) | 4.5:1 |
+| `--muted` | `--page` | muted text | 4.67 (#736c6e on #f6f4f3) | 6.71 (#9d9597 on #0d0b0c) | 5.42 (#63636b on #f4f4f5) | 7.76 (#a1a1aa on #09090b) | 4.5:1 |
+| `--muted` | `--surface` | muted text | 5.12 (#736c6e on #ffffff) | 6.26 (#9d9597 on #171415) | 5.95 (#63636b on #ffffff) | 7.30 (#a1a1aa on #121214) | 4.5:1 |
+| `--muted` | `--raised` | muted text | 5.12 (#736c6e on #ffffff) | 5.77 (#9d9597 on #201c1d) | 5.95 (#63636b on #ffffff) | 6.70 (#a1a1aa on #1b1b1f) | 4.5:1 |
+| `--muted` | `--hover` on `--surface` | muted text | 4.53 (#736c6e on #f4f0ef) | 5.45 (#9d9597 on #242122) | 5.14 (#63636b on #eeeef0) | 6.35 (#a1a1aa on #202022) | 4.5:1 |
+| `--muted` | `--hover` on `--raised` | muted text | 4.53 (#736c6e on #f4f0ef) | 4.94 (#9d9597 on #2d292a) | 5.14 (#63636b on #eeeef0) | 5.70 (#a1a1aa on #28282c) | 4.5:1 |
+| `--accent` | `--page` | a link, a selected control's text | 16.98 (#151213 on #f6f4f3) | 17.04 (#f2eeee on #0d0b0c) | 16.12 (#18181b on #f4f4f5) | 18.10 (#f4f4f5 on #09090b) | 4.5:1 |
+| `--accent` | `--surface` | a link, a selected control's text | 18.62 (#151213 on #ffffff) | 15.90 (#f2eeee on #171415) | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 4.5:1 |
+| `--accent` | `--raised` | a link, a selected control's text | 18.62 (#151213 on #ffffff) | 14.65 (#f2eeee on #201c1d) | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 4.5:1 |
+| `--accent` | `--hover` on `--surface` | a link, a selected control's text | 16.45 (#151213 on #f4f0ef) | 13.85 (#f2eeee on #242122) | 15.29 (#18181b on #eeeef0) | 14.81 (#f4f4f5 on #202022) | 4.5:1 |
+| `--accent` | `--hover` on `--raised` | a link, a selected control's text | 16.45 (#151213 on #f4f0ef) | 12.54 (#f2eeee on #2d292a) | 15.29 (#18181b on #eeeef0) | 13.30 (#f4f4f5 on #28282c) | 4.5:1 |
+| `--crit` | `--page` | out of range, an error | 5.96 (#b3261e on #f6f4f3) | 7.97 (#f2877c on #0d0b0c) | 5.95 (#b3261e on #f4f4f5) | 8.08 (#f2877c on #09090b) | 4.5:1 |
+| `--crit` | `--surface` | out of range, an error | 6.54 (#b3261e on #ffffff) | 7.44 (#f2877c on #171415) | 6.54 (#b3261e on #ffffff) | 7.60 (#f2877c on #121214) | 4.5:1 |
+| `--crit` | `--raised` | out of range, an error | 6.54 (#b3261e on #ffffff) | 6.85 (#f2877c on #201c1d) | 6.54 (#b3261e on #ffffff) | 6.98 (#f2877c on #1b1b1f) | 4.5:1 |
+| `--crit` | `--hover` on `--surface` | out of range, an error | 5.78 (#b3261e on #f4f0ef) | 6.48 (#f2877c on #242122) | 5.64 (#b3261e on #eeeef0) | 6.62 (#f2877c on #202022) | 4.5:1 |
+| `--crit` | `--hover` on `--raised` | out of range, an error | 5.78 (#b3261e on #f4f0ef) | 5.87 (#f2877c on #2d292a) | 5.64 (#b3261e on #eeeef0) | 5.94 (#f2877c on #28282c) | 4.5:1 |
+| `--good-text` | `--page` | in range, done | 5.97 (#1e6b34 on #f6f4f3) | 8.91 (#6bc08a on #0d0b0c) | 5.96 (#1e6b34 on #f4f4f5) | 9.03 (#6bc08a on #09090b) | 4.5:1 |
+| `--good-text` | `--surface` | in range, done | 6.55 (#1e6b34 on #ffffff) | 8.31 (#6bc08a on #171415) | 6.55 (#1e6b34 on #ffffff) | 8.49 (#6bc08a on #121214) | 4.5:1 |
+| `--good-text` | `--raised` | in range, done | 6.55 (#1e6b34 on #ffffff) | 7.65 (#6bc08a on #201c1d) | 6.55 (#1e6b34 on #ffffff) | 7.79 (#6bc08a on #1b1b1f) | 4.5:1 |
+| `--good-text` | `--hover` on `--surface` | in range, done | 5.78 (#1e6b34 on #f4f0ef) | 7.24 (#6bc08a on #242122) | 5.65 (#1e6b34 on #eeeef0) | 7.39 (#6bc08a on #202022) | 4.5:1 |
+| `--good-text` | `--hover` on `--raised` | in range, done | 5.78 (#1e6b34 on #f4f0ef) | 6.55 (#6bc08a on #2d292a) | 5.65 (#1e6b34 on #eeeef0) | 6.63 (#6bc08a on #28282c) | 4.5:1 |
+| `--on-accent` | `--accent-fill` | a filled button's text | 18.62 (#ffffff on #151213) | 17.04 (#0d0b0c on #f2eeee) | 17.72 (#ffffff on #18181b) | 18.10 (#09090b on #f4f4f5) | 4.5:1 |
+| `--on-accent` | `--accent` | a count's badge, a picked source's label | 18.62 (#ffffff on #151213) | 17.04 (#0d0b0c on #f2eeee) | 17.72 (#ffffff on #18181b) | 18.10 (#09090b on #f4f4f5) | 4.5:1 |
+| `--on-crit` | `--crit-fill` | a filled button's text, for something that can't be undone | 6.54 (#ffffff on #b3261e) | 6.54 (#ffffff on #b3261e) | 6.54 (#ffffff on #b3261e) | 6.54 (#ffffff on #b3261e) | 4.5:1 |
+| `--field-line` | `--raised` | a field's edge, against its inside | 3.81 (#888183 on #ffffff) | 3.48 (#767072 on #201c1d) | 3.71 (#84848c on #ffffff) | 3.55 (#71717a on #1b1b1f) | 3:1 |
+| `--field-line` | `--surface` | a field's edge, a reference band's edge (#671), against the card | 3.81 (#888183 on #ffffff) | 3.77 (#767072 on #171415) | 3.71 (#84848c on #ffffff) | 3.87 (#71717a on #121214) | 3:1 |
+| `--field-line` | `--page` | a field's edge, against the page (sign-in, setup) | 3.47 (#888183 on #f6f4f3) | 4.05 (#767072 on #0d0b0c) | 3.38 (#84848c on #f4f4f5) | 4.12 (#71717a on #09090b) | 3:1 |
+| `--accent` | `--page` | the focus ring | 16.98 (#151213 on #f6f4f3) | 17.04 (#f2eeee on #0d0b0c) | 16.12 (#18181b on #f4f4f5) | 18.10 (#f4f4f5 on #09090b) | 3:1 |
+| `--accent` | `--surface` | the focus ring, a pressed chip's edge against the card | 18.62 (#151213 on #ffffff) | 15.90 (#f2eeee on #171415) | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 3:1 |
+| `--accent` | `--raised` | the focus ring, a pressed chip's edge against a menu or dialog | 18.62 (#151213 on #ffffff) | 14.65 (#f2eeee on #201c1d) | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 3:1 |
+| `--ink` | `--accent` at 15% on `--raised` | a pressed chip's, segment's or toggle's words, on its ground | 13.52 (#151213 on #dcdbdc) | 9.52 (#f2eeee on #403b3c) | 14.56 (#09090b on #dcdcdd) | 10.60 (#fafafa on #3c3c3f) | 4.5:1 |
+| `--crit` | `--raised` | a field marked wrong | 6.54 (#b3261e on #ffffff) | 6.85 (#f2877c on #201c1d) | 6.54 (#b3261e on #ffffff) | 6.98 (#f2877c on #1b1b1f) | 3:1 |
+| `--warn` | `--page` | a warning's edge (#1263), the offline banner's on the page | 5.41 (#8a5a00 on #f6f4f3) | 11.83 (#f0c35a on #0d0b0c) | 5.39 (#8a5a00 on #f4f4f5) | 11.99 (#f0c35a on #09090b) | 3:1 |
+| `--warn` | `--surface` | a warning's edge (#1263), a callout on a card | 5.93 (#8a5a00 on #ffffff) | 11.03 (#f0c35a on #171415) | 5.93 (#8a5a00 on #ffffff) | 11.28 (#f0c35a on #121214) | 3:1 |
+| `--warn` | `--raised` | a warning's edge (#1263), a late backup's badge in a menu | 5.93 (#8a5a00 on #ffffff) | 10.17 (#f0c35a on #201c1d) | 5.93 (#8a5a00 on #ffffff) | 10.35 (#f0c35a on #1b1b1f) | 3:1 |
+| `--warn` | `--page` | a warning's words: a settings page's header, two-factor sign-in off (#1311) | 5.41 (#8a5a00 on #f6f4f3) | 11.83 (#f0c35a on #0d0b0c) | 5.39 (#8a5a00 on #f4f4f5) | 11.99 (#f0c35a on #09090b) | 4.5:1 |
+| `--seq1` | `--surface` | the import review's split on its card: what's new (#1307; already here --muted, possibly the same --warn) | 8.10 (#184f95 on #ffffff) | 10.24 (#9ec5f4 on #171415) | 8.10 (#184f95 on #ffffff) | 10.47 (#9ec5f4 on #121214) | 3:1 |
+| `--c-visit` | `--raised` | an Add a record chip's icon (#1310): a visit's, an upcoming appointment's | 4.95 (#008300 on #ffffff) | 3.41 (#008300 on #201c1d) | 4.95 (#008300 on #ffffff) | 3.47 (#008300 on #1b1b1f) | 3:1 |
+| `--c-lab` | `--raised` | an Add a record chip's icon (#1310): lab results' | 4.42 (#2a78d6 on #ffffff) | 4.63 (#3987e5 on #201c1d) | 4.42 (#2a78d6 on #ffffff) | 4.72 (#3987e5 on #1b1b1f) | 3:1 |
+| `--c-imaging` | `--raised` | an Add a record chip's icon (#1310): imaging's | 3.20 (#eb6834 on #ffffff) | 4.34 (#d95926 on #201c1d) | 3.20 (#eb6834 on #ffffff) | 4.42 (#d95926 on #1b1b1f) | 3:1 |
+| `--stay-line` | `--raised` | an Add a record chip's icon (#1310): a hospital stay's | 3.81 (#888183 on #ffffff) | 3.48 (#767072 on #201c1d) | 3.71 (#84848c on #ffffff) | 3.55 (#71717a on #1b1b1f) | 3:1 |
+| `--other` | `--raised` | an Add a record chip's icon (#1310): the rest's, procedures' and reports' too (#1265) | 5.53 (#68686f on #ffffff) | 4.99 (#8b8b93 on #201c1d) | 5.53 (#68686f on #ffffff) | 5.08 (#8b8b93 on #1b1b1f) | 3:1 |
+| `--other` | `--surface` | a kind's marks without a colour of its own (chart activity, letters...), Paid by insurance | 5.53 (#68686f on #ffffff) | 5.41 (#8b8b93 on #171415) | 5.53 (#68686f on #ffffff) | 5.53 (#8b8b93 on #121214) | 3:1 |
+| `--other-mark` | `--surface` | a Medications bar's fill, dose, change and stop marks, on or by the bar in --other | 8.11 (#4f4f57 on #ffffff) | 9.60 (#bbbbc3 on #171415) | 8.11 (#4f4f57 on #ffffff) | 9.81 (#bbbbc3 on #121214) | 3:1 |
+| `--series-2` | `--surface` | a second series: Bills paid, a reading at a visit, a second lab compared | 3.92 (#898335 on #ffffff) | 4.67 (#898335 on #171415) | 3.92 (#898335 on #ffffff) | 4.78 (#898335 on #121214) | 3:1 |
+| `--series-3` | `--surface` | a third series: a third lab compared | 9.71 (#4e3680 on #ffffff) | 8.97 (#b0aff5 on #171415) | 9.71 (#4e3680 on #ffffff) | 9.17 (#b0aff5 on #121214) | 3:1 |
+| `--milestone` | `--surface` | a milestone's label on a chart (its dashed rule needs 3) | 14.89 (#27272a on #ffffff) | 14.42 (#e4e4e7 on #171415) | 14.89 (#27272a on #ffffff) | 14.75 (#e4e4e7 on #121214) | 4.5:1 |
+| `--cursor` | `--surface` | a chart's cursor, a crosshair or an ECG trace's | 5.95 (#63636b on #ffffff) | 7.14 (#a1a1aa on #171415) | 5.95 (#63636b on #ffffff) | 7.30 (#a1a1aa on #121214) | 3:1 |
+| `--mark-sel` | `--surface` | a mark's outline under the pointer or selected (#1266) | 21.00 (#000000 on #ffffff) | 18.30 (#ffffff on #171415) | 21.00 (#000000 on #ffffff) | 18.71 (#ffffff on #121214) | 3:1 |
+| `--c-lab` | `--range` on `--surface` | a lab's line and marks inside its reference band (--range) | 3.89 (#2a78d6 on #eaf2fb) | 4.28 (#3987e5 on #1c2432) | 3.89 (#2a78d6 on #eaf2fb) | 4.27 (#3987e5 on #182535) | 3:1 |
+| `--c-lab` | `--range` on `--grid` | a range strip's dot in range, on its band over the track (chartkit.js ckPos) | 3.29 (#2a78d6 on #dadfe7) | 3.68 (#3987e5 on #282f3d) | 3.19 (#2a78d6 on #d4dce8) | 3.51 (#3987e5 on #273345) | 3:1 |
+| `--crit` | `--grid` | a range strip's dot out of range, on the track | 5.47 (#b3261e on #eeeae9) | 6.47 (#f2877c on #252122) | 5.30 (#b3261e on #e7e7ea) | 6.36 (#f2877c on #232327) | 3:1 |
+| `--mark-sel` | `--c-visit` | the same, on a mark in a visit's colour | 4.25 (#000000 on #008300) | 4.95 (#ffffff on #008300) | 4.25 (#000000 on #008300) | 4.95 (#ffffff on #008300) | 3:1 |
+| `--mark-sel` | `--c-lab` | the same, on a mark in a lab's | 4.76 (#000000 on #2a78d6) | 3.64 (#ffffff on #3987e5) | 4.76 (#000000 on #2a78d6) | 3.64 (#ffffff on #3987e5) | 3:1 |
+| `--mark-sel` | `--c-imaging` | the same, on a mark in imaging's | 6.56 (#000000 on #eb6834) | 3.88 (#ffffff on #d95926) | 6.56 (#000000 on #eb6834) | 3.88 (#ffffff on #d95926) | 3:1 |
+| `--mark-sel` | `--c-procedure` | the same, on a mark in a procedure's | 7.46 (#000000 on #1baf7a) | 3.41 (#ffffff on #199e70) | 7.46 (#000000 on #1baf7a) | 3.41 (#ffffff on #199e70) | 3:1 |
+| `--mark-sel` | `--c-study` | the same, on a mark in a study's | 9.70 (#000000 on #eda100) | 3.07 (#ffffff on #c98500) | 9.70 (#000000 on #eda100) | 3.07 (#ffffff on #c98500) | 3:1 |
+| `--mark-sel` | `--c-message` | the same, on a mark in a message's | 3.64 (#000000 on #6250d6) | 3.13 (#ffffff on #9085e9) | 3.64 (#000000 on #6250d6) | 3.13 (#ffffff on #9085e9) | 3:1 |
+| `--mark-sel` | `--c-journal` | the same, on a mark in the journal's | 3.13 (#000000 on #a02192) | 5.60 (#ffffff on #9840b7) | 3.13 (#000000 on #a02192) | 5.60 (#ffffff on #9840b7) | 3:1 |
+| `--mark-sel` | `--c-cycle` | the same, on a mark in the cycle's | 5.70 (#000000 on #b26fa4) | 3.94 (#ffffff on #d55181) | 5.70 (#000000 on #b26fa4) | 3.94 (#ffffff on #d55181) | 3:1 |
+| `--mark-sel` | `--measure` | the same, on a mark in a measure's | 5.07 (#000000 on #06899d) | 3.24 (#ffffff on #0b9db3) | 5.07 (#000000 on #06899d) | 3.24 (#ffffff on #0b9db3) | 3:1 |
+| `--mark-sel` | `--other` | the same, on a mark in the data's neutral grey | 3.80 (#000000 on #68686f) | 3.38 (#ffffff on #8b8b93) | 3.80 (#000000 on #68686f) | 3.38 (#ffffff on #8b8b93) | 3:1 |
+| `--ink2` | `--range` on `--surface` | the heatmap's ◆ on a cell in range, the reference band's wash | 9.51 (#423c3e on #eaf2fb) | 10.16 (#d6cfd0 on #1c2432) | 9.21 (#3f3f46 on #eaf2fb) | 10.50 (#d4d4d8 on #182535) | 3:1 |
+| `--mark-sel` | `--range` on `--surface` | the heatmap's ring under the pointer, on a cell in range | 18.52 (#000000 on #eaf2fb) | 15.57 (#ffffff on #1c2432) | 18.52 (#000000 on #eaf2fb) | 15.52 (#ffffff on #182535) | 3:1 |
+| `--ink2` | `--div-mid` | the heatmap's ◆ on a result with no range, its grey | 6.81 (#423c3e on #cdcdd2) | 5.73 (#d6cfd0 on #4a4a51) | 6.59 (#3f3f46 on #cdcdd2) | 5.95 (#d4d4d8 on #4a4a51) | 3:1 |
+| `--mark-sel` | `--div-mid` | the heatmap's ring under the pointer, on that grey | 13.26 (#000000 on #cdcdd2) | 8.79 (#ffffff on #4a4a51) | 13.26 (#000000 on #cdcdd2) | 8.79 (#ffffff on #4a4a51) | 3:1 |
+| `--ink2` | `--hm-out1` | the heatmap's ▲ or ▼ on its lightest red (40%) | 4.07 (#423c3e on #ca918b) | 3.36 (#d6cfd0 on #8b6363) | 3.94 (#3f3f46 on #ca918b) | 3.49 (#d4d4d8 on #8b6363) | 3:1 |
+| `--mark-sel` | `--hm-out1` | the heatmap's ring under the pointer, on its lightest red | 7.93 (#000000 on #ca918b) | 5.15 (#ffffff on #8b6363) | 7.93 (#000000 on #ca918b) | 5.15 (#ffffff on #8b6363) | 3:1 |
+| `--surface` | `--hm-out2` | the heatmap's ▲ or ▼ and its ring, in the card's colour, on its second (60%) red | 3.52 (#ffffff on #c57268) | 4.60 (#171415 on #ad6f6c) | 3.52 (#ffffff on #c57268) | 4.70 (#121214 on #ad6f6c) | 3:1 |
+| `--surface` | `--hm-out3` | the heatmap's ▲ or ▼ and its ring, in the card's colour, on its third (80%) red | 4.76 (#ffffff on #bd5045) | 5.88 (#171415 on #cf7b74) | 4.76 (#ffffff on #bd5045) | 6.02 (#121214 on #cf7b74) | 3:1 |
+| `--surface` | `--hm-out4` | the heatmap's ▲ or ▼ and its ring, in the card's colour, on its deepest (--crit) red | 6.54 (#ffffff on #b3261e) | 7.44 (#171415 on #f2877c) | 6.54 (#ffffff on #b3261e) | 7.60 (#121214 on #f2877c) | 3:1 |
+| `--side-ink` | `--side` | the bar's words and icons, its focus ring | 14.07 (#f6e9ec on #3a0f1b) | 16.21 (#f6e9ec on #1b0a10) | 14.07 (#f6e9ec on #3a0f1b) | 16.21 (#f6e9ec on #1b0a10) | 4.5:1 |
+| `--side-mut` | `--side` | the bar's quieter words and icons (a tab's icon, Search) | 7.22 (#caa0ab on #3a0f1b) | 8.32 (#caa0ab on #1b0a10) | 7.22 (#caa0ab on #3a0f1b) | 8.32 (#caa0ab on #1b0a10) | 4.5:1 |
+| `--side-ink` | `--side-sel` on `--side` | the tab shown, and the profile's name, on their ground | 10.37 (#f6e9ec on #512934) | 12.28 (#f6e9ec on #35252a) | 10.37 (#f6e9ec on #512934) | 12.28 (#f6e9ec on #35252a) | 4.5:1 |
+| `--side-mut` | `--side-sel` on `--side` | the profile's role and caret on its ground | 5.32 (#caa0ab on #512934) | 6.30 (#caa0ab on #35252a) | 5.32 (#caa0ab on #512934) | 6.30 (#caa0ab on #35252a) | 4.5:1 |
+| `--side-ink` | `--side-hov` on `--side` | a tab or button under the pointer | 11.93 (#f6e9ec on #471e2a) | 14.07 (#f6e9ec on #2a1a1f) | 11.93 (#f6e9ec on #471e2a) | 14.07 (#f6e9ec on #2a1a1f) | 4.5:1 |
+| `--side-mut` | `--side-hov` on `--side` | a tab's icon under the pointer | 6.12 (#caa0ab on #471e2a) | 7.22 (#caa0ab on #2a1a1f) | 6.12 (#caa0ab on #471e2a) | 7.22 (#caa0ab on #2a1a1f) | 4.5:1 |
+| `--side-ink` | `--side-ink` at 16% on `--side` | the profile's name with its menu open or under the pointer | 9.19 (#f6e9ec on #58323c) | 10.85 (#f6e9ec on #3e2e33) | 9.19 (#f6e9ec on #58323c) | 10.85 (#f6e9ec on #3e2e33) | 4.5:1 |
+| `--side-mut` | `--side-ink` at 16% on `--side` | the profile's role and caret on that ground | 4.71 (#caa0ab on #58323c) | 5.57 (#caa0ab on #3e2e33) | 4.71 (#caa0ab on #58323c) | 5.57 (#caa0ab on #3e2e33) | 4.5:1 |
+| `--side` | `--side-ink` | Add's words, the bar's one filled control | 14.07 (#3a0f1b on #f6e9ec) | 16.21 (#1b0a10 on #f6e9ec) | 14.07 (#3a0f1b on #f6e9ec) | 16.21 (#1b0a10 on #f6e9ec) | 4.5:1 |
+| `--side` | `--side-ink` at 86% on `--side` | Add's words, under the pointer or open | 10.62 (#3a0f1b on #dccacf) | 12.04 (#1b0a10 on #d7cacd) | 10.62 (#3a0f1b on #dccacf) | 12.04 (#1b0a10 on #d7cacd) | 4.5:1 |
+| `--side-line` | `--side` | a rule on the bar, Search's edge: decorative, Search named by its icon and word | 1.63 (#5c3641 on #3a0f1b) | 1.59 (#423238 on #1b0a10) | 1.63 (#5c3641 on #3a0f1b) | 1.59 (#423238 on #1b0a10) | – |
+| `--surface` | `--page` | a card against the page | 1.10 (#ffffff on #f6f4f3) | 1.07 (#171415 on #0d0b0c) | 1.10 (#ffffff on #f4f4f5) | 1.06 (#121214 on #09090b) | – |
+| `--ring` | `--page` | a card's edge against the page | 1.15 (#e9e4e3 on #f6f4f3) | 1.30 (#2a2526 on #0d0b0c) | 1.15 (#e4e4e7 on #f4f4f5) | 1.20 (#1f1f21 on #09090b) | – |
+| `--grid` | `--surface` | a divider, a chart's grid | 1.19 (#eeeae9 on #ffffff) | 1.15 (#252122 on #171415) | 1.23 (#e7e7ea on #ffffff) | 1.19 (#232327 on #121214) | – |
+| `--axis` | `--surface` | a chart's axis | 1.67 (#cdc7c6 on #ffffff) | 1.57 (#3d3739 on #171415) | 1.65 (#c9c9cf on #ffffff) | 1.66 (#3a3a40 on #121214) | – |
 
 The kinds of record have eight colours at most (`--c-*`, #301), each light and dark pair run through the data-viz
 palette checks as one palette in the Timeline's order: every colour in the lightness band and over the chroma floor,

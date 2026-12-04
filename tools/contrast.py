@@ -8,7 +8,8 @@ light and dark, as the browser resolves www/css/tokens.css. Prints the table in 
 
 Each token is read from an element that uses it (getComputedStyle), so light-dark() pairs, rgb() with an alpha and
 color-scheme are resolved by Chromium itself, in four states: the system's light and dark with no theme chosen, and a
-chosen light and dark theme (data-theme on <html>, as theme.js sets it) under the other system setting. A token with an
+chosen light and dark theme (data-theme on <html>, as theme.js sets it) under the other system setting, each in both
+tones (#1316): warm, the default, and cool (data-tone="cool" on <html>, as theme.js sets it). A token with an
 alpha (--hover and --ring in dark) is laid over the surface it's on before measuring, and a background app.css makes with
 color-mix() (a pressed chip's, the profile button's when open) is written as the mix and resolved by Chromium too.
 """
@@ -97,6 +98,7 @@ MIXES = {f"--hm-out{lv}": f"color-mix(in oklab, var(--div-mid), var(--crit) {20 
 MIXES.update({f"{a} {n}% {b}": f"color-mix(in srgb, var({a}) {n}%, var({b}))" for _, bg, _, _ in PAIRS if isinstance(bg, tuple)
               for a, n, b in [bg]})
 STATES = {"light": ("light", None), "dark": ("dark", None), "chosen light": ("dark", "light"), "chosen dark": ("light", "dark")}
+TONES = ("warm", "cool")   # (#1316) the person's neutrals: warm with no data-tone, cool with data-tone="cool"
 READ = """names => Object.fromEntries(names.map(([n, css]) => { const s = document.createElement('span'); s.style.color = css;
   document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return [n, c]; }))"""
 
@@ -144,10 +146,11 @@ def measure():
     out = {}
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        for state, (system, chosen) in STATES.items():
+        for (state, (system, chosen)), tone in ((st, tone) for st in STATES.items() for tone in TONES):
             page = browser.new_page(color_scheme=system)
-            page.set_content(f"<!doctype html><html{f' data-theme={chosen}' if chosen else ''}><style>{css}</style><body></body></html>")
-            out[state] = {n: rgba(c) for n, c in page.evaluate(READ, [[n, f"var({n})"] for n in names] + [[n, m] for n, m in MIXES.items()]).items()}
+            attrs = (f" data-theme={chosen}" if chosen else "") + (" data-tone=cool" if tone == "cool" else "")
+            page.set_content(f"<!doctype html><html{attrs}><style>{css}</style><body></body></html>")
+            out[f"{tone} {state}"] = {n: rgba(c) for n, c in page.evaluate(READ, [[n, f"var({n})"] for n in names] + [[n, m] for n, m in MIXES.items()]).items()}
             page.close()
         browser.close()
     return out
@@ -170,20 +173,22 @@ def colour(tokens, name, base="--page"):
 
 def main():
     got = measure()
-    problems = [f"{a} and {b} differ at {n}: {got[a][n]} vs {got[b][n]}" for a, b in (("light", "chosen light"), ("dark", "chosen dark"))
+    problems = [f"{a} and {b} differ at {n}: {got[a][n]} vs {got[b][n]}"
+                for a, b in ((f"{t} {m}", f"{t} chosen {m}") for t in TONES for m in ("light", "dark"))
                 for n in got[a] if got[a][n] != got[b][n]]
-    rows = ["| Foreground | Background | What it is | Light | Dark | Needs |", "|---|---|---|---:|---:|---:|"]
+    rows = ["| Foreground | Background | What it is | Warm light | Warm dark | Cool light | Cool dark | Needs |",
+            "|---|---|---|---:|---:|---:|---:|---:|"]
     for fg, bg, needs, what in PAIRS:
         bg, bg_name = background(bg)
         cells = []
-        for theme in ("light", "dark"):
+        for theme in (f"{t} {m}" for t in TONES for m in ("light", "dark")):
             t = got[theme]
             back, front = colour(t, bg), colour(t, fg, bg)
             r = ratio(front, back)
             cells.append(f"{r:.2f} ({hexed(front)} on {hexed(back)})")
             if needs and r < needs:
                 problems.append(f"{fg} on {bg} in {theme}: {r:.2f}, needs {needs}")
-        rows.append(f"| `{fg}` | {bg_name} | {what} | {cells[0]} | {cells[1]} | {f'{needs}:1' if needs else '–'} |")
+        rows.append(f"| `{fg}` | {bg_name} | {what} | {' | '.join(cells)} | {f'{needs}:1' if needs else '–'} |")
     print("\n".join(rows))
     if problems:
         print("\n" + "\n".join(problems), file=sys.stderr)

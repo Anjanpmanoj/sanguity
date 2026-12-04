@@ -179,7 +179,7 @@ document.getElementById("other").addEventListener("click", ev => {
 function signedIn(j) {
   // the account's own theme, remembered before the first page draws (theme.js), as signing out took the last one's
   // (#433): asked here, at most half a second, so a dark account's first page doesn't start light (#436)
-  const themed = Promise.race([api("settings/user").then(r => r.ok ? r.json() : null).then(s => s && applyTheme(s.theme)).catch(() => {}),
+  const themed = Promise.race([api("settings/user").then(r => r.ok ? r.json() : null).then(s => s && applyTheme(s.theme, s.inRange, s.tone)).catch(() => {}),
     new Promise(r => setTimeout(r, 500))]);
   const next = () => themed.then(() => location.replace(j.must_change_pw ? "settings.html#password" : "./"));
   if (j.recovery_codes_left == null) { next(); return; }

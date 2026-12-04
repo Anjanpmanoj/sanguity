@@ -764,6 +764,10 @@ define("tabs", "tabs", "Tabs", {"order": list(TABS), "hidden": []}, tab_layout, 
        help="A hidden tab leaves the top bar and its More menu; a saved view or a link to it opens the first shown tab.")
 define("theme", "appearance", "Theme", "system", theme, scope="user", kind="theme", private=False,
        help="On every device you sign in on. Dark mode or Light mode in your menu changes it too.")
+TONES = {"warm": "Warm", "cool": "Cool"}   # (#1316) the neutrals: data-tone on <html> when cool, util.js applyTheme; warm the default
+define("tone", "appearance", "Tone", "warm", one_of(TONES, "The tone"), scope="user", kind="choice", private=False,
+       help="The page's greys, warm or cool, in light and dark alike. The data's colours stay the same.")
+CHOICES["tone"] = TONES
 IN_RANGE = {"grey": "Blue", "green": "Green"}   # (#1108) the heatmap's in-range cells: data-inrange on <html>, util.js applyTheme;
 # "grey" the reference band's blue wash since #1300 (the key kept, as people have it saved)
 define("inRange", "appearance", "In-range results", "grey", one_of(IN_RANGE, "In-range results"), scope="user",

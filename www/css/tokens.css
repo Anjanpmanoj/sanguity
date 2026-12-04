@@ -6,7 +6,7 @@
    specificity; styles outside any layer (a page's own <style>, an element's style attribute) win over all of them.
    app.css says what each layer holds.
 
-   The colours (#254, Direction A of #243, then cool zinc neutrals and controls in ink: red only for what's out of
+   The colours (#254, Direction A of #243, then neutrals warm or cool as each person chooses (#1316: the tone, below) and controls in ink: red only for what's out of
    range or wrong) keep controls and data apart (#334):
      controls  --accent and --accent-fill: links, the focus ring, a selected or pressed control's text, tint and bar
                (tabs, segments, chips, the period menu), a checkbox's and a progress bar's accent-color, the unsaved
@@ -39,7 +39,8 @@
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
 
   color-scheme:light dark;
-  /* surfaces: the page, a card (and the top bar), and what sits on a card (a field, a button, a menu): cool neutrals;
+  /* surfaces: the page, a card (and the top bar), and what sits on a card (a field, a button, a menu): the cool
+     neutrals here, the warm ones (the default) after this rule;
      in light a card is white on a pale grey page, in dark each step is lighter. --hover tints a row or a control
      under the pointer and is the track behind the tabs; --paper stays white in both (a document's frame, a QR code);
      --scrim is behind a dialog */
@@ -108,6 +109,21 @@
   /* heart rate zones (#197): one hue, light to dark in light, dark to light in dark */
   --zone1:light-dark(#86b6ef,#1d4f91); --zone2:light-dark(#5598e7,#2d6fc4); --zone3:light-dark(#2f78d4,#4b8fe6);
   --zone4:light-dark(#1d58a8,#7fb1f0); --zone5:light-dark(#123a70,#b5d3f8);
+}
+/* the tone (#1316), each person's own (Settings → Appearance): warm neutrals, the default, unless they chose cool,
+   when theme.js sets data-tone="cool" on <html> before the page draws and the cool zinc pairs above hold. Only the
+   neutrals change: the page, a card, what sits on one, the inks, the lines, a field's edge, the accent (ink, so a
+   control matches the words beside it), a hospital stay's wash and edge, and the reference band's wash at night, softer on the warmer dark. Warm or cool, each pair keeps the contrast the table in
+   docs/accessibility.md gives (tools/contrast.py measures both) */
+:root:not([data-tone="cool"]){
+  --page:light-dark(#f6f4f3,#0d0b0c); --surface:light-dark(#ffffff,#171415); --raised:light-dark(#ffffff,#201c1d);
+  --hover:light-dark(#f4f0ef,rgb(242 238 238 / .06));
+  --ink:light-dark(#151213,#f2eeee); --ink2:light-dark(#423c3e,#d6cfd0); --muted:light-dark(#736c6e,#9d9597);
+  --grid:light-dark(#eeeae9,#252122); --ring:light-dark(#e9e4e3,#2a2526); --axis:light-dark(#cdc7c6,#3d3739);
+  --stay:light-dark(rgb(21 18 19 / .05),rgb(242 238 238 / .06)); --stay-line:light-dark(#888183,#767072);
+  --range:light-dark(rgba(42,120,214,.10),rgba(57,135,229,.14));
+  --accent:light-dark(#151213,#f2eeee); --accent-fill:light-dark(#151213,#f2eeee); --on-accent:light-dark(#ffffff,#0d0b0c);
+  --field-line:light-dark(#888183,#767072);
 }
 /* type (#255): seven sizes and four weights; every font-size and font-weight in the stylesheets is one of them. 14 px
    (--fs-3) is the body and anything people read to act on; 11.5 the smallest, for badges and chart labels; 26 and 34 for

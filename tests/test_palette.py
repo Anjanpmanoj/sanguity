@@ -29,7 +29,8 @@ then --seq3 to --seq1) are a monotone sequential ramp, each step further from th
 and not data, #1263) is 3:1 or more on the card in both themes and 15 or more from every kind's colour, so a warning
 never reads as a record; the Labs heatmap's cell in range, the reference band's wash on the card, is 8 or more from
 its grey (--div-mid: a result with no range, where its reds start), for colour-blind eyes too (#1300); and Body and activity and Costs draw none of the kinds' colours but the Labs colour, on lab
-results.
+results. All of it in both tones (#1316): the person's neutrals, warm (the default) or cool, change the card, the page,
+the inks, --grid, a hospital stay's --stay-line and the reference band's wash, and every check above holds with either.
 
     python tests/test_palette.py
 """
@@ -38,12 +39,21 @@ import math, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 read = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
 BAND = {"light": (0.43, 0.77), "dark": (0.48, 0.67)}
-SURFACE = {"light": "#ffffff", "dark": "#121214"}
 MACHADO = {"protan": [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
            "deutan": [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]]}
 LIGHT_UNDER_3 = {"procedure", "study"}   # aqua and yellow on white: their marks have words beside them
-PAGE = {"light": "#f4f4f5", "dark": "#09090b"}
 ON_A_LAB_CHART = ["lab", "imaging", "procedure", "journal"]
+TONES = ("warm", "cool")
+WARM = ':root:not([data-tone="cool"]){'
+
+
+def css(tone):
+    """tokens.css as the tone has it: cool is the file without the warm rule (#1316), warm the file with that rule's
+    pairs taking the place of the first ones"""
+    text = read("www", "css", "tokens.css")
+    head, rule = text.split(WARM, 1)
+    rule, tail = rule.split("}", 1)
+    return head + tail if tone == "cool" else rule + "\n" + head + tail
 
 
 def lin(h):
@@ -74,14 +84,15 @@ def contrast(a, b):
     return (hi + 0.05) / (lo + 0.05)
 
 
-def tokens():
+def tokens(tone):
     """{name: (light, dark)} for each --c-*, --measure, --warn, --seq1 to --seq3, --grid, --other, --series-2 and 3,
-    --other-mark, --stay-line, --crit, --accent, the heatmap's grey (--div-mid) and the text's inks in tokens.css"""
+    --other-mark, --stay-line, --crit, --accent, the heatmap's grey (--div-mid), the text's inks, the card (--surface)
+    and the page in tokens.css, in the tone: the first of each a name has (css)"""
     out = {}
-    for name, val in re.findall(r"--((?:c-[a-z]+)|measure|warn|seq[1-3]|grid|other|other-mark|series-[23]|ink2|ink|muted|stay-line|crit|accent|div-mid):\s*([^;]+);",
-                                read("www", "css", "tokens.css")):
+    for name, val in re.findall(r"--((?:c-[a-z]+)|measure|warn|seq[1-3]|grid|other|other-mark|series-[23]|ink2|ink|muted|stay-line|crit|accent|div-mid|surface|page):\s*([^;]+);",
+                                css(tone)):
         m = re.fullmatch(r"light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)", val.strip())
-        out[name] = (m[1], m[2]) if m else (val.strip(), val.strip())
+        out.setdefault(name, (m[1], m[2]) if m else (val.strip(), val.strip()))
     return out
 
 
@@ -93,8 +104,18 @@ def kinds():
 
 
 def main():
-    fails, tok, ks = [], tokens(), kinds()
-    fail = lambda msg: fails.append(msg) or print("FAIL", msg)
+    fails = []
+    for tone in TONES:
+        print(f"-- {tone}")
+        check(tone, lambda msg: fails.append(msg) or print("FAIL", tone, msg))
+    print("FAILED" if fails else "OK: the kinds' colours pass in light and dark, warm and cool")
+    sys.exit(1 if fails else 0)
+
+
+def check(tone, fail):
+    tok, ks = tokens(tone), kinds()
+    SURFACE = {m: tok["surface"][i] for m, i in (("light", 0), ("dark", 1))}
+    PAGE = {m: tok["page"][i] for m, i in (("light", 0), ("dark", 1))}
     own = [(k, re.fullmatch(r"var\(--(c-[a-z]+)\)", c)[1]) for k, c in ks if re.fullmatch(r"var\(--c-[a-z]+\)", c)]
     order = list(dict.fromkeys(t for _, t in own))   # mood shares the journal's
     print(f"{len(order)} colours, in the Timeline's order: {', '.join(t[2:] for t in order)}")
@@ -218,7 +239,7 @@ def main():
               f"colour-blind {min(delta(x, y, k) for n, x in enumerate(three) for y in three[n + 1:] for k in CV):.1f}")
     # the heatmap's cells (#1300): in range the reference band's wash (--range) on the card, told from its grey (a result
     # with no range, where the reds start) by 8 or more, for colour-blind eyes too
-    wash = re.findall(r"--range:light-dark\(rgba\((\d+),(\d+),(\d+),([\d.]+)\),rgba\((\d+),(\d+),(\d+),([\d.]+)\)\)", read("www", "css", "tokens.css"))
+    wash = re.findall(r"--range:light-dark\(rgba\((\d+),(\d+),(\d+),([\d.]+)\),rgba\((\d+),(\d+),(\d+),([\d.]+)\)\)", css(tone))
     if not wash:
         fail("--range isn't light-dark(rgba(...),rgba(...)) in tokens.css: the heatmap's check can't read it")
     for mode, i in (("light", 0), ("dark", 1)) if wash else ():
@@ -233,8 +254,6 @@ def main():
         used = sorted(set(re.findall(r"--c-[a-z]+", read("www", "js", f))) - {"--c-lab"})
         if used:
             fail(f"{f} draws a measure in a kind's colour: {used}")
-    print("FAILED" if fails else "OK: the kinds' colours pass in light and dark")
-    sys.exit(1 if fails else 0)
 
 
 if __name__ == "__main__":

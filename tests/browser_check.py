@@ -6648,7 +6648,7 @@ def main():
               s.closest('figure').querySelector('figcaption').textContent]; }""")
         check("share links: the new link has a QR code under it that reads back to the link, named, dark on white in light and dark (#284)",
               qr284 and qr284[:2] == ["img", "The share link, as a QR code"] and read_qr(path_modules(qr284[3], qr284[2])).decode() == share_url
-              and qr284[4] == [["rgb(255, 255, 255)", "rgb(9, 9, 11)"]] * 2 and "scan it" in qr284[5], qr284 and qr284[:3] + qr284[4:])
+              and qr284[4] == [["rgb(255, 255, 255)", "rgb(21, 18, 19)"]] * 2 and "scan it" in qr284[5], qr284 and qr284[:3] + qr284[4:])
         rows352 = {}   # #352: Copy beside the link, the field's height, at 1400 and 320 px
         for w in (1400, 320):
             strict.set_viewport_size({"width": w, "height": 900 if w > 400 else 640})
@@ -6878,7 +6878,7 @@ def main():
         hp.emulate_media(media="screen", color_scheme=None)
         check("…printed (in a dark theme too): light ink, the header not sticky, no bar or buttons, the open histories printed with their charts "
               "(#302, the line the light theme's blue), nothing wider than the page",
-              printed["gone"] == ["none"] * 5 and printed["header"] == "static" and printed["ink"] == "rgb(9, 9, 11)" and printed["fits"] and printed["hist"]
+              printed["gone"] == ["none"] * 5 and printed["header"] == "static" and printed["ink"] == "rgb(21, 18, 19)" and printed["fits"] and printed["hist"]
               and printed["line"] == "rgb(42, 120, 214)" and printed["charts"] >= len(l289["tests"]) - 2, printed)
         a289, f289 = [], []
         for width in (1400, 375, 320):
