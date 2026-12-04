@@ -19321,32 +19321,17 @@ def main():
             check("…each key lab's change in its row's height under its panel's name: two lines at most, no taller than the row's name or value (#338, #1316)",
                   ov441[3] and len(ov441[2]) == ov441[3] and all(n <= 2 and over <= 0 for _, n, over in ov441[2]), ov441[2:])
             # #451: a name in capitals keeps its abbreviations (a short word, one with a digit, a hyphened one's parts),
-            # its common words in sentence case
-            names451 = {"IRON AND TIBC": "Iron and TIBC", "SED RATE (ESR)": "Sed rate (ESR)", "UA WITH MICROSCOPIC": "UA with microscopic",
-                        "ACTH": "ACTH", "APTT": "APTT", "HCV RNA QUANT": "HCV RNA quant", "NT-PROBNP": "NT-PROBNP", "CBC W/ DIFF": "CBC w/ diff",
-                        "CBC WITH DIFFERENTIAL": "CBC with differential", "HEMOGLOBIN A1C": "Hemoglobin A1C", "VITAMIN D, 25-HYDROXY": "Vitamin D, 25-hydroxy",
-                        "Lipid Panel": "Lipid Panel"}
+            # its common words in sentence case; the vectors are shared with the server's port, common.panel_name, which
+            # recases the lab names the list doesn't know by them (#1334, tests/fixtures/lab-name-tidy.json)
+            with open(os.path.join(ROOT, "tests", "fixtures", "lab-name-tidy.json"), encoding="utf-8") as f:
+                pn1334 = json.load(f)["panel_name"]
+            names451 = pn1334["451"]
             got451 = js("ns => ns.map(panelName)", list(names451))
             check("…a panel's name in capitals keeps its abbreviations: “Iron and TIBC”, “Sed rate (ESR)”, “NT-PROBNP”, “CBC w/ diff” (#451)",
                   got451 == list(names451.values()), [x for x in zip(names451, got451) if names451[x[0]] != x[1]])
             # #458: the reviewers' 62 common panel names: every acronym kept ("PROBNP", which reads as no word), the common
             # short words in sentence case ("Type and screen", "Anion gap"), "W/O" one word, a hyphened name part by part
-            names458 = {"COMP METABOLIC PANEL": "Comp metabolic panel", "TYPE AND SCREEN": "Type and screen", "URINE DRUG SCREEN": "Urine drug screen",
-                        "HEP B SURFACE AB": "Hep B surface AB", "HIGH SENSITIVITY CRP": "High sensitivity CRP", "GRAM STAIN": "Gram stain",
-                        "BLOOD CULTURE": "Blood culture", "LIVER PANEL": "Liver panel", "RENAL FUNCTION PANEL": "Renal function panel", "PT/INR": "PT/INR",
-                        "PROTIME-INR": "Protime-INR", "MAGNESIUM, SERUM": "Magnesium, serum", "HGB A1C": "HGB A1C",
-                        "LIPID PANEL W/ REFLEX DIRECT LDL": "Lipid panel w/ reflex direct LDL", "TSH W/REFLEX TO FT4": "TSH w/reflex to FT4",
-                        "COVID-19 PCR": "COVID-19 PCR", "FLU A/B": "Flu A/B", "STREP A": "Strep A", "HEPATITIS PANEL": "Hepatitis panel",
-                        "STOOL O&P": "Stool O&P", "CALCIUM, IONIZED": "Calcium, ionized", "CK TOTAL": "CK total", "BNP": "BNP", "PROBNP": "PROBNP",
-                        "TROPONIN I": "Troponin I", "LACTIC ACID": "Lactic acid", "BLOOD GAS, ARTERIAL": "Blood gas, arterial", "MAG": "Mag", "PHOS": "Phos",
-                        "VIT D 25 OH": "Vit D 25 OH", "FREE T4": "Free T4", "T3 FREE": "T3 free", "HIV 1/2 AB": "HIV 1/2 AB", "CBC W/O DIFF": "CBC w/o diff",
-                        "UA W/REFLEX CULTURE": "UA w/reflex culture", "MONO TEST": "Mono test", "LEAD, BLOOD": "Lead, blood", "PSA, TOTAL": "PSA, total",
-                        "PSA, FREE": "PSA, free", "TOTAL PROTEIN": "Total protein", "IRON": "Iron", "URIC ACID": "Uric acid", "CULTURE, URINE": "Culture, urine",
-                        "FECAL OCCULT BLOOD": "Fecal occult blood", "GGT": "GGT", "LIPASE": "Lipase", "PAP SMEAR": "Pap smear",
-                        "HEMOGLOBIN A1C W/ EAG": "Hemoglobin A1C w/ EAG", "CBC AUTO DIFF": "CBC auto diff", "CBC & DIFF": "CBC & diff", "ESR": "ESR",
-                        "CRP, HIGH SENSITIVITY": "CRP, high sensitivity", "FOLIC ACID": "Folic acid", "D-DIMER": "D-dimer", "CARDIAC PANEL": "Cardiac panel",
-                        "TYPE & SCREEN": "Type & screen", "BLOOD TYPE": "Blood type", "PREG TEST, URINE": "Preg test, urine", "HCG, QUANT": "HCG, quant",
-                        "BETA HCG": "Beta HCG", "POC GLUCOSE": "POC glucose", "ANION GAP": "Anion gap"}
+            names458 = pn1334["458"]
             got458 = js("ns => ns.map(panelName)", list(names458))
             check("…and over 62 common panel names keeps every acronym and lowercases the common words: “Type and screen”, “CBC w/o diff”, “PROBNP” (#458)",
                   len(names458) == 62 and got458 == list(names458.values()), [x for x in zip(names458, got458) if names458[x[0]] != x[1]])

@@ -14,7 +14,7 @@ Fictional data only.
 
   python3 tests/test_lab_mapping.py
 """
-import io, json, os, shutil, sys, tempfile, time, unittest
+import io, json, os, re, shutil, sys, tempfile, time, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="sanguity-labmap-test-")
@@ -1331,6 +1331,8 @@ class LabMapping(unittest.TestCase):
                  "Glucose, Blood (Fictional Clinic)": "Glucose (Fictional Clinic)",
                  "Automated Abs Neutrophil Cnt (K/uL)": "Neutrophils (absolute) (K/uL)",   # (a unit's brackets stack)
                  "CMV PCR (log)": "CMV viral load (log)",   # (a lab of its own, never read by its base)
+                 "CMV PCR (log) (Fictional Clinic)": "CMV viral load (log) (Fictional Clinic)",
+                 "Sodium, Blood (Northfield Clinic (East))": "Sodium (Northfield Clinic (East))",   # (#1334: an org's brackets)
                  "platelet count": None, "Platelets": None, "HGB": None, "Hemoglobin": None, "NRBC": None,
                  "Cholesterol (HDL)": None, "Glucose (CSF)": None, "eGFR (CKD-EPI)": None, "Glucose (External)": None,
                  "Fictional Marker Q": None, "constructor": None, "": None, None: None, 5: None}
@@ -1413,6 +1415,109 @@ class LabMapping(unittest.TestCase):
         got = self.data(pid)["labNames"]
         self.assertEqual(got, {"Platelet Count": "Platelets", "Sodium, Blood (Fictional Clinic)": "Sodium (Fictional Clinic)",
                                "Chloride, Blood": "Chloride", "Total Bilirubin": "Bilirubin (total)"})
+
+    # ---------------------------------------------------------------- names the list doesn't know, tidied (#1334)
+
+    TIDY = os.path.join(ROOT, "tests", "fixtures", "lab-name-tidy.json")
+
+    def test_panel_names_read_as_the_page_reads_them(self):
+        """common.panel_name, the port of util.js panelName the tidy rules recase by: the #451 and #458 vectors the
+        page's panelName is held to too (browser_check), so the two never drift"""
+        from server.importers import common
+        with open(self.TIDY, encoding="utf-8") as f:
+            vectors = json.load(f)["panel_name"]
+        self.assertEqual((len(vectors["451"]), len(vectors["458"])), (12, 62))
+        for k, names in vectors.items():
+            got = {n: common.panel_name(n) for n in names}
+            self.assertEqual({n: g for n, g in got.items() if g != names[n]}, {}, f"#{k}'s names")
+        with open(os.path.join(ROOT, "www", "js", "util.js"), encoding="utf-8") as f:
+            js = f.read()
+        words = re.search(r'const LAB_WORDS = new Set\(\(((?:"[^"]*"\s*\+?\s*)+)\)\.split', js).group(1)
+        self.assertEqual(set("".join(re.findall(r'"([^"]*)"', words)).split(" ")), set(common.LAB_WORDS), "util.js LAB_WORDS, ported")
+        wordy = re.search(r"const labWordy = w => /\^(.*?)/\.test\(w\)\s*&& !/(.*?)\$/\.test\(w\)", js)
+        self.assertEqual((wordy.group(1), wordy.group(2) + r"\Z"), (common._WORDY.pattern, common._HARD_END.pattern), "util.js labWordy, ported")
+
+    def test_a_name_the_list_doesnt_know_is_tidied(self):
+        """common.tidy_lab_name over the shared vectors: what each becomes (a trailing ":" or " -", ", Auto" after % or
+        Absolute, one qualifier bracketed, capitals as panel names are; never a trailing "(...)", "Abs", a name outside
+        ASCII), tidied again the same, no control character, plain ASCII from plain ASCII; and, where the vector says,
+        the name lab_names shows beside the others"""
+        from server.importers import common
+        with open(self.TIDY, encoding="utf-8") as f:
+            vectors = json.load(f)["tidy"]
+        self.assertGreaterEqual(len(vectors), 60)
+        for v in vectors:
+            with self.subTest(name=v["name"]):
+                t = common.tidy_lab_name(v["name"])
+                self.assertEqual(t, v["tidy"], v["why"])
+                self.assertEqual(common.tidy_lab_name(t), t, "tidied again, the same")
+                self.assertTrue(t.isprintable(), "no control character")
+                if v["name"].isascii():
+                    self.assertTrue(t.isascii())
+                    t.encode("cp1252")
+                if "shown" in v:
+                    got = common.lab_names([v["name"], *v.get("beside", [])])
+                    self.assertEqual(got.get(v["name"], v["name"]), v["shown"], v["why"])
+        names = {v["name"] for v in vectors}
+        for must in ("TPO Abs", "DAT Auto Control", "Uric Acid UA", "WBC (NORTHFIELD GENERAL HOSPITAL)", "Glucose, Blood (a source)"):
+            self.assertIn(must, names, "a name that must stay as it is")
+            self.assertEqual(common.tidy_lab_name(must), must)
+        self.assertEqual([common.tidy_lab_name(x) for x in ("", "   ", "\t:\n")], ["", "", ":"])
+
+    def test_a_tidied_name_never_reads_as_another(self):
+        """lab_names' guard over the tidy rules' names: one is dropped when it reads as any name, spelling or display in
+        lab-aliases.json, another series' name, another series' Sanguity name or another tidied name (every one of a
+        clash), letter case, spacing and punctuation aside; a spacing-only change is never sent; a row's tidied name
+        takes no series' away; the list's own names have its displays only. sanguity_name (what settings.rename keeps
+        {name: name} for) has the tidied name whatever the profile charts"""
+        from server.importers import common
+        ln = common.lab_names
+        self.assertEqual(ln(["SPECIMEN TYPE:", "Fictional Marker Q"]), {"SPECIMEN TYPE:": "Specimen type"})
+        self.assertEqual(ln(["Lymphocytes Absolute, Auto"]), {}, "a display of the list's")
+        self.assertEqual(ln(["Neutrophils Absolute, Auto"]), {}, "a spelling of the list's")
+        self.assertEqual(ln(["GLUCOSE:"]), {}, "a spelling of the list's, punctuation aside")
+        self.assertEqual(ln(["Fictional Marker Q:", "Fictional Marker Q"]), {}, "another series' name")
+        self.assertEqual(ln(["Blasts, Absolute", "Blasts Absolute"]), {}, "two tidied alike: both as recorded")
+        self.assertEqual(ln(["Blasts Absolute", "Blasts, Absolute"]), {}, "whichever came first")
+        self.assertEqual(ln(["Fictional Platelets:", "Platelet Count", "Platelets"]), {"Fictional Platelets:": "Fictional Platelets"})
+        self.assertEqual(ln(["PLATELETS:", "Platelet Count"]), {}, "a spelling, and Platelet Count's Sanguity name")
+        self.assertEqual(ln(["Fictional  Marker Q"]), {}, "spacing only")
+        self.assertEqual(ln(["Fictional Marker Q"], ["FICTIONAL MARKER Q:", "Fictional Assay R:"]),
+                         {"Fictional Assay R:": "Fictional Assay R"}, "a row's name read as a series': as in the records")
+        self.assertEqual(ln(["Fictional Assay R:"], ["Fictional Assay R"]), {"Fictional Assay R:": "Fictional Assay R"},
+                         "a row's name never takes a series' away")
+        self.assertEqual(ln(["Eosinophils %", "Bands Relative"]), {"Eosinophils %": "Eosinophils (%)", "Bands Relative": "Band neutrophils (%)"})
+        self.assertEqual(ln(["Eosinophils %", "Eosinophils %, Auto"]), {"Eosinophils %": "Eosinophils (%)"},
+                         "a tidied name never shown takes no name away")
+        self.assertEqual(ln(["TSH", "TSH (NORTHFIELD CLINIC (EAST CAMPUS))"]), {}, "the list's lab, its org's brackets and all")
+        self.assertTrue(common._known("TSH (NORTHFIELD CLINIC (EAST CAMPUS))"))
+        self.assertEqual({n: common.sanguity_name(n) for n in ("SPECIMEN TYPE:", "Eosinophils %, Auto", "Specimen  Type", "HGB",
+                                                              "ALBUMIN", "Platelet Count", "TPO Abs", None)},
+                         {"SPECIMEN TYPE:": "Specimen type", "Eosinophils %, Auto": "Eosinophils (%)", "Specimen  Type": None,
+                          "HGB": None, "ALBUMIN": None, "Platelet Count": "Platelets", "TPO Abs": None, None: None})
+
+    def test_the_records_carry_tidied_names(self):
+        """the records' "labNames" have the tidied names of the labs and rows the list doesn't know, under the guard;
+        a watch's metrics and a visit's Vitals are never tidied"""
+        t = "2026-01-05T09:00:00-05:00"
+        pt = lambda v: [[t, v, None, None, "", str(v)]]
+        pid = self.profile("Tidied names")
+        data = {"events": [{"id": 1, "t": t, "k": "labitem", "title": "Fictional panel"}, {"id": 2, "t": t, "k": "vital", "title": "Vitals"}],
+                "details": {"1": {"type": "result", "rows": [["FICTIONAL ASSAY R:", "4", "U/L"], ["SPECIMEN TYPE:", "Serum", ""]]},
+                            "2": {"type": "result", "rows": [["PULSE RATE:", "70", "bpm"]], "series": ["PULSE RATE:"]}},
+                "labs": [{"name": "FICTIONAL ASSAY R:", "unit": "U/L", "pts": pt(4)},
+                         {"name": "Blasts, Absolute", "unit": "K/uL", "pts": pt(0)}, {"name": "Blasts Absolute", "unit": "K/uL", "pts": pt(0)},
+                         {"name": "PULSE RATE:", "unit": "bpm", "panel": "Vitals", "pts": pt(70)},
+                         {"name": "RESTING HEART RATE:", "unit": "bpm", "watch": True, "pts": pt(60)}],
+                "costs": []}
+        db = dbm.connect()
+        try:
+            with dbm.transaction(db):
+                from server import records
+                records.store(db, pid, data, "dataset")
+        finally:
+            db.close()
+        self.assertEqual(self.data(pid)["labNames"], {"FICTIONAL ASSAY R:": "Fictional assay R", "SPECIMEN TYPE:": "Specimen type"})
 
 
 if __name__ == "__main__":

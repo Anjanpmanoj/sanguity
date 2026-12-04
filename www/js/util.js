@@ -648,7 +648,8 @@ function labBuiltName(n, nick, built) {
    read part by part ("D-dimer", "NT-PROBNP"); a longer word is recased when it reads as one: a vowel, after
    consonants a word can start with, and no three consonants at its end that a word can't end in ("PROBNP" stays). "W/O" is one word. "IRON AND TIBC" ->
    "Iron and TIBC", "SED RATE (ESR)" -> "Sed rate (ESR)", "CBC W/O DIFF" -> "CBC w/o diff", "ACTH". One in mixed case
-   as it came */
+   as it came. The server recases a lab name the list doesn't know by a port of it (common.panel_name, #1334):
+   change both, with tests/fixtures/lab-name-tidy.json's vectors */
 const LAB_WORDS = new Set(("AND OR OF WITH W/ W/O TO FOR IN ON BY NO PLUS ONLY SED RATE TIME IRON UREA FREE CELL RED GAS " +
   "ACID URIC DIFF QUAL TEST BODY MASS ZINC LEAD BONE SWAB REACTIVE HYDROXY SPECIFIC TYPE DRUG GAP AUTO MONO GRAM HIGH LOW " +
   "COMP HEP VIT MAG PHOS FLU PREG BETA PAP TOX LOAD CORD BASE FAST HOUR SITE SKIN BILE STOOL").split(" "));

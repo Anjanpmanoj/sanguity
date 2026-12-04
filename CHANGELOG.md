@@ -60,6 +60,13 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
   A lab Sanguity has no name for is renamed as before. A profile that took a default lab name off before (Platelet Count
   shown as "Platelet Count") keeps it off: the first start of this version lists each such lab with its own name, once,
   and an export from before does the same as it's loaded. Exports are now marked `sanguity-settings/3` (#1333).
+- A lab name Sanguity's list doesn't know is shown tidied where the same places show Sanguity's names: capitals in
+  sentence case as panel names already are ("Hepatitis C antibody", "Iron and TIBC"), a trailing ":" or " -" gone,
+  ", Auto" gone after "%" or "Absolute", and one last qualifier in brackets ("Blasts (absolute)", "Protein (urine)"
+  for "PROTEIN, UA", "Glucose (CSF)"). Brackets at the end (an org, its own brackets too, a unit, "(External)") are
+  never changed, a name with brackets anywhere else or unpaired is left as it is, "Abs" is never spelled out, and a
+  tidied name that would read like a lab in the list or another of the profile's tests keeps the name in its records.
+  Renaming one to its own name keeps that name (#1334).
 
 ### Fixed
 - Buttons whose spoken name didn't hold the words they show now start with them, so a person using voice control can

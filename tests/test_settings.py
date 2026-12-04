@@ -1159,6 +1159,14 @@ class Settings(unittest.TestCase):
         self.assertEqual(rn("Fictional Marker Q", "Marker Q")["Fictional Marker Q"], "Marker Q")
         self.assertNotIn("Fictional Marker Q", rn("Fictional Marker Q", "Fictional Marker Q"))
         self.assertEqual(shown("Fictional Marker Q"), "Fictional Marker Q")
+        # (#1334) a lab the list doesn't know has the tidy rules' name as Sanguity's: back to itself, it's kept so
+        self.assertEqual((common.sanguity_name("FICTIONAL MARKER Q:"), common.sanguity_name("Fictional  Marker Q")),
+                         ("Fictional marker Q", None))
+        self.assertEqual(shown("FICTIONAL MARKER Q:"), "Fictional marker Q")
+        self.assertEqual(rn("FICTIONAL MARKER Q:", "FICTIONAL MARKER Q:")["FICTIONAL MARKER Q:"], "FICTIONAL MARKER Q:")
+        self.assertEqual(shown("FICTIONAL MARKER Q:"), "FICTIONAL MARKER Q:")
+        self.assertNotIn("FICTIONAL MARKER Q:", rn("FICTIONAL MARKER Q:", ""))
+        self.assertEqual(shown("FICTIONAL MARKER Q:"), "Fictional marker Q")
         # a source tag named as a lab is: its own name is no name, Sanguity's is just a name (sources unchanged)
         self.assertEqual(rn("Platelet Count", "Platelet Count", "sources"), {})
         self.assertEqual(rn("Platelet Count", "Platelets", "sources"), {"Platelet Count": "Platelets"})

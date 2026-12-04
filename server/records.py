@@ -838,7 +838,9 @@ def _lab_names(data):
     under (the rows of any event whose details are a result, as drawer.js resultTable lists them: a lab result's, or a
     study's or procedure's with results in it, Epic MyChart's; but those of a Vitals or watch series; a row's name is no
     test of its own, so it never takes a series' name away). A pure function of the records, so the cached body is
-    right for everyone who reads it; a user's own names (labNicknames) are applied over it wherever a name is shown."""
+    right for everyone who reads it; a user's own names (labNicknames) are applied over it wherever a name is shown.
+    (#1334) A name the list doesn't know has the tidy rules' name here (common.tidy_lab_name), never a watch's or a
+    Vitals series'."""
     labs = [s for s in data.get("labs") or [] if isinstance(s, dict) and isinstance(s.get("name"), str)]
     other = {s["name"] for s in labs if s.get("watch") or s.get("panel") == "Vitals"}
     names = [s["name"] for s in labs if s["name"] not in other]

@@ -168,6 +168,12 @@ grouped by it.
 - Plain ASCII (the PDFs are Windows-1252), and never another lab's name or spelling in the file.
 - Run `python tests/test_lab_mapping.py`, which checks each one.
 
+A lab the file doesn't know is shown tidied instead (#1334, `common.tidy_lab_name`, on the server only): a few
+rules that keep what a name means, its capitals recased as the page's `panelName` recases a panel's.
+[`tests/fixtures/lab-name-tidy.json`](tests/fixtures/lab-name-tidy.json) pins both: a change to the rules, to
+`panelName` or its `LAB_WORDS` (www/js/util.js) or to their Python port (`common.panel_name`) comes with vectors
+there, and `python tests/test_lab_mapping.py` and `tests/browser_check.py` run them.
+
 ## Rules this project keeps
 
 - **Fictional data only, never real records.** Not in fixtures, screenshots, tests, issues, pull requests or commit

@@ -79,8 +79,9 @@ on the **Settings** page, appear on every chart and as "since" periods.
 - **Settings** per profile: the Overview's key labs and home readings, the tabs shown and their order, saved Labs views, lab
   and source nicknames (rename anything with the pencil where it's shown; a lab you haven't renamed shows by Sanguity's
   plainer name for it where it has one, like "Neutrophils (absolute)" or "Glucose", and its pencil offers that name or
-  the one in the records), milestones, visits counted as workouts, your own reference ranges for results without one,
-  and, per person, units (exact conversions only), time zone, date format and a light or dark theme.
+  the one in the records; one its list doesn't know is tidied, "Hepatitis C antibody" for "HEPATITIS C ANTIBODY"),
+  milestones, visits counted as workouts, your own reference ranges for results without one, and, per person, units
+  (exact conversions only), time zone, date format and a light or dark theme.
 - A **journal** of symptoms, side effects and notes, on the timeline and the charts, listed on the Timeline tab:
   your own symptom groups logged in one go, where on the body (a front and back outline, or a list), photos with
   their location data taken out, a day's mood and energy in a lane of their own, and a body map of where symptoms
