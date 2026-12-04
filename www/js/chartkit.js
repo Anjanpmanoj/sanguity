@@ -259,8 +259,9 @@ function ckSparkSpan(vs, lo, hi) {
   return [Math.min(a, v0 - m), Math.max(b, v1 + m)];
 }
 /* trend: a smoothed series over the same times (the watch's readings, a 14-day average: rolling in health.js), drawn
-   in color over the readings, which go faint; the latest's dot sits on the trend's last point */
-function ckSpark(pts, {band = true, r = 3, color = INK, cls = "", trend = null} = {}) {
+   in color over the readings, which go faint; the latest's dot sits on the trend's last point. color: the labs' blue
+   unless it's given (#1264: a lab's, the visit summary's and a share link's, not the controls' ink) */
+function ckSpark(pts, {band = true, r = 3, color = "var(--fc-ink,var(--c-lab))", cls = "", trend = null} = {}) {
   const svg = el("svg:svg", {class: ("spark " + cls).trim(), "aria-hidden": "true"});
   pts = pts.filter(p => Number.isFinite(p[1]));
   if (!pts.length) return svg;

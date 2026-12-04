@@ -165,7 +165,9 @@ function renderHeatmap(live) {   // live: a frame of a drag (charts.js), at the 
       r.dataset.s = s.name; r.dataset.i = i; r.dataset.k = d; r.dataset.j = j;
       g.push(r);
       const f = hmMark(p);
-      if (f && w >= 3) g.push(abnMark(x + w / 2, ry + 1 + (rowH - gap) / 2, f, Math.min(3.6 * k, w / 2 - .8), "hm-mark"));   // #60
+      // its ink by the cell under it (#1264: not --ink, which is the controls'): "deep" on the two darkest steps, "mid"
+      // on the range's own colour, 3:1 or more on each (app.css .hm-mark)
+      if (f && w >= 3) g.push(abnMark(x + w / 2, ry + 1 + (rowH - gap) / 2, f, Math.min(3.6 * k, w / 2 - .8), "hm-mark" + (Math.abs(lv) >= 3 ? " deep" : lv ? "" : " mid")));   // #60
     }
   });
   // the time axis, the kit's (chartkit.js ckAxis), in a strip of its own that sticks to the bottom of the window until

@@ -339,8 +339,9 @@ function renderHealth() {
   const exIn = H.ex.filter(x => x.t >= a && x.t <= b);
   tile("Workouts", exIn.length, exIn.length === 1 ? "session" : "sessions", exIn.length ? `${Math.round(exIn.reduce((s, x) => s + x.min, 0) / 60 * 10) / 10} hours total` : "", "#h-activity");
 
-  // a measure in --measure, a second beside it in ink, a visit's hollow: never a kind of record's colour (#301)
-  const C = {w: "var(--measure)", clinic: "var(--muted)", fat: "var(--measure)", lean: "var(--measure)", deep: "var(--seq1)", rem: "var(--seq2)", light: "var(--seq3)", steps: "var(--measure)", hr: "var(--ink2)", rest: "var(--measure)", avg: "var(--ink)"};
+  // a measure in --measure, a second beside it in ink, a visit's hollow: never a kind of record's colour (#301); the
+  // steps' average in --measure over their pale tint, as a sparkline's trend over its readings, not --ink (#1264)
+  const C = {w: "var(--measure)", clinic: "var(--muted)", fat: "var(--measure)", lean: "var(--measure)", deep: "var(--seq1)", rem: "var(--seq2)", light: "var(--seq3)", steps: "var(--measure)", hr: "var(--ink2)", rest: "var(--measure)", avg: "var(--measure)"};
   const legend = items => { const k = ckLegend(items); k.classList.add("mb-2"); return k; };   // the kit's (chartkit.js): [colour, words, "line" / 1 a dot / "ring"]
 
   /* Chart | Table on each card (#60, head above): its charts, or one table of what they show, a row per day (or week)
@@ -464,7 +465,7 @@ function renderHealth() {
       act.append(...hTable("#h-activity", [long ? "Week" : "Date", long ? "Steps (average a day)" : "Steps", "Workouts"],
         byDay(stBars, exPts).map(({t, v: [p, e]}) => [long ? weekOf(t) : fmtD(t), p && sSide(p) ? [f0(p), sSide(p), TGT_WORDS[sSide(p)]] : f0(p),
           (exBy.get(e ? e[0] : NaN) || []).map(x => x.pt ? `${x.rule} appointment, counted as ${x.min} min` : `${x.name || "Workout"} ${x.min} min`).join("; ")])));
-    } else {   // a pale tint under the ink of its average (#298), the loudest thing on the page before
+    } else {   // a pale tint under the line of its average (#298), the loudest thing on the page before
       act.append(legend([[C.steps, long ? "Steps / day (weekly avg)" : "Steps", "tint"], [C.avg, long ? "30-day average" : "7-day average", "line"]]));
       if (sT) act.lastChild.append(tgtKey());
     }
