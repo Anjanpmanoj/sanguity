@@ -3453,7 +3453,9 @@ LATEST993_JS = r"""async () => {
   const latest = [...document.querySelectorAll('#ltRows .lt-row')].map(a => [a.dataset.lab, a.dataset.unit,
     [...a.querySelectorAll('.lt-v')].map(v => [[...v.childNodes].filter(n => !n.matches?.('.st, .vh')).map(n => n.textContent).join('').trim(),
       (v.querySelector('.st')?.textContent || '').replace(/[▲▼◆]/g, '').trim()]),
-    a.querySelector('.s').textContent, (c => c && [...c.childNodes].filter(n => !n.matches?.('.vh')).map(n => n.textContent).join(''))(a.querySelector('.c'))]);
+    // its range under its name (its unit after it, #1297) and its day and age under its change, said as one line as they were
+    a.querySelector('.r').textContent.replaceAll(' ' + a.dataset.unit, '') + ' · ' + a.querySelector('.c .s').textContent,
+    (c => c && [...c.childNodes].filter(n => !n.matches?.('.vh, .s')).map(n => n.textContent).join(''))(a.querySelector('.c'))]);
   state.sel = new Set(SERIES.filter(s => !s.watch).map(s => s.name)); state.tables = new Set(state.sel); switchTab('labs', 'chart'); await frame();
   const charts = [...document.querySelectorAll('#charts .chart')].map(c => [c.dataset.lab, c._s ? c._s.unit : c.querySelector('.hd-sub .unit')?.textContent.split(' ')[0],
     [...c.querySelectorAll('table.data tbody tr')].map(r => [...r.cells].map(x => x.textContent))]);
@@ -28603,8 +28605,9 @@ def main():
                 in1027[mode] = got["past"] + ([] if got["n"] > 10 else [f"{got['n']} rows"])
                 js(ADOPT_CSS_JS, "")
             js("t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }", theme1027)
-            # (#1039's closing check) Latest's rows keep their own grid, not the flex row #1012 gave every .ov-row: four
-            # columns from 701 px, its name and value then its range and change below 701 px, at the usual text size
+            # (#1039's closing check) Latest's rows keep their own grid, not the flex row #1012 gave every .ov-row: Key labs'
+            # five columns in one line at 1400 px, and stacked as Key labs' on a phone (#1297): its name and value, its strip
+            # beside its change, its 6 months under them, at the usual text size
             cols1039 = {}
             for w1039 in (360, 1400):
                 page.set_viewport_size({"width": w1039, "height": 900})
@@ -28615,9 +28618,9 @@ def main():
                     if (r.top >= low - 2) { lines++; low = r.bottom; } else low = Math.max(low, r.bottom);
                   return [cs.display, cs.gridTemplateColumns.split(' ').length, lines]; }""")
             page.set_viewport_size({"width": 1400, "height": 900})
-            check("Latest's rows are a grid as they were before #1012's flex rows: four columns, one line, at 1400 px; two columns, two lines, "
-                  "at 360 px (#1039's closing check: the change had fallen to a third line)",
-                  cols1039 == {360: ["grid", 2, 2], 1400: ["grid", 4, 1]}, cols1039)
+            check("Latest's rows are a grid as they were before #1012's flex rows: Key labs' five columns, one line, at 1400 px; two columns, "
+                  "three lines, at 360 px (#1039's closing check; #1297's ledger rows)",
+                  cols1039 == {360: ["grid", 2, 3], 1400: ["grid", 5, 1]}, cols1039)
             check("#1027: Latest at 320 px with text at 200% has every word of the ranges matrix's rows inside its card, light and dark (eGFR's value "
                   "and change ran past it)", not any(in1027.values()), in1027)
             js("labs => { for (const n of labs) state.tables.delete(n); switchTab('labs', 'heatmap'); }", list(M752.CASES))
@@ -29975,13 +29978,13 @@ def main():
             for zone995, fmt995 in (("Pacific/Kiritimati", "dmy"), ("Pacific/Pago_Pago", "ymd")):
                 js("([z, f]) => { useDates(z, f); applyPreset('all'); switchTab('labs', 'latest'); }", [zone995, fmt995])
                 settle(300)
-                got995 = {r[0]: r for r in js("[...document.querySelectorAll('#ltRows .lt-row')].map(a => [a.dataset.lab, a.classList.contains('old'), a.querySelector('.s').textContent])")}
+                got995 = {r[0]: r for r in js("[...document.querySelectorAll('#ltRows .lt-row')].map(a => [a.dataset.lab, a.classList.contains('old'), a.querySelector('.c .s').textContent])")}
                 bad995 += [f"{zone995}: {b}" for b in latest993(js(LATEST993_JS))]
                 today995 = now995.astimezone(zi995(zone995)).date()
                 for lab995, key995 in (("Hemoglobin", "recent"), ("Ferritin", "old")):
                     d995 = at995[key995].astimezone(zi995(zone995)).date()
                     day995 = {"dmy": f"{d995.day} {d995:%b %Y}", "ymd": f"{d995:%Y-%m-%d}"}[fmt995]
-                    want995 = [lab995, key995 == "old", f"· {day995} · {ago995(d995, today995)}"]
+                    want995 = [lab995, key995 == "old", f"{day995} · {ago995(d995, today995)}"]
                     if not got995.get(lab995) or got995[lab995][:2] != want995[:2] or not got995[lab995][2].endswith(want995[2]):
                         bad995.append(f"{zone995}, {fmt995}: {got995.get(lab995)} not {want995}")
             js("w => { useDates(...w); switchTab('labs', 'latest'); }", was995)
@@ -29991,7 +29994,7 @@ def main():
                 js("t => { document.documentElement.dataset.theme = t; }", mode)
                 settle(300)
                 for k995, fg995, bg995 in js("""() => { const a = document.querySelector('#ltRows .lt-row.old');
-                    return a ? [...a.querySelectorAll(':scope > :is(.n, .v, .s, .c)')].map(x => [x.className, getComputedStyle(x).color, getComputedStyle(a.closest('.card')).backgroundColor]) : []; }"""):
+                    return a ? [...a.querySelectorAll(':scope :is(.n, .r, .val, .s, .c)')].map(x => [x.className, getComputedStyle(x).color, getComputedStyle(a.closest('.card')).backgroundColor]) : []; }"""):
                     dim995[f"{mode} {k995}"] = contrast(fg995, bg995)
                 seen995 += axe_check(page, f"Labs' Latest with a result years old, {mode}")[0]
             js("t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }", theme995)
@@ -30004,7 +30007,7 @@ def main():
                   "they're printed with); how long ago it was taken by the day in the person's time zone, its day in their date format (UTC+14 and "
                   "UTC−11, dmy and ymd)", not bad995, bad995)
             check("…one taken a year or more ago dimmed and said “last taken 2 years ago”, its words still 4.5:1 in light and dark; axe-core finds nothing",
-                  len(dim995) == 8 and all(v >= 4.5 for v in dim995.values()) and not seen995, [dim995, seen995])
+                  len(dim995) == 10 and all(v >= 4.5 for v in dim995.values()) and not seen995, [dim995, seen995])
             # ---- #1259 (in place of #996's and #1027's marks for this browser): Show, the account's own choice of Everything,
             # New since I last looked and The latest draw day, kept as a user setting; what's new is the server's, per
             # account and profile (latest_seen.py), by when results arrived, seen once Latest is left. A profile of one draw,
@@ -30332,7 +30335,7 @@ def main():
             p1027.wait_for_function(f"typeof booted !== 'undefined' && booted && PROFILE.id === {w1027}", timeout=20000)
             p1027.evaluate("applyPreset('all')")
             p1027.wait_for_timeout(300)
-            words1027 = [p1027.evaluate("[document.querySelectorAll('#ltRows .lt-v').length, document.querySelector('#ltRows .lt-row .s').textContent]")]
+            words1027 = [p1027.evaluate("[document.querySelectorAll('#ltRows .lt-v').length, document.querySelector('#ltRows .lt-row .r').textContent, document.querySelector('#ltRows .lt-row').textContent]")]
             p1027.evaluate("([a, b]) => { state.preset = 'custom'; state.from = zParse(a); state.to = zParse(b); renderLatest(); }", [(now995 - td995(days=400)).strftime("%Y-%m-%dT00:00:00"), (now995 - td995(days=300)).strftime("%Y-%m-%dT00:00:00")])
             words1027.append(p1027.evaluate("[document.getElementById('ltSays').textContent, document.getElementById('ltRows').textContent, `No lab has a result ${ltPeriod()}. A longer period shows the one lab.`]"))
             c1027.close()
@@ -30341,7 +30344,7 @@ def main():
             db.close()
             check("…its words say each thing once: two results at one time with no range, “no range on their reports” once; with none in the period, one "
                   "line saying so and how a longer one shows them, nothing more",
-                  words1027[0][0] == 2 and words1027[0][1].startswith("no range on their reports · ") and words1027[0][1].count("no range") == 1
+                  words1027[0][0] == 2 and words1027[0][1] == "no range on their reports" and words1027[0][2].count("no range") == 1
                   and words1027[1][0] == words1027[1][2] and words1027[1][1] == "", words1027)
             js("p => { labsPicked = p; save(); applyPreset('all'); switchTab('labs', 'chart'); }", pick997)   # (as the checks before these left it)
             settle(300)

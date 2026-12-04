@@ -871,19 +871,53 @@ svg text.db-name{fill:var(--ink);font-size:var(--fs-2)}
 .db-lab{font-weight:var(--fw-semibold)}
 .tip .cmp-k{vertical-align:-2px;margin-right:var(--sp-1)}
 @media (max-width:700px){#labsCompare>.card{--card-pad:var(--sp-2)}}   /* a chart's card's padding on a phone, as Labs' charts' (#615) */
-/* Labs' Latest (#993, latest.js): a row a lab (.ov-row), a link to its chart, edge to edge; wider, in columns */
+/* Labs' Latest (#993, latest.js): a row a lab (.ov-row), a link to its chart, edge to edge. A ledger row as the
+   Overview's Key labs (#1297): lab | latest | where in its range | 6 months | change, each panel's columns named over
+   its rows (.lab-cols), in the same columns; on a phone, or where the card is too narrow for them, stacked: the name and
+   value (its column at most 30%, its number kept whole, its unit under it where need be), then the strip, the 6 months
+   and the change each the row's whole width, so a long day and age or 200% text never squeeze the name to nothing */
 .lt-list{list-style:none;margin:0 calc(-1*var(--card-pad));padding:0}
-.lt-row{display:grid;grid-template-columns:1fr auto;padding:var(--sp-2) var(--card-pad);border-radius:0;color:inherit;text-decoration:none;outline-offset:-2px!important;overflow-wrap:anywhere}   /* a long unit broken, not past the card, at 320 px with 200% text (#1027) */
-.lt-row>:is(.v,.c){text-align:right}
-.lt-row>.s{grid-column:auto}
-.lt-row>.c{font-size:var(--fs-2);font-variant-numeric:tabular-nums}
-.lt-row.old,.lt-row.old>.s{color:var(--muted)}   /* taken a year or more ago (#995): still 4.5:1 */
+.lt-row,.lab-cols.lt-cols{grid-template-columns:minmax(0,1.3fr) minmax(88px,auto) minmax(64px,1fr) 120px minmax(9em,.8fr);
+  grid-template-areas:"lbl val pos spark chg" "lbl orig pos spark chg";column-gap:var(--sp-4);row-gap:0;align-items:center}
+.lt-row{display:grid;padding:var(--sp-2) var(--card-pad);border-radius:0;color:inherit;text-decoration:none;outline-offset:-2px!important;overflow-wrap:anywhere}   /* a long unit broken, not past the card, at 320 px with 200% text (#1027) */
+.lt-row>.lbl>:is(.n,.r){min-width:0;overflow-wrap:break-word}   /* a lab's name and range broken between words first, mid-word only where one word is wider than its column */
+.lab-cols.lt-cols{margin:var(--sp-1) calc(-1*var(--card-pad)) 0;padding:0 var(--card-pad) var(--sp-1)}
+.lab-cols.lt-cols>:nth-child(5){grid-area:chg}
+.lt-row>.lbl{grid-area:lbl;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--sp-2)}
+.lt-row>.lbl>.n{font-size:var(--fs-3);color:var(--ink)}
+.lt-row>.lbl>.r{flex-basis:100%;font-size:var(--fs-1)}
+.lt-row>.v{grid-area:val;text-align:right}
 .lt-v{display:block}
-.lt-v>.st{margin-left:var(--sp-2)}
-.lt-list+.lab-panel{margin-top:var(--sp-4)}
+.lt-v>.val{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;column-gap:var(--sp-1);font-size:var(--fs-5);font-weight:var(--fw-semibold);white-space:nowrap;font-variant-numeric:tabular-nums}
+.lt-v>.val small{font-size:var(--fs-2);font-weight:var(--fw-medium);color:var(--muted)}
+.lt-v.out>.val{color:var(--crit)}   /* a flagged result's value, as Key labs' */
+.lt-v>.st{display:block;margin:0;font-size:var(--fs-1)}
+.lt-row>.lt-orig{grid-area:orig;text-align:right;font-size:var(--fs-1);color:var(--muted)}
+.lt-row>.lt-pos{grid-area:pos;display:grid;gap:var(--sp-1)}
+.lt-row>svg{grid-area:spark;width:120px;height:30px;margin:0}
+.lt-row>.c{grid-area:chg;text-align:right;font-size:var(--fs-2);color:var(--ink2);font-variant-numeric:tabular-nums}
+.lt-row>.c>.s{display:block;font-size:var(--fs-1);color:var(--muted)}   /* the day it was taken and how long ago (#995) */
+.lt-row.old,.lt-row.old :is(.n,.c,.val:not(.out>*)){color:var(--muted)}   /* taken a year or more ago (#995): still 4.5:1 */
+#ltRows>.lab-panel{font-size:var(--fs-4);line-height:1.3;margin:0 0 2px}   /* a panel's name the size of Key labs' (.ov-panel) */
+#ltRows>.lt-list+.lab-panel{margin-top:var(--sp-4)}
+#labsLatest{container-type:inline-size}
+@media (max-width:640px){
+  .lab-cols.lt-cols{display:none}
+  .lt-row{grid-template-columns:minmax(0,1fr) fit-content(30%);grid-template-areas:"lbl val" "lbl orig" "pos pos" "spark spark" "chg chg";row-gap:var(--sp-1)}
+  .lt-row>svg{width:100%}
+  .lt-row>.c>.s>.nw{white-space:normal}
+}
+/* …and the same wherever the card is too narrow for the row, by its own width, as Key labs' (#1272): about 140 px for a
+   lab's name, the strip's 64 and the 6 months' 120, the gaps, and the value and change, which grow with the text (about
+   5em and 9em), so 200% text stacks the rows sooner */
+@container (width < calc(450px + 14em)){
+  .lab-cols.lt-cols{display:none}
+  .lt-row{grid-template-columns:minmax(0,1fr) fit-content(30%);grid-template-areas:"lbl val" "lbl orig" "pos pos" "spark spark" "chg chg";row-gap:var(--sp-1)}
+  .lt-row>svg{width:100%}
+  .lt-row>.c>.s>.nw{white-space:normal}
+}
 .lt-show{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-2)}   /* Show (#1259) */
 #labsLatest .lab-find{flex-wrap:wrap}#labsLatest .lab-find input{flex-basis:12em}   /* its count under the box where both don't fit (#994) */
-@media (min-width:701px){.lt-row{grid-template-columns:1fr 1fr 2fr 1fr}.lt-row>.v{text-align:left}}
 @media (max-width:900px){.ov-cols{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:600px){ .ov-h{flex-wrap:wrap} }
 .line{fill:none;stroke:var(--c-lab);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
