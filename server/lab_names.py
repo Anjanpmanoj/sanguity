@@ -8,10 +8,20 @@ the name or its LOINC code), "match" (a lab name match someone made, #23/#1097) 
 "Likely the same test": series charted apart that are probably one (the same LOINC code; the same name once case,
 punctuation, filler words such as Blood, Serum, Plasma, Lvl, Level and Total and the abbreviations labmap.ABBREV and
 lab-aliases.json know are evened out; or the same unit and a similar name), never two a qualifier tells apart (HDL
-and LDL, labmap.told_apart). It groups, it doesn't decide: matching is done in the app.
+and LDL, labmap.told_apart). It groups, it doesn't decide: matching is done in the app. Then (#1336) "Not in
+Sanguity's list": each name charted that lab-aliases.json doesn't know (no name, spelling or Sanguity's name of its
+own) and the profile's user hasn't renamed (Settings → Names, labNicknames), with the name Labs shows it by (the tidy
+rules' name, common.lab_names as the records' labNames have it, or "-" for the name as charted), its unit(s) and how
+many results, most first: what lab-aliases.json could learn next. A watch's metrics and a visit's Vitals aren't labs,
+so they aren't listed there.
 
 Names, units, codes and counts only: never a value, a date, a source's name (a clinic's can say who someone is) or a
-note. A profile is "Profile <id>", its name only with --names (a profile's name may be a person's).
+note. A profile is "Profile <id>", its name only with --names (a profile's name may be a person's). A name Labs shows
+is worked out from the name as charted, before a source's name in it is "(a source)", and printed only if every
+source's name the name as charted has is still found in it, as many times (the tidy rules can change a word of one,
+"Lab:" to "Lab", and a shorter source's name inside it would still be found), and it differs from the name as charted
+once masked: else "-". A name the user gave a lab is never printed, not even one that reads as the name as charted
+(its letter case or punctuation changed), which leaves the lab listed with "-".
 
 Read-only: the database is opened with SQLite's mode=ro, never migrated or written, nor the key file made, so it
 runs with the app stopped or running (a reader takes no lock a WAL database's writer waits for). With no -wal file
@@ -24,7 +34,7 @@ stops and says to run it again.
 """
 import collections, difflib, json, os, re, sqlite3, sys, urllib.parse
 
-from . import config, crypto, db as dbm, labmap, security as sec, units as units_mod
+from . import config, crypto, db as dbm, labmap, security as sec, settings, units as units_mod
 from .importers import common
 
 FROM = {"list": "Sanguity's list", "match": "a lab name match", "name": "the name itself"}
@@ -106,22 +116,51 @@ def _source_names(db, pid):
     return sorted((n for n in names if len(n) >= 2), key=lambda n: (-len(n), n))
 
 
-def _unsourced(name, sources):
-    """name with each source's name in it (whole words, any case or spacing) printed as "(a source)"."""
+def _unsourced(name, sources, found=None):
+    """name with each source's name in it (whole words, any case or spacing) printed as "(a source)". found (a
+    Counter), when given, counts each source's name masked, by that name (#1336)."""
     for src in sources:
         pat = r"(?<!\w)" + r"\s+".join(map(re.escape, src.split())) + r"(?!\w)"
-        name = re.sub(r"\(\s*" + pat + r"\s*\)", A_SOURCE, name, flags=re.I)
-        name = re.sub(pat, A_SOURCE, name, flags=re.I)
+        name, a = re.subn(r"\(\s*" + pat + r"\s*\)", A_SOURCE, name, flags=re.I)
+        name, b = re.subn(pat, A_SOURCE, name, flags=re.I)
+        if found is not None and a + b:
+            found[src] += a + b
     return name
 
 
-def pieces(db, pid, peppered=True):
-    """Profile pid's saved series, one each: {"reported", "charted", "unit", "loinc", "results", "from"}. A source's
-    name in a series' name is "(a source)" here: never printed (a clinic's can say who someone is)."""
+def nicknames(db, pid):
+    """(#1336) Profile pid's labNicknames (the names its user gave labs: Settings → Names) as the app has them, the
+    profile's over the install's over the default; read with settings.stored on this read-only connection, never
+    effective() or merged() (nothing else of the settings is needed). A scope whose settings can't be read (one sealed
+    with another key) is passed over: the names it has aren't known here."""
+    have = settings.SETTINGS["labNicknames"].default
+    for scope in ("install", "profile"):
+        try:
+            v = settings.stored(db, scope, pid).get("labNicknames")
+        except (crypto.KeyError_, ValueError, TypeError):
+            continue
+        if isinstance(v, dict):
+            have = v
+    return have
+
+
+def pieces(db, pid, peppered=True, nick=None):
+    """Profile pid's saved series, one each: {"reported", "charted", "unit", "loinc", "results", "from", "unlisted",
+    "shown"}. A source's name in a series' name is "(a source)" here: never printed (a clinic's can say who someone
+    is). (#1336) unlisted: lab-aliases.json doesn't know the name as charted, the user (nick: labNicknames) hasn't
+    renamed it and it's a lab (not a watch's metric or a visit's Vitals); shown: the name Labs shows it by when that
+    isn't the name as charted (common.display_name over common.lab_names of the profile's labs, as the records'
+    labNames have it), sources masked as in charted, or None (as charted once masked, a name of the user's that reads
+    as the name as charted: never printed, or a source's name in it the mask no longer finds)."""
     sources = _source_names(db, pid)
     shown = labmap.charted(db, pid)
     counts = {r[0]: r[1] for r in db.execute("SELECT series_id, COUNT(*) FROM results WHERE profile_id=? GROUP BY series_id", (pid,))}
     series = labmap._series(db, pid)
+    # (#1336) the names Labs shows, worked out as records._lab_names does: from the series' names as charted (as the
+    # records have them, before any spacing is evened out here), a watch's and a visit's Vitals left out
+    as_charted = {sid: str(shown.get(sid, b["name"])) for sid, _, _, b in series}
+    other = {as_charted[sid] for sid, _, _, b in series if b.get("watch") or b.get("panel") == "Vitals"}
+    sanguity = common.lab_names([n for n in as_charted.values() if n not in other])
     found = {}
     if peppered:   # matches remembered for these names (the profile's own, else one for every profile)
         by_fmt = collections.defaultdict(dict)
@@ -143,9 +182,26 @@ def pieces(db, pid, peppered=True):
             origin = "list"
         else:
             origin = "name"
-        reported, charted = _unsourced(reported, sources), _unsourced(charted, sources)
+        raw = as_charted[sid]
+        unlisted = raw not in other and not common._known(raw) and not common.renamed(raw, nick)   # (#1336)
+        masked = collections.Counter()
+        reported, charted = _unsourced(reported, sources), _unsourced(charted, sources, masked)
+        said = None
+        # (#1336) a name the user gave it, even one that reads as the name as charted (its letter case or punctuation
+        # changed), is the user's own text: never printed, so "-"
+        if unlisted and common._nickname(nick, raw) is None:
+            labs_name = " ".join(common.display_name(raw, nick, sanguity).split())
+            if labs_name != " ".join(raw.split()):
+                got = collections.Counter()
+                said = _unsourced(labs_name, sources, got)
+                if any(got[src] < n for src, n in masked.items()) or said == charted:
+                    # a tidy rule changed a word of a source's name, so the mask no longer finds that source (a shorter
+                    # one inside it may still be found: each source is counted, not the masks), or the name Labs shows
+                    # differs only inside a source's name: not printed
+                    said = None
         out.append({"reported": reported, "charted": charted, "unit": _unit_text(b.get("unit")), "loinc": code,
-                    "results": counts.get(sid, 0) + len(b.get("txt") or []), "from": origin})
+                    "results": counts.get(sid, 0) + len(b.get("txt") or []), "from": origin,
+                    "unlisted": unlisted, "shown": said})
     return out
 
 
@@ -265,6 +321,27 @@ def likely_same(parts):
     return sorted(out, key=lambda g: (-len(g["series"]), g["series"][0]["name"].lower()))
 
 
+# ---------------------------------------------------------------- not in Sanguity's list (#1336)
+
+def not_in_list(parts):
+    """The names charted that lab-aliases.json doesn't know and the user hasn't renamed: [{"name" (as charted),
+    "shown" (the name Labs shows it by, or None for the name as charted), "units", "results"}], most results first,
+    then by name. Two names as charted printed alike (each with "(a source)") are one, said as charted unless both are
+    shown by one name."""
+    out = {}
+    for x in parts:
+        if not x["unlisted"]:
+            continue
+        e = out.setdefault(x["charted"], {"name": x["charted"], "shown": x["shown"], "units": set(), "results": 0})
+        if e["shown"] != x["shown"]:
+            e["shown"] = None
+        if x["unit"]:
+            e["units"].add(x["unit"])
+        e["results"] += x["results"]
+    return [{**e, "units": sorted(e["units"], key=str.lower)}
+            for e in sorted(out.values(), key=lambda e: (-e["results"], e["name"].lower(), e["name"]))]
+
+
 # ---------------------------------------------------------------- the command
 
 def gather(db, pid=None, names=False):
@@ -275,9 +352,9 @@ def gather(db, pid=None, names=False):
                       (pid,) if pid is not None else ()).fetchall()
     out = []
     for p in rows:
-        parts = pieces(db, p["id"], peppered)
+        parts = pieces(db, p["id"], peppered, nicknames(db, p["id"]))
         out.append({"profile": p["id"], **({"name": p["name"]} if names else {}), "labs": profile_names(parts),
-                    "likely_same": likely_same(parts)})
+                    "likely_same": likely_same(parts), "not_in_list": not_in_list(parts)})
     return {"profiles": out, "how_to_match": HOW}
 
 
@@ -307,6 +384,12 @@ def text(report):
                 + (f"; reported as {', '.join(r for r in s['reported'] if r != s['name'])}" if any(r != s['name'] for r in s['reported']) else "")
                 + ")" for s in g["series"]))
             out.append("       why: " + "; ".join(g["why"]) + ("; the units differ, so check they're one test" if g["units_differ"] else ""))
+        out += ["", "  Not in Sanguity's list (shown tidied or as recorded; most results first)"]   # (#1336)
+        if not p["not_in_list"]:
+            out.append("    None found.")
+        else:
+            rows = [[e["name"], e["shown"] or "-", ", ".join(e["units"]) or "-", str(e["results"])] for e in p["not_in_list"]]
+            out += ["    " + r for r in _table(rows, ["Name as charted", "Shown as", "Unit", "Results"])]
     out += ["", report["how_to_match"]]
     return "\n".join(out)
 

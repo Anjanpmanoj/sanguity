@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """server.manage lab-names (server/lab_names.py): each lab name a profile's records hold, with its units, LOINC
-codes, how many results, the test Labs charts it as and where that came from, then the names likely to be one test;
-never a value, a date, a source's name or a note; profiles by number unless --names; --profile; --json; read-only
-(the database file as it was, and it runs while another connection is writing).
+codes, how many results, the test Labs charts it as and where that came from, then the names likely to be one test,
+then the names Sanguity's list doesn't know with the name Labs shows each by (#1336); never a value, a date, a
+source's name (not even one the tidy rules changed a word of) or a note; profiles by number unless --names;
+--profile; --json; read-only (the database file as it was, and it runs while another connection is writing).
 
 Fictional data only.
 
@@ -20,9 +21,18 @@ os.environ.update(SANGUITY_DATA=TMP, SANGUITY_RECORDS=os.path.join(TMP, "records
 os.makedirs(os.path.join(TMP, "records"))
 os.makedirs(os.path.join(TMP, "keys"))
 
-from server import accounts, atrest, config, db as dbm, labmap, manage, profiles as prof, records   # noqa: E402
+from server import accounts, atrest, config, db as dbm, labmap, manage, profiles as prof, records, settings   # noqa: E402
 
 CLINIC, LAB = "Brightwater Fictional Clinic", "Quillfield Test Labs"   # sources' names: never in the output
+# (#1336) a source's name as a spreadsheet's column gave it, its colon too: in a series' name the tidy rules drop that
+# colon, so the name Labs shows no longer holds the source's name as it's masked, and must not be printed
+RIDGE = "Tamsin Ridge Lab:"
+# (#1336) a shorter source's name inside RIDGE: the tidied name still has it, so counting masks alone would print the
+# rest of RIDGE's ("tamsin"); each source's name is counted instead
+SHORT_RIDGE = "Ridge Lab"
+# (#1336) a name the user gave a lab that reads as the name as charted (punctuation and letter case aside): the lab is
+# still listed, but the user's own text is never printed
+ZORBIC_NICK = "Zorbic-Acid Score!"
 NOTE = "Fixture note: fasting, left arm"
 TEXT = "Fixture text result QZX"
 DAYS = ["2024-03-05", "2024-07-19", "2025-01-28"]
@@ -71,6 +81,23 @@ APART = [("Hepatitis B Surface Ab", "Hepatitis B Surface Ag"), ("MCH", "MCHC"), 
          ("Vitamin D 25-OH", "Vitamin D 1,25-OH")]
 THREE = {"events": [], "details": {}, "labs": [series(n, "U/mL", [1.5], src=LAB)
                                                for n in sorted({n for pair in APART for n in pair} | {"Estradiol", "Estriol"})]}
+# (#1336) names Sanguity's list doesn't know, some the tidy rules give another name: Not in Sanguity's list
+FOUR = {"events": [], "details": {}, "labs": [
+    series("HEPATITIS C ANTIBODY", "S/CO", [0.12, 0.15, 0.11]),   # most results: first
+    series("Blasts Absolute", "10*3/uL", [0.0, 0.1]),
+    series(f"FERROXIN INDEX ({CLINIC})", "U/L", [21.5, 22.5]),   # a source's name in brackets: kept, as "(a source)"
+    series("Specimen Type:", "", [1.0]),
+    series("Urine Clarity", "", [1.0], src=SHORT_RIDGE),   # unchanged: "-"
+    series(CLINIC.upper(), "", [1.0]),   # named as its source: tidied only inside the source's name, so "-"
+    series("ZORBIC ACID SCORE", "U/L", [2.5]),   # the user's name for it reads as it: listed, "-"
+    series(f"ZYMOGEN QV {RIDGE.upper()}", "U/L", [3.5], src=RIDGE),   # tidied, a source's name no longer masked: "-"
+    series("QUARTZ PANEL SCORE", "", [4.0]),   # kept as the records name it (Settings → Names, the same name): "-"
+    series("Fictional Marker Q", "ng/mL", [8.5, 9.5, 7.5, 8.0]),   # renamed by the user: not listed
+    series("HDL Cholesterol", "mg/dL", [58.5]),   # Sanguity's list knows it: not listed
+    {**series("PULSE SPOT CHECK", "/min", [61.0, 64.0]), "panel": "Vitals"},   # a visit's Vitals: no lab, not listed
+]}
+NICKS = {"Fictional Marker Q": "My fictional marker", "QUARTZ PANEL SCORE": "QUARTZ PANEL SCORE",
+         "ZORBIC ACID SCORE": ZORBIC_NICK}
 
 
 def files():
@@ -94,10 +121,13 @@ class LabNames(unittest.TestCase):
         cls.pid = prof.create_profile(db, "Juniper Fictional", owner_id=uid)
         cls.empty = prof.create_profile(db, "Rowan Fictional", owner_id=uid)
         cls.apart = prof.create_profile(db, "Hazel Fictional", owner_id=uid)
+        cls.unknown = prof.create_profile(db, "Linden Fictional", owner_id=uid)
         with dbm.transaction(db):
             records.store(db, cls.pid, ONE, "upload", "fhir")
             records.store(db, cls.pid, TWO, "upload", "csv-labs")
             records.store(db, cls.apart, THREE, "upload", "csv-labs")
+            records.store(db, cls.unknown, FOUR, "upload", "csv-labs")
+            settings.put(db, "labNicknames", NICKS, scope="profile", pid=cls.unknown)
             # Ferritin Lvl matched to Ferritin by hand (Same test as…): charted there, from a match
             labmap.set_matches(db, cls.pid, labmap.charted_as(db, cls.pid, "Ferritin Lvl"), "Ferritin",
                                {"id": uid, "username": "labnames-wren"})
@@ -161,19 +191,24 @@ class LabNames(unittest.TestCase):
 
     def test_no_value_date_source_or_note(self):
         for out in (self.run_it(), self.run_it("--json")):
-            for bad in [CLINIC, LAB, NOTE, TEXT, "08:15", "12.05", "17.45", *DAYS, *(d[:7] for d in DAYS), *VALUES]:
-                self.assertNotIn(bad, out)
-            self.assertNotIn("Juniper", out)   # a profile's name only with --names
+            low = out.lower()   # (#1336) in any letter case: the tidy rules recase a name in capitals
+            for bad in [CLINIC, LAB, RIDGE, "Tamsin", SHORT_RIDGE, NOTE, TEXT, "08:15", "12.05", "17.45", *DAYS,
+                        *(d[:7] for d in DAYS), *VALUES, "My fictional marker", ZORBIC_NICK, "Zorbic-Acid"]:
+                # (a name the user gave a lab isn't printed either, not even one that reads as the name as charted)
+                self.assertNotIn(bad.lower(), low)
+            for name in ("Juniper", "Linden"):   # a profile's name only with --names
+                self.assertNotIn(name, out)
         self.assertIn(f"Profile {self.pid}\n", self.run_it())
         self.assertIn(f"Profile {self.pid}: Juniper Fictional", self.run_it("--names"))
         self.assertEqual(self.mine(self.report("--names"))["name"], "Juniper Fictional")
 
     def test_one_profile_and_none_with_no_labs(self):
         rep = self.report("--profile", str(self.empty))
-        self.assertEqual(rep["profiles"], [{"profile": self.empty, "labs": [], "likely_same": []}])
+        self.assertEqual(rep["profiles"], [{"profile": self.empty, "labs": [], "likely_same": [], "not_in_list": []}])
         self.assertIn("Lab name matches", rep["how_to_match"])
         self.assertIn("No lab results.", self.run_it("--profile", str(self.empty)))
-        self.assertEqual([p["profile"] for p in self.report()["profiles"]], sorted([self.pid, self.empty, self.apart]))
+        self.assertEqual([p["profile"] for p in self.report()["profiles"]],
+                         sorted([self.pid, self.empty, self.apart, self.unknown]))
         with self.assertRaises(SystemExit) as e:
             self.run_it("--profile", "999")
         self.assertIn("No profile 999", str(e.exception.code))
@@ -184,7 +219,7 @@ class LabNames(unittest.TestCase):
         rep = self.report()
         self.assertEqual(set(rep), {"profiles", "how_to_match"})
         p = self.mine(rep)
-        self.assertEqual(set(p), {"profile", "labs", "likely_same"})
+        self.assertEqual(set(p), {"profile", "labs", "likely_same", "not_in_list"})
         for e in p["labs"]:
             self.assertEqual(set(e), {"name", "units", "loinc", "results", "charted_as", "from"})
             self.assertTrue(set(e["from"]) <= {"list", "match", "name"})
@@ -192,6 +227,79 @@ class LabNames(unittest.TestCase):
             self.assertEqual(set(g), {"series", "why", "units_differ"})
             for s in g["series"]:
                 self.assertEqual(set(s), {"name", "units", "loinc", "results", "reported"})
+        for q in rep["profiles"]:
+            for e in q["not_in_list"]:   # (#1336)
+                self.assertEqual(set(e), {"name", "shown", "units", "results"})
+                self.assertTrue(e["shown"] is None or (isinstance(e["shown"], str) and e["shown"] != e["name"]), e)
+
+    def test_not_in_sanguitys_list(self):
+        """(#1336) Each name charted that the list doesn't know and the user hasn't renamed, with the name Labs shows
+        it by ("-": as charted), its units and results, most results first, then by name."""
+        p = self.report("--profile", str(self.unknown))["profiles"][0]
+        self.assertEqual([(e["name"], e["shown"], e["units"], e["results"]) for e in p["not_in_list"]], [
+            ("HEPATITIS C ANTIBODY", "Hepatitis C antibody", ["S/CO"], 3),
+            ("Blasts Absolute", "Blasts (absolute)", ["10*3/uL"], 2),
+            ("FERROXIN INDEX (a source)", "Ferroxin index (a source)", ["U/L"], 2),
+            ("(a source)", None, [], 1),   # tidied only inside the source's name: as charted once masked
+            ("QUARTZ PANEL SCORE", None, [], 1),   # kept as the records name it: shown so
+            ("Specimen Type:", "Specimen Type", [], 1),
+            ("Urine Clarity", None, [], 1),
+            ("ZORBIC ACID SCORE", None, ["U/L"], 1),   # the user's name for it reads as it: listed, never printed
+            ("ZYMOGEN QV (a source)", None, ["U/L"], 1)])   # its tidied name would say part of a source's: not printed
+        text = self.run_it("--profile", str(self.unknown))
+        self.assertIn("  Not in Sanguity's list (shown tidied or as recorded; most results first)", text)
+        self.assertLess(text.index("Likely the same test"), text.index("Not in Sanguity's list"))
+        self.assertLess(text.index("Not in Sanguity's list"), text.index("Same test as…"))
+        rows = text[text.index("Not in Sanguity's list"):].splitlines()
+        self.assertEqual(rows[1].split(), ["Name", "as", "charted", "Shown", "as", "Unit", "Results"])
+        self.assertEqual(rows[2].split(), ["HEPATITIS", "C", "ANTIBODY", "Hepatitis", "C", "antibody", "S/CO", "3"])
+        self.assertEqual(rows[6].split(), ["QUARTZ", "PANEL", "SCORE", "-", "-", "1"])
+        self.assertEqual(rows[9].split(), ["ZORBIC", "ACID", "SCORE", "-", "U/L", "1"])
+        # the main profile: none renamed; names the list knows (Hemoglobin, HGB, Glucose, ...) aren't listed, nor one
+        # charted under one by a match (Ferritin Lvl, as Ferritin); unknown ones shown as charted
+        mine = {e["name"]: e for e in self.mine(self.report())["not_in_list"]}
+        self.assertEqual(set(mine), {"Hgb Lvl", "Thyroid Stim Hormone", "TSH 3rd Generation", "Urine Color",
+                                     "Fasting Blood Sugar", "Glucose Fasting", "Hemoglobin, Blood", "Glucose, Serum"})
+        self.assertTrue(all(e["shown"] is None for e in mine.values()), mine)
+        self.assertEqual(mine["Hgb Lvl"]["results"], 1)
+        self.assertEqual(mine["Hemoglobin, Blood"]["units"], ["g/dL"])
+
+    def test_not_in_list_shows_what_the_records_labnames_do(self):
+        """(#1336) The name it says Labs shows is the records' labNames for that name (common.lab_names over the same
+        charted names), for every name the user hasn't renamed or kept, sources masked alike."""
+        db = dbm.connect()
+        try:
+            for pid in (self.pid, self.unknown, self.apart):
+                names = records.assemble(db, pid)["labNames"]
+                kept = NICKS if pid == self.unknown else {}
+                for e in self.report("--profile", str(pid))["profiles"][0]["not_in_list"]:
+                    if e["name"] in kept or e["name"] in ("ZYMOGEN QV (a source)", "(a source)"):
+                        continue   # (the user's own names, and the two whose Labs name isn't printed: below)
+                    raw = e["name"].replace("(a source)", f"({CLINIC})")
+                    want = names.get(raw)
+                    self.assertEqual(e["shown"], want and want.replace(f"({CLINIC})", "(a source)"), (pid, e))
+            self.assertEqual(records.assemble(db, self.unknown)["labNames"].get(f"ZYMOGEN QV {RIDGE.upper()}"),
+                             "Zymogen QV tamsin ridge LAB")   # Labs has it: the command doesn't print it
+            self.assertEqual(records.assemble(db, self.unknown)["labNames"].get(CLINIC.upper()),
+                             "Brightwater fictional clinic")
+        finally:
+            db.close()
+
+    def test_unreadable_names_are_passed_over(self):
+        """(#1336) Settings that can't be read (sealed with another key) leave the user's names unknown, not a crash."""
+        from server import crypto, lab_names
+        real = settings.stored
+
+        def sealed_elsewhere(*a, **k):
+            raise crypto.KeyError_("fixture: sealed with another key")
+        try:
+            lab_names.settings.stored = sealed_elsewhere
+            p = self.report("--profile", str(self.unknown))["profiles"][0]
+        finally:
+            lab_names.settings.stored = real
+        by = {e["name"]: e for e in p["not_in_list"]}
+        self.assertEqual(by["Fictional Marker Q"]["shown"], None)   # no rename known: listed, as charted
+        self.assertEqual(by["QUARTZ PANEL SCORE"]["shown"], "Quartz panel score")
 
     def test_read_only(self):
         before = files()
