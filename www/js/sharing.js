@@ -56,7 +56,10 @@ let shrFill = null;   // the profile, else the page's note: after a profile is d
   let told = null, toldOn = null;
   const said = $("#pageMsg");
   // (the sidebar's ids are Settings', setNav, setBar, setReset: settings.js's and about.js's parts read them)
-  const nav = sideNav({id: "setNav", page: "Profile", groups: GROUPS, find: "Find in this profile", none: q => `Nothing in this profile matches “${q}”.`,
+  // the page's one name, the profile menu's and the sidebar's (nav.js): "Ben's profile", in its h1 and the browser
+  // tab's title ("Ben's profile: About"); "Profile" with none (#1166, #1273)
+  const pageName = () => P ? `${possessive((ME?.profiles.find(x => x.id === P.id) || P).name)} profile` : "Profile";
+  const nav = sideNav({id: "setNav", page: pageName, groups: GROUPS, find: "Find in this profile", none: q => `Nothing in this profile matches “${q}”.`,
     allowed, alias: {profiles: "people"},   // the old Account tab's name (account.html#profiles)
     refuse: g => {
       if (!g.why || !P) return;

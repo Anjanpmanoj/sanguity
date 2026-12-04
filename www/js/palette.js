@@ -260,16 +260,19 @@ const SgPalette = (() => {
   function pages(all) {
     const out = [], role = RANK[profile()?.role] ?? -1;
     for (const P of Object.values(SG_PAGES)) {
-      if (P.page !== page) out.push({icon: P.icon, title: P.title, ctx: "Page", words: P.words, go: () => goTo(P, "")});
+      // the profile's page by the one name it has everywhere (#1273, as sharing.js's and the menus'): "Ben's profile",
+      // "Profile" with none
+      const name = P.page === "sharing.html" && profile() ? `${possessive(profile().name)} profile` : P.title;
+      if (P.page !== page) out.push({icon: P.icon, title: name, ctx: "Page", words: P.words, go: () => goTo(P, "")});
       if (!all) continue;
       for (const g of P.groups) {
         if (g.rest || (g.admin && !ME?.user?.is_admin) || (g.cs && !sgConnected(ME)) || (g.needs && role < RANK[g.needs])) continue;
         const here = P.page === page;   // (first of those found as well, #524)
-        const up = {icon: g.icon, title: g.title, ctx: P.title, at: g.place, words: g.words, here, go: () => goTo(P, g.id)};
+        const up = {icon: g.icon, title: g.title, ctx: name, at: g.place, words: g.words, here, go: () => goTo(P, g.id)};
         out.push(up);
         const off = g.csHas && !sgConnected(ME);   // (#1153) the parts of a group that are connected sources', only while they're on
         // (a part with a fact whose home is another page's, groups.js's copy: after that home unless on its own page)
-        for (const [title, id, words, needs, copy] of g.finds || []) if ((!needs || role >= RANK[needs]) && !(off && g.csHas.includes(id))) out.push({icon: sgIcon(P.page.replace(".html", "/") + id), title, ctx: `${P.title} › ${g.title}`, at: g.place, words, here, up, later: !!copy && !here, go: () => goTo(P, id, true)});
+        for (const [title, id, words, needs, copy] of g.finds || []) if ((!needs || role >= RANK[needs]) && !(off && g.csHas.includes(id))) out.push({icon: sgIcon(P.page.replace(".html", "/") + id), title, ctx: `${name} › ${g.title}`, at: g.place, words, here, up, later: !!copy && !here, go: () => goTo(P, id, true)});
       }
     }
     if (page !== "guide.html") out.push({icon: sgIcon("guide"), title: "Getting started", ctx: "Page", words: "guide first records", go: () => { location.href = "guide.html" + (pid() ? "?profile=" + encodeURIComponent(pid()) : ""); }});

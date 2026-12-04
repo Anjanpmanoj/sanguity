@@ -48,7 +48,7 @@ function sgIcon(key) {
 }
 const SG_PAGES = {
   sources: {page: "sources.html", title: "Sources", icon: "database", profile: true, words: "import add records bring in", groups: [
-    {id: "overview", title: "Overview", icon: "layout-list", has: ["waiting", "srcOverview"],   // #283
+    {id: "overview", title: "All sources", icon: "layout-list", has: ["waiting", "srcOverview"],   // #283; not "Overview", the records tab's name (#1273: its id kept, so sources.html#overview opens it)
      words: "sources connections where records come from waiting for you review fix sign in again"},   // (#528: a connection's)
     {id: "portals", title: "Portals and health plans", icon: "plug", part: "Connected", has: ["mine"], needs: "editor", cs: true,   // the ways in: owners' and editors' (#401)
      words: "connect portal patient health plan insurance fhir sync epic mychart oracle cerner find hospital clinic " +

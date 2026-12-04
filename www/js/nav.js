@@ -90,7 +90,7 @@ function menuPlace(m) {
 /* what's waiting for you on a profile (#283), from its jobs in state "preview" (GET .../jobs?state=preview) and its
    connections (GET .../connections): each import left at its preview to save or cancel, {job, conn} (conn: the portal
    whose first pull it is, or null), newest first, then each portal that needs you, {conn}: its access ended, or it
-   stopped syncing. Add's count (below) and Sources' Overview (sources-overview.js) both read it; not an import with
+   stopped syncing. Add's count (below) and Sources' All sources (sources-overview.js) both read it; not an import with
    nothing in it (sgNothing) */
 function sgWaiting(jobs, conns) {
   const cs = (conns && conns.connections || []).filter(c => c.state !== "disconnected");
@@ -266,7 +266,7 @@ const SgNav = (() => {
      to (not while the select is disabled: offline, or a save under way); its pages' and the tabs' addresses */
   function draw() {
     const p = known.find(x => String(x.id) === pick.value);
-    wrap.hidden = tabs.hidden = sideSrc.hidden = sideProf.hidden = !p || locked;   // no profile left (#501: after Leave): no records tabs either
+    wrap.hidden = tabs.hidden = sideSrc.hidden = sideProf.hidden = moreSrc.hidden = moreProf.hidden = !p || locked;   // no profile left (#501: after Leave): no records tabs either
     sync();   // Add, by your role on it (#401)
     waitingFor(p);   // and what's waiting for you there (#283)
     canEditTabs(p);
@@ -280,7 +280,7 @@ const SgNav = (() => {
     radios.replaceChildren(...(known.length < 2 ? [] : [head("Switch profile"), ...known.map(x => el("button", {class: "menu-item", role: "menuitemradio",
       type: "button", tabindex: "-1", "data-pid": x.id}, icon("check"), x.name, el("span", {class: "menu-note", text: role(x)})))]));
     rSep.hidden = known.length < 2;
-    pageLink.lastChild.textContent = sideProf.lastChild.textContent = `${possessive(p.name)} profile`;   // (#1166) its page, by its name (util.js)
+    pageLink.lastChild.textContent = sideProf.lastChild.textContent = moreProf.lastChild.textContent = `${possessive(p.name)} profile`;   // (#1166) its page, by its name (util.js)
     mark();
     for (const a of header.querySelectorAll("a[href]")) carry(a, p.id);
     for (const m of [prof, add, user, more]) for (const a of m.list.querySelectorAll("a[href]")) carry(a, p.id);   // (a sheet's list is out of the bar, #269)
@@ -333,7 +333,8 @@ const SgNav = (() => {
   const tabEl = Object.fromEntries(TABS.map(([t, text]) => [t, el("a", {id: "tab-" + t, href: (onRecords ? "#" : "./#") + t, text,
     "data-tip": t === "health" ? "Watch, sleep and smart-scale data" : null})]));
   const editTabs = el("a", {class: "menu-item acct", role: "menuitem", id: "editTabs", href: "sharing.html#sec-tabs"}, icon(sgIcon("sharing/sec-tabs")), "Edit tabs…");
-  const editSep = sep(), more = menu("tabMore", "More", "", [editSep, editTabs]);
+  const editSep = sep(), mSep = sep(), more = menu("tabMore", "More", "", [editSep, editTabs, mSep]);
+  let manageHere = null;   // (#1273) More's Manage item for this page, when it's one of them (below)
   more.btn.className = "tab-more";
   more.btn.append(caret());
   const tabs = el("nav", {class: "tabs", "aria-label": "Records"}, ...Object.values(tabEl), more.wrap);
@@ -344,6 +345,7 @@ const SgNav = (() => {
   function fit() {
     const shown = order.filter(t => !hidden.has(t)).map(t => tabEl[t]), had = document.activeElement;
     const cur = shown.find(a => a.getAttribute("aria-current") === "page"), word = more.btn.querySelector(".menu-word");
+    let named = false;
     const put = vis => {
       for (const a of shown) {
         const out = !vis.includes(a);
@@ -352,11 +354,17 @@ const SgNav = (() => {
       }
       tabs.prepend(...vis);
       more.list.prepend(...shown.filter(a => !vis.includes(a)));
-      more.wrap.hidden = vis.length === shown.length;
-      const named = !vis.length && !!cur;   // every tab under More: it says which is shown
+      // (#1273) below the sidebar's 1100 px More holds Manage too, so on Sources, the profile's page and Settings it
+      // stays, raised as the place you are, its item there "current page" (manageHere, below); its separators only
+      // between things
+      const out = vis.length < shown.length, here = !!manageHere && !SIDE.matches;
+      more.wrap.hidden = !out && !here;
+      editSep.hidden = editTabs.hidden || !out;
+      mSep.hidden = !out && editTabs.hidden;
+      named = !vis.length && !!cur;   // every tab under More: it says which is shown
       word.textContent = named ? cur.textContent : "More";
-      more.btn.setAttribute("aria-label", named ? cur.textContent + ", more tabs" : "More tabs");
-      more.btn.classList.toggle("tab-cur", named);
+      more.btn.setAttribute("aria-label", named ? cur.textContent + ", more tabs" : here ? `More, with ${manageHere.lastChild.textContent}, the page you're on` : "More tabs");
+      more.btn.classList.toggle("tab-cur", named || here);
     };
     const name = wrap.hidden ? null : prof.btn.querySelector(".profile-name"), fs = name ? parseFloat(getComputedStyle(name).fontSize) : 0;
     const floor = name ? Math.min(name.scrollWidth, FLOOR * fs) : 0;
@@ -368,7 +376,7 @@ const SgNav = (() => {
     const off = [], squeeze = row => {
       prof.btn.querySelector(".profile-role")?.classList.toggle("vh", off.includes("role") && !row);
       header.querySelector(".brand-word")?.classList.toggle("vh", off.includes("word"));
-      word.textContent = more.btn.classList.contains("tab-cur") && !off.includes("more") ? cur.textContent : "More";
+      word.textContent = named && !off.includes("more") ? cur.textContent : "More";
     };
     const back = (ok, row) => { for (const w of [...off].reverse()) { off.splice(off.indexOf(w), 1); squeeze(row); if (!ok()) { off.push(w); squeeze(row); } } };
     header.classList.remove("prof-row");
@@ -435,8 +443,8 @@ const SgNav = (() => {
   /* Edit tabs… (More's) for those who can change the profile's tabs, its owners and editors: a viewer would find only
      switches they can't turn (#415) */
   function canEditTabs(p) {
-    const can = !!p && (p.role === "owner" || p.role === "editor");
-    for (const x of [editTabs, editSep]) setHidden(x, !can);
+    setHidden(editTabs, !(p && (p.role === "owner" || p.role === "editor")));
+    fit();   // (its separators: fit's put)
   }
 
   /* ---- Add (#264), in two groups. Today: a dose of a current medication (the Medications tab's Today, #275, or the
@@ -482,13 +490,18 @@ const SgNav = (() => {
   const search = barSearch(), menus = el("div", {class: "bar-menus"}, search, add.wrap, user.wrap);
   header.append(menus);
   /* the sidebar's Manage (SIDE): the profile's Sources and its page, and your Settings, in sight there as the tabs are;
-     the profile menu and your menu keep theirs. Not below 1100 px (app.css) */
-  const sideLink = (href, ico, text) => el("a", {href, "aria-current": href.split(/[?#]/)[0] === page ? "page" : null},
-    icon(sgIcon(ico)), el("span", {text}));
-  const sideSrc = sideLink("sources.html", "sources", "Sources"), sideProf = sideLink("sharing.html", "sharing", "Profile");
+     the profile menu and your menu keep theirs. Not below 1100 px (app.css), where More has them instead, as a group
+     after its tabs (#1273): the same three, made by the same sideLink() as menu items (menu: link's class and role) */
+  const sideLink = (href, ico, text, menu = false) => el("a", {href, "aria-current": href.split(/[?#]/)[0] === page ? "page" : null,
+    ...menu ? {class: "menu-item acct", role: "menuitem", tabindex: "-1"} : {}}, icon(sgIcon(ico)), el("span", {text}));
+  const MANAGE = [["sources.html", "sources", "Sources"], ["sharing.html", "sharing", "Profile"], ["settings.html#you", "settings", "Settings"]];
+  const [sideSrc, sideProf, sideSet] = MANAGE.map(m => sideLink(...m)), [moreSrc, moreProf, moreSet] = MANAGE.map(m => sideLink(...m, true));
   const manage = el("nav", {class: "side-manage", "aria-labelledby": "sideManage"}, el("p", {class: "side-hd", id: "sideManage", text: "Manage"}),
-    sideSrc, sideProf, sideLink("settings.html#you", "settings", "Settings"));
+    sideSrc, sideProf, sideSet);
   tabs.after(manage);
+  const moreManage = group("Manage", moreSrc, moreProf, moreSet);
+  more.list.append(moreManage);
+  manageHere = moreManage.querySelector("[aria-current=page]");
   function sideMode() {   // Search where it's seen, so focus meets it in that order too
     if (SIDE.matches) { if (search.previousElementSibling !== wrap) wrap.after(search); }
     else if (search.parentNode !== menus) menus.prepend(search);
@@ -569,9 +582,9 @@ const SgNav = (() => {
   sync();
 
   /* ---- Waiting for you (#283), first under Add's Records while something is: imports left at their preview, to save
-     or cancel, and portals that need you (sgWaiting, below), with how many, opening Sources' Overview where they're
+     or cancel, and portals that need you (sgWaiting, below), with how many, opening Sources' All sources where they're
      listed. Asked for the profile shown, by its owners and editors (the jobs are theirs), once the page is idle and
-     each time Add opens; Sources' Overview, which reads them itself, gives its count (SgNav.waited) */
+     each time Add opens; Sources' All sources, which reads them itself, gives its count (SgNav.waited) */
   const waitLink = document.getElementById("waitingLink"), waitN = el("span", {class: "menu-n"});
   waitLink.append(" ", waitN);
   let waitFor = null, waitSeq = 0;
@@ -709,7 +722,7 @@ const SgNav = (() => {
      tall the tabs go back to a row in the top bar, which scrolls away with the page (#308). The top bar's menus are
      sheets there (menuSheet, above, #269). */
   function phoneSlots(shown, cur) {
-    if (shown.length <= 5) return shown;
+    if (shown.length <= (manageHere ? 4 : 5)) return shown;   // (#1273: on a Manage page More is one of the five)
     // (#1103) while the order is the usual one, a tab with nothing in it (Body and activity with no phone or watch
     // data) gives its place to one with records: those after it move up, Labs first; an order the person set stays
     if (!ordered && empty.size) shown = [...shown.filter(a => !empty.has(a.id.slice(4))), ...shown.filter(a => empty.has(a.id.slice(4)))];
@@ -732,7 +745,7 @@ const SgNav = (() => {
     menuSheet(prof, "Profile");
     menuSheet(add, "Add");
     menuSheet(user, "Your menu");
-    menuSheet(more, "More tabs");
+    menuSheet(more, "More");
   }
   phoneBar();
   /* the profile shown, {id, name, role}, or null (a drop anywhere uploads to it: drop.js, #281) */

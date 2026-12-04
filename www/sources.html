@@ -23,7 +23,7 @@
 <!-- Sources (#166): every way records come into a profile, one section at a time (sources-page.js draws the sidebar).
      Each part keeps the ids and script it had on its own page: import.js and import-*.js (Upload files, Type records
      in, Paste a Health Link, Import history), connect.js and providers.js (Portals and health plans),
-     sources-watch.js (Phone and watch), sources-overview.js (Overview). -->
+     sources-watch.js (Phone and watch), sources-overview.js (All sources). -->
 <main class="acct sets imp conn dir src">
   <div class="card warn" id="insecure" role="alert" hidden></div>
   <div class="card warn" id="problem" role="alert" hidden></div>
@@ -38,14 +38,14 @@
   <!-- the group shown (sources-page.js), the profile everything here is about (the top bar's picker, nav.js), and what
        you can do with it -->
   <div class="set-top page-hd page-hd-sm" id="intro" hidden>
-    <a class="src-back" href="#overview"><!-- on a phone, the way back to the Overview's cards (#283) --></a>
+    <a class="src-back" href="#overview"><!-- on a phone, the way back to All sources' cards (#283) --></a>
     <div class="set-top-hd">
       <h1 class="page-title" id="groupTitle">Sources</h1>
     </div>
     <p class="page-lead" id="introHint"></p>
   </div>
 
-  <!-- Overview (sources-overview.js, #283): what's waiting for you (an import left to review, a portal to sign in to
+  <!-- All sources, its id overview (sources-overview.js, #283, #1273): what's waiting for you (an import left to review, a portal to sign in to
        again), then one card per way records come in, each opening its section: on a phone, the way into them -->
   <section class="card" id="waiting" hidden>
     <h2>Waiting for you</h2>

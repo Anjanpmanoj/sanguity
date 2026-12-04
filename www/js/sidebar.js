@@ -15,7 +15,7 @@
      another page are moved.js's.
 
    sideNav(o) with o.id (the sidebar's id, setNav: its search box setFind, its empty state setNone), o.page ("Settings":
-   the tab's title says "Settings: Display"), o.groups, o.find (the search box's words) and o.none(q) (what a search
+   the tab's title says "Settings: Display"; or a function, for a name that changes: "Ben's profile", #1273), o.groups, o.find (the search box's words) and o.none(q) (what a search
    finding nothing says). Optional: o.allowed(g, parts), whether g is listed (every group, else); o.refuse(g), for an
    address naming one that isn't, true to put the group shown in the address instead; o.shown(g, was), after another
    group is shown; o.intro(g, q), after every change (g null while searching for q); o.label(g), the line above a part
@@ -41,6 +41,7 @@ function sideNav(o) {
   const partsOf = g => g.rest ? pools.flatMap(p => [...p.children].filter(c => !named(c.id)))
     : g.has.map(id => document.getElementById(id)).filter(Boolean);
   const listed = () => G.filter(g => !o.allowed || o.allowed(g, partsOf(g)));
+  const page = () => typeof o.page === "function" ? o.page() : o.page;
   const byId = id => { const k = (o.alias || {})[id] || id; return G.find(g => g.id === k) || G.find(g => g.part?.toLowerCase() === k); };
   function groupOf(n) {
     for (; n && n !== main; n = n.parentElement) {
@@ -51,7 +52,7 @@ function sideNav(o) {
   }
   const search = el("input", {type: "search", id: pre + "Find", placeholder: o.find, "aria-label": o.find, autocomplete: "off"});
   const list = el("ul", {class: "set-nav-list"});
-  const nav = el("nav", {class: "set-nav", id: o.id, "aria-label": o.page + " sections"}, search, list);
+  const nav = el("nav", {class: "set-nav", id: o.id, "aria-label": page() + " sections"}, search, list);
   const none = el("div", {id: pre + "None", hidden: ""});
   const lone = el("button", {class: "btn small", type: "button", id: pre + "Reset", hidden: ""});   // a lone card's Reset, beside the h1
   let current = null, chosen = false, pending = false, drawn = null, shown = [], loneInfo = null, fromTop = false;
@@ -140,8 +141,9 @@ function sideNav(o) {
       else if (!dirty && mark) mark.remove();
     }
     main.dataset.group = q ? "" : current?.id || "";
-    $("#groupTitle").textContent = q ? o.find : current?.title || o.page;
-    viewTitle(q || !current ? o.page : `${o.page}: ${current.title}`);   // the browser tab's title (#209)
+    $("#groupTitle").textContent = q ? o.find : current?.title || page();
+    viewTitle(q || !current ? page() : `${page()}: ${current.title}`);   // the browser tab's title (#209)
+    nav.setAttribute("aria-label", page() + " sections");   // and the sidebar's name, again: the profile's is known only once it's read (#1273)
     const nothing = !!q && !found;
     if (nothing) {
       const what = o.none(typed);
@@ -171,7 +173,7 @@ function sideNav(o) {
     search.value = "";
     apply();
     if (push && location.hash.slice(1) !== g.id) history.replaceState(null, "", "#" + g.id);
-    if (push && (by || g !== was)) announce(`${o.page}: ${g.title}`);   // a sidebar link says nothing of the group it shows (#209)
+    if (push && (by || g !== was)) announce(`${page()}: ${g.title}`);   // a sidebar link says nothing of the group it shows (#209)
     // on a phone the sidebar is a row that scrolls sideways: the group shown stays in sight
     const a = list.querySelector(`a[data-group="${g.id}"]`), at = a && a.getBoundingClientRect(), box = list.getBoundingClientRect();
     if (at && (at.left < box.left || at.right > box.right)) list.scrollLeft += at.left - box.left - 8;

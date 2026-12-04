@@ -336,7 +336,8 @@ button.tile{cursor:pointer}
 .menu-head{padding:var(--sp-1) var(--sp-3) 2px var(--sp-5);color:var(--ink2);font-size:var(--fs-2);font-weight:var(--fw-semibold)}
 .menu-note{flex:none;color:var(--ink2);font-size:var(--fs-2);font-weight:var(--fw-regular)}
 .menu-n:not(:empty){margin-left:var(--sp-1);padding:0 var(--sp-2);border-radius:var(--r-pill);background:var(--accent);color:var(--on-accent);font-size:var(--fs-2);font-weight:var(--fw-semibold)}   /* how many: Add's Waiting for you (#283) */
-.menu-item[aria-current="page"]{font-weight:var(--fw-semibold)}
+.menu-item[aria-current="page"]{font-weight:var(--fw-semibold);box-shadow:inset 3px 0 0 var(--accent)}   /* the page you're on, its edge in ink as the sidebars' (#1273) */
+@media (forced-colors:active){ .menu-item[aria-current="page"]{outline:2px solid Highlight;outline-offset:-2px} }   /* (a shadow is dropped) */
 
 /* ---- tooltips (#261, data-tip, util.js): over its element, centred on it, or under it where there's no room above,
    never on it; kept 8 px inside the screen (its margins: a box shifted to fit keeps them inside the screen, #357),
