@@ -217,18 +217,38 @@ function doseForm(m, d, preset = {}) {
 /* every change: the reply's dose put in the records in place (store.js, #271), which draws again what shows the
    doses (today's, the lanes, the charts), and the medication's drawer drawn again (after: {med}); logged from today's
    doses (after: {row, say}, its row's data-dose-row and what was logged, said, in the tab shown: the Medications tab's or the Overview's, #275), focus
-   goes to the row's medication once its buttons are gone */
+   goes to the row's medication once its buttons are gone, and what was logged is said in a toast with Undo (doseUndo,
+   #1226) */
 async function doseSend(path, opts, msg, after) {
   sayIn(msg, "Saving…");
   let r, j;
-  try { r = await api(`profiles/${PROFILE.id}/medications/doses${path}`, opts); j = await r.json().catch(() => ({})); }
+  const pid = PROFILE.id;
+  try { r = await api(`profiles/${pid}/medications/doses${path}`, opts); j = await r.json().catch(() => ({})); }
   catch (err) { sayIn(msg, "Couldn't reach the server: " + err.message, true); return; }
   if (r.status === 409 && after.row) return doseNewDay();   // (#1206) logged on a day's list after it ended
   if (!r.ok) { sayIn(msg, typeof j.detail === "string" ? j.detail : `Couldn't save the dose (${r.status}).`, true); return; }
   storePut("doses", j);
   if (after.med) medAgain(MEDS.find(x => x.key === after.med));
   else if (!document.activeElement || document.activeElement === document.body) document.querySelector(`#view-${state.tab} [data-dose-row="${CSS.escape(after.row)}"] .dose-med`)?.focus({preventScroll: true});
+  // the toast says what was logged: "Saving…" taken out of the line and the status line, not left there once saved
+  if (after.row && opts.method === "POST" && j.id != null) { sayIn(msg, ""); return doseUndo(pid, j.id, after); }
   announce(opts.method === "DELETE" ? "Dose removed from the log." : after.say ? `Logged. ${after.say}.` : "Dose logged.");
+}
+/* (#1226) a dose logged with one click on today's doses, said in a toast with Undo: a mis-tapped Skipped or Taken taken
+   back where it was tapped, not in the medication's drawer. Undo removes the dose it made (pid: the profile it was
+   logged for) and gives focus back to its row, its buttons there again; one the server can't remove says why in the
+   toast. A toast with an action stays until it's used or dismissed (util.js), so each dose's replaces the one before
+   (DOSE_TOAST): only the latest dose's Undo stays, never a stack of them over the list on a phone */
+let DOSE_TOAST = null;
+function doseUndo(pid, id, {row, say}) {
+  DOSE_TOAST?.close();
+  DOSE_TOAST = toast(`Logged. ${say}.`, {action: "Undo", onAction: async () => {
+    const r = await api(`profiles/${pid}/medications/doses/${id}`, {method: "DELETE"}), j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : `the server said ${r.status}`);
+    if (PROFILE.id === pid) storePut("doses", j);
+    document.querySelector(`#view-${state.tab} [data-dose-row="${CSS.escape(row)}"] .dose-med`)?.focus({preventScroll: true});
+    announce("Undone: the dose is gone from the log.");
+  }});
 }
 
 /* ---------------------------------------------------------------- today's doses: the Medications tab's and the Overview's
@@ -244,7 +264,9 @@ async function doseSend(path, opts, msg, after) {
    few (the Overview's, #440, so Upcoming stays on a phone's first screen): each row with nothing logged one line, Taken
    its one button and Taken late and Skipped under its ⋯ (one with doses logged wraps them under its name, as the
    Medications tab's do: .logged, #468); and only that many rows, from the latest scheduled time that has come (the
-   first while none has), the number left out in the card's data-more (the Overview links to the rest) */
+   first while none has), the number left out in the card's data-more (the Overview links to the rest). Without few
+   (the Medications tab's, #1291), all three buttons, and on a phone the same one line as the Overview's: Taken late
+   and Skipped (.dose-wide) give way to the ⋯ (.dose-narrow) by the page's width, app.css, with no row left out */
 /* (#1206) the day today's doses were drawn for: when the person's day changes (their midnight passed with the page
    open, or it's brought back the next morning) they're drawn again, for the new day; and a tap on a list drawn for a
    day that's over logs nothing (doseNewDay: drawn again, said) */
@@ -278,9 +300,10 @@ function todayDoses({id = "ovDoses", head = el("h3", {text: "Today's medication 
     doseSend("", {method: "POST", body: JSON.stringify({med: m.key, t, day: today, status, slot: s ? s.at : null, note: "",
       amount: s ? s.amount ?? null : null, unit: s ? s.unit || "" : ""})}, msg, {row, say: `${DOSE_LABEL[status]}: ${what}`});
   };
-  const btn = (st, t, m, s, row, what) => el("button", {class: "btn small", type: "button", text: t, "aria-label": `${t}: ${what}`, ...off, onclick: () => log(m, st, s, row, what)});
+  const btn = (st, t, m, s, row, what, cls = "") => el("button", {class: ("btn small " + cls).trim(), type: "button", text: t, "aria-label": `${t}: ${what}`, ...off, onclick: () => log(m, st, s, row, what)});
   const quick = (m, s, row, what) => el("span", {class: "dose-quick", role: "group", "aria-label": `Log ${what}`},
-    ...(few ? [btn("taken", "Taken", m, s, row, what), doseMore(what, off, st => log(m, st, s, row, what))] : DOSE_ST.map(([st, t]) => btn(st, t, m, s, row, what))));
+    btn("taken", "Taken", m, s, row, what), ...(few ? [] : DOSE_ST.slice(1).map(([st, t]) => btn(st, t, m, s, row, what, "dose-wide"))),
+    doseMore(what, off, st => log(m, st, s, row, what), few ? "" : "dose-narrow"));
   const logged = d => el("span", {class: "dose-done"}, doseIcon(d.status), [DOSE_LABEL[d.status], fmtTime(d.ts), doseAmt(d)].filter(Boolean).join(" · ") + (d.phone ? ` · from ${d.app}` : ""));
   const none = () => el("span", {class: "hint", text: "Nothing logged"});
   const rows = [];   // [its time, its row]
@@ -327,16 +350,17 @@ function todayDoses({id = "ovDoses", head = el("h3", {text: "Today's medication 
 }
 
 /* the Overview's ⋯ beside Taken (#440): Taken late and Skipped in a menu (nav.js SgNav.menu, as Settings' row menus);
-   offline (off), the button alone, saying why. log(status) logs it */
+   offline (off), the button alone, saying why. log(status) logs it; cls: a class on what's returned (#1291: the
+   Medications tab's, only on a phone) */
 let doseMenus = 0;
-function doseMore(what, off, log) {
+function doseMore(what, off, log, cls = "") {
   const id = "doseMore" + (++doseMenus), live = !off["aria-disabled"];
   const btn = el("button", {class: "btn small dose-more", type: "button", "aria-label": `Taken late or skipped: ${what}`, "data-tip": "Taken late or skipped", ...off,
     ...(live ? {"aria-haspopup": "menu", "aria-expanded": "false", "aria-controls": id} : {})}, icon("ellipsis"));
-  if (!live) return btn;
+  if (!live) { if (cls) btn.classList.add(cls); return btn; }
   const list = el("div", {class: "menu-list", id, role: "menu", "aria-label": `Log ${what}`}, ...DOSE_ST.slice(1).map(([s, t]) =>
     el("button", {class: "menu-item", role: "menuitem", type: "button", tabindex: "-1", text: t, onclick: () => log(s)})));
-  return SgNav.menu({btn, list, wrap: el("span", {class: "menu"}, btn, list)}).wrap;
+  return SgNav.menu({btn, list, wrap: el("span", {class: ("menu " + cls).trim()}, btn, list)}).wrap;
 }
 
 /* ---------------------------------------------------------------- the Timeline: marks on each medication's span */

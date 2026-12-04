@@ -2068,6 +2068,16 @@ svg.ck-span,svg.ck-span svg{display:block;width:100%;height:28px;overflow:visibl
 .med-scheds{list-style:none;margin:var(--sp-2) 0 0;padding:0}
 .med-scheds>li:last-child{border-bottom:0}
 .med-scheds .cell-btn{text-align:left}
+/* (#1291) Today: all three buttons beside each dose; on a phone, each dose one line as the Overview's (#440): its time,
+   its name, Taken and the ⋯ with Taken late and Skipped (medlog.js todayDoses), every dose still listed */
+@media not (max-width:700px){ #medToday .dose-narrow{display:none} }
+@media (max-width:700px){
+  #medToday .dose-wide{display:none}
+  #medToday .dose-today:not(.logged){flex-wrap:nowrap}
+  #medToday .dose-slot{flex-basis:64px}
+  #medToday :not(.logged)>.dose-med{flex-basis:0}   /* with doses logged, they wrap under it, as on the Overview */
+}
+#medToday>.dose-week{font-weight:var(--fw-regular);color:var(--muted);font-size:var(--fs-3)}   /* this week's count in the card's hint style */
 /* ---- a medication's schedule and its reminders (#1094, #162, meds.js) */
 .mr-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
 .mr-item{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);border:1px solid var(--grid);border-radius:var(--r-md);padding:var(--sp-1) var(--sp-3)}

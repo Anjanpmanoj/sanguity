@@ -14106,7 +14106,7 @@ def main():
                 today235 = js("""(() => { const c = todayDoses({id: 'all235'}); if (!c) return null;
                     const k = MR_DAYS[(zdate(Date.now()).getDay() + 6) % 7][0];
                     return {rows: [...c.querySelectorAll('.dose-today')].map(r => [r.querySelector('.dose-slot').textContent, r.querySelector('.dose-med').textContent,
-                              r.querySelectorAll('.dose-quick button').length, r.querySelector('.dose-got')?.textContent || '']),
+                              r.querySelectorAll('.dose-quick > button:not(.dose-more)').length, r.querySelector('.dose-got')?.textContent || '']),
                             weekday: ['mo', 'tu', 'we', 'th', 'fr'].includes(k), cur: MEDS.filter(mrCurrent).length,
                             ov: [...document.querySelectorAll('#ovDoses .dose-slot')].map(s => s.textContent),
                             week: c.querySelector('.dose-week').textContent, text: c.textContent}; })()""")
@@ -14529,7 +14529,7 @@ def main():
                     js("switchTab('medications')")
                     settle(400)
                     ROWS1095 = """k => [...document.querySelectorAll('#medToday .dose-today')].filter(r => r.dataset.doseRow.startsWith(k + ' ')).map(r =>
-                        [r.dataset.doseRow, r.querySelector('.dose-slot').innerText.replace(/\\s+/g, ' '), r.querySelectorAll('.dose-quick button').length,
+                        [r.dataset.doseRow, r.querySelector('.dose-slot').innerText.replace(/\\s+/g, ' '), r.querySelectorAll('.dose-quick > button:not(.dose-more)').length,
                          r.querySelector('.dose-got')?.innerText.replace(/\\s+/g, ' ') || ''])"""
                     rows1095 = js(ROWS1095, med1095["key"])
                     k1095 = med1095["key"]
@@ -14543,19 +14543,23 @@ def main():
                     page.wait_for_function("k => document.querySelector(`#medToday .dose-today[data-dose-row=\"${k} 08:00\"]`)?.classList.contains('logged')", arg=k1095, timeout=20000)
                     settle(300)
                     one1095 = [js(ROWS1095, k1095), js("document.activeElement.closest('.dose-today')?.dataset.doseRow + ' ' + document.activeElement.className"),
-                               js("document.getElementById('sgStatus').textContent"), js("[DATA.doses.at(-1).slot, DATA.doses.at(-1).amount, DATA.doses.at(-1).unit]")]
+                               js("[...document.querySelectorAll('#sgToasts .sg-toast')].at(-1)?.querySelector('.sg-toast-text').textContent || ''"),
+                               js("[DATA.doses.at(-1).slot, DATA.doses.at(-1).amount, DATA.doses.at(-1).unit]")]
                     second1095 = page.locator(f"#medToday .dose-today[data-dose-row='{k1095} 08:00 2'] .dose-quick button:text-is('Taken')")
                     label1095b = second1095.get_attribute("aria-label")
                     second1095.click()
                     page.wait_for_function("k => document.querySelector(`#medToday .dose-today[data-dose-row=\"${k} 08:00 2\"]`)?.classList.contains('logged')", arg=k1095, timeout=20000)
                     settle(300)
-                    two1095 = [js(ROWS1095, k1095), js("[DATA.doses.at(-1).slot, DATA.doses.at(-1).amount, DATA.doses.at(-1).unit]")]
+                    two1095 = [js(ROWS1095, k1095), js("[DATA.doses.at(-1).slot, DATA.doses.at(-1).amount, DATA.doses.at(-1).unit]"),
+                               js("[...document.querySelectorAll('#sgToasts .sg-toast-text')].filter(t => t.textContent.startsWith('Logged. ')).map(t => t.textContent)"),
+                               js("document.getElementById('sgStatus').textContent")]
                     check("…two at one time logged one by one: Taken on the first logs it alone (the second keeps its buttons), focus on its "
-                          "medication, said with what and how much; then the second, each with its amount, each named first or second of 2",
+                          "medication, said with what and how much in a toast with Undo (#1291), which the next dose's replaces, nothing left saying “Saving…”; then the second, each with its amount, each named first or second of 2",
                           label1095 == f"Taken: {med1095['name']}, 1 tablet at 8:00\xa0AM, first of 2" and one1095[0][0][2] == 0 and "Taken · " in one1095[0][0][3]
                           and "1 tablet" in one1095[0][0][3] and one1095[0][1][2] == 3 and one1095[1].startswith(f"{k1095} 08:00 ") and "dose-med" in one1095[1]
                           and f"Logged. Taken: {med1095['name']}, 1 tablet at 8:00\xa0AM, first of 2." in one1095[2] and one1095[3] == ["08:00", 1, "tablet"]
                           and two1095[0][1][2] == 0 and "5 ml" in two1095[0][1][3] and two1095[1] == ["08:00", 5, "ml"]
+                          and two1095[2] == [f"Logged. Taken: {med1095['name']}, 5 ml at 8:00\xa0AM, second of 2."] and "Saving" not in two1095[3]
                           and label1095b == f"Taken: {med1095['name']}, 5 ml at 8:00\xa0AM, second of 2", [label1095, label1095b, one1095, two1095])
                     page.locator(f"#medToday .dose-today[data-dose-row='{k1095} '] button:text-is('Log a dose')").click()
                     settle(300)
