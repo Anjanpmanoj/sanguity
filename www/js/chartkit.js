@@ -10,10 +10,10 @@
      right; a lab's every step said with its source (#752);
    - ckDecimate: a series with more points than pixels, drawn with what each pixel shows (#292);
    - ckLegend: a chart's key, each mark keyed as it's drawn (a line for a line);
-   - ckCross, ckSync, ckTip: the crosshair, at one time on every time chart of a view, and the hover's readout pinned to
-     the top of the plot beside it; ckAt, ckNearest, ckEach, ckOne: every result at the time hovered or stepped to, each
-     said (#848), ckTimes every time's; ckRead, ckReadAt: a chart's readout in its header, as big whatever it says
-     (#865, #894), at the width it's shown (ckWords, ckWrap, ckReadFit: its room, #900);
+   - ckCross, ckRing, ckSync, ckTip: the crosshair and the ring on a point, at one time on every time chart of a view,
+     and the hover's readout pinned to the top of the plot beside it; ckAt, ckNearest, ckEach, ckOne: every result at
+     the time hovered or stepped to, each said (#848), ckTimes every time's; ckRead, ckReadAt: a chart's readout in its
+     header, as big whatever it says (#865, #894), at the width it's shown (ckWords, ckWrap, ckReadFit: its room, #900);
    - ckFlagRows: names over marks in up to three rows, with leader lines and "+N" (Labs' event track, event-track.js);
    - abnMark: an out-of-range result's ▲, ▼ or ◆;
    - ckSpark: the one sparkline, scaled to the reference band (the Overview, the visit summary, a share link's page);
@@ -380,6 +380,9 @@ function ckLegend(items, tag = "div") {
    result at that time, ckAt, #848). ckSync(svg, t) does so on every time chart (svg.ck) of svg's view, so they all
    show one date, and returns svg's own */
 const ckCross = (T, B) => el("svg:line", {class: "cross", y1: T, y2: B, visibility: "hidden"});
+/* the ring on a point hovered or stepped to, hidden until placed: its colour and width app.css's .ck-ring, the one
+   outline of a mark under the pointer or selected (--mark-sel, #1266) */
+const ckRing = r => el("svg:circle", {r, class: "ck-ring", visibility: "hidden", "pointer-events": "none"});
 function ckCrossAt(cross, px) {
   if (px == null) return cross.setAttribute("visibility", "hidden");
   cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");

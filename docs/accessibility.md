@@ -85,7 +85,9 @@ red for what's out of range or wrong, and green for what's in range or done. A f
 white on the ink in light and near-black on it in dark; on the red of something that can't be undone it's `--on-crit`,
 white in both.
 Nothing a chart draws is in the accent (#334): a milestone's rule and label are `--milestone`, a near-black (near-white
-in dark) neutral, and a chart's cursor `--cursor`, a grey, since every hue already names a kind of record. Each
+in dark) neutral, a chart's cursor `--cursor`, a grey, and the outline of a mark under the pointer or selected
+`--mark-sel`, black in light and white in dark, one colour and width on every chart and 3:1 or more against every kind's
+colour (#1266), since every hue already names a kind of record. Each
 is one token in `www/css/tokens.css`, declared once as a `light-dark()` pair: the system's theme picks the colour
 unless the person chose one (`data-theme` on `<html>`), and `tests/browser_check.py` checks that both ways give the
 same colours. A card is white on the pale grey page in light; in dark each step up (page, card, a field or menu on a card)
@@ -144,6 +146,18 @@ reference: a card stands off the page by its white and its edge, not by contrast
 | `--warn` | `--raised` | a warning's edge (#1263), a late backup's badge in a menu | 5.93 (#8a5a00 on #ffffff) | 10.35 (#f0c35a on #1b1b1f) | 3:1 |
 | `--milestone` | `--surface` | a milestone's label on a chart (its dashed rule needs 3) | 14.89 (#27272a on #ffffff) | 14.75 (#e4e4e7 on #121214) | 4.5:1 |
 | `--cursor` | `--surface` | a chart's cursor, a crosshair or an ECG trace's | 5.95 (#63636b on #ffffff) | 7.30 (#a1a1aa on #121214) | 3:1 |
+| `--mark-sel` | `--surface` | a mark's outline under the pointer or selected (#1266) | 21.00 (#000000 on #ffffff) | 18.71 (#ffffff on #121214) | 3:1 |
+| `--mark-sel` | `--c-visit` | the same, on a mark in a visit's colour | 4.25 (#000000 on #008300) | 4.95 (#ffffff on #008300) | 3:1 |
+| `--mark-sel` | `--c-lab` | the same, on a mark in a lab's | 4.76 (#000000 on #2a78d6) | 3.64 (#ffffff on #3987e5) | 3:1 |
+| `--mark-sel` | `--c-imaging` | the same, on a mark in imaging's | 6.56 (#000000 on #eb6834) | 3.88 (#ffffff on #d95926) | 3:1 |
+| `--mark-sel` | `--c-procedure` | the same, on a mark in a procedure's | 7.46 (#000000 on #1baf7a) | 3.41 (#ffffff on #199e70) | 3:1 |
+| `--mark-sel` | `--c-study` | the same, on a mark in a study's | 9.70 (#000000 on #eda100) | 3.07 (#ffffff on #c98500) | 3:1 |
+| `--mark-sel` | `--c-message` | the same, on a mark in a message's | 3.64 (#000000 on #6250d6) | 3.13 (#ffffff on #9085e9) | 3:1 |
+| `--mark-sel` | `--c-journal` | the same, on a mark in the journal's | 3.13 (#000000 on #a02192) | 5.60 (#ffffff on #9840b7) | 3:1 |
+| `--mark-sel` | `--c-cycle` | the same, on a mark in the cycle's | 5.70 (#000000 on #b26fa4) | 3.94 (#ffffff on #d55181) | 3:1 |
+| `--mark-sel` | `--measure` | the same, on a mark in a measure's | 5.07 (#000000 on #06899d) | 3.24 (#ffffff on #0b9db3) | 3:1 |
+| `--mark-sel` | `--div-lo` | the same, on a mark in the heatmap's strongest low cell | 4.76 (#000000 on #2a78d6) | 3.64 (#ffffff on #3987e5) | 3:1 |
+| `--mark-sel` | `--div-hi` | the same, on a mark in the heatmap's strongest high cell | 5.31 (#000000 on #e34948) | 3.23 (#ffffff on #e66767) | 3:1 |
 | `--surface` | `--page` | a card against the page | 1.10 (#ffffff on #f4f4f5) | 1.06 (#121214 on #09090b) | – |
 | `--ring` | `--page` | a card's edge against the page | 1.15 (#e4e4e7 on #f4f4f5) | 1.20 (#1f1f21 on #09090b) | – |
 | `--grid` | `--surface` | a divider, a chart's grid | 1.23 (#e7e7ea on #ffffff) | 1.19 (#232327 on #121214) | – |

@@ -39,6 +39,11 @@ PAIRS = TEXT + [
     ("--warn", "--raised", 3, "a warning's edge (#1263), a late backup's badge in a menu"),
     ("--milestone", "--surface", 4.5, "a milestone's label on a chart (its dashed rule needs 3)"),
     ("--cursor", "--surface", 3, "a chart's cursor, a crosshair or an ECG trace's"),
+    ("--mark-sel", "--surface", 3, "a mark's outline under the pointer or selected (#1266)"),
+] + [("--mark-sel", c, 3, f"the same, on a mark in {what}") for c, what in (
+    ("--c-visit", "a visit's colour"), ("--c-lab", "a lab's"), ("--c-imaging", "imaging's"), ("--c-procedure", "a procedure's"),
+    ("--c-study", "a study's"), ("--c-message", "a message's"), ("--c-journal", "the journal's"), ("--c-cycle", "the cycle's"),
+    ("--measure", "a measure's"), ("--div-lo", "the heatmap's strongest low cell"), ("--div-hi", "the heatmap's strongest high cell"))] + [
     ("--surface", "--page", None, "a card against the page"),
     ("--ring", "--page", None, "a card's edge against the page"),
     ("--grid", "--surface", None, "a divider, a chart's grid"),

@@ -16,8 +16,9 @@
      data      what a chart or a list draws to show the records: each kind's --c-* (a kind of record and nothing
                else: never a warning or a control), --crit and --good on a value,
                --range, --stay, the zones, the diverging and sequential steps, a chart's --grid and --axis, a
-               milestone's rule and label (--milestone) and the cursor that follows the pointer or the arrow keys
-               (--cursor). Never the accent, so a chart's marks are never taken for something to press.
+               milestone's rule and label (--milestone), the cursor that follows the pointer or the arrow keys
+               (--cursor) and the outline of a mark under the pointer or selected (--mark-sel). Never the accent, so a
+               chart's marks are never taken for something to press.
    They are each declared once, light and dark as a light-dark() pair, which follows color-scheme: the
    system's (light dark) unless this browser chose a theme, when theme.js sets data-theme on <html> before the page
    draws and the two rules at the end pin color-scheme to it. A token is a pair until something uses it, so a script
@@ -50,8 +51,11 @@
   --field-line:light-dark(#84848c,#71717a);
   /* on a chart (#334): a milestone's dashed rule and its label, darker than an event's dotted grey one, and the cursor
      (a Labs or Body and activity chart's crosshair, an ECG trace's), lighter than the ECG trace it crosses. Neutrals:
-     every hue already names a kind of record */
-  --milestone:light-dark(#27272a,#e4e4e7); --cursor:light-dark(#63636b,#a1a1aa);
+     every hue already names a kind of record. --mark-sel outlines a mark under the pointer or selected, on every chart
+     (a Timeline dot, a heatmap cell, a medication's bar, a journal or cycle mark, the ring on a Labs point: chartkit.js
+     ckRing), always 2 wide (#1266): black in light, white at night, 3:1 or more against every kind's colour and the
+     heatmap's strongest cells, a step off --ink and --accent so it isn't taken for either; CanvasText in forced colours */
+  --milestone:light-dark(#27272a,#e4e4e7); --cursor:light-dark(#63636b,#a1a1aa); --mark-sel:light-dark(#000000,#ffffff);
   /* the accent, in ink, for controls, links and the focus ring only: a selected tab or a primary button is near
      black, near white at night, so no control can be taken for data (the blue labs, the violet messages) or for a
      flag (red). A step off --ink in both themes, so a check can still tell a control's colour from a mark drawn in ink.

@@ -591,7 +591,7 @@ svg text{fill:var(--muted);font-size:var(--fs-1)}
 #tl{width:100%;display:block;touch-action:pan-y;cursor:grab;user-select:none}
 #tl.dragging{cursor:grabbing}
 .ev{cursor:pointer}
-.ev:hover,.ev.sel{stroke:var(--ink);stroke-width:2}
+.ev:hover,.ev.sel{stroke:var(--mark-sel);stroke-width:2}   /* one outline on every chart (tokens.css, #1266) */
 .tip{position:fixed;pointer-events:none;background:var(--raised);border:1px solid var(--ring);box-shadow:var(--shadow-2);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-2);width:max-content;max-width:340px;z-index:50;display:none}   /* as wide wherever it is, as showTip measured it (#476) */
 .tip .v{font-weight:var(--fw-bold);font-size:var(--fs-3);color:var(--ink)}
 .tip .s{color:var(--ink2)}
@@ -739,7 +739,7 @@ svg text{fill:var(--muted);font-size:var(--fs-1)}
 #hm text.row{fill:var(--ink2);font-size:var(--fs-1)}
 #hm text.grp{fill:var(--ink2);font-size:var(--fs-1);font-weight:var(--fw-semibold)}
 #hm .hm-proc{fill:var(--c-procedure)}   /* a procedure's shape over its column (#301) */
-#hm rect.cell:hover{stroke:var(--ink);stroke-width:1.5}
+#hm rect.cell:hover{stroke:var(--mark-sel);stroke-width:2}   /* 3:1 on the strongest cells too (#1054) */
 .hm-legend{display:flex;gap:2px;align-items:center;font-size:var(--fs-2);color:var(--ink2);flex-wrap:wrap}
 .hm-legend i{display:inline-block;width:22px;height:12px;border-radius:2px}
 .hm-legend span{margin:0 var(--sp-2) 0 var(--sp-1)}
@@ -789,13 +789,14 @@ html:has(#view-labs:not([hidden]) #labsChart:not([hidden]) .ck-foot){scroll-padd
 .pt.abn{fill:var(--crit)}
 .stayband{fill:var(--stay)}
 .cross{stroke:var(--cursor);stroke-width:1;pointer-events:none}
+.ck-ring{fill:none;stroke:var(--mark-sel);stroke-width:2}   /* the ring on a point hovered (chartkit.js ckRing, #1266) */
 svg text.ck-yr{fill:var(--ink2);font-weight:var(--fw-medium)}   /* the time axis's coarser row: "2026" under its months (chartkit.js) */
 /* Forced colours don't reach SVG strokes and fills: milestones and cursors in system colours there, so a contrast theme
    opposite to the app's own doesn't leave them faint (#341; the ECG maps its cursor the same way), the charts' hover
    ring (.ck-ring: Labs', Compare's and a lab's panel's, #1035) among them */
 @media (forced-colors:active){.msmark,.msflag,.evlead,.ck-ring{stroke:CanvasText}.mslabel,.msflag-head,.ev-more{fill:CanvasText}.cross{stroke:Highlight}
   svg text:not([class]),.evlabel,.lane-label,svg text:is(.ck-yr,.ck-unit,.ck-ref){fill:CanvasText}
-  .refedge{stroke:CanvasText}.refband{fill:CanvasText;fill-opacity:.06}:root{--stay:color-mix(in srgb,CanvasText 7%,transparent);--surface:Canvas;--fc-ink:CanvasText}svg text.ck-ref{stroke:Canvas}}
+  .refedge{stroke:CanvasText}.refband{fill:CanvasText;fill-opacity:.06}:root{--stay:color-mix(in srgb,CanvasText 7%,transparent);--surface:Canvas;--fc-ink:CanvasText;--mark-sel:CanvasText}svg text.ck-ref{stroke:Canvas}}
   /* a chart's own text too (#346, and #657 below); the band's edges (#293), the band and a stay's in a share of the
      system's text (#983: in the app's ink they vanished on its black); the event track (#294). A mark's rim or hollow
      in the surface the system's background (#1013: Labs' dots kept the app's, a light ring on black, as Body's, #975) */
@@ -1449,7 +1450,7 @@ dialog.ins-desk:not([open]){display:none}
 .cal .tbl td{overflow-wrap:anywhere}
 /* ---- the journal (journal.js, #49): marks sized by severity, shaped by kind */
 .jmark{cursor:pointer}
-.jmark:hover,.jmark:focus-visible,.jmark.sel{stroke:var(--ink);stroke-width:2;outline:none}
+.jmark:hover,.jmark:focus-visible,.jmark.sel{stroke:var(--mark-sel);stroke-width:2;outline:none}
 .jrow-label{font-size:var(--fs-1);fill:var(--muted)}
 .jlegend svg{flex:none}
 .legend .jlegend.keys{flex-wrap:wrap;column-gap:var(--sp-2)}   /* a kind's keys, each shape with its word, wrap as words do (#301) */
@@ -1494,11 +1495,11 @@ dialog.ins-desk:not([open]){display:none}
 .jbody{display:block;width:100%;max-width:150px;height:auto;overflow:visible}
 .jbody .jreg{fill:var(--raised);stroke:var(--axis);stroke-width:.8;stroke-linejoin:round}
 .jbody .jreg:focus{outline:none}
-.jbody .jreg:focus-visible{stroke:var(--ink);stroke-width:2.4}
+.jbody .jreg:focus-visible{stroke:var(--mark-sel);stroke-width:2}
 .jbpick .jreg{cursor:pointer}
 .jbpick .jreg:hover{fill:var(--hover)}
-.jbody .jreg.on{fill:var(--c-journal);fill-opacity:.8;stroke:var(--ink);stroke-width:1.2}
-.jbody .jreg.on:focus-visible{stroke-width:2.4}
+.jbody .jreg.on{fill:var(--c-journal);fill-opacity:.8;stroke:var(--mark-sel);stroke-width:2}
+.jbody .jreg.on:focus-visible{stroke-width:3}   /* focus on a picked region still shows, heavier than its outline */
 .jbside{font-size:9px;   /* not the type scale (#255): the figure's own units, its 100-wide viewBox drawn 64 to 170 px wide */
   fill:var(--muted);font-weight:var(--fw-semibold)}
 .jbpick{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-1) 0 2px}
@@ -1519,7 +1520,7 @@ dialog.ins-desk:not([open]){display:none}
 .jbmap .jbody{max-width:170px}
 .jbmap .jreg.has{cursor:pointer;fill:var(--c-journal)}
 .jbmap .jreg.s1{fill-opacity:.2}.jbmap .jreg.s2{fill-opacity:.4}.jbmap .jreg.s3{fill-opacity:.62}.jbmap .jreg.s4{fill-opacity:.85}
-.jbmap .jreg.has:hover,.jbmap .jreg.has:focus-visible{stroke:var(--ink);stroke-width:2.2}
+.jbmap .jreg.has:hover,.jbmap .jreg.has:focus-visible{stroke:var(--mark-sel);stroke-width:2}
 .jbn{font-size:7.5px;   /* the same, a count inside a region of the figure */
   font-weight:var(--fw-bold);fill:var(--ink);stroke:var(--surface);stroke-width:2.4px;paint-order:stroke;pointer-events:none}
 .jwhere-map{border-top:1px solid var(--grid);margin-top:var(--sp-3);padding-top:var(--sp-2)}
@@ -1589,7 +1590,7 @@ dialog.ins-desk:not([open]){display:none}
 .jgf-rest[hidden]{display:none}
 .jmood{cursor:pointer}
 .jmood:focus{outline:none}
-.jmood:focus-visible>rect:first-child,.jmood.sel>rect:first-child{stroke:var(--ink);stroke-width:1.5}
+.jmood:focus-visible>rect:first-child,.jmood.sel>rect:first-child{stroke:var(--mark-sel);stroke-width:2}
 .share .share-med{display:inline-block}   /* (#523) */
 .share .share-pics{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}
 .share .share-pic{margin:0;max-width:240px;min-width:0}
@@ -1835,12 +1836,12 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
 @media (max-width:600px){main.acct.share{padding:var(--sp-3) var(--sp-4)}.acct .share-form .row label{flex:1 1 140px}.share .share-hd>h1{font-size:var(--fs-5)}}
 /* the medication timeline (#50, meds.js): spans, dose changes, stops and pharmacy fills */
 svg text.medname{fill:var(--ink2);font-size:var(--fs-1)}
-.medbar.ev:hover,.medbar.ev.sel{stroke:var(--ink);stroke-width:1.5}
+.medbar.ev:hover,.medbar.ev.sel{stroke:var(--mark-sel);stroke-width:2}
 .medchange{stroke:var(--ink2);stroke-width:1.5}   /* data in a secondary ink, as .medstop and .medfill: --ink is the accent's colour (controls) */
 .medstop{stroke:var(--ink2);stroke-width:2;stroke-linecap:round}
 .medsupply{stroke:var(--muted);stroke-width:2;stroke-opacity:.5}
 .medfill{fill:var(--ink2);stroke:var(--surface);stroke-width:.75}
-.medfill.ev:hover,.medfill.ev.sel{fill:var(--ink);stroke:var(--ink)}
+.medfill.ev:hover,.medfill.ev.sel{stroke:var(--mark-sel);stroke-width:2}   /* its own fill kept, the outline only (#1266) */
 .medchanges{margin:0;padding-left:var(--sp-4)}
 .medchanges li{margin:2px 0}
 /* the Medications tab (#275, medications.js): a row per medication in columns under a header, each fact named for a
@@ -2404,7 +2405,7 @@ th>.cell-btn{font-weight:inherit;white-space:nowrap}
 /* ---- menstrual cycle tracking, opt-in (#183, cycle.js and sources-cycle.js): its own colour (--c-cycle in
    tokens.css), the lane's and charts' marks (their shapes: util.js KIND_SHAPE), and the Sources card's lists */
 .cymark{cursor:pointer}
-.cymark:hover,.cymark:focus-visible,.cymark.sel{stroke:var(--ink);stroke-width:2;outline:none}
+.cymark:hover,.cymark:focus-visible,.cymark.sel{stroke:var(--mark-sel);stroke-width:2;outline:none}
 .cy-list{margin:var(--sp-1) 0 var(--sp-3);padding-left:var(--sp-5);font-size:var(--fs-3);color:var(--ink2)}
 .cy-list li{margin:3px 0}
 .cy-reach{margin-top:var(--sp-3)}
