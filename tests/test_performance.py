@@ -803,7 +803,10 @@ class PageBudgets(unittest.TestCase):
                 for p_ in PdfReader(io.BytesIO(pdf)).pages:
                     ys = []
                     lines = [ln.strip() for ln in p_.extract_text(visitor_text=lambda t, cm, tm, fd, fs: ys.append(tm[5] * cm[3] + cm[5]) if t.strip() else None).splitlines()]
-                    rows = [i for i, ln in enumerate(lines) if any(ln.startswith(t) for t in tests) and not ln.endswith(": every result")]
+                    # (a row's lines after the section's heading where the page has it: the page's headline over it can name a
+                    # flagged test, #1314)
+                    sec = lines.index("Lab results") if "Lab results" in lines else -1
+                    rows = [i for i, ln in enumerate(lines) if i > sec and any(ln.startswith(t) for t in tests) and not ln.endswith(": every result")]
                     pages.append([round(min(ys)) if ys else 792, [i for i, ln in enumerate(lines) if ln == head][:1], rows[:1]])
                 printed[r.json()["link"]["label"]] = [head, back, pages]
             browser.close()
