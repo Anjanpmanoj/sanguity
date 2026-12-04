@@ -9008,8 +9008,13 @@ def main():
                   len(fc450) == 4 and all(f == "none" and seen for _, f, seen in fc450)
                   and sorted(n for n, _, _ in fc450) == ["Hospital stay", "Hospital stay", "Reference range", "Value"], fc450)
             page.click("#view-health .h-secbar button:text-is('Sleep')")
-            settle(800)
-            jump = js("[document.activeElement.id, (r => r.top >= 0 && r.top < innerHeight / 2)(document.getElementById('hs-sleep').getBoundingClientRect())]")
+            # (the jump scrolls smoothly: waited for till it ends, up to 3 s, not a fixed 800 ms, which a busy runner could
+            # outlast, #1316; what's asked of where it ends is the same)
+            for _ in range(30):
+                settle(100)
+                jump = js("[document.activeElement.id, (r => r.top >= 0 && r.top < innerHeight / 2)(document.getElementById('hs-sleep').getBoundingClientRect())]")
+                if jump[1]:
+                    break
             check("…and a bar of them that jumps to each, its heading taking focus", sx["bar"] == [w[0] for w in want] and jump == ["hs-sleep-h", True], [sx["bar"], jump])
             # #455: a tile's jump puts focus on its card's heading as the bar does, not left on the tile far above
             js("scrollTo(0, 0)")
