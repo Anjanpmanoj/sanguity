@@ -27378,7 +27378,8 @@ def main():
             settle(300)
             got = js("[getComputedStyle(document.querySelector('header.topbar')).position, getComputedStyle(document.querySelector('header .tabs')).position, document.querySelector('header .tabs').getBoundingClientRect().bottom <= document.querySelector('header.topbar').getBoundingClientRect().bottom, getComputedStyle(document.documentElement).getPropertyValue('--tabbar')]")
             check("…and under 500 px tall the tabs are a row in the top bar, which scrolls with the page (#268, #308)", got == ["relative", "static", True, ""], got)
-            # #400: Search is the size of Add and your menu beside it, 44 by 44 on a phone (above) and on a touch screen;
+            # #400: Search is the size of Add and your menu beside it, 44 by 44 on a phone (above) and on a touch screen
+            # (at 1400 px a row of the sidebar, #1271: 44 tall, as its tabs, Add and your menu there, #1316);
             # your menu's name starts with what it shows ("demo, your menu": speech input says what it sees, WCAG 2.5.3);
             # Settings picked from your menu on Settings puts focus on its heading there (You → Sign-in and security, #991;
             # About this person from the profile menu before)
@@ -27401,9 +27402,10 @@ def main():
                   and yours[1] == "demo" and yours[0].startswith(yours[1]) and "your menu" in yours[0] and about == ["Sign-in and security", "#security", "?profile=1"],
                   [touch, yours, about])
             # #396: a long profile name (40 characters; the server allows 80) is cut short inside its slot, its caret kept,
-            # and never covers Search or Add: each is tapped at its centre. On a wide screen it takes the room the bar has
-            # (whole at 1400 px); wherever it's cut, its whole name is still its button's name, and its tip. At 320, 375, 390
-            # and 1400 px
+            # and never covers Search or Add: each is tapped at its centre. On a wide screen it takes the room the bar has:
+            # whole at 1400 px in the old top bar; in the sidebar (1100 px and wider, #1271), a fixed column, its row the
+            # sidebar's width and the name cut only where its role or caret starts (#1316); wherever it's cut, its whole
+            # name is still its button's name, and its tip. At 320, 375, 390 and 1400 px
             long_name = "Samantha Josephine Okonkwo-Fairweather J"
             rename2 = lambda n: js("n => fetch('api/profiles/2', {method: 'PATCH', headers: {'X-Sanguity': '1', 'Content-Type': 'application/json'}, "
                                    "body: JSON.stringify({name: n})}).then(r => r.status)", n)
@@ -27422,7 +27424,10 @@ def main():
                     if (!h || !e.contains(h)) bad.push(id + ' covered at its centre by ' + (h ? h.id || h.className : 'nothing')); }
                   const n = b.querySelector('.profile-name'), cut = n.scrollWidth > n.clientWidth;
                   if (cut && b.dataset.tip !== n.textContent) bad.push('cut, its tip ' + b.dataset.tip);
-                  if (cut && innerWidth >= 1400) bad.push('cut at 1400 px: ' + n.clientWidth + ' of ' + n.scrollWidth);
+                  const row = [n, ...[...b.children].filter(e => n.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING && e.checkVisibility() && r(e).width > 1)],
+                    gap = parseFloat(getComputedStyle(b).columnGap) || 0, slack = row.map((e, i) => (row[i + 1] ? r(row[i + 1]).left : x.right - parseFloat(getComputedStyle(b).paddingRight)) - r(e).right - (row[i + 1] ? gap : 0));
+                  if (cut && innerWidth >= 1100 && (x.width < slot.width - 1 || slack.some(d => d > 1)))
+                    bad.push('cut with room to spare in the sidebar: ' + [x.width, slot.width, ...slack].map(Math.round));
                   return bad; }""")
                 said = ax_said(page, "#profileMenuBtn")[0]
                 if long_name not in said:
@@ -27431,7 +27436,7 @@ def main():
                     name_fit[w] = bad
             rename2("Second person")
             check("a 40-character profile name (#396): its button inside its slot with its caret, Search, Add and your menu tapped at their centres, "
-                  "whole at 1400 px, and where it's cut its whole name its button's name and tip, at 320, 375, 390 and 1400 px", not name_fit, name_fit)
+                  "the room its sidebar row has at 1400 px, and where it's cut its whole name its button's name and tip, at 320, 375, 390 and 1400 px", not name_fit, name_fit)
             page.set_viewport_size({"width": 1400, "height": 900})
             # #399: one icon per place, wherever it's shown, and no icon for two places: the top bar, its menus and a
             # phone's tab bar on the records page and every page with a sidebar, those sidebars, and the command palette's

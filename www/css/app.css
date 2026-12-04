@@ -3357,6 +3357,9 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
   header.topbar .brand-name{padding-bottom:var(--sp-2)}
   header.topbar .tabs::before,.side-hd{margin-top:var(--sp-2)}
 }
+@media (min-width:1100px) and (pointer:coarse){   /* a touch screen: each row 44 px, a short window's too (#400, #1316) */
+  header.topbar :is(.tabs>a,.tab-more,.side-manage>a,#addMenuBtn,#userMenuBtn,.bar-search,.profile-btn.menu-btn){min-height:44px}
+}
 
 /* ---- the page header (#1270): every records tab and signed-in page opens with it, in the Overview's type. Its title is
    the page's h1, or a tab's headline sentence (the Overview's draw: app.js tabHead) with the h1 then kept for screen
