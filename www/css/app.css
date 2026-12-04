@@ -757,7 +757,7 @@ main:not(:has(>#view-timeline:not([hidden]))) #tabHd>.tl-head{display:none}
 .badge.abn{color:var(--crit);border-color:color-mix(in srgb,var(--crit) 40%,transparent)}
 .badge.abn::before{content:"▲";font-size:.8em}
 .layout{display:grid;grid-template-columns:320px 1fr;gap:0 var(--sp-5);align-items:start}
-.series-list{max-height:calc(100vh - 210px);overflow:auto;padding:0}
+.series-list{position:relative;max-height:calc(100vh - 210px);overflow:auto;padding:0}   /* positioned, so a row's hidden words (.vh, absolute) are placed and clipped in the list, not by the page: a long list stretched the page past its footer */
 .series-list .grp{padding:var(--sp-3) var(--card-pad) var(--sp-1);margin:0}
 .srow{display:grid;grid-template-columns:18px 1fr auto;gap:var(--sp-2);align-items:center;padding:var(--sp-1) var(--card-pad,var(--sp-4));   /* the card's inset, as a chart's (#353) */
   cursor:pointer;border-top:1px solid var(--grid)}

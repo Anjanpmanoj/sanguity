@@ -19270,6 +19270,16 @@ def main():
                   and set(want441) <= {g for _, g, _ in list279} and len(chart_panels) > 1 and set(chart_panels) <= set(want441), labs441["heads"])
             check("…its charts follow the list's order, each under its panel's name",
                   [n for n, _ in labs441["charts"]] == labs441["list"] and all(want279.get(n) == g for n, g in labs441["charts"]), labs441)
+            # a long lab list (a profile with a few hundred tests) scrolls in its own box, and the page still ends at its
+            # footer: a row's hidden words (.vh, absolute) were placed by the page, not the list, and stretched the page a
+            # window past the footer per screenful of rows (the owner's report, 2026-12-04); the rows put back after
+            long_list = page.evaluate("""(() => { const w = document.getElementById('seriesRows'), rows = [...w.children], add = [];
+              for (let i = 0; i < 25; i++) for (const r of rows) add.push(w.appendChild(r.cloneNode(true)));
+              const f = document.querySelector('footer').getBoundingClientRect().bottom + scrollY, h = document.documentElement.scrollHeight;
+              add.forEach(e => e.remove());
+              return [Math.round(f + parseFloat(getComputedStyle(document.body).paddingBottom)), h, add.length]; })()""")   # (the footer and a phone's tab bar's room)
+            check("…with a few hundred labs in its list, the list scrolls in its box and the page still ends at its footer",
+                  long_list[2] > 100 and long_list[1] <= long_list[0] + 2, long_list)
             page.click("#labsView button[data-view=heatmap]")
             for w in (1400, 375):
                 page.set_viewport_size({"width": w, "height": 900})
