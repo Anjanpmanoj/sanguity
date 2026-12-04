@@ -1,5 +1,5 @@
 {
-  "_about": "Settings are changed in the app now (Settings page) and kept in its database. This file only gives a profile newly linked to the setup build its first settings; an existing settings.json is moved into the app once. Name maps here add to the default names. A visitWorkouts rule's match is plain text found anywhere in a visit title, or with \"regex\": true a regular expression. Milestones (one may be primary) used to be in corrections.json.",
+  "_about": "Settings are changed in the app now (Settings page) and kept in its database. This file only gives a profile newly linked to the setup build its first settings; an existing settings.json is moved into the app once. Name maps here add to the default names; a lab given its own name in the records (\"Platelet Count\": \"Platelet Count\") shows as the records name it, not by Sanguity's name for it. A visitWorkouts rule's match is plain text found anywhere in a visit title, or with \"regex\": true a regular expression. Milestones (one may be primary) used to be in corrections.json.",
   "overview": {
     "keyLabs": ["Hemoglobin", "Platelet Count", "WBC", "Automated Abs Neutrophil Cnt", "Lymphocytes Absolute", "Creatinine",
                 "ALT", "AST", "Total Bilirubin", "Potassium, Blood", "Sodium, Blood", "Magnesium"]

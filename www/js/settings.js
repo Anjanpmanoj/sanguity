@@ -189,7 +189,7 @@ function namesEditor(value, changed, ro, setting) {
   const cols = [{key: "from", label: isLab ? "Name in the records" : "Tag in the records", attrs: {maxlength: 120, ...(isLab ? {list: "labNames"} : {})}},
                 {key: "to", label: "Shown as", attrs: {maxlength: 120}}];
   const r = rowsEditor(Object.entries(value).map(([from, to]) => ({from, to})), cols, changed, ro, {from: "", to: ""}, "",
-    isLab ? "No lab names changed yet: each shows as the records name it." : "No result sources named yet: each shows as its tag in the records.");
+    isLab ? "No lab names changed yet: each shows by Sanguity's name for it, or as the records name it." : "No result sources named yet: each shows as its tag in the records.");   // (#1333)
   return {node: r.node, get: () => Object.fromEntries(r.read().filter(x => x.from || x.to).map(x => [x.from, x.to]))};
 }
 

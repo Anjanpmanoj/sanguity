@@ -12376,6 +12376,41 @@ def main():
             page.wait_for_function("n => !(n in CFG.labNicknames) && !document.querySelector('.rename-box')", arg=lab, timeout=10000)
             settle(300)
             check("…and back to the name in the records from the heatmap", page.locator(row).text_content().startswith(lab))
+            # (#1333) a lab Sanguity has a name for ("Platelet Count", shown as "Platelets" by the default names): its form says
+            # so, and has both ways back, each only where it changes what's shown; Use the original name keeps the name in
+            # the records as the user's ({name: name}), Use Sanguity's name takes the user's name away, round and back on Labs
+            plt = "Platelet Count"
+            had1333 = js("n => state.sel.has(n)", plt)
+            js("n => { switchTab('labs'); applyPreset('all'); state.sel.add(n); renderLabs(); }", plt)
+            settle(300)
+            pen1333 = f"#charts .chart .hd [data-rename=lab][data-key='{plt}']"
+            form1333 = """() => { const b = document.querySelector('.rename-box'), i = b.querySelector('input'), d = i.getAttribute('aria-describedby');
+                return [i.value, [...b.querySelectorAll('.rename-acts button')].map(x => x.textContent), d && document.getElementById(d)?.textContent]; }"""
+            page.click(pen1333)
+            page.wait_for_selector(".rename-box input", timeout=5000)
+            f1333 = [js(form1333)]
+            page.click(".rename-box button:text-is('Use the original name')")
+            page.wait_for_function("n => CFG.labNicknames[n] === n && !document.querySelector('.rename-box')", arg=plt, timeout=10000)
+            settle(300)
+            f1333.append(js("n => [nice(n), document.querySelector(`#charts .chart .hd [data-key='${n}']`).parentElement.querySelector('.name').textContent]", plt))
+            page.click(pen1333)
+            page.wait_for_selector(".rename-box input", timeout=5000)
+            f1333.append(js(form1333))
+            page.click(".rename-box button:text-is(\"Use Sanguity's name\")")
+            page.wait_for_function("n => !(n in CFG.labNicknames) && !document.querySelector('.rename-box')", arg=plt, timeout=10000)
+            settle(300)
+            f1333.append(js("n => [nice(n), document.querySelector(`#charts .chart .hd [data-key='${n}']`).parentElement.querySelector('.name').textContent]", plt))
+            page.click(pen1333)   # Save with the name as it is only closes the form; Sanguity's name typed is no name of the user's
+            page.wait_for_selector(".rename-box input", timeout=5000)
+            page.keyboard.press("Enter")
+            page.wait_for_function("() => !document.querySelector('.rename-box')", timeout=5000)
+            f1333.append(js("n => n in CFG.labNicknames", plt))
+            hint1333 = "“Platelets” is Sanguity's name for it."
+            check("rename (#1333): a lab Sanguity names says so; Use the original name keeps the name in the records, Use Sanguity's name brings Sanguity's back, each offered only where it changes what's shown",
+                  f1333 == [["Platelets", ["Save", "Use the original name", "Cancel"], hint1333], [plt, plt],
+                            [plt, ["Save", "Use Sanguity's name", "Cancel"], hint1333], ["Platelets", "Platelets"], False], f1333)
+            if not had1333:
+                js("n => { state.sel.delete(n); renderLabs(); }", plt)
             # an import, from the drawer's Source line
             js("id => openEvent(byId.get(id))", rid)
             settle(200)

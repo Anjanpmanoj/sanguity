@@ -54,6 +54,12 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
   calendar entry changes, and an export keeps each lab's name in the records (one of the records as shown also lists
   Sanguity's names, which loading it again leaves out). Total Bilirubin's default name is now "Bilirubin (total)"
   (#1332).
+- Renaming a lab Sanguity has a name for keeps what you pick: **Use the original name** now keeps the name in the
+  records (Settings → Names lists the lab with that same name), and **Use Sanguity's name**, or typing it, takes your
+  name away; the form says what Sanguity's name is, and each button shows only where it would change the name shown.
+  A lab Sanguity has no name for is renamed as before. A profile that took a default lab name off before (Platelet Count
+  shown as "Platelet Count") keeps it off: the first start of this version lists each such lab with its own name, once,
+  and an export from before does the same as it's loaded. Exports are now marked `sanguity-settings/3` (#1333).
 
 ### Fixed
 - Buttons whose spoken name didn't hold the words they show now start with them, so a person using voice control can

@@ -11,7 +11,7 @@ Fictional data only.
 
   python3 tests/test_settings.py
 """
-import contextlib, copy, io, json, os, shutil, sys, tempfile, unittest, zipfile
+import base64, contextlib, copy, io, json, os, shutil, sys, tempfile, unittest, zipfile
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,6 +30,7 @@ sys.path.insert(0, ROOT)
 from fastapi.testclient import TestClient   # noqa: E402
 
 from server import accounts, config, crypto, db as dbm, export, main, profiles as prof, settings, watch_keys, watch_store   # noqa: E402
+from server.importers import common   # noqa: E402
 import logging   # noqa: E402
 
 logging.getLogger("sanguity.security").setLevel(logging.ERROR)
@@ -1102,6 +1103,165 @@ class Settings(unittest.TestCase):
         self.assertEqual((log[0]["actor"], log[0]["detail"]), ("robin", {"setting": "sources", "label": "Result sources"}))
         self.assertNotIn("Outside lab", json.dumps(log))
         self.assertNotIn("Iron store", json.dumps(log))
+
+    def test_rename_keeps_the_records_name_or_takes_sanguitys(self):   # #1333
+        """A lab Sanguity has a name for has three: renamed to the name in the records, it keeps {name: name}, so it
+        shows as the records name it; to nothing (the page's Use Sanguity's name, and Sanguity's name typed where it's
+        shown), the entry goes and it shows by Sanguity's name; to any other name, Sanguity's too, that name is kept,
+        so one typed where lab_names' guard hides Sanguity's name is shown. A lab without one, renamed to itself, loses
+        its entry as before (#38); a source tag is no lab."""
+        pid = self.fresh_profile()
+        default = settings.SETTINGS["labNicknames"].default
+
+        def rn(name, to, key="labNicknames"):
+            r = self.c["robin"].put(f"/api/profiles/{pid}/settings/{key}/name", json={"name": name, "to": to}, headers=H)
+            self.assertEqual(r.status_code, 200, r.text)
+            return r.json()[key]
+
+        def shown(name):   # as the page and the PDFs show it (common.display_name over the records' labNames)
+            return common.display_name(name, self.merged(pid)["labNicknames"], common.lab_names([name]))
+
+        self.assertEqual((common.sanguity_name("Platelet Count"), common.sanguity_name("HGB"),
+                          common.sanguity_name("Fictional Marker Q")), ("Platelets", None, None))
+        # Use the original name, on a lab the default names: kept as the user's own, and shown so
+        self.assertEqual(rn("Platelet Count", "Platelet Count"), {**default, "Platelet Count": "Platelet Count"})
+        self.assertEqual(shown("Platelet Count"), "Platelet Count")
+        # ...on one no default names, in a second unit's name (spacing aside)
+        lab2 = "Glucose, Blood (Fictional Lab)"
+        self.assertEqual(shown(lab2), "Glucose (Fictional Lab)")
+        self.assertEqual(rn(lab2, "  Glucose,  Blood (Fictional Lab) ").get(lab2), lab2)
+        self.assertEqual(shown(lab2), lab2)
+        # Use Sanguity's name (no name; the page sends it for Sanguity's name typed, too): the entry goes, and it shows
+        # by Sanguity's name
+        self.assertNotIn("Platelet Count", rn("Platelet Count", ""))
+        self.assertEqual(shown("Platelet Count"), "Platelets")
+        self.assertNotIn(lab2, rn(lab2, ""))
+        self.assertEqual(shown(lab2), "Glucose (Fictional Lab)")
+        self.assertEqual(rn("Sodium, Blood", "Na")["Sodium, Blood"], "Na")
+        self.assertNotIn("Sodium, Blood", rn("Sodium, Blood", ""))
+        self.assertEqual(shown("Sodium, Blood"), "Sodium")
+        # Sanguity's name, sent as a name: kept as the user's. Beside a series "Platelets" the guard hides "Platelet
+        # Count"'s Sanguity name (the page has none to offer, so sends what's typed): saved, it is shown, and Use the
+        # original name keeps the name in the records, which stays so once "Platelets" is no longer charted
+        both = common.lab_names(["Platelet Count", "Platelets"])
+        self.assertNotIn("Platelet Count", both)
+        self.assertEqual(rn("Platelet Count", "Platelets")["Platelet Count"], "Platelets")
+        self.assertEqual(common.display_name("Platelet Count", self.merged(pid)["labNicknames"], both), "Platelets")
+        self.assertEqual(rn("Platelet Count", "Platelet Count")["Platelet Count"], "Platelet Count")
+        self.assertEqual(common.display_name("Platelet Count", self.merged(pid)["labNicknames"], both), "Platelet Count")
+        self.assertEqual(shown("Platelet Count"), "Platelet Count")
+        # ...and where another lab is named "Glucose", "Glucose, Blood" renamed to "Glucose" is shown so, too
+        rn("Glucose, Fasting", "Glucose")
+        self.assertEqual(rn("Glucose, Blood", "Glucose")["Glucose, Blood"], "Glucose")
+        self.assertEqual(common.display_name("Glucose, Blood", self.merged(pid)["labNicknames"],
+                                             common.lab_names(["Glucose, Blood", "Glucose, Fasting"])), "Glucose")
+        # a lab Sanguity has no name for, back to itself: the entry goes, as before (#38)
+        self.assertEqual(rn("Fictional Marker Q", "Marker Q")["Fictional Marker Q"], "Marker Q")
+        self.assertNotIn("Fictional Marker Q", rn("Fictional Marker Q", "Fictional Marker Q"))
+        self.assertEqual(shown("Fictional Marker Q"), "Fictional Marker Q")
+        # a source tag named as a lab is: its own name is no name, Sanguity's is just a name (sources unchanged)
+        self.assertEqual(rn("Platelet Count", "Platelet Count", "sources"), {})
+        self.assertEqual(rn("Platelet Count", "Platelets", "sources"), {"Platelet Count": "Platelets"})
+
+    def test_a_default_lab_name_taken_off_stays_off(self):   # #1333
+        """A profile that took a default lab name off before #1332 (its map, the whole map, without "Platelet Count")
+        saw "Platelet Count"; now a lab not listed shows by Sanguity's name, so the start-up keeps the name in the
+        records for each of the six it lacks ({name: name}), sealed as before, once. A full map is left as it is, and a
+        profile with no map of its own still has the defaults."""
+        took_off, full, none = (self.fresh_profile(f"{n} (fictional)") for n in ("Took one off", "Full", "Defaults"))
+        self.put("labNicknames", {"WBC": "White cells", "Total Bilirubin": "Bilirubin, total"}, pid=took_off)
+        whole = {**settings.SETTINGS["labNicknames"].default, "Ferritin": "Iron store"}
+        self.put("labNicknames", whole, pid=full)
+        kept = {"WBC": "White cells", "Total Bilirubin": "Bilirubin, total",
+                **{n: n for n in settings.OLD_LAB_NAMES if n != "Total Bilirubin"}}
+        db = dbm.connect()
+        # the other tests' profiles keep their maps as they were (this test's start-ups would fill them too)
+        others = db.execute("SELECT profile_id, user_id, value, sealed FROM settings WHERE key='labNicknames'").fetchall()
+        row = lambda pid: db.execute("SELECT value, sealed, changed_by FROM settings WHERE key='labNicknames' AND profile_id=?", (pid,)).fetchone()
+        damaged = None
+        try:
+            self.assertTrue(dbm.meta_get(db, settings.NAMES_KEPT), "the start-up's step has run")
+            self.assertEqual(settings.keep_record_names(db), 0, "once")
+            self.assertEqual(self.merged(took_off)["labNicknames"], {"WBC": "White cells", "Total Bilirubin": "Bilirubin, total"})
+            settings.put(db, "labNicknames", {"WBC": "White cells"}, "install")   # one of the install's, as a restore could bring
+            # one sealed with this key that fails its integrity check (crypto.KeyError_): left as it is, said in the log,
+            # and the server still starts and fills the rest
+            damaged = self.fresh_profile("Damaged (fictional)")
+            self.put("labNicknames", {"WBC": "Damaged cells"}, pid=damaged)
+            blob = bytearray(base64.b64decode(row(damaged)["sealed"][len(crypto.FIELD):]))
+            blob[-1] ^= 1
+            bad = crypto.FIELD + base64.b64encode(bytes(blob)).decode()
+            db.execute("UPDATE settings SET sealed=? WHERE key='labNicknames' AND profile_id=?", (bad, damaged))
+            dbm.meta_set(db, settings.NAMES_KEPT, None)   # an install from before #1333
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                with client():   # a whole restart
+                    pass
+            self.assertIn("Kept the name in the records for the labs whose default name", out.getvalue())
+            self.assertIn(f"Lab names at scope profile ({damaged}) left as they are: KeyError_", out.getvalue())
+            self.assertEqual(row(damaged)["sealed"], bad)
+            self.assertNotIn("White cells", out.getvalue())
+            self.assertNotIn("Damaged cells", out.getvalue())
+            self.assertTrue(dbm.meta_get(db, settings.NAMES_KEPT))
+            m = self.merged(took_off)["labNicknames"]
+            self.assertEqual(m, kept)
+            self.assertEqual(common.display_name("Platelet Count", m, common.lab_names(["Platelet Count"])), "Platelet Count")
+            self.assertEqual(common.display_name("Total Bilirubin", m, common.lab_names(["Total Bilirubin"])), "Bilirubin, total")
+            r = row(took_off)
+            self.assertIsNone(r["value"])
+            self.assertNotIn("Platelet Count", r["sealed"])
+            self.assertIsNone(r["changed_by"], "a migration's")
+            self.assertEqual(self.merged(full)["labNicknames"], whole)
+            self.assertEqual(settings.stored(db, "install")["labNicknames"], {"WBC": "White cells", **{n: n for n in settings.OLD_LAB_NAMES}})
+            settings.clear(db, ["labNicknames"], "install")
+            self.assertIsNone(row(none))
+            self.assertEqual(self.merged(none)["labNicknames"], settings.SETTINGS["labNicknames"].default)
+            # a second start changes nothing, even after the name is taken off again (by Use Sanguity's name)
+            self.c["robin"].put(f"/api/profiles/{took_off}/settings/labNicknames/name", json={"name": "Platelet Count", "to": ""}, headers=H)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                with client():
+                    pass
+            self.assertNotIn("Kept the name in the records", out.getvalue())
+            self.assertEqual(self.merged(took_off)["labNicknames"], {k: v for k, v in kept.items() if k != "Platelet Count"})
+        finally:
+            settings.clear(db, ["labNicknames"], "install")
+            if damaged:
+                db.execute("DELETE FROM settings WHERE key='labNicknames' AND profile_id=?", (damaged,))
+            for o in others:
+                db.execute("UPDATE settings SET value=?, sealed=? WHERE key='labNicknames' AND IFNULL(profile_id, 0)=IFNULL(?, 0) "
+                           "AND IFNULL(user_id, 0)=IFNULL(?, 0)", (o["value"], o["sealed"], o["profile_id"], o["user_id"]))
+            dbm.meta_set(db, settings.NAMES_KEPT, "1")
+            db.close()
+
+    def test_an_older_export_keeps_the_lab_names_it_took_off(self):   # #1333
+        """An export's settings.json from before Sanguity's names (sanguity-settings/2) holds the whole map, as one
+        made now (sanguity-settings/3) does; loaded, a default name it took off stays off, as the start-up's pass does."""
+        default = settings.SETTINGS["labNicknames"].default
+        old = {"_format": "sanguity-settings/2", "labNicknames": {"WBC": "White cells"}, "sources": {"EXT": "Outside lab"}}
+        kept = {"WBC": "White cells", **{n: n for n in settings.OLD_LAB_NAMES}}
+        self.assertEqual(settings.FORMAT, "sanguity-settings/3")
+        self.assertEqual(settings.from_file(old), {"labNicknames": kept, "sources": {"EXT": "Outside lab"}})
+        self.assertEqual(settings.from_file({**old, "_format": settings.FORMAT})["labNicknames"], {"WBC": "White cells"},
+                         "one made now: the whole map, as it is")
+        self.assertEqual(settings.from_file({"labNicknames": {"WBC": "White cells"}})["labNicknames"], {**default, "WBC": "White cells"},
+                         "one written by hand adds to the default names, as before")
+        self.assertEqual(settings.from_file({"_format": "sanguity-settings/2"}), {}, "none: the defaults")
+        full = {**default, "WBC": "White cells"}
+        self.assertEqual(settings.from_file({"_format": "sanguity-settings/2", "labNicknames": full})["labNicknames"], full,
+                         "a full map, as it is")
+        # loaded with its records (export.import_archive), into a profile: the whole map, filled
+        pid = self.fresh_profile("Older export (fictional)")
+        archive = os.path.join(TMP, "export-v2.zip")
+        with open(archive, "wb") as f:
+            zin = zipfile.ZipFile(io.BytesIO(self.c["robin"].get("/api/profiles/1/export").content))
+            with zipfile.ZipFile(f, "w") as zout:
+                for n in zin.namelist():
+                    zout.writestr(n, json.dumps(old) if n == "settings.json" else zin.read(n))
+        db = dbm.connect()
+        export.import_archive(db, pid, archive)
+        db.close()
+        self.assertEqual(self.merged(pid)["labNicknames"], kept)
+        self.assertEqual(json.loads(zipfile.ZipFile(io.BytesIO(self.c["robin"].get(f"/api/profiles/{pid}/export").content))
+                                    .read("settings.json"))["_format"], "sanguity-settings/3")
 
     def test_reset_section(self):
         pid = self.fresh_profile()

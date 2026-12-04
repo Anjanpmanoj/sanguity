@@ -125,7 +125,11 @@ before #885 have no `keys` (each row's own record), which the rows and results d
 `sync.backfill_keys` gives them theirs at start-up from the connection's store of what it has read, then clears it;
 a pull gives those of the days it reads theirs as it goes (`sync._give_keys`, #909). Schema version 39 sets
 `profiles.uncounted` on a database in use before it (#1215): it gave profile ids out uncounted, so its next start
-takes profiles/' numbered folders as its own, once (`profiles.check_folders`), then clears it.
+takes profiles/' numbered folders as its own, once (`profiles.check_folders`), then clears it. `labNicknames.kept`
+(#1333, no schema step) marks `settings.keep_record_names` done: once, at start-up, each stored `labNicknames` map
+lacking one of the six names the default named before #1332 gets `{name: name}` for it (see
+[Settings](#settings-per-profile-per-user-or-per-install)); a backup from before has no marker, so a restore of one
+is filled at its next start.
 
 ## Records and imports
 
@@ -516,6 +520,17 @@ erDiagram
 ```
 
 One row per key and owner (a unique index on `key`, `IFNULL(profile_id, 0)`, `IFNULL(user_id, 0)`).
+
+A stored name map is the whole map: the default's names are in it only while it holds them. Since #1332 a lab
+`labNicknames` doesn't list shows by Sanguity's name for it (`lab-aliases.json`'s `display`), so (#1333) an entry
+equal to its own name, `{"Platelet Count": "Platelet Count"}`, is how a lab keeps the name in its records: renaming a
+lab to it keeps it, where Sanguity has another name for the lab, and renaming one to nothing (the page's **Use
+Sanguity's name**, or Sanguity's name typed where it's shown) takes the entry away; Sanguity's name sent as a name is
+kept as one, since only the page knows whether another lab hides it (`settings.rename`; a result source's tag is as
+before). A map from before, which showed a lab it
+didn't list by the records' name, was filled once at start-up (`labNicknames.kept`, above), and an export's
+`settings.json` from before (`"_format": "sanguity-settings/2"`) is filled as it's loaded; an export made now says
+`sanguity-settings/3`.
 
 An install row can be a server setting the environment can set too (#999): its registry entry names the variable
 (`env`, one of `server/config.py`'s `VARS`), and the row is plain. The server reads it through `config.setting(NAME)`

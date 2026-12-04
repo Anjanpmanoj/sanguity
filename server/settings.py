@@ -33,6 +33,7 @@ that a rebuild never changes settings, and says so in the log when the build's s
 import contextlib, datetime, json, os, re, sqlite3, threading, time, urllib.parse
 
 from . import config, crypto, db as dbm, security
+from .importers import common as _common   # (#1333: Sanguity's names for labs, rename)
 
 SCOPES = ("install", "profile", "user")   # broadest first: the order values are layered in
 
@@ -306,7 +307,9 @@ define("labNicknames", "names", "Lab names", {
            "Automated Abs Neutrophil Cnt": "Neutrophils (absolute)", "Lymphocytes Absolute": "Lymphocytes (absolute)",
            "Platelet Count": "Platelets", "Potassium, Blood": "Potassium", "Sodium, Blood": "Sodium",
            "Total Bilirubin": "Bilirubin (total)"},   # (each as lab-aliases.json's display names it, #1332)
-       name_map(), kind="names", merge=True, help="A lab's name in the records, and the name to show for it. To chart two names as one test: Lab name matches, below.")
+       name_map(), kind="names", merge=True, help="A lab's name in the records, and the name to show for it. A lab not listed here shows by Sanguity's name "
+            "for it, if it has one. To show a lab as the records name it, give it that same name here. To chart two names "
+            "as one test: Lab name matches, below.")   # (#1333)
 define("sources", "names", "Result sources", {}, name_map(), kind="names", merge=True,
        help="The short source tag on lab results (like EXT), and the name to show for it.")
 ATTACHMENT_TYPES = {"pdf": "PDF", "image": "Images", "text": "Text", "html": "Web pages (HTML)"}
@@ -1386,19 +1389,23 @@ def _dig(obj, key):
     return obj, True
 
 
-FORMAT = "sanguity-settings/2"   # "_format" in an export's settings.json: its name maps are whole, not additions
+FORMAT = "sanguity-settings/3"   # "_format" in an export's settings.json: its name maps are whole, not additions
+# (#1333) /2's are whole too, from before labs had Sanguity's names: a lab one left out of its labNicknames, of those the
+# default named then (OLD_LAB_NAMES), showed as the records name it, as it does after keep_record_names' fill
+WHOLE = ("sanguity-settings/2", FORMAT)
 
 
 def from_file(obj, scope="profile", where=""):
     """The values a settings.json (the shape of settings.example.json) holds for settings of this scope, cleaned.
     In a file written by hand (or before #35) a name map adds to the default names, as it did when the page read
-    the file; in an export's (to_file, marked with _format) it is the whole map. A value the registry refuses is
-    left out, with a line in the log."""
+    the file; in an export's (to_file, marked with _format) it is the whole map, and one from before #1332's names
+    (sanguity-settings/2) keeps the labs it took a default name off as the records name them (#1333). A value the
+    registry refuses is left out, with a line in the log."""
     out = {}
     if not isinstance(obj, dict):
         print(f"{where or 'settings.json'} isn't a JSON object; its settings are left out.", flush=True)
         return out
-    whole = obj.get("_format") == FORMAT
+    whole = obj.get("_format") in WHOLE
     old_names = {now: was for was, now in LEGACY.items()}   # #194: a file from before says ranges.birthDate, ranges.sex
     for k, s in SETTINGS.items():
         if s.scope != scope:
@@ -1410,6 +1417,8 @@ def from_file(obj, scope="profile", where=""):
             continue
         if s.merge and not whole and isinstance(v, dict):
             v = {**s.default, **v}
+        elif k == "labNicknames" and obj.get("_format") == WHOLE[0] and isinstance(v, dict):
+            v = record_names_kept(v)   # (#1333) as keep_record_names fills a stored one
         try:
             out[k] = s.clean(v)
         except SettingError as e:
@@ -1503,7 +1512,13 @@ def from_build(db, pid, path):
 def rename(db, key, name, to, pid=None, uid=None, by=None):
     """Change one entry of a name map ("names" kind: labNicknames, sources) where the name is shown: name is shown as
     to from now on, or as itself again when to is empty or the same. The rest of the map is kept as it is (whoever
-    changed another name meanwhile keeps theirs). Call inside a transaction. Returns the map stored."""
+    changed another name meanwhile keeps theirs). Call inside a transaction. Returns the map stored.
+    (#1333) A lab Sanguity has a name for (common.sanguity_name) has three: to empty takes the entry away, and the lab
+    shows by Sanguity's name where nothing else it charts or is named reads as it (common.lab_names' guard); to the name
+    in the records keeps {name: name}, so it shows as the records name it, the guard or not (with no Sanguity name, the
+    entry goes, as before); any other to, Sanguity's name included, is stored as it is: only the page knows whether the
+    guard lets Sanguity's name be shown, so it sends an empty to for "Use Sanguity's name" (rename.js), and a name typed
+    where it wouldn't be is kept as the user's. A result source's tag, as before."""
     s = get_def(key)
     if s.kind != "names":
         raise SettingError(f"{s.label} isn't a list of names.")
@@ -1512,6 +1527,49 @@ def rename(db, key, name, to, pid=None, uid=None, by=None):
     have = dict(effective(db, pid, uid)[key][0])
     if to and to != name:
         have[name] = to
+    elif to and key == "labNicknames" and _common.sanguity_name(name):
+        have[name] = name
     else:
         have.pop(name, None)
     return put(db, key, have, pid=pid, uid=uid, by=by)
+
+
+# ---------------------------------------------------------------- the name in the records, kept (#1333)
+# Before #1332 a lab no name map listed showed as the records name it, and labNicknames' default named six (OLD_LAB_NAMES)
+# that a profile could take off (its stored map, the whole map, without them). Now a lab not listed shows by Sanguity's
+# name: those six would come back as "Platelets" and the rest, against what their owner chose. So once, at start-up,
+# each stored labNicknames map lacking one gets {name: name} for it (the name in the records, kept as a name of the
+# user's); an export's settings.json from before (sanguity-settings/2) the same, as it's loaded (from_file).
+
+OLD_LAB_NAMES = ("Automated Abs Neutrophil Cnt", "Lymphocytes Absolute", "Platelet Count", "Potassium, Blood",
+                 "Sodium, Blood", "Total Bilirubin")   # labNicknames' default's names before #1332
+NAMES_KEPT = "labNicknames.kept"   # meta: keep_record_names has run
+
+
+def record_names_kept(names):
+    """A labNicknames map from before #1332, each of OLD_LAB_NAMES it lacks kept as the name in the records."""
+    return {**names, **{n: n for n in OLD_LAB_NAMES if n not in names}}
+
+
+def keep_record_names(db):
+    """(#1333) Once, at start-up (after the key is checked: the maps are sealed): every stored labNicknames map (a
+    profile's, or any other scope's) lacking one of OLD_LAB_NAMES gets {name: name} for it. A map it can't read, or that
+    would then hold more names than it takes, is left as it is (said in the log, without the names). Returns the number
+    of maps changed."""
+    if dbm.meta_get(db, NAMES_KEPT):
+        return 0
+    s, n = SETTINGS["labNicknames"], 0
+    with dbm.transaction(db):
+        for r in db.execute("SELECT key, profile_id, user_id, value, sealed FROM settings WHERE key=?", (s.key,)).fetchall():
+            scope = "profile" if r["profile_id"] is not None else "user" if r["user_id"] is not None else "install"
+            try:
+                have = _load(r)
+                if not isinstance(have, dict) or record_names_kept(have) == have:
+                    continue
+                put(db, s.key, record_names_kept(have), scope, r["profile_id"], r["user_id"])
+                n += 1
+            except (ValueError, TypeError, crypto.KeyError_) as e:   # SettingError is one; KeyError_: a sealed row that fails its check
+                print(f"Lab names at scope {scope} ({r['profile_id'] or r['user_id'] or 'the install'}) left as they are: "
+                      f"{type(e).__name__}", flush=True)
+        dbm.meta_set(db, NAMES_KEPT, "1")
+    return n

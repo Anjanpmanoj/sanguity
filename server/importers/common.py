@@ -509,6 +509,15 @@ def renamed(name, nicknames=None):
     return own is not None and _loose(own) != _loose(name)
 
 
+def sanguity_name(name):
+    """(#1333) Sanguity's name for a lab series named name whatever else a profile charts (lab_names' guard aside), or
+    None when it has none other than the name itself, spacing aside: whether renaming it to the name in the records
+    (settings.rename) keeps that as a name of the user's ({name: name}), so it stays so whatever the profile charts
+    later, rather than taking the entry away. (#1334 adds the tidy rules' name here, as lab_names has it.)"""
+    built = lab_display(name)
+    return built if built and _spaced(built) != _spaced(name) else None
+
+
 # vital signs by LOINC code: (series name, unit), the one table every importer names a vital by (#1102: FHIR's
 # "Diastolic blood pressure" and C-CDA's "Blood pressure, diastolic", both 8462-4, were two charts)
 VITALS = {"8302-2": ("Height", "in"), "8306-3": ("Height", "in"), "8310-5": ("Temperature", "°F"),

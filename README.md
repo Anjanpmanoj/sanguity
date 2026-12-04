@@ -78,9 +78,9 @@ on the **Settings** page, appear on every chart and as "since" periods.
 
 - **Settings** per profile: the Overview's key labs and home readings, the tabs shown and their order, saved Labs views, lab
   and source nicknames (rename anything with the pencil where it's shown; a lab you haven't renamed shows by Sanguity's
-  plainer name for it where it has one, like "Neutrophils (absolute)" or "Glucose"), milestones, visits counted as
-  workouts, your own reference ranges for results without one, and, per person, units (exact conversions only), time
-  zone, date format and a light or dark theme.
+  plainer name for it where it has one, like "Neutrophils (absolute)" or "Glucose", and its pencil offers that name or
+  the one in the records), milestones, visits counted as workouts, your own reference ranges for results without one,
+  and, per person, units (exact conversions only), time zone, date format and a light or dark theme.
 - A **journal** of symptoms, side effects and notes, on the timeline and the charts, listed on the Timeline tab:
   your own symptom groups logged in one go, where on the body (a front and back outline, or a list), photos with
   their location data taken out, a day's mood and energy in a lane of their own, and a body map of where symptoms
@@ -749,7 +749,9 @@ too. With none set, every name works, as before.
   editors. A simple preference (the theme, units, the date format, a tick) is saved as it's changed, with an Undo;
   lists and values wait for the group's bar ("3 changes · Discard · Save"); "Reset to defaults" shows on a section
   that isn't at them (#272). A lab, a result's source tag or an import can also be renamed right
-  where it's shown (the pencil beside it on Labs' charts and heatmap and the details). A workout rule says "visits titled X count as workouts of N
+  where it's shown (the pencil beside it on Labs' charts and heatmap and the details); a lab Sanguity has a plainer name
+  for says so there, with **Use Sanguity's name** and **Use the original name**, and Names lists a lab kept as the
+  records name it with that same name (#1333). A workout rule says "visits titled X count as workouts of N
   minutes": X is plain text found anywhere in the title, or, as an advanced option, a regular expression, which is
   checked before it's saved and refused if it could make matching slow. Milestones are named dates, one of them
   primary (the one the Overview counts from); they are encrypted like the records. They live in the database (backed up and exported with the profile); a

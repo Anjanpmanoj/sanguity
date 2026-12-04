@@ -633,6 +633,14 @@ function labNameShown(n, nick, built) {
   const b = ownText(built, n);   // (n has no name of the user's here, so each one in nickLoose is another lab's)
   return b !== null && !nickLoose(nick).has(looseKey(b)) ? b : n;
 }
+/* (#1333) Sanguity's name for lab series n as labNameShown would show it were n's own entry in nick taken away, or
+   null: what the rename form (rename.js) offers as "Use Sanguity's name" */
+function labBuiltName(n, nick, built) {
+  const b = ownText(built, n);
+  if (b === null) return null;   // (the records' labNames: only one other than n, spacing aside)
+  const k = looseKey(b), others = nick && typeof nick === "object" ? Object.keys(nick).filter(x => x !== n) : [];
+  return others.some(x => { const v = ownText(nick, x); return v !== null && looseKey(v) === k; }) ? null : b;
+}
 /* a panel's name as it's read wherever it's shown (#441), the panel given by labGroups, the Timeline and the drawer:
    one that came in capitals in sentence case, its abbreviations kept (#451, #458): a word of four letters or fewer is
    kept as written unless it's one of LAB_WORDS (the common short words: "TYPE AND SCREEN" -> "Type and screen"), and

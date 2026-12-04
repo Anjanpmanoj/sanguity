@@ -10,6 +10,8 @@ const canRename = () => !!PROFILE && (PROFILE.role === "owner" || PROFILE.role =
 /* what each kind of name is: the name shown now, the name in the records, and how a new one is saved */
 const RENAME = {
   lab: {what: "lab", shown: n => nice(n), original: n => n,
+    built: n => labBuiltName(n, CFG.labNicknames, DATA && DATA.labNames),   // Sanguity's name for it (#1333), or null
+    others: n => SERIES.filter(s => s.name !== n && !s.watch).map(s => nice(s.name)),   // the other labs' names as shown
     save: (n, to) => api(`profiles/${PROFILE.id}/settings/labNicknames/name`, {method: "PUT", body: JSON.stringify({name: n, to})}),
     done: j => applySettings(j)},
   tag: {what: "source tag", shown: t => srcName(t), original: t => t,
@@ -32,10 +34,15 @@ function renameButton(kind, key) {
 }
 
 /* the small form, beside what opened it: the name in the records, the name to show, Save, the original name back.
+   (#1333) A lab Sanguity has a name for says so under it, and has two ways back, each only where it would change what's
+   shown: Use Sanguity's name (the user's name taken away) and Use the original name (a lab's always sent as itself: the
+   server keeps it as the user's, {name: name}, when Sanguity has a name for it, even one hidden here because another lab
+   reads as it, settings.rename). Typing Sanguity's name, where it's shown, is Use Sanguity's name; where it's hidden it
+   is kept as the user's name. Save with the name as it was only closes the form.
    A popover="auto" (#363), as a menu is: the browser closes it on Escape (before the drawer's Escape, drawer.js) and on
    a click or tap outside it, and when a menu or another one opens; its own button opens and closes it. As it closes
    with focus in it, or lost (a click on nothing), focus goes back to the button. */
-let renameBox = null;
+let renameBox = null, renameHints = 0;
 function closeRename(refocus = true) {
   if (!renameBox) return;
   renameBox.refocus = refocus;
@@ -45,10 +52,17 @@ function openRename(anchor, kind, key) {
   const again = renameBox && renameBox.anchor === anchor;
   closeRename(false); hideTip();
   if (again) return;   // its own button, pressed again: closed
-  const r = RENAME[kind], original = r.original(key), shown = r.shown(key);
-  const input = el("input", {type: "text", maxlength: kind === "import" ? 80 : 120, "aria-label": `Name shown for ${original}`});
+  const r = RENAME[kind], original = r.original(key), shown = r.shown(key), built = r.built ? r.built(key) : null;
+  const hintId = built ? "renameHint" + (++renameHints) : null;
+  const input = el("input", {type: "text", maxlength: kind === "import" ? 80 : 120, "aria-label": `Name shown for ${original}`, "aria-describedby": hintId});
   input.value = shown;
   const msg = el("p", {class: "hint rename-msg", role: "status"});
+  // (#1333) said, never in the way: another lab already shown by the name typed
+  const same = r.others ? el("p", {class: "hint rename-same", "aria-live": "polite"}) : null;
+  if (same) input.addEventListener("input", () => {
+    const to = input.value.trim(), other = to && !looseSame(to, shown) && r.others(key).find(x => looseSame(x, to));
+    same.textContent = other ? `Another lab is shown as “${other}” too.` : "";
+  });
   const save = async to => {
     sayIn(msg, "Saving…");
     try {
@@ -61,13 +75,21 @@ function openRename(anchor, kind, key) {
   };
   const box = el("form", {class: "rename-box", role: "dialog", "aria-label": `Rename ${shown}`, popover: "auto"},
     el("label", {}, el("span", {text: `Show “${original}” as`}), input),
+    built ? el("p", {class: "hint", id: hintId, text: `“${built}” is Sanguity's name for it.`}) : null,
+    same,
     el("div", {class: "rename-acts"},
       el("button", {class: "btn primary", type: "submit", text: "Save"}),
-      shown !== original ? el("button", {class: "btn", type: "button", text: "Use the original name", onclick: () => save("")}) : null,
+      built && shown !== built ? el("button", {class: "btn", type: "button", text: "Use Sanguity's name", onclick: () => save("")}) : null,
+      shown !== original ? el("button", {class: "btn", type: "button", text: "Use the original name", onclick: () => save(r.built ? original : "")}) : null,
       el("button", {class: "btn", type: "button", text: "Cancel", onclick: () => closeRename()})),
     el("p", {class: "hint", text: kind === "import" ? "Shown wherever a record says where it came from." : "Shown on every tab, for everyone this profile is shared with."}),
     msg);
-  box.addEventListener("submit", ev => { ev.preventDefault(); save(input.value.trim()); });
+  box.addEventListener("submit", ev => {
+    ev.preventDefault();
+    const to = input.value.trim();
+    if (to === shown.trim()) { closeRename(); return; }   // nothing changed (#1333)
+    save(built && to === built ? "" : to);   // Sanguity's name typed: the user's name taken away (#1333)
+  });
   const me = {box, anchor, kind, key, refocus: true};
   box.addEventListener("beforetoggle", ev => {
     if (ev.newState !== "closed") return;
