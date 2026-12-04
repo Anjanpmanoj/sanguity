@@ -10,9 +10,29 @@ const costState = {q: "", cat: "", deniedOnly: false, sort: "d", dir: -1, limit:
 const COST_VIEWS = [["summary", "Summary"], ["claims", "Claims"], ["paid", "Payments and bills"]];
 
 /* a summary tile (#260): the one tile component (app.css), its label, its figure and a line under it, a date in it
-   kept on one line (#330); a figure to read, not a button */
-const statTile = (label, value, sub, id) => el("div", {class: "tile", id: id || null},
-  el("span", {class: "lbl", text: label}), el("span", {class: "val", text: value}), sub ? el("span", {class: "delta"}, keepDates(sub)) : null);
+   kept on one line (#330); a figure to read, not a button. pts: its months as a sparkline under it, as the Overview's
+   Readings tiles have (#1302: chartkit.js ckSpark, a grey line and the latest month's dot in --measure, the colour of
+   your share in the claims' chart); three months or more, else none, so a tile with nothing to draw has no empty svg */
+const statTile = (label, value, sub, id, pts = null) => el("div", {class: "tile", id: id || null},
+  el("span", {class: "lbl", text: label}), el("span", {class: "val", text: value}), sub ? el("span", {class: "delta"}, keepDates(sub)) : null,
+  pts && pts.length > 2 ? ckSpark(pts, {band: false, color: "var(--measure)"}) : null);
+/* a tile's months (#1302): "YYYY-MM" keys from a to b, each month's rows' val summed, a point each mid-month (as the
+   Overview's insurance card draws your share); a month with nothing in it a 0, so the line doesn't skip it */
+const monthAdd = (k, n) => { const d = zdate(dayTs(k + "-15")); d.setMonth(d.getMonth() + n); return d.iso().slice(0, 7); };
+function costMonths(rows, a, b, val) {
+  const m = new Map();
+  for (let k = a; k <= b; k = monthAdd(k, 1)) m.set(k, 0);
+  for (const r of rows) { const k = (r.d || "").slice(0, 7); if (m.has(k)) m.set(k, m.get(k) + (val(r) || 0)); }
+  return [...m].map(([k, v]) => { const ts = dayTs(k + "-15"); return Object.assign([ts, v], {ts}); });
+}
+/* a tile's change from the year before (#1302), worded as the Readings tiles' ("↑ $120 vs 2025", util.js chgWords):
+   arithmetic only. back: the rows of that kind on file reach back to the earlier span's first month, so a change can
+   be worked out; else null, and the tile keeps its own line */
+const costChg = (cur, prev, vs) => `${chgWords(cur - prev, usd(Math.abs(cur - prev)))} vs ${vs}`;
+const reachesBack = (rows, day) => rows.some(r => r.d && r.d.slice(0, 7) <= day.slice(0, 7));
+const sumIn = (rows, a, b, val) => rows.reduce((t, r) => t + (r.d >= a && r.d <= b ? val(r) || 0 : 0), 0);
+/* payments for care, as out of pocket counts them (oopOf): never premiums, a payment that arrived twice once */
+const carePays = () => oopRows().filter(r => r.type === "pay" && r.counted && !r.premium);
 /* a view's figures (#278): three to read first, the rest (and after them, more) under More figures, open or shut as
    last left; in a card, so the tiles are tinted, not bordered like the tiles that open something (#442); top: what
    comes first in it, the card's head (What you paid's, so the h4 in its More figures follows its h3: #448, #1301). The three
@@ -60,9 +80,35 @@ function claimsFold(w) { claimsSeen.observe(w); return w; }
    Overview's insurance card (overview.js, #1279) says them in the same order, as a figure and two rows */
 function claimFigures(rows) {
   const billed = sumOf(rows, "billed"), paid = sumOf(rows, "paid"), owe = sumOf(rows, "owe");
-  return [statTile("Your share", usd(owe), "per the insurers, before your payments"),
-    statTile("Paid by insurance", usd(paid), billed ? `${Math.round(paid / billed * 100)}% of billed` : ""),
-    statTile("Billed by providers", usd(billed), "list prices, before insurance")];
+  // each a sparkline of its months (#1302): the period's, from its first month (or the first claim's, if later) to its
+  // last (to today at the latest; with All, the latest claim's), so the line covers the claims the figure sums. In the line under it
+  // the change from a span as long before it, where the claims on file reach back to that span's start: a year, the
+  // year before (to the same point in it where this year is still going); 1y, 2y, 5y and any span over a year, as long
+  // a span right before it; a shorter one (6m, 90d, 30d, since a milestone, custom dates), the same dates a year
+  // before; with All, none
+  const all = DATA.costs || [], p = state.preset, today = isoDay(Date.now());
+  let spark = () => null, chg = () => null;
+  if (rows.length) {
+    const last = rows.reduce((a, r) => r.d > a ? r.d : a, rows[0].d), first = rows.reduce((a, r) => r.d < a ? r.d : a, rows[0].d);
+    const b = (p === "all" ? last : [isoDay(state.to), today].sort()[0]).slice(0, 7);
+    const begin = all.reduce((a, r) => r.d && r.d < a ? r.d : a, first);   // not the months before the claims on file begin
+    const a = [b, (p === "all" ? first : [begin, isoDay(state.from)].sort()[1]).slice(0, 7)].sort()[0];
+    spark = k => costMonths(rows, a, b, r => r[k]);
+  }
+  let pa = null, pb = null, vs = "";
+  if (isYearKey(p)) {
+    const going = `${p}-12-31` > today;
+    [pa, pb, vs] = [`${p - 1}-01-01`, going ? `${p - 1}` + today.slice(4) : `${p - 1}-12-31`, (going ? "the same point in " : "") + (p - 1)];
+  } else if (p !== "all") {
+    const span = state.to - state.from, yrs = {"1y": "the year before", "2y": "the 2 years before", "5y": "the 5 years before"}[p];
+    const long = !!yrs || span > 366 * DAY;   // a year or more: the span right before it, so the two don't overlap
+    [pa, pb] = long ? [isoDay(state.from - span), isoDay(state.from - DAY)] : [isoDay(state.from - 365 * DAY), isoDay(state.to - 365 * DAY)];
+    vs = yrs || (long ? "the same length of time before" : PRESET_TEXT[p] ? PRESET_TEXT[p].replace("the last", "the same") + " a year before" : "the same dates a year before");
+  }
+  if (pa && reachesBack(all, pa)) chg = (k, v) => costChg(v, sumIn(all, pa, pb, r => r[k]), vs);
+  return [statTile("Your share", usd(owe), chg("owe", owe) || "per the insurers, before your payments", null, spark("owe")),
+    statTile("Paid by insurance", usd(paid), chg("paid", paid) || (billed ? `${Math.round(paid / billed * 100)}% of billed` : ""), null, spark("paid")),
+    statTile("Billed by providers", usd(billed), chg("billed", billed) || "list prices, before insurance", null, spark("billed"))];
 }
 function costRows() { return inPeriod(DATA.costs || []); }
 /* a card's head in the Overview's style (#1301, overview.js .ov-card-h): its h3, and its controls at the row's end
@@ -637,11 +683,24 @@ function renderSummary(box) {
       "What went to the deductible is only known where your claims say it."));
   box.append(card);
   if (!y) { card.append(el("p", {class: "hint", text: "No claims or payments yet: they're summed here by plan or calendar year."})); box.append(planCard(null)); return; }
+  // each figure's months as a sparkline (#1302), the year's to today; and in the line under it the change from the
+  // year before it on file, to the same point in it where this year is still going, where that kind of row on file
+  // reaches back to its start. Worked out from the rows as the server sums them (costplan.years): the claims' share
+  // and what insurance paid, and the payments for care
+  const claims = DATA.costs || [], pays = carePays(), today = isoDay(Date.now()), upTo = y.end < today ? y.end : today;
+  const spark = (rows, val) => upTo < y.start ? null : costMonths(rows, y.start.slice(0, 7), upTo.slice(0, 7), val);
+  const [ys] = summaryYears(), prev = ys[ys.indexOf(y) + 1], chg = {};
+  if (prev && upTo >= y.start) {
+    const going = y.end > today, pb = going ? [isoDay(dayTs(prev.start) + dayTs(upTo) - dayTs(y.start)), prev.end].sort()[0] : prev.end;
+    const vs = (going ? "the same point in " : "") + (prev.plan != null ? "the plan year before" : prev.start.slice(0, 4));
+    const one = (rows, val) => reachesBack(rows, prev.start) ? costChg(sumIn(rows, y.start, upTo, val), sumIn(rows, prev.start, pb, val), vs) : null;
+    Object.assign(chg, {owe: one(claims, r => r.owe), paid: one(claims, r => r.paid), pay: one(pays, r => r.counted)});
+  }
   card.append(el("p", {class: "hint", text: `Claims and payments in the ${y.plan != null ? "plan" : "calendar"} year.`}),
-    fourFigures([statTile("Your share of claims", usd(y.share), `from ${n(y.claimCount, "claim")}`, "sumShare"),
-      statTile("You paid for care", usd(y.paid), "payments recorded; premiums not included", "sumPaid"),
-      statTile("Not yet paid", usd(y.notPaid), "claim shares and bills with no payment recorded", "sumOwed"),
-      statTile("Insurance paid", usd(y.insurancePaid), "per the claims", "sumIns")]));
+    fourFigures([statTile("Your share of claims", usd(y.share), chg.owe || `from ${n(y.claimCount, "claim")}`, "sumShare", spark(claims, r => r.owe)),
+      statTile("You paid for care", usd(y.paid), chg.pay || "payments recorded; premiums not included", "sumPaid", spark(pays, r => r.counted)),
+      statTile("Not yet paid", usd(y.notPaid), "claim shares and bills with no payment recorded", "sumOwed"),   // no months of its own (#1302)
+      statTile("Insurance paid", usd(y.insurancePaid), chg.paid || "per the claims", "sumIns", spark(claims, r => r.paid))]));
   // the plan meters next, on a phone's first screen; then premiums, the HSA and the FSA, each a line of its own
   box.append(planCard(y), el("div", {class: "card ov-card", id: "sumMore"}, costHead("Premiums, HSA and FSA"),
     el("div", {class: "sum-lines", id: "sumLines"}, ...[["Premiums paid", y.premiums, "insurance premiums, apart from out of pocket"],
