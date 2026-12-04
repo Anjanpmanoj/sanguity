@@ -232,9 +232,17 @@ function drawCosts() {
       el("div", {class: "seg", id: "costBy", role: "group", "aria-label": "Group the claims"}, ...[["month", "By month"], ["year", "By year"]].map(([k, l]) =>
         el("button", {type: "button", "aria-pressed": by === k, text: l, onclick: () => { costState.by = k; keepFocus(renderCosts); }}))),
       viewSeg("#costBars", "the claims by " + by, renderCosts)));   // Chart | Table (#60)
+  // its finding in one line over it, as the Overview's featured trend's (#1303): the month (or year) your share was
+  // highest, in the claims' own figures; a share of cents with its cents. None for a period with no claims: the page
+  // header says so already
+  const buckets = [...costBuckets(rows, by)], peak = buckets.reduce((a, b) => b[1].owe > a[1].owe ? b : a, buckets[0] || ["", {owe: 0}]);
+  const when = k => by === "year" ? k : zdate(dayTs(k + "-15")).toLocaleDateString(undefined, {month: "long", year: "numeric"});
+  const owed = v => v >= 0.005, cash = v => (v < 1 ? usd2 : usd)(v);
+  if (rows.length) mc.append(el("p", {class: "ov-feat-find", text: owed(peak[1].owe) ? (buckets.filter(b => owed(b[1].owe)).length > 1 ? `Your share peaked at ${cash(peak[1].owe)} in ${when(peak[0])}.`
+    : `Your share was ${cash(peak[1].owe)}, all in ${when(peak[0])}.`) : "No share for you is listed on these claims."}));
   box.append(mc);
   if (state.tables.has("#costBars")) mc.append(stacked(chartTable([by === "year" ? "Year" : "Month", "Insurance paid", "Your share", "Billed", "Claims"],
-    [...costBuckets(rows, by)].reverse().map(([k, m]) => [by === "year" ? k : zdate(dayTs(k + "-15")).toLocaleDateString(undefined, {month: "long", year: "numeric"}),
+    [...buckets].reverse().map(([k, m]) => [when(k),
       usd(m.paid), usd(m.owe), usd(m.billed), m.n.toLocaleString("en-US")]))));
   else {
     const leg = ckLegend([["var(--measure)", "Your share"], [MUTED, "Paid by insurance"], ["var(--stay)", "Hospital stay", "stay-key"]]);   // a stay's edge too (#450)
@@ -475,7 +483,7 @@ function renderPaid(box, claimRows) {
       el("tbody", {}, [...years.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([y, v]) => el("tr", {},
         el("td", {text: y}), ...[usd2(v.HSA), usd2(v.FSA), v.n, v.rc].map(t => el("td", {class: "num", text: t}))))))))) : null, top);
   // cumulative: share listed vs bills paid. The view's cards each titled by an h3, as the claims' are (#442, #448, #1301)
-  let cum = null;   // (#1163) at the foot of the view, after every amount
+  let cum = null;   // (#1163) the second card, under the figures (#1303)
   if (claims) {   // Chart | Table (#60): the table by month
     const bills = pays.filter(r => r.group === "Medical bills");
     cum = el("div", {class: "card ov-card", id: "paidRun"});
@@ -560,9 +568,9 @@ function renderPaid(box, claimRows) {
     onclick: () => { paidState.limit = shown + 200; renderCosts(); document.querySelectorAll("#paidTable tbody tr[data-oop] .cell-btn")[shown]?.focus(); }}));   // the first one added
   if (edit && !edit.parentElement) tw.append(edit);   // its row not listed (a row above picked since): under the list
   card.append(tw);
-  // (#1163) bills first, short and to act on (#1128), then the tax-year report (#1136), the list of every amount last,
-  // and the running totals at the foot
-  box.append(...present(billCard(), taxCard(), card, cum));
+  // (#1163) the running totals second, under the figures they add up (#1303: at the foot they were under 100 and more
+  // payments), then the bills, short and to act on (#1128), the tax-year report (#1136), and the list of every amount last
+  box.append(...present(cum, billCard(), taxCard(), card));
 }
 /* ---- plan years (#1127): how much of the deductible and the out-of-pocket max the claims' shares have met, per plan
    year typed in here (owners and editors), else per calendar year with no limits. The sums are the server's
@@ -978,8 +986,8 @@ function costBuckets(rows, by = "month") {
 }
 /* the claims by month or year (by), every one from the first shown to the last, as two plots over one time axis (#300):
    your share on a scale of its own, in --measure, so a month's share reads even beside insurance's thousands; under it
-   what insurance paid, grey, for context. A hospital stay's months shaded in both; a month's figures by pointer or the
-   arrow keys, its slot marked in both */
+   what insurance paid, grey, for context. A hospital stay's months shaded in both, the milestones named over the top
+   (#1303); a month's figures by pointer or the arrow keys, its slot marked in both */
 function drawCostBars(svg, rows, by = "month") {
   if (!rows.length) { svg.replaceChildren(); svg.removeAttribute("tabindex"); return; }   // nothing to step through: no tab stop (#652)
   const months = costBuckets(rows, by), yearly = by === "year", keys = [...months.keys()], k = ckK();
@@ -988,15 +996,20 @@ function drawCostBars(svg, rows, by = "month") {
   const val = (i, f) => months.get(keys[i])[f], top = f => Math.max(1, ...keys.map((_, i) => val(i, f))) * 1.08;
   const vO = niceTicks(0, top("owe"), 4), vP = niceTicks(0, top("paid"), 2);
   const w = Math.max(240, svg.parentElement.clientWidth - 32), L = costGutter([...vO, ...vP]), R = w - 10;   // 240: fits 320 px (#202)
-  const T1 = 24 * k, B1 = T1 + 110, T2 = B1 + 32 * k, B2 = T2 + 56;
-  const x = ckScale(ts[0], ts.at(-1), L, R), half = (ts[1] - ts[0]) / 2;
+  const x = ckScale(ts[0], ts.at(-1), L, R), half = (ts[1] - ts[0]) / 2, g = [];
+  // the profile's milestones named over the share plot (ckFlagNames, as ckSolo's), a dashed rule down through both
+  // plots at each, so a peak in a treatment month has its name beside it (#1303)
+  const ms = MILESTONES.map(m => [dayTs(m.date), m.label]).filter(([t]) => t >= ts[0] && t < ts.at(-1));
+  const T0 = ms.length ? ckFlagNames(g, ms.map(([t, n]) => ({x: x(t), text: n, title: `${n} · ${fmtD(t)}`})), L, R, 2 * k) + 4 * k : 0;
+  const T1 = T0 + 24 * k, B1 = T1 + 110, T2 = B1 + 32 * k, B2 = T2 + 56;
   const tk = ckTimeTicks(ts[0] - DAY, ts.at(-1) - half, t => x(t + half), w, yearly ? 365 : 28), h = B2 + ckAxisH(tk.rows);   // a label under its bar, mid-slot
-  svg.setAttribute("viewBox", `0 0 ${w} ${h}`); svg.setAttribute("height", h); svg._geom = {L, R, T: T1, B: B2, w};
-  const yO = ckScale(0, top("owe"), B1, T1), yP = ckScale(0, top("paid"), B2, T2), g = [];
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`); svg.setAttribute("height", h); svg._geom = {L, R, T: T1, B: B2, w, B1};   // B1: the share plot's foot (#1303)
+  const yO = ckScale(0, top("owe"), B1, T1), yP = ckScale(0, top("paid"), B2, T2);
   keys.forEach((key, i) => {   // hospital stays as shaded slots
     const a = isoDay(ts[i]), b = isoDay(ts[i + 1] - DAY);
     if (STAYS.some(s => isoDay(s.ts) <= b && isoDay(s.te) >= a)) for (const [t, b] of [[T1, B1], [T2, B2]]) g.push(el("svg:rect", {x: x(ts[i]), y: t, width: x(ts[i + 1]) - x(ts[i]), height: b - t, fill: "var(--stay)"}));
   });
+  for (const [t] of ms) g.push(el("svg:line", {class: "msmark", x1: x(t), x2: x(t), y1: T0 - 2 * k, y2: B2}));
   ckUnit(g, "Your share", T1 - 10 * k); ckGrid(g, yO, vO, L, R, usdAxis); ckFoot(g, L, R, B1);
   ckUnit(g, "Paid by insurance", T2 - 10 * k); ckGrid(g, yP, vP, L, R, usdAxis);
   ckAxis(g, tk, L, R, B2, B2 + 16);
@@ -1016,7 +1029,8 @@ function drawCostBars(svg, rows, by = "month") {
     const m = months.get(keys[i]), rows = [el("div", {class: "v", text: say(i)}),
       el("div", {class: "s"}, el("span", {class: "k", style: {background: "var(--measure)"}}), `Your share ${usd(m.owe)}`),
       el("div", {class: "s"}, el("span", {class: "k", style: {background: MUTED}}), `Insurance paid ${usd(m.paid)}`),
-      el("div", {class: "s", text: `${m.n} claims · billed ${usd(m.billed)}`})];
+      el("div", {class: "s", text: `${m.n} claims · billed ${usd(m.billed)}`}),
+      ...ms.filter(([t]) => t >= ts[i] && t < ts[i + 1]).map(([t, n]) => el("div", {class: "s", text: `${n}, ${fmtD(t)}`}))];   // a milestone in it, named
     ckTip(svg, mid(i), rows);
     return tipWords(rows);
   };

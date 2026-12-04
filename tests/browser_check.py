@@ -9285,7 +9285,7 @@ def main():
             check("…the running totals on the kit's time axis, stepped through from the keyboard to the last date, its legend's keys lines",
                   "Your share so far $" in p300[0] and "Bills paid so far $" in p300[0] and p300[1] > 0 and p300[2] == ["line", "line"], p300)
             # ---- Costs (#278): Claims | What you paid, a pick-one pair, each view with three figures to read first and the
-            # rest under More figures, open or shut as left; at 1400 px the claims' chart on the first screen; money
+            # rest under More figures, open or shut as left; at 1400 px the claims' share plot on the first screen (#1303); money
             # right-aligned in tabular figures, a status only when it isn't the usual "processed"; at 375 px each claim a
             # stacked row, the claims scrolling sideways nowhere, each one's Your share in sight, in light and dark
             page.set_viewport_size({"width": 1400, "height": 900})
@@ -9297,8 +9297,9 @@ def main():
             seg278 = js("(s => s && [s.getAttribute('role'), [...s.children].map(b => [b.textContent, b.getAttribute('aria-pressed')])])(document.getElementById('costView'))")
             claims278 = [seg278, js(figs), js(more), js("document.activeElement.textContent")]
             js("window.scrollTo(0, 0)")
+            # (#1303) with the finding over it and the milestones named, the share plot is what's on the first screen
             chart278 = js("""(() => { const s = document.getElementById('costChart'), r = s && s.getBoundingClientRect();
-                return r && [Math.round(r.top), Math.round(r.bottom), innerHeight]; })()""")
+                return r && [Math.round(r.top), Math.round(r.top + s._geom.B1 * r.height / s.viewBox.baseVal.height), innerHeight]; })()""")
             money278 = js("""(() => { const t = document.querySelector('#costTable table'), money = [...t.querySelectorAll('th.num, td.num')];
                 return [[...t.tHead.rows[0].cells].filter(c => c.classList.contains('num')).map(c => c.textContent.trim()), money.length,
                   money.every(c => getComputedStyle(c).textAlign === 'right' && getComputedStyle(c).fontVariantNumeric.includes('tabular-nums'))]; })()""")
@@ -9308,7 +9309,7 @@ def main():
             check("Costs (#278, #1163): Summary | Claims | Payments and bills, pick one, on Claims, focus on it; three figures, your share, paid by insurance and billed, the rest under More figures, shut",
                   claims278 == [["group", [["Summary", "false"], ["Claims", "true"], ["Payments and bills", "false"]]], ["Your share", "Paid by insurance", "Billed by providers"], [False, 3, "More figures"], "Claims"],
                   claims278)
-            check("…at 1400 px the claims' chart is on the first screen", chart278 and chart278[0] > 0 and chart278[1] <= chart278[2], chart278)
+            check("…at 1400 px the claims' chart starts on the first screen, its share plot all on it", chart278 and chart278[0] > 0 and chart278[1] <= chart278[2], chart278)
             check("…money right-aligned in tabular figures, billed, insurance paid and your share",
                   money278[0] == ["Billed", "Ins. paid", "Your share"] and money278[1] == 3 * (status278[0] + 1) and money278[2], money278)
             check("…a status only when it isn't processed: no row says processed, the denied ones say so",
@@ -16677,7 +16678,7 @@ def main():
             js("applyPreset('all')")
             page.click("#costBy button:text-is('By year')")
             settle(300)
-            labels = js("[...document.querySelectorAll('#costChart[aria-label^=\"Yearly insurance costs\"] text:not(.ck-unit)')].map(t => t.textContent).filter(t => !t.startsWith('$'))")
+            labels = js("[...document.querySelectorAll('#costChart[aria-label^=\"Yearly insurance costs\"] text:not(.ck-unit):not(.mslabel)')].map(t => t.textContent).filter(t => !t.startsWith('$'))")
             check("…and groups them by year when asked", labels and all(re.fullmatch(r"\d{4}", x) for x in labels)
                   and "Insurance claims by year" in page.inner_text("#view-costs"), labels)
             page.click("#costBy button:text-is('By month')")
@@ -21568,8 +21569,8 @@ def main():
                   "99 payments" not in page.inner_text("#taxSays"), page.inner_text("#taxSays"))
             js("costState.view = 'claims'; renderCosts()")
             # ---- each card in the view it belongs to (#1127, #1128, #1136; #1163: the views replace "Further down"):
-            # the plan years in the Summary, Payments and bills with its bills first, the tax-year report, then every
-            # amount and the running totals last; the command palette finds them by "deductible", "add a bill" and "tax
+            # the plan years in the Summary, Payments and bills with the running totals second, under its figures (#1303),
+            # then its bills, the tax-year report and every amount; the command palette finds them by "deductible", "add a bill" and "tax
             # report"; and the empty Costs page offers Add a bill beside the other ways in
             js("applyPreset('all'); billState.edit = null; costState.view = 'paid'; renderCosts(); scrollTo(0, 0)")
             settle(300)
@@ -21577,9 +21578,9 @@ def main():
             for v in ("summary", "claims", "paid"):
                 cards1146[v] = js("v => { costState.view = v; renderCosts(); return [...document.querySelectorAll('#view-costs > .card[id]')].map(c => c.id); }", v)
             check("Costs' cards are each in their view, nothing saying what's further down (#1163): the plan years in the Summary, "
-                  "Payments and bills its bills, the tax-year report, every amount, then the running totals",
+                  "Payments and bills the running totals (#1303), its bills, the tax-year report, then every amount",
                   cards1146["summary"] == ["sumCard", "planCard", "sumMore"] and "planCard" not in cards1146["claims"] and "billCard" not in cards1146["claims"]
-                  and [c for c in cards1146["paid"] if c in ("billCard", "taxCard", "paidCard", "paidRun")] == ["billCard", "taxCard", "paidCard", "paidRun"]
+                  and [c for c in cards1146["paid"] if c in ("billCard", "taxCard", "paidCard", "paidRun")] == ["paidRun", "billCard", "taxCard", "paidCard"]
                   and js("!document.querySelector('#view-costs nav[aria-label]')"), cards1146)
             pal1146 = {}
             for q, want in (("deductible", "planCard"), ("add a bill", "billCard"), ("tax report", "taxCard")):
