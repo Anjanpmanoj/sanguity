@@ -7361,8 +7361,9 @@ def main():
               "header and the bar scroll away, a chip's section coming in at the top (#491, #498: not sticky under 700 px tall)",
               len(reach491) >= 8 and all(r[1] for r in reach491) and side491["sticky"] == "static" and side491["head"] != "sticky"
               and 0 <= side491["h2"] < 60 and not f491, [reach491, side491, f491[:4]])
-        check("…its title in the pages' title style, as Sharing's: the display face (Inter) at 26 px, bold (#491, #1270)",
-              h1_491[0] == h1_491[1] and "Inter" in h1_491[0][0] and h1_491[0][1:3] == ["26px", "700"], h1_491)
+        # (#1316: the pages' titles semibold, as the approved design's headline is)
+        check("…its title in the pages' title style, as Sharing's: the display face (Inter) at 26 px, semibold (#491, #1270)",
+              h1_491[0] == h1_491[1] and "Inter" in h1_491[0][0] and h1_491[0][1:3] == ["26px", "600"], h1_491)
         check("…scrolled down the page, the bar never marks a section all out of sight (#491)", not spy491, spy491[:6])
         n491 = int(re.sub(r"\D", "", costs491[2] or "") or 0)
         check("…Costs' claims (more than 40): the latest 20, saying so, and Show all asks for the rest and lists them, the first of them focused (#491, #498)",
@@ -17583,8 +17584,8 @@ def main():
               const s = [...document.querySelectorAll('#sortSeg button')], sel = s.find(b => b.getAttribute('aria-pressed') === 'true'), un = s.find(b => b !== sel);
               const t = b => ({bg: cs(b).backgroundColor, color: cs(b).color, border: cs(b).borderColor + ' ' + cs(b).borderStyle, mark: cs(b, '::before').content === 'none' ? 'none' : cs(b, '::before').maskImage.includes('svg+xml') ? '✓' : cs(b, '::before').content,   // the ✓ is a mask (#257)
                                key: cs(b.querySelector('.key')).color, opacity: +cs(b).opacity});
-              return {shown: t(vis), hidden: t(lab), sel: [cs(sel).backgroundColor, cs(sel).boxShadow, cs(sel).fontWeight, +cs(sel).opacity],
-                      un: [cs(un).backgroundColor, cs(un).boxShadow, cs(un).fontWeight, +cs(un).opacity]};
+              return {shown: t(vis), hidden: t(lab), sel: [cs(sel).backgroundColor, cs(sel).boxShadow, cs(sel).fontWeight, +cs(sel).opacity, cs(sel).color],
+                      un: [cs(un).backgroundColor, cs(un).boxShadow, cs(un).fontWeight, +cs(un).opacity, cs(un).color]};
             })()"""
             theme_before = js("document.documentElement.dataset.theme || null")
             js("state.cats.delete('lab'); state.cats.add('visit'); renderAll()")
@@ -17600,9 +17601,11 @@ def main():
                       sh["bg"] != hd["bg"] and (mode == "forced colors" or hd["bg"] == "rgba(0, 0, 0, 0)")
                       and "✓" in sh["mark"] and hd["mark"] in ("none", "normal") and sh["key"] != hd["key"] and sh["border"] != hd["border"]
                       and sh["opacity"] == hd["opacity"] == 1, lk)
-                check(f"pick one ({mode}): the selected choice has its own fill, and a bar or the system highlight; not by opacity",
+                # (#1316: the pressed pill filled in ink, its words in --on-accent, the others on none, in place of a tint
+                # with an inset bar and heavier words)
+                check(f"pick one ({mode}): the selected choice has its own solid fill, its words their own colour, or the system highlight; not by opacity",
                       lk["sel"][0] != lk["un"][0] and lk["sel"][3] == lk["un"][3] == 1
-                      and (mode == "forced colors" or ("inset" in lk["sel"][1] and lk["un"][1] == "none" and int(lk["sel"][2]) > int(lk["un"][2]))), lk)
+                      and (mode == "forced colors" or (lk["un"][0] == "rgba(0, 0, 0, 0)" and lk["sel"][0].startswith("rgb(") and lk["sel"][4] != lk["un"][4])), lk)
             page.emulate_media(forced_colors="none")
             js("t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }", theme_before)
             js("state.cats.add('lab'); renderAll()")
@@ -24363,7 +24366,7 @@ def main():
             ir_got = {k: ir_heat(*k) for k in (("light", "none"), ("dark", "none"), ("dark", "active"))}
             check("In-range results Green (#1108): saved as the person's own, shown at once, and the heatmap's in-range cells green in light and dark, the band's wash in forced colours",
                   ir_now == "green" and ir_got == {("light", "none"): ["green", "rgb(46, 133, 64)"], ("dark", "none"): ["green", "rgb(118, 194, 140)"],
-                                                   ("dark", "active"): ["green", "rgba(57, 135, 229, 0.16)"]}, [ir_now, ir_got])
+                                                   ("dark", "active"): ["green", "rgba(57, 135, 229, 0.14)"]}, [ir_now, ir_got])   # (the warm tone's wash at night, the default, #1316)
             page.emulate_media(color_scheme="light", forced_colors="none")
             page.goto(base + "/settings.html?profile=1#display")
             page.wait_for_selector("#sec-appearance #inRange-grey", timeout=10000)
@@ -25354,13 +25357,14 @@ def main():
             page.check("#sec-units input[name=units-weight][value=kg]")
             # ---- pick one on Settings (#193): the theme, In-range results (#1108), each part's units and the sex for reference ranges are segmented
             # controls of radios, each with exactly one checked, and the radio picked (above, through its see-through box)
-            # is the one that looks selected
-            radios = r"""[...document.querySelectorAll('#sections fieldset.set-radios > .seg')].map(g => [g.closest('[id^=sec-]').id + ' ' + (g.parentElement.dataset.part || ''),   // (the sections': Backups' How often is Install's, #991)
+            # is the one that looks selected: the one filled (#1316: the pressed pill filled in ink, not an inset bar; the
+            # Tone a seventh group), read once its fill's transition has run
+            radios = r"""document.getAnimations().forEach(a => a.finish()), [...document.querySelectorAll('#sections fieldset.set-radios > .seg')].map(g => [g.closest('[id^=sec-]').id + ' ' + (g.parentElement.dataset.part || ''),   // (the sections': Backups' How often is Install's, #991)
               g.querySelectorAll(':scope > label > input[type=radio]:checked').length, g.children.length,
-              [...g.children].filter(l => getComputedStyle(l).boxShadow.includes('inset')).map(l => l.querySelector('input').value).join()])"""
+              [...g.children].filter(l => getComputedStyle(l).backgroundColor !== 'rgba(0, 0, 0, 0)').map(l => l.querySelector('input').value).join()])"""
             got = js(radios)
-            check("pick one on Settings: every group of radios is one control with exactly one checked (theme, In-range results, units, sex for ranges)",
-                  len(got) == 6 and all(n == 1 and k > 1 for _, n, k, _ in got), got)
+            check("pick one on Settings: every group of radios is one control with exactly one checked (theme, tone, In-range results, units, sex for ranges)",
+                  len(got) == 7 and all(n == 1 and k > 1 for _, n, k, _ in got), got)
             check("…and the one picked looks selected", [x[3] for x in got if x[0] in ("sec-units lab", "sec-units weight")] == ["si", "kg"], got)
             # each saved as it's picked (#272)
             page.wait_for_function("SET_ITEMS.units.st.value.lab === 'si' && SET_ITEMS.units.st.value.weight === 'kg'", timeout=10000)
