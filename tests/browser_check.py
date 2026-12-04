@@ -8882,7 +8882,7 @@ def main():
             settle(500)
             check("Body and activity (#60): every card with charts has Chart | Table",
                   js("[...document.querySelectorAll('#view-health .view-seg')].map(s => s.dataset.key)") == ["#h-body", "#h-heart", "#h-bp", "#h-glucose", "#h-temp", "#h-oxygen", "#h-resp", "#h-sleep", "#h-activity", "#h-vo2"])
-            # four sections (#276), each an h2 with its own tiles, which jump to their cards (h3s), and its cards; a bar
+            # four sections (#276), each an h2 and its cards, their tiles one strip above them all (#1282), which jump to their cards (h3s); a bar
             # above jumps to each, its heading taking focus. Labs' header (#442): Hospital stays under "Show on charts", then a
             # Legend and an ⓘ; the sync under it, outside the chart options' group (#444)
             sx = js("""(() => { const secs = [...document.querySelectorAll('#view-health .h-sec')];
@@ -8890,7 +8890,8 @@ def main():
                 const aids = v => [...document.querySelectorAll(v + ' .chart-bar .chart-aids > .menu > button')].map(b => b.getAttribute('aria-label') || b.textContent.trim());
                 return {secs: secs.map(s => [s.querySelector(':scope > h2').textContent, s.getAttribute('aria-labelledby') === s.querySelector(':scope > h2').id,
                     [...s.querySelectorAll('.card')].map(c => c.id), [...s.querySelectorAll('.tile .lbl')].map(l => l.textContent)]),
-                  tilesHome: [...document.querySelectorAll('#view-health .tile')].every(x => document.querySelector(x.dataset.card)?.closest('.h-sec') === x.closest('.h-sec')),
+                  tilesHome: [...document.querySelectorAll('#view-health .tile')].every(x => document.querySelector(x.dataset.card)?.closest('.h-sec') && x.parentNode.matches('.h-tiles') && !x.closest('.h-sec')),
+                  strip: [...document.querySelectorAll('#view-health .h-tiles > .tile')].map(x => [x.querySelector('.lbl').textContent, !!x.querySelector('svg.spark .spark-trend'), x.querySelector('.delta').textContent.trim() !== '']),
                   titles: [...document.querySelectorAll('#view-health .card .list-hd')].every(h => h.querySelector('h3') && !h.querySelector('h2')),
                   bar: [...document.querySelectorAll('#view-health .h-secbar button')].map(b => b.textContent),
                   shows: t && [t.getAttribute('role'), t.innerText.replace(/\\s+/g, ' ').trim(), [...t.children].every(c => c.matches('.lbl, label.toggle'))],
@@ -8900,9 +8901,11 @@ def main():
                     ["Sleep", True, ["h-sleep"]], ["Activity and fitness", True, ["h-activity", "h-zones", "h-vo2"]]]
             check("Body and activity in four sections (#276): Body, Vitals, Sleep, Activity and fitness, each its cards' heading over them",
                   [x[:3] for x in sx["secs"]] == want and sx["titles"], sx)
-            check("…each opening with its own tiles, which jump to cards in the same section",
-                  sx["tilesHome"] and [x[3][:1] for x in sx["secs"]] == [["Weight"], ["Resting heart rate"], ["Sleep"], ["Steps"]]
-                  and {"Blood pressure", "Glucose"} <= set(sx["secs"][1][3]) and "Workouts" in sx["secs"][3][3], sx["secs"])
+            lb = [x[0] for x in sx["strip"]]
+            check("…their tiles one strip above them (#1282), in the sections' order, each with a sparkline and a change line, and jumping to its card",
+                  sx["tilesHome"] and all(not x[3] for x in sx["secs"]) and lb[:1] == ["Weight"] and {"Resting heart rate", "Blood pressure", "Glucose", "Sleep", "Steps", "Workouts"} <= set(lb)
+                  and lb.index("Resting heart rate") < lb.index("Blood pressure") < lb.index("Glucose") < lb.index("Sleep") < lb.index("Steps") < lb.index("Workouts")
+                  and all(x[1] and x[2] for x in sx["strip"]), sx["strip"])
             check("…Labs' header (#442): Hospital stays under Show on charts, a group of chart options alone, then a Legend and an ⓘ, as Labs has",
                   sx["shows"] == ["group", "Show on charts: Hospital stays", True] and sx["aids"] == [["Legend", "About the charts"]] * 2, [sx["shows"], sx["aids"]])
             check("…the sync status in the page header, under the period's headline (#444, #1281)", sx["sync"] == [True, True, True], sx["sync"])
@@ -10367,9 +10370,9 @@ def main():
                   dots: c.querySelectorAll('svg circle').length, want: G.meter.filter(p => p[0] >= a && p[0] <= b).length,
                   pts: WATCH.metrics.filter(m => m.key.startsWith('glucose_') && m.key !== 'glucose_hourly').reduce((n, m) => n + m.pts.length, 0),
                   hourly: (WATCH.metrics.find(m => m.key === 'glucose_hourly')?.pts || []).map(p => p[1].length),
-                  sec: [c.closest('.h-sec')?.id, tile?.closest('.h-sec')?.id], before: [...c.closest('.h-sec').querySelectorAll('.card')].map(x => x.id).slice(0, [...c.closest('.h-sec').querySelectorAll('.card')].indexOf(c))}; })()""")
-            check("glucose (#181): a Blood glucose card in Vitals after heart rate (and blood pressure, #276), and a Glucose tile there with the period's CGM average and its share in 70–180",
-                  gl and gl["sec"] == ["hs-vitals", "hs-vitals"] and gl["before"] in (["h-heart"], ["h-heart", "h-bp"]) and gl["tile"] and re.match(r"Glucose \d+ ?mg/dL avg \d+% of CGM readings in 70–180$", gl["tile"]), gl)
+                  sec: [c.closest('.h-sec')?.id, !!tile?.closest('.h-tiles')], before: [...c.closest('.h-sec').querySelectorAll('.card')].map(x => x.id).slice(0, [...c.closest('.h-sec').querySelectorAll('.card')].indexOf(c))}; })()""")
+            check("glucose (#181): a Blood glucose card in Vitals after heart rate (and blood pressure, #276), and a Glucose tile in the strip (#1282) with the period's CGM average and its share in 70–180",
+                  gl and gl["sec"] == ["hs-vitals", True] and gl["before"] in (["h-heart"], ["h-heart", "h-bp"]) and gl["tile"] and re.match(r"Glucose \d+ ?mg/dL avg \d+% of CGM readings in 70–180$", gl["tile"]), gl)
             pcts = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)%", gl["tir"] if gl else "")]
             check("…time in ranges for the period's CGM days, below 54 and below 70 apart, adding up, labelled the standard published ranges and not advice",
                   gl and gl["tir"].startswith("Time in ranges · 14 CGM days in this period") and all(w in gl["tir"] for w in (
@@ -10449,8 +10452,8 @@ def main():
                   G = undefined; state.from = dayTs('2025-03-01'); state.to = dayTs('2025-04-01'); state.preset = 'custom'; renderHealth()""")
             settle(300)
             none = js("[document.getElementById('h-glucose').innerText, [...document.querySelectorAll('#view-health .tile')].find(t => t.querySelector('.lbl').textContent === 'Glucose').innerText.replace(/\\s+/g, ' ')]")
-            check("…a period without glucose says so, with the last reading's date", "No glucose readings from Mar 1, 2025 to Apr 1, 2025; the latest on Nov 14, 2026." in none[0]
-                  and re.match(r"Glucose – ?mg/dL last Nov 14, 2026", none[1]) and "Time in ranges" not in none[0], none)
+            check("…a period without glucose says so, and its tile with the latest reading's date (#1282)", "No glucose readings from Mar 1, 2025 to Apr 1, 2025; the latest on Nov 14, 2026." in none[0]
+                  and re.match(r"Glucose – ?mg/dL no readings this period · latest Nov 14, 2026$", none[1]) and "Time in ranges" not in none[0], none)
             js("[state.preset, state.from, state.to] = window._was181; renderHealth()")
 
             # ---- the 24-hour profile (#303): the fortnight's CGM readings by hour of the day on the glucose card, under time

@@ -243,20 +243,18 @@ function hChart(host, a, b, {h = 190, layers, fmtY = ckNum, unit = "", zero = fa
 const nearest = (pts, t, maxDays = 3) => { let best = null; for (const p of pts) if (Math.abs(p[0] - t) <= maxDays * DAY && (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t))) best = p; return best; };
 const tipRow = (color, text) => el("div", {class: "s"}, color ? el("span", {class: "k", style: {background: color}}) : null, text);
 
-/* Four sections (#276), each a heading, its own tiles and then its cards: Body (weight, body composition, BMI, growth),
-   Vitals (heart rate and HRV, blood pressure, glucose, temperature, oxygen, breathing rate), Sleep, and Activity and
-   fitness (steps, workouts, heart rate zones, VO2 max). A section without a card is left out, as is a tile whose card
-   isn't there; with two sections or more, a bar of them above jumps to each, its heading taking focus. */
+/* Four sections (#276), each a heading and then its cards: Body (weight, body composition, BMI, growth), Vitals (heart
+   rate and HRV, blood pressure, glucose, temperature, oxygen, breathing rate), Sleep, and Activity and fitness (steps,
+   workouts, heart rate zones, VO2 max). Their tiles are one strip above them all (#1282, renderHealth). A section
+   without a card is left out; with two sections or more, a bar of them above jumps to each, its heading taking focus. */
 const H_SECS = [["body", "Body"], ["vitals", "Vitals"], ["sleep", "Sleep"], ["activity", "Activity and fitness"]];
-const H_SEC_OF = {"#h-body": "body", "#h-heart": "vitals", "#h-bp": "vitals", "#h-glucose": "vitals", "#h-sleep": "sleep", "#h-activity": "activity"};   // a tile's section, by its card
 function hSections(box) {
   const S = {}, bar = el("nav", {class: "chips h-secbar", "aria-label": "Sections"});
   box.append(bar);
   for (const [k, t] of H_SECS) box.append(S[k] = el("section", {class: "h-sec", id: "hs-" + k, "aria-labelledby": `hs-${k}-h`},
-    el("h2", {id: `hs-${k}-h`, tabindex: -1, text: t}), el("div", {class: "tiles compact"})));
+    el("h2", {id: `hs-${k}-h`, tabindex: -1, text: t})));
   S.done = () => {   // once the cards are in: what's empty goes, and the bar names what's left
-    for (const t of box.querySelectorAll(".h-sec .tile")) if (!box.querySelector(t.dataset.card)) t.remove();
-    for (const s of box.querySelectorAll(".h-sec")) if (!s.querySelector(".card")) s.remove(); else if (!s.querySelector(".tile")) s.querySelector(".tiles").remove();
+    for (const s of box.querySelectorAll(".h-sec")) if (!s.querySelector(".card")) s.remove();
     const left = [...box.querySelectorAll(".h-sec")];
     if (left.length < 2) return bar.remove();
     bar.append(...left.map(s => el("button", {type: "button", class: "chip", text: s.firstChild.textContent, onclick: () => {
@@ -284,7 +282,9 @@ function hBar() {
         el("span", {class: "lbl", id: "hOverlaysLbl", text: "Show on charts:"}),
         el("label", {class: "toggle"}, stays, "Hospital stays")),
       el("div", {class: "chart-aids"}, el("span", {class: "lbl lg-hd", "aria-hidden": "true", text: "Legend"}), el("div", {class: "menu pop"}, lgBtn, lgList),
-        aboutWords({title: "the charts", id: "hChartsInfo"}, "Hover a chart, or step through it with the arrow keys, to see the same date on every chart."))))];
+        aboutWords({title: "the charts", id: "hChartsInfo"}, "Hover a chart, or step through it with the arrow keys, to see the same date on every chart. " +
+          "Each tile's sparkline is the period's readings, faint (a CGM's glucose: each day's average; workouts: the minutes each week; " +
+          "over more than 150 days, each week's average), and their running average, bold."))))];   // the tiles' sparklines (#1282)
   menuWire({btn: lgBtn, list: lgList, text: true});
   return H_BAR = {nodes, stays};
 }
@@ -343,6 +343,13 @@ function hFlagSay(rs) {
     set && `${set} high or low against a ${RANGE_FROM_SETTINGS}`, nei && `${nei} flagged on ${nei === 1 ? "its report" : "their reports"} without saying which way`];
   return parts.some(Boolean) ? `; at visits, ${listOf(parts)}` : "";
 }
+/* a tile's sparkline (#1282), as the Overview's Readings have them: the points pts [[t, v]] it's given faint (the
+   period's readings for most tiles, each day's average for a CGM's glucose, the minutes each week for workouts; over
+   more than 150 days, their weekly averages: a day's each would be a smudge at a tile's width), their average over the
+   last `days` (rolling) as the trend in --measure, the latest's dot on it (chartkit.js ckSpark) */
+const hSpark = (pts, days = 7) => { pts = pts.filter(p => Number.isFinite(p[1]));
+  const faint = pts.length > 1 && pts.at(-1)[0] - pts[0][0] > 150 * DAY ? weekly(pts.map(p => [p[0], p[1]])) : pts;
+  return ckSpark(faint.map(p => ckPt(p[0], p[1])), {band: false, color: "var(--measure)", trend: rolling(pts, days)}); };
 /* the card's line: the finding as the Overview's featured trend says its own (.ov-feat-find), dates kept whole */
 const hFind = s => el("p", {class: "ov-feat-find h-find"}, ...keepDates(s + "."));
 function renderHealth() {
@@ -368,33 +375,53 @@ function renderHealth() {
   bar.stays.closest(".overlays").hidden = noStays; bar.nodes[0].querySelector(".h-stay-key").hidden = noStays;
   if (bar.nodes[0].parentNode !== box) box.prepend(...bar.nodes);
   if (b < H.first || a > H.last) box.append(wayBack("readings from the phone, watch or scale"));   // #382
+  /* the tiles (#1282): one strip under the charts' header, six a row at most (.h-tiles, app.css), each with its
+     sparkline and jumping to its card. A tile is made only with its card's readings, so each has its card; with
+     nothing to compare with, its change line says so or gives the latest reading's date, never left empty */
+  const strip = el("div", {class: "tiles ov-read h-tiles", role: "group", "aria-label": "Readings"});
+  bar.nodes.at(-1).after(strip);   // under the period (on a phone, the toolbar's) it's for
   const S = hSections(box);
-  // tiles, each in its card's section
-  const prev = pts => inR(pts, a - len, a);
+  const prev = pts => inR(pts, a - len, a), tDays = long ? 30 : 7;
   const wAll = [...H.scale, ...H.clinic].sort((p, q) => p[0] - q[0]), wIn = inR(wAll, a, b);
-  const tile = (label, val, unit, delta, href) => S[H_SEC_OF[href]].querySelector(".tiles").append(el("button", {class: "tile", "data-card": href,
+  const tile = (label, val, unit, delta, href, spark = null) => strip.append(el("button", {class: "tile", "data-card": href,
     onclick: () => { const c = $(href); if (!c) return;   // to its card, its heading focused, as the bar's section's is (#455)
       c.scrollIntoView({behavior: smoothly(), block: "start"}); c.querySelector("h3")?.focus({preventScroll: true}); }},
-    el("span", {class: "lbl", text: label}), el("span", {class: "val"}, val, el("small", {text: unit})), el("span", {class: "delta"}, keepDates(delta))));
+    el("span", {class: "lbl", text: label}), el("span", {class: "val"}, val, el("small", {text: unit})), el("span", {class: "delta"}, keepDates(delta)), spark));
+  const none = (pts, what = "readings") => `no ${what} this period\u00a0· latest ${fmtD(pts.at(-1)[0])}`;   // a tile's change line with none in the period
+  const NO_EARLIER = "no earlier readings to compare";
   // the change as ↑ or ↓ and its size, or "no change" where it rounds to none: never ▲ / ▼, which mark a result's own
   // flags (#301, #615, #298)
   const chg = (cur, base, f, u = "") => cur == null || base == null ? "" : chgWords(cur - base, f(Math.abs(cur - base)), u);   // (util.js)
+  // a measure with one reading or none in the period (#736): that one and its date, or the latest before it
+  const oneOf = (pIn, all, f, u, what) => pIn.length > 1 ? `${chg(pIn.at(-1)[1], pIn[0][1], f, u)} this period` : pIn.length ? `one reading this period\u00a0· ${fmtD(pIn[0][0])}` : none(all, what);
   const latestW = wIn.length ? wIn[wIn.length - 1] : wAll[wAll.length - 1];
-  tile("Weight", latestW ? latestW[1].toFixed(1) : "–", "lb", wIn.length > 1 ? `${chg(wIn[wIn.length - 1][1], wIn[0][1], v => v.toFixed(1), " lb")} this period` : latestW ? `last ${fmtD(latestW[0])}` : "", "#h-body");
+  if (wAll.length) tile("Weight", latestW[1].toFixed(1), "lb", oneOf(wIn, wAll, v => v.toFixed(1), " lb", "weights"), "#h-body", hSpark(wIn, 14));
   bmiTile(tile, a, b);   // BMI (#195, below)
   const fIn = inR(H.fat, a, b);
-  if (H.fat.length) tile("Body fat", fIn.length ? fIn[fIn.length - 1][1].toFixed(1) : "–", "%", fIn.length > 1 ? `${chg(fIn[fIn.length - 1][1], fIn[0][1], v => v.toFixed(1), " pts")} this period` : "no readings in this period", "#h-body");
+  if (H.fat.length) tile("Body fat", (fIn.at(-1) || H.fat.at(-1))[1].toFixed(1), "%", oneOf(fIn, H.fat, v => v.toFixed(1), " pts"), "#h-body", hSpark(fIn, 14));
   const rIn = mean(inR(H.rest, a, b).map(p => p[1])), rPrev = mean(prev(H.rest).map(p => p[1]));
-  tile("Resting heart rate", rIn != null ? Math.round(rIn) : "–", "bpm avg", rPrev != null ? `${chg(rIn, rPrev, v => Math.round(v), " bpm")} vs previous period` : "", "#h-heart");
+  if (H.rest.length) tile("Resting heart rate", rIn != null ? Math.round(rIn) : "–", "bpm avg", rIn == null ? none(H.rest) : rPrev != null ? `${chg(rIn, rPrev, v => Math.round(v), " bpm")} vs previous period` : NO_EARLIER,
+    "#h-heart", hSpark(inR(H.rest, a, b), tDays));
   vitalTiles(tile, a, b);   // the latest blood pressure (#180)
   gTile(tile, a, b);   // blood glucose (#181, below)
   const sIn = inR(H.sleep, a, b), sAvg = mean(sIn.map(p => p[1])), sPrev = mean(prev(H.sleep).map(p => p[1]));
   // the stage averages are hours (H.sleep's p[2], p[3]); shown in minutes, as the chart's tooltip and table give them (#216)
-  tile("Sleep", sAvg != null ? sAvg.toFixed(1) : "–", "h / night", sIn.some(p => p[2] + p[3] + p[4] > 0) ? (st => `${Math.round(mean(st.map(p => p[2])) * 60)} min deep\u00a0· ${Math.round(mean(st.map(p => p[3])) * 60)} min REM`)(sIn.filter(p => p[2] + p[3] + p[4] > 0)) : sIn.length ? `${sIn.length} nights\u00a0· no stage data` : "", "#h-sleep");
+  if (H.sleep.length) tile("Sleep", sAvg != null ? sAvg.toFixed(1) : "–", "h / night", sIn.some(p => p[2] + p[3] + p[4] > 0) ? (st => `${Math.round(mean(st.map(p => p[2])) * 60)} min deep\u00a0· ${Math.round(mean(st.map(p => p[3])) * 60)} min REM`)(sIn.filter(p => p[2] + p[3] + p[4] > 0))
+    : sIn.length ? `${sIn.length} night${sIn.length === 1 ? "" : "s"}\u00a0· no stage data` : none(H.sleep, "nights of sleep"), "#h-sleep", hSpark(sIn, tDays));
   const stIn = mean(inR(H.steps, a, b).map(p => p[1])), stPrev = mean(prev(H.steps).map(p => p[1]));
-  tile("Steps", stIn != null ? Math.round(stIn).toLocaleString("en-US") : "–", "/ day", stPrev != null ? `${chg(stIn, stPrev, v => Math.round(v).toLocaleString("en-US"))} vs previous period` : "", "#h-activity");
-  const exIn = H.ex.filter(x => x.t >= a && x.t <= b);
-  tile("Workouts", exIn.length, exIn.length === 1 ? "session" : "sessions", exIn.length ? `${Math.round(exIn.reduce((s, x) => s + x.min, 0) / 60 * 10) / 10} hours total` : "", "#h-activity");
+  if (H.steps.length) tile("Steps", stIn != null ? Math.round(stIn).toLocaleString("en-US") : "–", "/ day", stIn == null ? none(H.steps, "step counts") : stPrev != null ? `${chg(stIn, stPrev, v => Math.round(v).toLocaleString("en-US"))} vs previous period` : NO_EARLIER,
+    "#h-activity", hSpark(inR(H.steps, a, b), tDays));
+  // workouts: the minutes each week of the period, Monday's (hMonday), their weeks without any as none. The sparkline
+  // starts at the period's first whole week where there are two more after it: a part week's few days would draw as a
+  // week with fewer minutes and pull the trend down (#1282)
+  const exIn = H.ex.filter(x => x.t >= a && x.t <= b), exWk = new Map();
+  let wk0 = hMonday(a);
+  if (isoDay(wk0) < isoDay(a) && hMonday(wk0 + 7 * DAY) + 14 * DAY <= b) wk0 = hMonday(wk0 + 7 * DAY);
+  for (let t = wk0; t <= b; t += 7 * DAY) exWk.set(hMonday(t), 0);
+  for (const x of exIn) if (hMonday(x.t) >= wk0) exWk.set(hMonday(x.t), (exWk.get(hMonday(x.t)) || 0) + x.min);
+  if (H.ex.length) tile("Workouts", exIn.length, exIn.length === 1 ? "session" : "sessions", exIn.length ? `${Math.round(exIn.reduce((s, x) => s + x.min, 0) / 60 * 10) / 10} hours total`
+    : `none this period\u00a0· latest ${fmtD(H.ex.at(-1).t)}`, "#h-activity", hSpark([...exWk].sort((p, q) => p[0] - q[0]), 28));
+  if (!strip.childNodes.length) strip.remove();
 
   /* the findings (#1281, hChgSay and the rest above): each card's, from what the tiles above work out, and the
      headline's, the first two of weight's change, resting heart rate's, sleep's and steps' averages, in the page header
@@ -673,13 +700,14 @@ const homeAlso = r => `${r.typedToo ? " · also typed in" : ""}${r.also ? ` · a
 const bpWhere = r => r.home ? `at home · ${r.src}${homeAlso(r)}` : `at a visit · ${r.src}`;
 const flagsOf = (r, names = ["Systolic", "Diastolic"]) => r.f.concat(r.tf || []).slice(0, Math.max(r.f.length, (r.tf || []).length))
   .map((_, i) => r.f[i] ? `${names[i]} ${flagWord(r.f[i])}` : r.tf && r.tf[i] ? `${names[i]} ${tgtWord(r.tf[i])}` : "").filter(Boolean).join(", ");   // a clinic's flag, or above or below your target (#234)
-/* the tile: the latest reading in the period, at home or at a visit */
+/* the tile: the latest reading in the period, at home or at a visit; its sparkline the systolic pressures' (#1282) */
 function vitalTiles(tile, a, b) {
   H.vit = H.vit || hVitals();
   const {home, clinic} = H.vit.bp, all = [...home, ...clinic].filter(r => r.t >= a && r.t <= b).sort((p, q) => p.t - q.t);
   if (!home.length && !clinic.length) return;
   const last = all.at(-1);
-  tile("Blood pressure", last ? bpText(last) : "–", "mmHg", last ? `${all.length} reading${all.length === 1 ? "" : "s"}\u00a0· latest ${last.home ? "at home" : "at a visit"}, ${fmtD(last.t)}` : "no readings in this period", "#h-bp");
+  tile("Blood pressure", last ? bpText(last) : "–", "mmHg", last ? `${all.length} reading${all.length === 1 ? "" : "s"}\u00a0· latest ${last.home ? "at home" : "at a visit"}, ${fmtD(last.t)}`
+    : `no readings this period\u00a0· latest ${fmtD(Math.max(home.at(-1)?.t || 0, clinic.at(-1)?.t || 0))}`, "#h-bp", hSpark(all.map(r => [r.t, r.v[0]]), 14));
 }
 /* Vitals' cards after the heart rate's (#276): blood pressure, glucose, temperature, oxygen and breathing rate */
 function renderVitals(box, vx) {
@@ -925,16 +953,16 @@ function gDayChart(box, rows, label) {
     chartKeys(svg, label, () => have.map(r => r.h), show, clear);
   });
 }
-/* the tile, among Body and activity's */
+/* the tile, among Body and activity's; its sparkline the CGM days' averages, else the meter's readings (#1282) */
 function gTile(tile, a, b) {
   if (G === undefined) G = gData();
   if (!G) return;
   const P = gPeriod(a, b), [, l, h] = G.std;
-  if (P.n) tile("Glucose", G.fmt(P.avg), `${G.unit} avg`, `${gPct(P.in)} of CGM readings in ${l}–${h}`, "#h-glucose");
+  if (P.n) tile("Glucose", G.fmt(P.avg), `${G.unit} avg`, `${gPct(P.in)} of CGM readings in ${l}–${h}`, "#h-glucose", hSpark(P.ds.map(d => [d.t, d.avg])));
   else if (P.meter.length) { const k = P.meter.filter(p => p[2]).length;   // typed in among them (#232)
     tile("Glucose", G.fmt(mean(P.meter.map(p => p[1]))), `${G.unit} avg`, `${P.meter.length} meter reading${P.meter.length === 1 ? "" : "s"}` +
-      (!k ? "" : k === P.meter.length ? " typed in" : `, ${k} typed in`), "#h-glucose"); }
-  else tile("Glucose", "–", G.unit, `last ${fmtD(G.last)}`, "#h-glucose");
+      (!k ? "" : k === P.meter.length ? " typed in" : `, ${k} typed in`), "#h-glucose", hSpark(P.meter, 14)); }
+  else tile("Glucose", "–", G.unit, `no readings this period\u00a0· latest ${fmtD(G.last)}`, "#h-glucose", hSpark([]));
 }
 /* the card: time in ranges for the period's CGM days, then the chart or its table (#60). head, legend and byDay are
    renderHealth's */
@@ -1273,7 +1301,8 @@ function bmiTile(tile, a, b) {
   if (H.bmi.some(r => r.child)) growthLoad();   // a child's percentile for age (#196)
   const inP = H.bmi.filter(r => r.t >= a && r.t <= b), last = inP.at(-1) || H.bmi.at(-1);
   const who = hState.bmiWho && !last.child && whoBmi(last.v), pct = last.child ? bmiChildPct(last) : null;
-  tile("BMI", bmiNum(last), "kg/m²", who ? `WHO: ${who.range}` : pct != null ? `${pctText(pct)} percentile for age` : `${inP.length ? "latest" : "last"} ${fmtD(last.t)}`, "#h-body");
+  tile("BMI", bmiNum(last), "kg/m²", who ? `WHO: ${who.range}` : pct != null ? `${pctText(pct)} percentile for age` : `${inP.length ? "latest" : "last"} ${fmtD(last.t)}`, "#h-body",
+    hSpark(inP.map(r => [r.t, r.v]), 14));   // its sparkline (#1282)
 }
 function bmiChart(card, a, b, {long, per}) {
   if (state.tables.has("#h-body")) return;   // the table has a BMI column instead

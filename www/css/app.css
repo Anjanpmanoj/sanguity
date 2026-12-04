@@ -1793,10 +1793,6 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
     margin:var(--sp-1) 0 0;padding:0;border:0;border-radius:0;box-shadow:none;background:none;overflow:visible;color:var(--ink2)}
   #view-health .h-secbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:var(--sp-3) calc(-1 * var(--sp-3)) var(--sp-1);padding:0 var(--sp-3)}
   .h-secbar>.chip{flex:none}
-  /* a section's tiles: one row that scrolls sideways where they don't fit (more of them, or larger text), the next one's edge showing,
-     each as wide as its words need (--tile-em, as every grid's, #722, #753) */
-  #view-health .tiles.compact{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(min(max(45%,9.75em),max(calc(100% - 6em),var(--tile-em))),1fr);overflow-x:auto;scrollbar-width:none;
-    margin-inline:calc(-1 * var(--sp-3));padding-inline:var(--sp-3);scroll-padding-inline:var(--sp-3)}
   main>[id^=view-] .card>.list-hd>:has(+.spacer+.view-seg:last-child){flex:1 1 auto;max-width:100%}
   :is(#view-health .card,#view-labs :is(.chart,#series,.ck-foot,.ev-track)){--card-pad:var(--sp-2)}   /* a chart's card (and the lab list, the stack's axis and the event track, lined up with them): its plot wider by the padding */
 }
@@ -2554,10 +2550,15 @@ th>.cell-btn{font-weight:inherit;white-space:nowrap}
 .vital-list .abn{color:var(--crit);font-weight:var(--fw-semibold)}
 .vital-link{margin:var(--sp-2) 0 0}
 
-/* ---- Body and activity's sections (#276, health.js): a bar, then each an h2, tiles and cards (their h3s as a card's h2) */
+/* ---- Body and activity's sections (#276, health.js): a bar, then each an h2 and cards (their h3s as a card's h2) */
 .h-secbar{margin:0 0 var(--sp-2)}
 .h-sec>h2{margin:var(--sp-5) 0 var(--sp-3)}
-.h-sec .tile .delta{min-height:2lh}   /* a delta that wraps in one font only moves nothing (#329), as in one row of all */
+/* its tiles (#1282): one strip above them, the Overview's Readings' (.ov-read): up to six in a row (the demo's six at
+   1440 px), more than six in two rows, so seven are four and three and nine five and four, not eight and a lone one
+   (--n a row where each fits, else --k a row, as .ov-read's). The tiles in a row line up by its subgrid, each change
+   line as tall as its own words (#624) */
+.tiles.ov-read.h-tiles:has(>:nth-child(7):last-child),.tiles.ov-read.h-tiles:has(>:nth-child(8):last-child){--n:4;--k:2}
+.tiles.ov-read.h-tiles:has(>:nth-child(9):last-child){--n:5;--k:3}
 /* forced colours miss SVG: its marks in the app's ink in the system's (#975: 1.18:1, the theme opposite); the
    rings, medications' and doses' marks on the system's background too (#1038), not the heatmap's .hm-mark on its cells */
 @media (forced-colors:active){ #view-health{--ink:CanvasText;--ink2:CanvasText;--muted:CanvasText}
