@@ -26,7 +26,7 @@
 .sum-preview h3{font-size:var(--fs-3);font-weight:var(--fw-semibold);margin:var(--sp-4) 0 2px}
 .sum-preview .sum-head{border-bottom:1px solid var(--grid);padding-bottom:var(--sp-2)}
 .sum-preview .sum-head p{margin:2px 0;font-size:var(--fs-3)}
-.sum-preview .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.sum-preview .scroll{position:relative;overflow-x:auto;-webkit-overflow-scrolling:touch}   /* relative: a heading's words said only (.vh) scroll with it, not the page (#1272: 127 px past it with text at 200%) */
 .sum-preview .tbl td,.sum-preview .tbl th{white-space:nowrap}
 .sum-preview .tbl td.wrap{white-space:normal;min-width:9em}
 .sum-preview .flag{color:var(--crit);font-weight:var(--fw-semibold)}

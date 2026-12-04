@@ -18629,22 +18629,29 @@ def main():
             check("…and every switch under 700 px wraps, its options then their words (#1074, #800, #806: options cut, or scrolled with no sign): at 320, 360 "
                   "and 412 px with text at 200%, on the records tabs, Settings' Display, Accounts and sign-in and Backups, and the profile's About, every option whole inside its switch, "
                   "none scrolling; as usual at 360 and 412 px each one line", not bad1074s and n1074s >= 300, bad1074s or n1074s)
-            # ---- #785: #622's check above 700 px, where the tabs are in the top bar, all under More where they don't fit: at
-            # 701, 768, 900, 1024 and 1100 px and on a phone on its side (844×390, 915×412, a touch screen), with text as
-            # usual and at 130%, 150% and 200%, on the records page (Body and activity, the longest tab's name) and every
-            # page with the bar: the profile's name at its floor (6 em, or whole if shorter), on the bar's row or one of its
-            # own, the bar no wider than the window, and nothing on it over anything else or outside it. More saying "More"
-            # for the tab shown still has the tab in its name. (Each page in a context of its own, so the records page
-            # here is left as it is)
+            # ---- #785: #622's check above 700 px, now the bar's column (#1272: before it a top bar, its tabs under More where
+            # they didn't fit): the rail from 701 to 1099 px, the sidebar from 1100. At 701, 768, 900, 1024 and 1100 px and
+            # on a phone on its side (844×390, 915×412, a touch screen), with text as usual and at 130%, 150% and 200%, on
+            # the records page (Body and activity, the longest tab's name) and every page with the bar: the column no wider
+            # than itself, nothing in it over anything else or outside it, and the page you're on in sight in it. A short
+            # window scrolls the column, Add and your menu stuck at its foot: what's scrolled under them, or above its top,
+            # is counted only for what of it is in sight. The profile's name, where it's shown (the sidebar's; the rail
+            # shows its initial), at its floor (6 em, or whole if shorter). (Each page in a context of its own, so the
+            # records page here is left as it is)
             T785 = r"""() => { const r = e => e.getBoundingClientRect(), hd = document.querySelector('header.topbar'), H = r(hd), bad = [];
+              const col = getComputedStyle(hd).flexDirection === 'column', foot = hd.querySelector('.bar-menus'), F = col && getComputedStyle(foot).position === 'sticky' ? r(foot).top : H.bottom;   // (the column's foot, Add and your menu)
               const shown = e => !!e && e.checkVisibility() && getComputedStyle(e).clipPath === 'none' && !e.closest('.vh');
               const name = document.querySelector('#profileMenuBtn .profile-name'), floor = Math.min(name.scrollWidth, 6 * parseFloat(getComputedStyle(name).fontSize));
-              if (floor < name.scrollWidth ? name.clientWidth + 1 < floor : name.scrollWidth > name.clientWidth) bad.push(`its name ${name.clientWidth} px of ${Math.round(floor)}`);
+              if (shown(name) && (floor < name.scrollWidth ? name.clientWidth + 1 < floor : name.scrollWidth > name.clientWidth)) bad.push(`its name ${name.clientWidth} px of ${Math.round(floor)}`);   // (#1272: the rail shows its initial)
               if (hd.scrollWidth > hd.clientWidth + 1) bad.push(`the bar ${hd.scrollWidth} px in ${hd.clientWidth}`);
               const parts = [['brand', document.querySelector('header .brand-name svg.brand')], ['brand word', document.querySelector('header .brand-word')], ['name', name],
                 ['role', document.querySelector('#profileMenuBtn .profile-role')], ['caret', document.querySelector('#profileMenuBtn .menu-caret')],
                 ...[...document.querySelectorAll('header .tabs > a, #tabMoreBtn')].map(a => [a.id, a]), ...['barSearch', 'addMenuBtn', 'userMenuBtn', 'installBtn'].map(id => [id, document.getElementById(id)])]
-                .filter(([, e]) => shown(e)).map(([k, e]) => [k, k === 'name' ? (b => ({left: b.left, right: b.left + name.clientWidth, top: b.top, bottom: b.bottom}))(r(e)) : r(e)]);
+                .filter(([, e]) => shown(e)).map(([k, e]) => [k, e, k === 'name' ? (b => ({left: b.left, right: b.left + name.clientWidth, top: b.top, bottom: b.bottom}))(r(e)) : r(e)])
+                .map(([k, e, b]) => [k, !col || e.closest('.bar-menus') ? b : {left: b.left, right: b.right, top: Math.max(b.top, H.top), bottom: Math.min(b.bottom, H.bottom, F)}])   // (#1272: what's in sight of it)
+                .filter(([, b]) => b.bottom - b.top > 1);
+              const here = col && [...hd.querySelectorAll(':is(.tabs, .side-manage) > [aria-current=page]')].find(shown);
+              if (here && (r(here).top < H.top - 1 || r(here).bottom > F + 1)) bad.push(`the page you're on, ${here.id || here.textContent}, out of sight`);
               for (const [k, b] of parts) if (b.left < H.left - 1 || b.right > Math.min(H.right, innerWidth) + 1) bad.push(k + ' outside the bar');
               parts.forEach(([k, a], i) => parts.slice(i + 1).forEach(([m, b]) => {
                 if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1 && !(k === 'name' && ['role', 'caret'].includes(m))) bad.push(k + ' over ' + m); }));
@@ -18673,9 +18680,9 @@ def main():
                             if (got785 := p785.evaluate(T785)):
                                 bad785[f"{path785.split('?')[0] or 'records'} {w785}×{h785}{' touch' if touch785 else ''} {round(f785 * 100)}%"] = got785
                 c785.close()
-            check("Above 700 px (#785, #622, 1.4.4): at 701 to 1100 px and on a phone on its side (844×390, 915×412), text at 100–200%, on every page with "
-                  "the top bar, the profile's name at its floor (6 em, or whole), on the bar's row or its own; nothing on the bar over anything else or "
-                  "outside it", n785 == 168 and not bad785, [n785, dict(list(bad785.items())[:12]), len(bad785)])
+            check("Above 700 px (#785, #622, #1272, 1.4.4): at 701 to 1100 px and on a phone on its side (844×390, 915×412), text at 100–200%, on every page with "
+                  "the bar, in the rail and the sidebar nothing in sight in the column over anything else or outside it, the page you're on in sight in it, "
+                  "and the sidebar's profile name at its floor (6 em, or whole)", n785 == 168 and not bad785, [n785, dict(list(bad785.items())[:12]), len(bad785)])
             # ---- #1012: #622's over every page at 320 px, a phone's, with text at 150% and 200% (big785): every records tab
             # and view, every group of Sources, Sharing, Settings, Account and Admin, and the guide, the visit summary,
             # providers, import, setup and connect pages, each no wider than the screen (1.4.10). The Overview's next
@@ -22884,8 +22891,10 @@ def main():
             # #261: every menu is a popover="auto" (the browser's light dismiss and Escape, no page's own), placed under
             # its button by CSS anchor positioning, fading in (@starting-style), at once with less motion
             menu_geo = """id => { const l = document.getElementById(id), b = document.getElementById(id.replace('List', 'Btn')), r = l.getBoundingClientRect(), a = b.getBoundingClientRect();
-                return {open: l.matches(':popover-open'), below: Math.round(r.top - a.bottom), right: Math.round(r.right - a.right), fade: getComputedStyle(l).transitionDuration}; }"""
-            # (in the top bar, under 1100 px: the sidebar's open from their button's left edge, over it at its foot)
+                return {open: l.matches(':popover-open'), left: Math.round(r.left - a.left), whole: r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth,
+                  fade: getComputedStyle(l).transitionDuration}; }"""
+            # (in the rail, 701 to 1099 px, #1272: there's no top bar above a phone's width now; as the sidebar's, it opens
+            # from its button's left edge, over it at the rail's foot)
             page.set_viewport_size({"width": 1050, "height": 900})
             page.click("#userMenuBtn")
             settle(200)
@@ -22908,9 +22917,9 @@ def main():
                 page.keyboard.press("Escape")
             check("…in the sidebar (1400 px) the profile menu, Add and your menu open whole in the window, the bar over none of the page",
                   all(v == [True, True] for v in side_menus.values()) and js("getComputedStyle(document.documentElement).getPropertyValue('--bar-h')") == "0px", side_menus)
-            check("menus (#261): each is a popover, Settings' row menus too, under its button, its right edge on the button's, fading in, at once with less motion",
+            check("menus (#261): each is a popover, Settings' row menus too, placed by its button (in the rail its left edge on the button's, whole in the window), fading in, at once with less motion",
                   js("[...document.querySelectorAll('[role=menu]')].every(m => m.popover === 'auto') && document.querySelectorAll('.set-more [role=menu]').length > 0")
-                  and geo["open"] and 0 <= geo["below"] <= 10 and abs(geo["right"]) <= 1 and geo["fade"] == "0.12s" and calm["open"] and calm["fade"] == "0s"
+                  and geo["open"] and abs(geo["left"]) <= 1 and geo["whole"] and geo["fade"] == "0.12s" and calm["open"] and calm["fade"] == "0s"
                   and js("CSS.supports('anchor-name: --a') && getComputedStyle(document.getElementById('userMenuList')).positionAnchor") == "--menu", [geo, calm])
             page.focus("#addMenuBtn")
             page.keyboard.press("ArrowDown")
@@ -24646,9 +24655,8 @@ def main():
             page.reload()
             page.wait_for_function("typeof EV !== 'undefined' && EV.length > 0 && PROFILE.name === 'My records' && booted", timeout=20000)
             js("switchTab('overview')")
-            # ---- #265: the tabs that don't fit go under More, in the profile's order, More ending with Edit tabs…; the tab
-            # shown stays in sight, taking the last place there is; at 1400 px all six fit, one under another in the sidebar
-            # (1100 px and wider: all five did at 1100 px in the top bar before Medications, #275)
+            # ---- #265: every tab in the bar, in the profile's order, the one shown marked: at 1400 px one under another in the
+            # sidebar, and at 1050 and 900 px in its rail (#1272: before it those that didn't fit the top bar went under More)
             fit_js = """() => { const bar = document.querySelector('header .tabs'), more = document.getElementById('tabMore');
                 return {bar: [...bar.querySelectorAll(':scope > a')].filter(a => a.checkVisibility()).map(a => a.id.slice(4)),
                   more: more.checkVisibility() ? [...document.querySelectorAll('#tabMoreList > [role=menuitem]')].map(a => a.id.replace('tab-', '')) : null,
@@ -24661,27 +24669,30 @@ def main():
                     settle(150)
                     f = js(fit_js)
                     every = f["bar"] + [x for x in (f["more"] or []) if x != "editTabs"]
-                    ok = f["fits"] and f["current"] == t and t in f["bar"] and sorted(every) == sorted(six) and [x for x in every if x != t] == [x for x in six if x != t] and (
-                        f["more"] is None and f["bar"] == six if w > 1200 else bool(f["more"]) and f["more"][-1] == "editTabs" and len(f["bar"]) < 6)
+                    ok = f["fits"] and f["current"] == t and f["more"] is None and f["bar"] == six
                     if not ok:
                         fitted[f"{w} px, {t}"] = f
-            check("tabs (#265): at 1400 px all six in the sidebar; at 1050 and 900 px those that don't fit under More, in order, ending with Edit tabs…, the tab shown always in the bar",
+            check("tabs (#265): every one in the bar, in order, none under More, at 1400 px in the sidebar and at 1050 and 900 px in its rail (#1272)",
                   not fitted, fitted)
+            # More, on a phone the only place it is (#1272): four tabs in the bar, the one shown among them, the rest under More,
+            # its sheet opened from the keyboard on its first tab, Edit tabs… (Settings → Tabs, for this profile) in it, and a
+            # tab picked there opened and put in the bar
+            page.set_viewport_size({"width": 375, "height": 800})
             js("switchTab('costs')")
-            settle(150)
+            settle(300)
             page.focus("#tabMoreBtn")
             page.keyboard.press("Enter")
+            settle(300)
             first = js("document.activeElement.id")
-            page.keyboard.press("End")
-            last = [js("document.activeElement.id"), js("document.getElementById('editTabs').getAttribute('href')")]
-            page.keyboard.press("Home")
+            last = js("document.getElementById('editTabs').getAttribute('href')")
             page.keyboard.press("Enter")
-            page.wait_for_function("state.tab === 'health'", timeout=5000)
-            settle(150)
-            check("…More by keyboard: Enter opens it on its first tab, End reaches Edit tabs… (Settings → Tabs, for this profile), and Enter on a tab opens it, "
-                  "put in the bar with focus on it", first == "tab-health" and last == ["editTabs", "sharing.html?profile=1#sec-tabs"]
-                  and js("[document.activeElement.id, document.getElementById('tab-health').parentElement.matches('nav.tabs'), document.getElementById('tabMoreList').matches(':popover-open')]")
-                  == ["tab-health", True, False], [first, last, js("document.activeElement.id")])
+            page.wait_for_function("state.tab === 'timeline'", timeout=5000)
+            settle(300)
+            check("…More by keyboard on a phone: Enter opens its sheet on its first tab, Edit tabs… in it, and Enter on a tab opens it, put in the bar",
+                  first == "tab-timeline" and last == "sharing.html?profile=1#sec-tabs"
+                  and js("[document.getElementById('tab-timeline').parentElement.matches('nav.tabs'), !!document.querySelector('dialog.sheet[open]')]") == [True, False],
+                  [first, last, js("document.activeElement.id")])
+            page.set_viewport_size({"width": 900, "height": 900})
             # #395: More is always whole. On Labs at 701, 740, 768 (a touch screen), 900, 1100, 1200 and 1280 px, the latter two
             # with the drawer docked too: the tabs never scroll; each tab in the bar and More are wholly in sight, each
             # reached by a pointer at its centre, and every tab is in the bar or under More; where only More fits it names
@@ -24813,22 +24824,22 @@ def main():
             addr415 += [js("PROFILE.id"), js("location.search")]
             check("…a page opened at / says its profile in its address (?profile=1), and keeps it on a reload once another tab has switched to Second person (#415)",
                   addr415 == ["?profile=1", 1, "?profile=1"], addr415)
-            # #415: More naming the tab shown (no room for any tab beside it) is marked as current in forced colours, as a tab
-            # shown is: the system's Highlight, its words HighlightText
+            # #415: the tab shown is marked as current in forced colours, in the rail (740 px, #1272: More named for it there
+            # before) and the sidebar: the system's Highlight, its words HighlightText
             page.set_viewport_size({"width": 740, "height": 900})
             page.emulate_media(forced_colors="active")
             js("switchTab('labs')")
             settle(300)
             hi = "(() => { const d = document.body.appendChild(document.createElement('i')); d.style.cssText = 'background:Highlight;color:HighlightText'; const c = getComputedStyle(d), v = [c.backgroundColor, c.color]; d.remove(); return v; })()"
             cur415 = {}
-            cur415[740] = js("(b => [b.classList.contains('tab-cur'), getComputedStyle(b).backgroundColor, getComputedStyle(b).color])(document.getElementById('tabMoreBtn'))")
+            cur415[740] = js("(b => [b.id, getComputedStyle(b).backgroundColor, getComputedStyle(b).color])(document.querySelector('header .tabs > [aria-current=page]'))")
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(300)
             cur415[1400] = js("(b => [b.id, getComputedStyle(b).backgroundColor, getComputedStyle(b).color])(document.querySelector('header .tabs > [aria-current=page]'))")
             hl = js(hi)
             page.emulate_media(forced_colors="none")
-            check("…in forced colours More naming the tab shown (740 px) and the tab shown (1400 px) are marked in Highlight (#415)",
-                  cur415[740] == [True, *hl] and cur415[1400] == ["tab-labs", *hl], [cur415, hl])
+            check("…in forced colours the tab shown in the rail (740 px) and the sidebar (1400 px) is marked in Highlight (#415, #1272)",
+                  cur415[740] == ["tab-labs", *hl] and cur415[1400] == ["tab-labs", *hl], [cur415, hl])
             page.goto(base + "/")
             page.wait_for_function("typeof booted !== 'undefined' && booted && PROFILE.id === 1", timeout=20000)
             js("switchTab('overview')")

@@ -1,14 +1,17 @@
 /* Sanguity · the top bar on every signed-in page (after util.js, pwa.js and groups.js, before the page's own script).
 
-   One row, the same on every page (#264): the brand (back to the records), the profile menu (its own page, "<name>'s profile",
-   #1166, and its Emergency card; Sources; switch profile; New profile), the records tabs as links (those that don't fit under More, #265), then two menus. Add:
+   The same on every page (#264), a row only on a phone: the brand (back to the records), the profile menu (its own page, "<name>'s profile",
+   #1166, and its Emergency card; Sources; switch profile; New profile), the records tabs as links, then two menus. Add:
    today's (a dose, a journal entry, a home reading) and records in (what's waiting for you, #283; upload, connect, type
    in, a Health Link). The person's own menu: Settings (#991: yours and, for admins, the server's, in
    one page; "backups late" beside it for an admin: nav.js asks the API itself, #200), Getting started (the first-run
    guide, #199), the light/dark toggle, log out. The items keep the ids the pages
    already use (#importLink, #journalBtn, #settingsLink, #theme, #logout, #who, #profile, #tab-labs), so each page's
    script sets them up as before; nav.js only builds the bar and its menus (menuWire, below). At 1100 px or wider the
-   bar is a sidebar down the left instead (SIDE, below; app.css), with Manage's links too.
+   bar is a sidebar down the left instead (SIDE, below; app.css), with Manage's links too, and from 701 to 1099 px that
+   sidebar narrowed to a rail of icons (RAIL, #1272). On a phone it's a row, the tabs at the screen's foot. (More, and
+   its Edit tabs…, only on a phone: in the rail and the sidebar Tabs is reached from the profile's page, Manage's
+   Profile, under Dashboard.)
 
    <header class="topbar" data-profile> gets the bar; data-profile says the page fills the profile menu itself
    (SgNav.profiles). Anything already in it (the records page's Install app button) stays, before the menus. */
@@ -118,6 +121,12 @@ const PHONE = matchMedia("(max-width:700px)");
    one under another, so none goes under More; the bar takes no height over the page (--bar-h 0), and Search comes
    after the profile menu, as it's seen. The width matches app.css's. */
 const SIDE = matchMedia("(min-width:1100px)");
+/* ---- a tablet or a narrow laptop window (701 to 1099 px, #1272): the sidebar narrowed to a rail (app.css), each tab and
+   Manage's link an icon with a short name under it, so every one is there and none goes under More; the profile menu's
+   button the profile's initial. As the sidebar, it takes no height over the page (--bar-h 0). The widths match
+   app.css's. */
+const RAIL = matchMedia("(min-width:701px) and (max-width:1099px)");
+const barSide = () => SIDE.matches || RAIL.matches;   // the bar a column down the left, wide or a rail
 /* a sheet: its heading and ✕ (the heading a handle to swipe it down by, as its grab bar is), then kids; kept in the page
    (closed) for openDialog(d, {as: "sheet"}). -> the <dialog> */
 function phoneSheet(title, ...kids) {
@@ -275,12 +284,15 @@ const SgNav = (() => {
     empty = new Set(Array.isArray(p.empty) ? p.empty : []);   // (#1103) its tabs with nothing in them, as GET me says (phoneSlots)
     const role = x => ROLE[x.role] || x.role;
     const name = el("span", {class: "profile-name", text: p.name});
-    prof.btn.replaceChildren(el("span", {class: "vh", text: "Profile: "}), name, " ", el("span", {class: "profile-role", text: role(p)}), caret());
+    // (#1272) its initial, shown in the rail in place of the name and role (app.css), which are still its name
+    const init = el("span", {class: "profile-init", "aria-hidden": "true", text: ([...p.name.trim()][0] || "?").toUpperCase()});
+    prof.btn.replaceChildren(el("span", {class: "vh", text: "Profile: "}), init, name, " ", el("span", {class: "profile-role", text: role(p)}), caret());
     nameSeen.disconnect(); nameSeen.observe(name);
     radios.replaceChildren(...(known.length < 2 ? [] : [head("Switch profile"), ...known.map(x => el("button", {class: "menu-item", role: "menuitemradio",
       type: "button", tabindex: "-1", "data-pid": x.id}, icon("check"), x.name, el("span", {class: "menu-note", text: role(x)})))]));
     rSep.hidden = known.length < 2;
     pageLink.lastChild.textContent = sideProf.lastChild.textContent = moreProf.lastChild.textContent = `${possessive(p.name)} profile`;   // (#1166) its page, by its name (util.js)
+    railTips();
     mark();
     for (const a of header.querySelectorAll("a[href]")) carry(a, p.id);
     for (const m of [prof, add, user, more]) for (const a of m.list.querySelectorAll("a[href]")) carry(a, p.id);   // (a sheet's list is out of the bar, #269)
@@ -322,16 +334,13 @@ const SgNav = (() => {
 
   /* ---- the records tabs (#264): links to the records page's tabs, on every page, in the profile's order without its
      hidden ones (the profile's page → Dashboard → Tabs: the records page passes its own, other pages ask for it). On the records
-     page app.js shows the one picked (aria-current, then SgNav.fit()) and follows the links itself. Those that don't
-     fit go under More (#265), which ends with Edit tabs…; the tab shown always stays in sight, taking the last place
-     there is. More itself is always whole (#395): the tabs never shrink, the profile's name does first, down to FLOOR
-     (or its whole length, if that's less); where even one tab beside More doesn't fit, that tab goes under More too,
-     and More takes its name ("Labs ▾", raised as the tab shown is); with still too little room for the name, other
-     things make way for it, or it takes a row of its own (#785, fit()). On a phone they're the bar at the screen's foot
-     instead, five places (phoneBar, below). */
+     page app.js shows the one picked (aria-current, then SgNav.fit()) and follows the links itself. Above 700 px every
+     one is in the bar, a column down the left (the sidebar, or its rail from 701 to 1099 px, #1272: before it, those
+     that didn't fit a top bar went under More, #265, which at 800 px was all but the one shown). On a phone they're the
+     bar at the screen's foot instead, five places, the rest under More, which ends with Edit tabs… (phoneBar, below). */
   const TABS = [["overview", "Overview"], ["health", "Body and activity"], ["medications", "Medications"], ["timeline", "Timeline"], ["labs", "Labs"], ["costs", "Costs"]];
-  const tabEl = Object.fromEntries(TABS.map(([t, text]) => [t, el("a", {id: "tab-" + t, href: (onRecords ? "#" : "./#") + t, text,
-    "data-tip": t === "health" ? "Watch, sleep and smart-scale data" : null})]));
+  const TIPS = {health: "Watch, sleep and smart-scale data"};
+  const tabEl = Object.fromEntries(TABS.map(([t, text]) => [t, el("a", {id: "tab-" + t, href: (onRecords ? "#" : "./#") + t, text, "data-tip": TIPS[t] || null})]));
   const editTabs = el("a", {class: "menu-item acct", role: "menuitem", id: "editTabs", href: "sharing.html#sec-tabs"}, icon(sgIcon("sharing/sec-tabs")), "Edit tabs…");
   const editSep = sep(), mSep = sep(), more = menu("tabMore", "More", "", [editSep, editTabs, mSep]);
   let manageHere = null;   // (#1273) More's Manage item for this page, when it's one of them (below)
@@ -341,80 +350,58 @@ const SgNav = (() => {
   wrap.after(tabs);
   let order = TABS.map(([t]) => t), hidden = new Set();
   let ordered = false, empty = new Set();   // (#1103) an order of the person's own (not the usual one); the tabs with nothing in them (draw)
-  const FLOOR = 8;   // the profile's name, in em, kept before a tab goes under More
   function fit() {
     const shown = order.filter(t => !hidden.has(t)).map(t => tabEl[t]), had = document.activeElement;
-    const cur = shown.find(a => a.getAttribute("aria-current") === "page"), word = more.btn.querySelector(".menu-word");
-    let named = false;
-    const put = vis => {
-      for (const a of shown) {
-        const out = !vis.includes(a);
-        a.classList.toggle("menu-item", out);
-        if (out) { a.setAttribute("role", "menuitem"); a.tabIndex = -1; } else { a.removeAttribute("role"); a.removeAttribute("tabindex"); }
-      }
-      tabs.prepend(...vis);
-      more.list.prepend(...shown.filter(a => !vis.includes(a)));
-      // (#1273) below the sidebar's 1100 px More holds Manage too, so on Sources, the profile's page and Settings it
-      // stays, raised as the place you are, its item there "current page" (manageHere, below); its separators only
-      // between things
-      const out = vis.length < shown.length, here = !!manageHere && !SIDE.matches;
-      more.wrap.hidden = !out && !here;
-      editSep.hidden = editTabs.hidden || !out;
-      mSep.hidden = !out && editTabs.hidden;
-      named = !vis.length && !!cur;   // every tab under More: it says which is shown
-      word.textContent = named ? cur.textContent : "More";
-      more.btn.setAttribute("aria-label", named ? cur.textContent + ", more tabs" : here ? `More, with ${manageHere.lastChild.textContent}, the page you're on` : "More tabs");
-      more.btn.classList.toggle("tab-cur", named || here);
-    };
-    const name = wrap.hidden ? null : prof.btn.querySelector(".profile-name"), fs = name ? parseFloat(getComputedStyle(name).fontSize) : 0;
-    const floor = name ? Math.min(name.scrollWidth, FLOOR * fs) : 0;
-    const tight = () => header.scrollWidth > header.clientWidth + 1 || tabs.scrollWidth > tabs.clientWidth + 1
-      || (name && (floor < name.scrollWidth ? name.clientWidth + 1 < floor : name.scrollWidth > name.clientWidth));   // (a short name: whole)
-    // what's made way for the name (#785), off: its role said only ("role": in the button's name, as at 480 px and
-    // narrower; not on a row of its own), the brand's word ("word"), More's name for the tab shown ("more": "More", the
-    // tab still in its name, raised as the tab shown)
-    const off = [], squeeze = row => {
-      prof.btn.querySelector(".profile-role")?.classList.toggle("vh", off.includes("role") && !row);
-      header.querySelector(".brand-word")?.classList.toggle("vh", off.includes("word"));
-      word.textContent = named && !off.includes("more") ? cur.textContent : "More";
-    };
-    const back = (ok, row) => { for (const w of [...off].reverse()) { off.splice(off.indexOf(w), 1); squeeze(row); if (!ok()) { off.push(w); squeeze(row); } } };
-    header.classList.remove("prof-row");
-    put(shown);
-    squeeze();
-    if (PHONE.matches) put(phoneSlots(shown, cur));
-    else if (!SIDE.matches) {   // (the sidebar: every tab in its column, the name cut short in its own row)
-      for (let n = shown.length - 1; n >= 0 && tight(); n--) {
-        const vis = shown.slice(0, n);
-        if (cur && n && !vis.includes(cur)) vis[n - 1] = cur;
-        put(vis);
-      }
-      // above 700 px (#785: a tablet, a phone on its side, larger text), every tab under More and the name still cut
-      // under 6 em (or its whole length, if that's less), or the bar wider than the window: its role, the brand's word
-      // and More's name go in turn until it has that, those it can spare then given back. Still cut, it goes to a row of
-      // its own under the bar, as on a phone (#622), its role beside it, and the others back where the bar's row has room
-      const low = Math.min(name?.scrollWidth ?? 0, 6 * fs), cramped = () => header.scrollWidth > header.clientWidth + 1
-        || name && (low < name.scrollWidth ? name.clientWidth + 1 < low : name.scrollWidth > name.clientWidth);   // (a short name: whole)
-      for (const w of ["role", "word", "more"]) if (cramped()) { off.push(w); squeeze(); }
-      if (name && cramped()) {
-        header.classList.add("prof-row");
-        squeeze(true);
-        back(() => header.scrollWidth <= header.clientWidth + 1 && header.querySelector(".bar-menus").getBoundingClientRect().top < svgLogo.getBoundingClientRect().bottom, true);
-      } else back(() => !cramped());
+    const cur = shown.find(a => a.getAttribute("aria-current") === "page");
+    const vis = PHONE.matches ? phoneSlots(shown, cur) : shown;
+    for (const a of shown) {
+      const out = !vis.includes(a);
+      a.classList.toggle("menu-item", out);
+      if (out) { a.setAttribute("role", "menuitem"); a.tabIndex = -1; } else { a.removeAttribute("role"); a.removeAttribute("tabindex"); }
     }
+    tabs.prepend(...vis);
+    more.list.prepend(...shown.filter(a => !vis.includes(a)));
+    // (#1273) on a phone More holds Manage too, so on Sources, the profile's page and Settings it stays, raised as the
+    // place you are, its item there "current page" (manageHere, below); its separators only between things. (The
+    // sidebar and its rail have Manage's own links, #1272)
+    const out = vis.length < shown.length, here = !!manageHere && !barSide();
+    more.wrap.hidden = !out && !here;
+    editSep.hidden = editTabs.hidden || !out;
+    mSep.hidden = !out && editTabs.hidden;
+    more.btn.setAttribute("aria-label", here ? `More, with ${manageHere.lastChild.textContent}, the page you're on` : "More tabs");
+    more.btn.classList.toggle("tab-cur", here);
+    const name = wrap.hidden ? null : prof.btn.querySelector(".profile-name"), fs = name ? parseFloat(getComputedStyle(name).fontSize) : 0;
     // on a phone with larger text (the name over 16 px, #622), a name cut short with less than 6 em of room beside the
     // brand and the menus goes to a row of its own under them (.prof-row); the room counted as it is on one row,
     // whichever it's on. At the usual size the bar stays one row, a name cut at 320 px as before (#268, #315)
+    header.classList.remove("prof-row");
     if (name && PHONE.matches) {
       const cs = getComputedStyle(header), gap = parseFloat(cs.columnGap) || 0, flow = [...header.children].filter(c => c.checkVisibility() && !/fixed|absolute/.test(getComputedStyle(c).position));
       const room = header.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (flow.length - 1) * gap
         - flow.reduce((s, c) => s + (c === wrap ? prof.btn.offsetWidth - name.clientWidth : c.matches(".spacer") ? 0 : c.offsetWidth), 0);
       header.classList.toggle("prof-row", fs > 16 && room < Math.min(name.scrollWidth + 1, 6 * fs));
     }
-    // the profile's name cut short: the whole of it in a tip (said in the button's name already, #396)
-    if (name && name.scrollWidth > name.clientWidth) prof.btn.dataset.tip = name.textContent; else delete prof.btn.dataset.tip;
+    // the profile's name cut short, or in the rail its initial alone: the whole of it in a tip (said in the button's name
+    // already, #396); in the rail your menu's too, where its name is cut short
+    if (name && (RAIL.matches || name.scrollWidth > name.clientWidth)) prof.btn.dataset.tip = name.textContent; else delete prof.btn.dataset.tip;
+    if (RAIL.matches && who.scrollWidth > who.clientWidth) user.btn.dataset.tip = who.textContent; else delete user.btn.dataset.tip;
     // a tab that had focus and moved: focus stays with it, or goes to More when it's put away
     if (shown.includes(had) && document.activeElement !== had) (had.parentElement === tabs ? had : more.btn).focus({preventScroll: true});
+    railShow();
+  }
+  /* (#1272) in the rail or the sidebar of a short window, the column scrolls: the one you're on scrolled into sight in
+     it, above Add and your menu at its foot (stuck over what's under them), once as it's marked or the bar changes
+     (sideMode) or its size does, so a column scrolled by hand stays as it was left. Only the column: the page stays where it is */
+  let railCur = null;
+  function railShow() {
+    const c = barSide() ? header.querySelector(":is(.tabs,.side-manage)>[aria-current=page]") : null;
+    if (c === railCur) return;
+    railCur = c;
+    if (!c || header.scrollHeight <= header.clientHeight) return;
+    const foot = header.querySelector(".bar-menus"), H = header.getBoundingClientRect(), C = c.getBoundingClientRect();
+    const bottom = Math.min(H.bottom, foot ? foot.getBoundingClientRect().top : H.bottom), pad = 8;
+    if (C.bottom > bottom) header.scrollTop += C.bottom - bottom + pad;
+    else if (C.top < H.top) header.scrollTop -= H.top - C.top + pad;
   }
   /* the profile's layout ({order, hidden}, as Settings saves it): every tab in order, a tab it doesn't name after the
      rest, except Medications, after Body and activity (a layout from before it, kept offline: server/settings.py
@@ -489,13 +476,16 @@ const SgNav = (() => {
   // in one box, so where the bar wraps on a phone the two go to the next row together, never your menu alone (#319)
   const search = barSearch(), menus = el("div", {class: "bar-menus"}, search, add.wrap, user.wrap);
   header.append(menus);
-  /* the sidebar's Manage (SIDE): the profile's Sources and its page, and your Settings, in sight there as the tabs are;
-     the profile menu and your menu keep theirs. Not below 1100 px (app.css), where More has them instead, as a group
-     after its tabs (#1273): the same three, made by the same sideLink() as menu items (menu: link's class and role) */
+  /* the sidebar's Manage (SIDE, and its rail: RAIL, #1272): the profile's Sources and its page, and your Settings, in
+     sight there as the tabs are; the profile menu and your menu keep theirs. Not on a phone (app.css), where More has
+     them instead, as a group after its tabs (#1273): the same three, made by the same sideLink() as menu items (menu:
+     link's class and role). In the rail the profile's page is "Profile" (data-short, as a phone's tabs have it), its
+     whole name its own and its tip (railTips) */
   const sideLink = (href, ico, text, menu = false) => el("a", {href, "aria-current": href.split(/[?#]/)[0] === page ? "page" : null,
-    ...menu ? {class: "menu-item acct", role: "menuitem", tabindex: "-1"} : {}}, icon(sgIcon(ico)), el("span", {text}));
+    ...menu ? {class: "menu-item acct", role: "menuitem", tabindex: "-1"} : {}}, icon(sgIcon(ico)), el("span", {class: menu ? null : "tab-long", text}));
   const MANAGE = [["sources.html", "sources", "Sources"], ["sharing.html", "sharing", "Profile"], ["settings.html#you", "settings", "Settings"]];
   const [sideSrc, sideProf, sideSet] = MANAGE.map(m => sideLink(...m)), [moreSrc, moreProf, moreSet] = MANAGE.map(m => sideLink(...m, true));
+  sideProf.dataset.short = "Profile";
   const manage = el("nav", {class: "side-manage", "aria-labelledby": "sideManage"}, el("p", {class: "side-hd", id: "sideManage", text: "Manage"}),
     sideSrc, sideProf, sideSet);
   tabs.after(manage);
@@ -503,13 +493,26 @@ const SgNav = (() => {
   more.list.append(moreManage);
   manageHere = moreManage.querySelector("[aria-current=page]");
   function sideMode() {   // Search where it's seen, so focus meets it in that order too
-    if (SIDE.matches) { if (search.previousElementSibling !== wrap) wrap.after(search); }
+    if (barSide()) { if (search.previousElementSibling !== wrap) wrap.after(search); }
     else if (search.parentNode !== menus) menus.prepend(search);
+    railTips();
+    railCur = null;   // (its current item shown again in the column it's now in, railShow)
     barH();
     requestAnimationFrame(fit);
   }
-  SIDE.addEventListener("change", sideMode);
+  /* (#1272) in the rail a name cut short says the whole of it in a tip: Body and Meds (their tabs' own tip after it),
+     and the profile's page; elsewhere only a tab's own */
+  function railTips() {
+    for (const [t, text] of TABS) {
+      const a = tabEl[t], tip = RAIL.matches && a.dataset.short ? [text, TIPS[t]].filter(Boolean).join("\n") : TIPS[t];
+      if (tip) a.dataset.tip = tip; else delete a.dataset.tip;
+    }
+    if (RAIL.matches) sideProf.dataset.tip = sideProf.lastChild.textContent; else delete sideProf.dataset.tip;
+  }
+  for (const q of [SIDE, RAIL]) q.addEventListener("change", sideMode);
   sideMode();
+  // your name as the page sets it (who: the person signed in), cut short in the rail: its tip then (fit)
+  new MutationObserver(() => requestAnimationFrame(fit)).observe(who, {childList: true, characterData: true, subtree: true});
 
   /* light or dark (#410): the account's theme, as Settings → Display has it, shown at once and saved, a toast saying
      so with an Undo (back to what it was, if it's still as set here); a page with it shown draws it again (theme:changed,
@@ -707,12 +710,15 @@ const SgNav = (() => {
   /* the bar's height as --bar-h, so what gets focus is scrolled clear of it (scroll-padding in app.css, #202); and
      the tabs fitted again as the bar's room changes (the window, the profile's name, the fonts arriving), in the
      next frame, not inside the observer's own */
-  function barH() { document.documentElement.style.setProperty("--bar-h", (SIDE.matches ? 0 : header.offsetHeight) + "px"); }   // (the sidebar is over none of it)
+  function barH() { document.documentElement.style.setProperty("--bar-h", (barSide() ? 0 : header.offsetHeight) + "px"); }   // (the sidebar and its rail are over none of it)
   new ResizeObserver(() => {
     barH();
     requestAnimationFrame(fit);
   }).observe(header);
   for (const x of [wrap, menus]) new ResizeObserver(() => requestAnimationFrame(fit)).observe(x);
+  // (#1272) the column or what's in it a new size (the window, the text larger, the profile's menu shown once its
+  // profiles are known): the one you're on shown in it again
+  for (const x of [header, wrap, tabs, header.querySelector(".side-manage")]) new ResizeObserver(() => { railCur = null; requestAnimationFrame(railShow); }).observe(x);
   document.fonts?.ready.then(fit);
 
   /* ---- phones (#268): the top bar one row, the brand (its mark alone at 480 px or narrower), the profile menu, then

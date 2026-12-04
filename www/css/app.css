@@ -454,7 +454,7 @@ main.sets.with-nav>.set-nav{grid-column:1;grid-row:1 / span 50;position:sticky;t
 .sets [inert][aria-busy=true]{animation:sg-dim var(--dur-2) calc(var(--dur-2) * 1.5) both}   /* the last profile's, till the next is drawn (setShow): dimmed once that takes 0.3 s */
 @keyframes sg-dim{to{opacity:.55}}
 .rs-bar>p:first-child{margin-top:0}   /* (#1173) Install's bar of what waits for a restart (restart.js) */
-@media (max-width:760px){
+@media (max-width:832px){   /* 760 px of page beside the rail's 72 (#1272) */
   main.sets.with-nav{display:block}
   main.sets.with-nav>.set-nav{position:static;max-height:none;overflow:visible;padding:0;margin:0 0 var(--sp-3)}
   .set-nav-list,.set-nav-grp,.set-nav-grp>ul{display:flex;gap:var(--sp-2)}
@@ -1124,8 +1124,17 @@ dialog.ins-desk:not([open]){display:none}
   .acct .tbl.pk tr{grid-template-columns:repeat(2,minmax(0,1fr))}
   .acct .tbl.pk :is(td:first-child,td.acts){grid-column:1/-1}
 }
-/* a device's dates a line each where two don't fit (#1012) */
+/* signed-in devices: a device a little card, as on a phone (above), wherever its list is too narrow for the table, by
+   its own width, not the window's (#1272: beside the rail with text at 200% the table was 742 px, past the page). 30em:
+   the table's own least width is 29.4em with text at its size, less with larger text */
 .acct #sessList{container-type:inline-size}
+@container (width < 30em){
+  .acct #sessList thead{display:none}
+  .acct #sessList tr{display:grid;grid-template-columns:1fr auto;gap:2px var(--sp-2);border-top:1px solid var(--grid);padding:var(--sp-1) 0}
+  .acct #sessList td{border:0;padding:0;overflow-wrap:anywhere}
+  .acct #sessList td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:var(--fs-2);font-weight:var(--fw-medium);overflow-wrap:normal}
+}
+/* a device's dates a line each where two don't fit (#1012) */
 @container (width < 14.5em){ .acct #sessList tr{grid-template-columns:minmax(0,1fr)} }
 /* uploading (#281, import.js dropTarget): Sources → Upload files, the guide's step 2 and the dialog a drop opens
    (drop.js); the drop target, then each upload's card (import-jobs.js frame): its title, the stage line, one bar,
@@ -2070,7 +2079,7 @@ select option,select optgroup{background:var(--raised);color:var(--ink)}
 .src .src-pic-to .icon{width:28px;height:28px}
 .src .src-back{display:none;align-items:center;gap:var(--sp-1);margin-bottom:var(--sp-2);font-size:var(--fs-3)}
 .src .src-back>.icon{transform:rotate(90deg)}
-@media (max-width:760px){
+@media (max-width:832px){   /* (as Settings' sidebar, above: beside the rail, #1272) */
   main.src.with-nav>.set-nav{display:none}
   main.src:not([data-group=overview]) .src-back{display:inline-flex}
 }
@@ -2623,8 +2632,8 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
    colours (the brand's wine, above, #1271): the brand, the profile menu, Search (its word and keys shown), the records
    tabs one under another with their icons, Manage (the profile's Sources and page, your Settings), then Add and your
    menu at its foot. The page moves over by its width, and the bar is over none of it (--bar-h 0, nav.js). Its menus
-   open from their button's left edge, over it where there's no room under (Add and your menu). Narrower, none of
-   this: the top bar, and a phone's tabs at its foot. */
+   open from their button's left edge, over it where there's no room under (Add and your menu). From 701 to 1099 px
+   the same column narrowed to a rail (below, #1272); on a phone none of this: the top bar, and the tabs at its foot. */
 .side-manage,.bar-search-word,.bar-search-key{display:none}
 @media (min-width:1100px){
   :root{--side-w:248px}
@@ -2670,6 +2679,59 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
   /* the page beside it: toasts clear of it, and Settings' own sidebar stuck at the top, no bar over it */
   body:has(>header.topbar) .sg-toasts{left:calc(var(--sg-bar-l,calc(var(--side-w) + var(--sp-4))) - var(--sp-2))}
   body:has(>header.topbar) main.sets.with-nav>.set-nav{top:var(--sp-4);max-height:calc(100dvh - 2 * var(--sp-4))}
+}
+/* ---- the rail (nav.js RAIL, #1272): from 701 to 1099 px the sidebar narrowed to --rail-w, in the same colours and
+   order, so a tablet or a narrow window has every tab and Manage's links one click away, none under More: the brand's
+   drop, the profile's initial (its menu as before; its name and role still the button's name, in a tip too), Search,
+   then each tab and each of Manage's an icon over a short name (Body, Meds, Profile: a phone's, the whole one its name
+   and its tip), Manage's under a rule, and Add and your menu at the foot. The page moves over by its width and the bar
+   is over none of it (--bar-h 0), so what sticks to the page's top sticks there. Its menus open from their button's
+   left edge, as the sidebar's. In a short window the column scrolls in itself, its thin scrollbar shown, Add and your menu kept in sight, and the one
+   you're on scrolled into sight above them (nav.js fit). */
+.profile-init{display:none}
+@media (min-width:701px) and (max-width:1099px){
+  :root{--rail-w:max(72px,calc(var(--fs-1) * 4.8 + 16px))}   /* wider as the text is larger, so the short names stay whole (1.4.4) */
+  body:has(>header.topbar){padding-left:calc(var(--rail-w) + env(safe-area-inset-left,0px))}
+  header.topbar{position:fixed;inset:0 auto 0 0;width:calc(var(--rail-w) + env(safe-area-inset-left,0px));flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:var(--sp-1);
+    padding:var(--sp-3) var(--sp-1) 0 calc(var(--sp-1) + env(safe-area-inset-left,0px));border:0;
+    overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--side-line) transparent;scroll-padding-bottom:120px}   /* (focus clear of its foot; its scrollbar the sidebar's, thin, so a short window shows the column scrolls) */
+  header.topbar>:not(.spacer){flex-shrink:0}   /* (a short window scrolls the column, nothing in it squeezed) */
+  header.topbar .brand-name{justify-content:center;padding:var(--sp-1) 0 var(--sp-2)}
+  header.topbar :is(.brand-word,.profile-name,.profile-role,.menu-caret){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  header.topbar .profile-pick{display:flex;justify-content:center}
+  header.topbar .profile-pick[hidden]{display:none}
+  header.topbar .profile-btn.menu-btn{justify-content:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--r-pill);font-size:var(--fs-4);font-weight:var(--fw-semibold)}
+  .profile-init{display:inline}
+  .bar-search-word{display:inline}
+  header.topbar .tabs{flex:none;flex-direction:column;gap:2px;padding:0;border-radius:0;overflow:visible}
+  .side-manage{display:flex;flex-direction:column;gap:2px;margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:1px solid var(--side-line)}
+  .side-manage[hidden]{display:none}
+  .side-hd{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  header.topbar :is(.tabs>a,.tab-more,.side-manage>a,.bar-search,.bar-menus .menu-btn){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    width:100%;max-width:none;min-height:52px;padding:var(--sp-1) 2px;border:0;border-radius:var(--r-md);font-size:var(--fs-1);
+    font-weight:var(--fw-medium);line-height:1.2;text-align:center;text-decoration:none;white-space:nowrap}
+  header.topbar #addMenuBtn{font-weight:var(--fw-semibold)}
+  header.topbar :is(.side-manage>a,.bar-search){color:var(--side-ink)}
+  header.topbar .bar-search>.icon{color:var(--side-mut)}
+  header.topbar :is(.tabs>a,.side-manage>a,.bar-search)>.icon,header.topbar .menu-ico{display:inline-block;font-size:var(--fs-5)}
+  header.topbar :is(.tabs>[aria-current="page"],.side-manage>[aria-current="page"]){font-weight:var(--fw-semibold)}
+  :is(.tabs,.side-manage)>a[data-short]>.tab-long{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  :is(.tabs,.side-manage)>a[data-short]::after{content:attr(data-short) / ""}
+  header.topbar #who{max-width:100%}
+  header.topbar .tabs>.menu{flex:none}
+  header.topbar .spacer{flex:1 0 var(--sp-4)}
+  header.topbar #installBtn{width:100%;margin:0;padding:var(--sp-1) 2px;font-size:var(--fs-1);white-space:normal}
+  header.topbar .bar-menus{position:sticky;bottom:0;flex-direction:column;align-items:stretch;gap:var(--sp-1);padding:var(--sp-2) 0;
+    border-top:1px solid var(--side-line);background:var(--side)}
+  header.topbar .bar-menus>.menu{display:flex}
+  header.topbar #userMenuBtn>.menu-ico{display:inline}
+  header.topbar .menu-list{left:anchor(left);right:auto;min-width:210px;position-try-fallbacks:flip-block,--menu-edge}
+  body:has(>header.topbar) .sg-toasts{left:calc(var(--sg-bar-l,calc(var(--rail-w) + var(--sp-4))) - var(--sp-2))}
+  body:has(>header.topbar) main.sets.with-nav>.set-nav{top:var(--sp-4);max-height:calc(100dvh - 2 * var(--sp-4))}
+}
+@media (min-width:701px) and (max-width:1099px) and (max-height:780px){   /* a short window: closer rows, each still 44 px */
+  header.topbar :is(.tabs>a,.tab-more,.side-manage>a,.bar-search,.bar-menus .menu-btn){min-height:44px;padding-block:2px;gap:0}
+  header.topbar .brand-name{padding-bottom:var(--sp-1)}
 }
 /* the page's own layouts for a wide window (1200 px: the visit summary's panes, #288's Sharing form, the emergency card's
    editor; 1500 px: the page beside the docked drawer, #395) take the room beside the sidebar as the room they had: so
@@ -2771,6 +2833,15 @@ main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
 @media (max-width:640px){
   .lab-cols{display:none}
   .ov-cal-key .hint{margin:0;flex-basis:100%}   /* the ranges on a line of their own, at the card's edge */
+  .tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;grid-template-areas:"lbl val" "pos orig" "pos delta" "spark spark";row-gap:var(--sp-1)}
+  .tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){width:100%}
+}
+/* …and the same wherever its card is too narrow for the row, by the card's own width (#1272: beside the rail with text
+   at 200%, a change ran 62 px past the page). The row's least width is about 368 px and 9.2em (its fixed columns, and
+   its words): 496 px with text at its size, 624 at 200% */
+.card:has(>.tiles.lab-list){container-type:inline-size}
+@container (width < calc(384px + 9.5em)){
+  .lab-cols{display:none}
   .tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;grid-template-areas:"lbl val" "pos orig" "pos delta" "spark spark";row-gap:var(--sp-1)}
   .tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){width:100%}
 }
