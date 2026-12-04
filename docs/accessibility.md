@@ -139,6 +139,9 @@ reference: a card stands off the page by its white and its edge, not by contrast
 | `--accent` | `--surface` | the focus ring | 17.72 (#18181b on #ffffff) | 17.02 (#f4f4f5 on #121214) | 3:1 |
 | `--accent` | `--raised` | the focus ring | 17.72 (#18181b on #ffffff) | 15.62 (#f4f4f5 on #1b1b1f) | 3:1 |
 | `--crit` | `--raised` | a field marked wrong | 6.54 (#b3261e on #ffffff) | 6.98 (#f2877c on #1b1b1f) | 3:1 |
+| `--warn` | `--page` | a warning's edge (#1263), the offline banner's on the page | 5.39 (#8a5a00 on #f4f4f5) | 11.99 (#f0c35a on #09090b) | 3:1 |
+| `--warn` | `--surface` | a warning's edge (#1263), a callout on a card | 5.93 (#8a5a00 on #ffffff) | 11.28 (#f0c35a on #121214) | 3:1 |
+| `--warn` | `--raised` | a warning's edge (#1263), a late backup's badge in a menu | 5.93 (#8a5a00 on #ffffff) | 10.35 (#f0c35a on #1b1b1f) | 3:1 |
 | `--milestone` | `--surface` | a milestone's label on a chart (its dashed rule needs 3) | 14.89 (#27272a on #ffffff) | 14.75 (#e4e4e7 on #121214) | 4.5:1 |
 | `--cursor` | `--surface` | a chart's cursor, a crosshair or an ECG trace's | 5.95 (#63636b on #ffffff) | 7.30 (#a1a1aa on #121214) | 3:1 |
 | `--surface` | `--page` | a card against the page | 1.10 (#ffffff on #f4f4f5) | 1.06 (#121214 on #09090b) | – |
@@ -154,7 +157,9 @@ that meet on a Labs chart (the lab's line, procedures, imaging, the journal) as 
 (procedures) and yellow (reports) are under it, so their marks have a shape, the lane's name, an icon and a list or
 table beside them. Cycle tracking's lane stays 3:1 against the page in both (#183). Chart activity, immunizations, letters and ECGs are in neutral ink
 with their icons, and insurance claims in `--muted` with theirs, 3:1 or more on the card (#612). A measure that isn't a kind of record (weight, heart rate, money) is in `--measure`, a teal apart
-from all eight, never in a kind's colour. A mark in a colour is never the only way to tell what it is, and text about
+from all eight, never in a kind's colour. A warning or a caution (a key to keep, a late backup, being offline, who a share shows) is in
+`--warn`, an ochre that's status, not data (#1263): 3:1 or more on the card in both themes and 15 or more (OKLab ×100)
+from every kind's colour, the reports' amber included, so a warning never reads as a record. A mark in a colour is never the only way to tell what it is, and text about
 it is in ink. Labs compared (#297) are all lab results, so only the first is the Labs blue: the second is
 `--ink2`, dashed, with squares, and the third `--field-line`, dotted, with rings (chartkit.js `CK_SERIES`). Each is
 3:1 or more on the card in both themes and the three are 16 or more apart (OKLab ×100) for every pair, with and

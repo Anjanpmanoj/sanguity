@@ -11,7 +11,10 @@
      controls  --accent and --accent-fill: links, the focus ring, a selected or pressed control's text, tint and bar
                (tabs, segments, chips, the period menu), a checkbox's and a progress bar's accent-color, the unsaved
                mark, a walk-through's step numbers, the heatmap's "What is this test?" link;
-     data      what a chart or a list draws to show the records: each kind's --c-*, --crit and --good on a value,
+     status    --crit (out of range, or something wrong), --good (in range, or done) and --warn (a warning or a
+               caution, #1263): a value's flag, a message's or a callout's edge;
+     data      what a chart or a list draws to show the records: each kind's --c-* (a kind of record and nothing
+               else: never a warning or a control), --crit and --good on a value,
                --range, --stay, the zones, the diverging and sequential steps, a chart's --grid and --axis, a
                milestone's rule and label (--milestone) and the cursor that follows the pointer or the arrow keys
                (--cursor). Never the accent, so a chart's marks are never taken for something to press.
@@ -56,6 +59,11 @@
   --accent:light-dark(#18181b,#f4f4f5); --accent-fill:light-dark(#18181b,#f4f4f5); --on-accent:light-dark(#ffffff,#09090b);
   /* out of range, or something wrong; in range, or done */
   --crit:light-dark(#b3261e,#f2877c); --crit-fill:#b3261e; --on-crit:#ffffff; --good:light-dark(#1e6b34,#6bc08a); --good-text:light-dark(#1e6b34,#6bc08a);
+  /* a warning or a caution, status and not data (#1263): something to see to that isn't wrong yet (a key to keep, a
+     backup that's late, being offline, who a share shows). An ochre kept apart from every kind's colour, the reports'
+     amber included, so a warning never reads as a record; its edge is 3:1 or more on a card, and --warn-fill is the
+     faint tint behind a callout */
+  --warn:light-dark(#8a5a00,#f0c35a); --warn-fill:color-mix(in srgb,var(--warn) 10%,transparent);
   --brand:light-dark(#8a2438,#b4485e); --brand-ink:light-dark(#fbf4f1,#1c1a19);
   /* the data: each kind of record in its own colour everywhere, eight at most, in the Timeline's order (#301:
      tests/test_palette.py checks them as one palette in light and dark, docs/accessibility.md has the figures); the

@@ -970,8 +970,8 @@ main.acct{max-width:860px;margin:0 auto;padding:var(--sp-5)}
 .acct .card h2{margin-bottom:var(--sp-1)}
 .acct .install-steps{padding-left:var(--sp-5);margin:var(--sp-2) 0;font-size:var(--fs-3);color:var(--ink2)}
 .acct .install-steps li{margin:var(--sp-1) 0}
-.acct .warn{border-color:var(--c-study);font-weight:var(--fw-medium)}
-.acct :is(.reauth,.temp-pw){border-left:3px solid var(--c-study);padding:var(--sp-1) 0 var(--sp-1) var(--sp-3);margin:var(--sp-3) 0}
+.acct .warn{border-color:var(--warn);font-weight:var(--fw-medium)}
+.acct :is(.reauth,.temp-pw){border-left:3px solid var(--warn);padding:var(--sp-1) 0 var(--sp-1) var(--sp-3);margin:var(--sp-3) 0}
 .acct .form{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-2);max-width:420px}
 .acct .form select{max-width:100%}   /* one column, as wide as the form: a long option shrinks, not the page wider at 320 px (#256) */
 .acct .form.inline{display:flex;flex-wrap:wrap;align-items:flex-end;max-width:none;margin-top:var(--sp-3)}
@@ -1034,7 +1034,7 @@ dialog.ins-desk:not([open]){display:none}
 .acct .prof{border-top:1px solid var(--grid);padding:var(--sp-3) 0}
 .acct .prof:first-child{border-top:0}
 .acct .activity-wrap{margin-top:var(--sp-3)}
-.acct .ownerless{margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid var(--c-study);border-radius:var(--r-md)}   /* to repair, not to undo: a warning's edge, not the danger zone's */
+.acct .ownerless{margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-md)}   /* to repair, not to undo: a warning's edge, not the danger zone's */
 .acct .ownerless p{margin:0 0 var(--sp-2);font-size:var(--fs-3)}
 .acct .ownerless .row{border-top:1px solid var(--grid);padding-top:var(--sp-2)}
 .acct .tag.off{background:none;outline-color:var(--ring)}   /* disabled: an outline, not a fill */
@@ -1139,7 +1139,7 @@ dialog.ins-desk:not([open]){display:none}
 .imp-bar{display:block;width:100%;height:var(--sp-2);border-radius:var(--r-pill)}
 .imp-split ul{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4);list-style:none;margin:var(--sp-2) 0 0;padding:0;font-size:var(--fs-3)}
 .imp-split li::before{content:"";display:inline-block;width:var(--sp-2);height:var(--sp-2);margin-right:var(--sp-2);border-radius:var(--r-pill);background:var(--imp-c)}
-.imp-split .new{--imp-c:var(--accent)}.imp-split .here{--imp-c:var(--muted)}.imp-split .same{--imp-c:var(--c-study)}
+.imp-split .new{--imp-c:var(--accent)}.imp-split .here{--imp-c:var(--muted)}.imp-split .same{--imp-c:var(--warn)}
 .imp-bar rect{fill:var(--imp-c)}
 @media (forced-colors:active){ .imp-split li::before{forced-color-adjust:none} }   /* (a background is dropped, #409) */
 .imp-labs{container-type:inline-size}
@@ -1348,7 +1348,7 @@ dialog.ins-desk:not([open]){display:none}
 .w-pick{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin:0 0 var(--sp-3)}
 .w-more{margin:0 0 var(--sp-2);padding-left:var(--sp-4)}
 /* find your provider (providers.js, #93) */
-.dir .dir-src{border-left:3px solid var(--c-study);padding:var(--sp-1) 0 var(--sp-1) var(--sp-3);margin:var(--sp-2) 0 var(--sp-3);font-size:var(--fs-3)}
+.dir .dir-src{border-left:3px solid var(--warn);padding:var(--sp-1) 0 var(--sp-1) var(--sp-3);margin:var(--sp-2) 0 var(--sp-3);font-size:var(--fs-3)}
 .dir .dir-src p{margin:0 0 var(--sp-2)}
 .dir .dir-src pre{margin:0 0 var(--sp-2);white-space:pre-wrap}
 .dir .dir-src code{background:var(--hover);padding:1px var(--sp-1);border-radius:var(--r-sm)}
@@ -1373,7 +1373,7 @@ dialog.ins-desk:not([open]){display:none}
 .dir .dir-copy-v{flex:1 1 220px;font:var(--fs-2) var(--font-mono)}
 .dir .bad{color:var(--crit)}
 .dir .dir-real{border-left:3px solid var(--good);padding:var(--sp-1) 0 var(--sp-1) var(--sp-3);margin:0 0 var(--sp-2);font-size:var(--fs-3)}
-.dir .dir-real.caution{border-color:var(--c-study)}
+.dir .dir-real.caution{border-color:var(--warn)}
 .dir .dir-places,.dir .dir-aka p{overflow-wrap:anywhere}
 .dir .dir-aka{margin-top:var(--sp-4);font-size:var(--fs-3)}
 .dir .dir-aka summary{cursor:pointer;color:var(--ink2)}
@@ -1422,10 +1422,10 @@ dialog.ins-desk:not([open]){display:none}
 .conn .walk-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-2);margin-top:var(--sp-2)}
 .conn .walk-fields .hint{margin:-4px 0 0}
 .conn label.walk-wait{justify-self:start;color:var(--ink);white-space:normal}   /* wraps, with text spacing at 375 px (#256) */
-.conn .walk-tag{color:var(--ink);background:color-mix(in srgb,var(--c-study) 22%,var(--raised))}
-.conn .conn-wait{border-left:3px solid var(--c-study);padding:var(--sp-1) 0 var(--sp-1) var(--sp-3);margin:var(--sp-3) 0}
+.conn .walk-tag{color:var(--ink);background:color-mix(in srgb,var(--warn) 22%,var(--raised))}
+.conn .conn-wait{border-left:3px solid var(--warn);padding:var(--sp-1) 0 var(--sp-1) var(--sp-3);margin:var(--sp-3) 0}
 .conn .conn-wait p{margin:var(--sp-1) 0}
-.conn .conn-wait .tag{color:var(--ink);background:color-mix(in srgb,var(--c-study) 22%,var(--raised))}
+.conn .conn-wait .tag{color:var(--ink);background:color-mix(in srgb,var(--warn) 22%,var(--raised))}
 .sync-warn{margin:var(--sp-3) var(--sp-5) 0;padding:var(--sp-2) var(--sp-3);border-left:3px solid var(--crit);background:var(--surface);border-radius:var(--r-sm);font-size:var(--fs-3);overflow-wrap:anywhere}
 .sync-warn.quiet{border-left-color:var(--grid);color:var(--ink2);font-size:var(--fs-3)}
 .sync-warn a{margin-left:var(--sp-2);white-space:nowrap}
@@ -1598,10 +1598,10 @@ dialog.ins-desk:not([open]){display:none}
 @media (forced-colors:active){.jbody .jreg,.jmood rect{forced-color-adjust:none}.jbody .jreg,.jbody .jreg:is(:focus-visible,.on),.jbmap .jreg.has:is(:hover,:focus-visible),.jmood:is(:focus-visible,.sel)>rect:first-child{stroke:CanvasText}.jbody .jreg.on,.jbmap .jreg.has{fill:Highlight}}
 
 /* ---- install as a phone app (#56): the offline view (js/offline.js) and the Account choice (js/pwa.js) */
-.offline-banner{max-width:1500px;margin:var(--sp-3) auto 0;box-sizing:border-box;border-color:var(--c-study);font-size:var(--fs-3);width:calc(100% - 40px)}
+.offline-banner{max-width:1500px;margin:var(--sp-3) auto 0;box-sizing:border-box;border-color:var(--warn);font-size:var(--fs-3);width:calc(100% - 40px)}
 .offline-banner .why{color:var(--ink2)}
 .offline-banner.flash{animation:offline-flash .6s ease-out}
-@keyframes offline-flash{from{box-shadow:0 0 0 3px var(--c-study)}to{box-shadow:0 0 0 0 transparent}}
+@keyframes offline-flash{from{box-shadow:0 0 0 3px var(--warn)}to{box-shadow:0 0 0 0 transparent}}
 body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline #dbody a[aria-disabled="true"],body.offline .btn[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
 .offline-note{color:var(--ink2)}
 .offline-saves{margin:0 0 var(--sp-2)}   /* the drawer's and Costs' editor's line saying why (offline.js, #456) */
@@ -1753,7 +1753,7 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
 .acct .share-form label.check{align-items:flex-start;padding-bottom:var(--sp-1);font-weight:var(--fw-regular);color:var(--ink)}
 .acct .share-form label.check .muted{display:block}
 .acct .share-labpick{max-height:220px;overflow-y:auto;padding-left:var(--sp-5)}
-.acct .share-sees{border:1px solid var(--c-study);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-3)}
+.acct .share-sees{border:1px solid var(--warn);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-3)}
 .acct .share-sees p{margin:var(--sp-1) 0}
 .acct .share-sees ul{margin:var(--sp-1) 0;padding-left:var(--sp-5)}
 .acct .share-made{border:1px solid var(--good);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);margin:var(--sp-3) 0}
@@ -2218,8 +2218,8 @@ path.pt.abn{stroke-width:1.5}
 
 /* ---- backups on the Admin page (#200, admin-backups.js): the key reminder set apart, the backups' state in words
    with ✓ or ⚠ (not colour alone), the progress of a backup or a check, the backups and what a check counted */
-.bk .bk-key{margin:var(--sp-3) 0;padding:var(--sp-2) var(--sp-3);border-left:3px solid var(--c-study);border-radius:0 var(--r-md) var(--r-md) 0;font-size:var(--fs-3);
-  background:color-mix(in srgb,var(--c-study) 10%,transparent)}
+.bk .bk-key{margin:var(--sp-3) 0;padding:var(--sp-2) var(--sp-3);border-left:3px solid var(--warn);border-radius:0 var(--r-md) var(--r-md) 0;font-size:var(--fs-3);
+  background:var(--warn-fill)}
 .bk code{overflow-wrap:anywhere}
 .bk .bk-state{margin:var(--sp-3) 0 var(--sp-2);font-size:var(--fs-3);font-weight:var(--fw-semibold)}
 .bk .bk-state.good{color:var(--good-text)}
@@ -2239,8 +2239,8 @@ path.pt.abn{stroke-width:1.5}
 .bk .bk-counts caption{text-align:left;font-size:var(--fs-2);color:var(--muted);padding-bottom:var(--sp-1)}
 .bk .bk-replaced caption{text-align:left;font-size:var(--fs-2);color:var(--muted);padding-bottom:var(--sp-1)}   /* what restores replaced (#595) */
 .bk .bk-counts td{font-variant-numeric:tabular-nums}
-.acct .tag.bk-late{color:var(--ink);background:color-mix(in srgb,var(--c-study) 30%,transparent)}
-.menu-item .badge.bk-late{color:var(--ink);border-color:var(--c-study);background:color-mix(in srgb,var(--c-study) 20%,transparent)}
+.acct .tag.bk-late{color:var(--ink);background:color-mix(in srgb,var(--warn) 30%,transparent)}
+.menu-item .badge.bk-late{color:var(--ink);border-color:var(--warn);background:color-mix(in srgb,var(--warn) 20%,transparent)}
 main[data-group=backups] #backupNotice{display:none}   /* the Backups group says it itself */
 @media (max-width:640px){   /* the counts stay a table with its headings on a phone */
   .acct .tbl.bk-counts thead{display:table-header-group}

@@ -13,8 +13,10 @@ thresholds and colour-blindness model, so a palette passing here passes there):
                    its words, its icon and a list or table beside it; cycle tracking 3:1 against the page too (#183)
 and with every pair, not only neighbours, for the four colours that meet on a Labs chart: the lab's line, procedures'
 and imaging's marks and the journal's row. Then: chart activity, immunizations, letters and ECGs are in a neutral ink, and claims in one 3:1 on the card (#612);
---measure (a value over time that isn't a kind of record) is not one of the kinds' colours; and Body and activity and
-Costs draw none of the kinds' colours but the Labs colour, on lab results.
+--measure (a value over time that isn't a kind of record) is not one of the kinds' colours; --warn (a warning, status
+and not data, #1263) is 3:1 or more on the card in both themes and 15 or more from every kind's colour, so a warning
+never reads as a record; and Body and activity and Costs draw none of the kinds' colours but the Labs colour, on lab
+results.
 
     python tests/test_palette.py
 """
@@ -60,9 +62,9 @@ def contrast(a, b):
 
 
 def tokens():
-    """{name: (light, dark)} for each --c-* and --measure in tokens.css"""
+    """{name: (light, dark)} for each --c-*, --measure and --warn in tokens.css"""
     out = {}
-    for name, val in re.findall(r"--((?:c-[a-z]+)|measure):\s*([^;]+);", read("www", "css", "tokens.css")):
+    for name, val in re.findall(r"--((?:c-[a-z]+)|measure|warn):\s*([^;]+);", read("www", "css", "tokens.css")):
         m = re.fullmatch(r"light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)", val.strip())
         out[name] = (m[1], m[2]) if m else (val.strip(), val.strip())
     return out
@@ -119,6 +121,13 @@ def main():
         near = min((delta(m, tok[t][i]), t) for t in order)
         if near[0] < 8:
             fail(f"{mode}: --measure {m} is {near[0]:.1f} from {near[1]}: too like a kind of record")
+        w = tok["warn"][i]   # a warning's colour (#1263): an edge to see, and no kind's, the reports' amber included
+        if contrast(w, SURFACE[mode]) < 3:
+            fail(f"{mode}: --warn {w} {contrast(w, SURFACE[mode]):.2f}:1 against the card, under 3:1")
+        near = min((delta(w, tok[t][i]), t) for t in order)
+        print(f"{mode}: --warn {w} is {near[0]:.1f} from the nearest kind's colour ({near[1][2:]})")
+        if near[0] < 15:
+            fail(f"{mode}: --warn {w} is {near[0]:.1f} from {near[1]}: a warning would read as a kind of record")
     colour = dict(ks)
     for k in ("contact", "immunization", "letter", "ecg"):
         if colour.get(k) != "var(--fc-ink,var(--ink2))":   # the system's text in forced colours (#1053)
