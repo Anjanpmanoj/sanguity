@@ -150,6 +150,24 @@ class Pwa(unittest.TestCase):
         with open(os.path.join(WWW, "index.html"), encoding="utf-8") as f:
             self.assertIn('id="installBtn" type="button"', f.read())
 
+    def test_no_two_scripts_of_a_page_declare_one_name(self):
+        # (#1332) a page's scripts share one global scope: a name two of them declare at the top level (a const and a
+        # function, say) is a SyntaxError that stops the second from loading at all, and nothing but the browser check
+        # would see it (util.js's labNameShown was first named as lab-panel.js's labShown)
+        decl = re.compile(r"^(?:async\s+)?(?:const|let|var|class|function\*?)\s+([A-Za-z_$][\w$]*)", re.M)
+        twice = []
+        for page in PAGES:
+            with open(os.path.join(WWW, page + ".html"), encoding="utf-8") as f:
+                scripts = re.findall(r'<script src="(js/[^"]+)"', f.read())
+            seen = {}
+            for s in scripts:
+                with open(os.path.join(WWW, s), encoding="utf-8") as f:
+                    for name in decl.findall(f.read()):
+                        if name in seen:
+                            twice.append(f"{page}.html: {name} in {seen[name]} and {s}")
+                        seen.setdefault(name, s)
+        self.assertEqual(twice, [], "a top-level name two scripts of one page declare")
+
     def test_worker_keeps_every_app_file_and_nothing_from_the_api(self):
         with open(os.path.join(WWW, "sw.js"), encoding="utf-8") as f:
             sw = f.read()

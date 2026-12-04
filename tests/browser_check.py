@@ -28869,7 +28869,8 @@ def main():
                 bad782.append(f"the heatmap's Chloride, Blood: {hm782} not {want782}")
             js("() => { state.tables.add('#hm'); renderHeatmap(); }")
             settle(300)
-            hmt782 = js("""[...document.querySelectorAll('#hmTable tbody tr')].filter(r => r.cells[0]?.textContent.startsWith('Chloride, Blood')).map(r => [...r.cells].slice(1).map(c => c.textContent))[0]""")
+            hmt782 = js("""n => [...document.querySelectorAll('#hmTable tbody tr')].filter(r => r.cells[0]?.textContent.startsWith(n)).map(r => [...r.cells].slice(1).map(c => c.textContent))[0]""",
+                        M752.SHOWN["Chloride, Blood"])   # (by Sanguity's name for it, #1332)
             want782 = [str(want782[1])] + [f"{v:g}" + {"H": " ▲ high", "L": " ▼ low", "A": " ◆ flagged"}.get(f, "") for (_, v, *_), (f, *_) in zip(M752.CASES["Chloride, Blood"], cl782)]
             if hmt782 != want782:
                 bad782.append(f"the heatmap's table: {hmt782} not {want782}")
@@ -29071,8 +29072,8 @@ def main():
                 bad819.append(f"the summary's heading “{sum819[0]}”")
             line819 = [i for i, p in enumerate(M752.CASES["Chloride, Blood"]) if p[0] > M752.SINCE][-1:] + [i for i, p in enumerate(M752.CASES["Chloride, Blood"]) if p[0] < M752.SINCE]
             fl = [M752.JUDGED["Chloride, Blood"][i][0] for i in line819 if M752.JUDGED["Chloride, Blood"][i][0]]
-            if f", {len(fl)} {M752.flagged(fl)}." not in (sum819[1].get("Chloride, Blood") or ""):
-                bad819.append(f"the summary's Chloride, Blood chart: “{sum819[1].get('Chloride, Blood')}”")
+            if f", {len(fl)} {M752.flagged(fl)}." not in (sum819[1].get(M752.SHOWN["Chloride, Blood"]) or ""):   # (its chart by Sanguity's name, #1332)
+                bad819.append(f"the summary's Chloride, Blood chart: “{sum819[1].get(M752.SHOWN['Chloride, Blood'])}”")
             for w in (f"were {M752.flagged(['A'], 'short')}.", M752.FLAGGED_NOTE, "; a red diamond, one flagged on its report."):
                 if w not in notes752 or w not in pdf752:
                     bad819.append(f"a note not said in the summary's preview and its PDF: {w}")
@@ -29083,7 +29084,7 @@ def main():
             js("[...document.querySelectorAll('#share-results .share-tools button')].find(b => b.textContent.startsWith('Open every')).click()")
             settle(600)
             share819 = js("""n => { const b = [...document.querySelectorAll('#share-results .share-open')].find(b => b.textContent === n);
-              return document.getElementById(b.getAttribute('aria-controls')).querySelector('svg.ck-solo')?.getAttribute('aria-label'); }""", "Chloride, Blood")
+              return document.getElementById(b.getAttribute('aria-controls')).querySelector('svg.ck-solo')?.getAttribute('aria-label'); }""", M752.SHOWN["Chloride, Blood"])
             fl = [f for f, *_ in M752.share_judged("Chloride, Blood") if f]
             if f", {len(fl)} {M752.flagged(fl)}." not in (share819 or ""):
                 bad819.append(f"a share link's Chloride, Blood chart: “{share819}”")
@@ -32005,7 +32006,7 @@ def main():
               }
               closeDrawer(); return out.sort((a, b) => b[2].length - a[2].length); }""", "2025-03-04")
             tests905 = [sorted(r[0] for r in rows) for _, _, rows in got905]
-            if tests905 != [["ALT", "Color of Urine", "Hemoglobin", "LDL Cholesterol", "Platelets"], ["Sodium"]]:
+            if tests905 != [["ALT", "Color of Urine", "Hemoglobin", "LDL cholesterol", "Platelets"], ["Sodium"]]:   # (Sanguity's names, #1332)
                 bad905.append(f"the date's lab days hold {tests905}: not the upload's joined by the ALT, and the C-CDA's")
             for n905, res905, rows905 in got905:
                 flagged905 = sum(1 for _, f in rows905 if f)

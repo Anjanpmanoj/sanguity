@@ -10,7 +10,7 @@
    addresses moved.js's. settings-nav.js starts it all on Settings (setStart: your own, Display); on the profile's
    page (sharing.html, #1166) sharing.js does, with a profile's (setShow), and its call() and when() are these. */
 "use strict";   // $, el and api come from util.js
-let ME, PID = null, LAB_NAMES = [], LABS = [], NICK = {}, HAS_CLAIMS = false;
+let ME, PID = null, LAB_NAMES = [], LABS = [], NICK = {}, LAB_SHOWN = {}, HAS_CLAIMS = false;   // (LAB_SHOWN: the records' labNames, #1332)
 /* the profile's page: each profile shown is a showing of its own (SHOWN, setShow's). What's fetched for one, and what
    a save made on one answers, is drawn only while it's still the one shown (t === SHOWN after each await): another
    picked meanwhile, it's dropped, or said in a toast with the first one's name (#367's way), never drawn under the
@@ -337,7 +337,7 @@ function labsRead() {
   return out;
 }
 const labLatest = n => labsRead().filter(s => s.name === n).reduce((a, s) => !a || s.pts.at(-1).ts > a.pts.at(-1).ts ? s : a, null);
-const nick = n => NICK[n] || n;
+const nick = n => labNameShown(n, NICK, LAB_SHOWN);   // (the user's name, else Sanguity's, #1332: util.js labNameShown)
 /* the lab a name typed in means (#458): its name in the records or the one it's shown by, in any letter case; null
    when this profile has none by it, the name as typed when its labs aren't known here. #labShown suggests the names
    shown, each with its name in the records when that's another */
@@ -773,7 +773,7 @@ const quoted = labels => labels.map((l, i) => (i === 0 ? "" : i === labels.lengt
    it was drawn with (drawnWith). A section of a tab's (#1165: Settings → Dashboard's, TAB_OF) is named by it, with a
    link to it. */
 const TAB_OF = {overview: "overview", trends: "labs", health: "health", costs: "costs"};
-const drawnWith = () => JSON.stringify([NICK, RANGE_CFG, LAB_NAMES.length]);
+const drawnWith = () => JSON.stringify([NICK, RANGE_CFG, LAB_NAMES.length, LAB_SHOWN]);
 function sectionCard(sec, opts = {}) {
   const msg = el("span", {class: "msg set-msg"}); sayIn(msg, opts.note || "", false, {say: !opts.quiet});   // said too (util.js, #209), or by a toast
   const mixed = new Set(sec.settings.map(st => st.scope)).size > 1;
@@ -1077,7 +1077,7 @@ async function load(note, force, all = false) {
    tiles' suggestions and preview; and whether it has claims (said beside the Costs tab) */
 async function loadLabNames() {
   const t = SHOWN;
-  LAB_NAMES = []; LABS = []; HAS_CLAIMS = false;
+  LAB_NAMES = []; LABS = []; LAB_SHOWN = {}; HAS_CLAIMS = false;
   try {
     const r = await api(`profiles/${PID}/data`);
     if (r.status === 200) {
@@ -1085,6 +1085,7 @@ async function loadLabNames() {
       if (t !== SHOWN) return;
       LABS = (d.labs || []).filter(s => s && typeof s.name === "string" && Array.isArray(s.pts) && s.pts.length);
       LAB_NAMES = [...new Set(LABS.map(s => s.name))].sort();
+      LAB_SHOWN = d.labNames && typeof d.labNames === "object" ? d.labNames : {};   // Sanguity's names for them (#1332)
       HAS_CLAIMS = (d.costs || []).length > 0 || (d.events || []).some(e => e.k === "claim");
     }
   } catch (e) {}

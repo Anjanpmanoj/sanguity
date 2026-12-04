@@ -609,6 +609,30 @@ function labGroups(labs, series = typeof SERIES !== "undefined" ? SERIES : typeo
   const other = by.get(LAB_OTHER); by.delete(LAB_OTHER);
   return [...by].map(([panel, labs]) => ({panel, labs})).concat(other ? [{panel: LAB_OTHER, labs: other}] : []);
 }
+/* (#1332) the name a lab series n is shown by, one order of choice on every page, as the server's PDFs and share links
+   give it (importers/common.py display_name): the name the user gave it (nick: Settings → Names, labNicknames; one
+   equal to n is the name in the records), else Sanguity's name for it (built: the records' labNames, lab-aliases.json's
+   display), unless that reads as a name the user gave another lab (looseSame), else n. Only a map's own entries, and
+   only text that isn't blank: a series named "constructor" is shown as "constructor" */
+const ownText = (m, n) => m && typeof m === "object" && Object.prototype.hasOwnProperty.call(m, n) && typeof m[n] === "string" && m[n].trim() ? m[n] : null;
+const looseKey = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/* two names that read as one: the same letters and digits, letter case and the rest aside ("Eosinophils %" and "Eosinophils (%)") */
+const looseSame = (a, b) => looseKey(a) === looseKey(b);
+const NICK_LOOSE = new WeakMap();   // a nickname map -> {sig: its names joined, set: them as looseKey has them}
+const nickLoose = nick => {
+  if (!nick || typeof nick !== "object") return new Set();
+  const sig = Object.values(nick).join("\u0000"), had = NICK_LOOSE.get(nick);   // (worked out again once the map changes)
+  if (had && had.sig === sig) return had.set;
+  const set = new Set(Object.keys(nick).map(k => ownText(nick, k)).filter(Boolean).map(looseKey));
+  NICK_LOOSE.set(nick, {sig, set});
+  return set;
+};
+function labNameShown(n, nick, built) {
+  const own = ownText(nick, n);
+  if (own !== null) return own;
+  const b = ownText(built, n);   // (n has no name of the user's here, so each one in nickLoose is another lab's)
+  return b !== null && !nickLoose(nick).has(looseKey(b)) ? b : n;
+}
 /* a panel's name as it's read wherever it's shown (#441), the panel given by labGroups, the Timeline and the drawer:
    one that came in capitals in sentence case, its abbreviations kept (#451, #458): a word of four letters or fewer is
    kept as written unless it's one of LAB_WORDS (the common short words: "TYPE AND SCREEN" -> "Type and screen"), and

@@ -172,8 +172,10 @@ of goes, and an export carries each photo's spot by name. **insurance_plans** (s
 encrypted, and each side's card photo is a sealed file in `profiles/<id>/insurance/` under a random name, cleaned as a
 journal photo is; an export carries them as `insurance` in `data.json` and `insurance/<id>-<side>.<ext>`. The medication
 timeline (#50, `server/medications.py`) is worked out from the `med` and `rx` events each time the records are put
-together and listed as `medications`; it has no table and is never stored from an import. **med_reminders** (schema
-version 33, #162, `server/med_reminders.py`) are the lines of a medication's schedule (#1094; version 47 made each
+together and listed as `medications`; it has no table and is never stored from an import. Nor is `labNames` (#1332),
+Sanguity's names for the profile's labs (`lab-aliases.json`'s `display`, `importers.common.lab_names`), worked out
+from the records each time they're put together. **med_reminders** (schema version 33, #162,
+`server/med_reminders.py`) are the lines of a medication's schedule (#1094; version 47 made each
 reminder one): like journal entries they belong to the profile and find their medication by its grouping key, so undo
 keeps them; the body (the medication, times with the amount at each, days, from, until, time zone, As needed) is
 encrypted, `remind` (`active` before version 47) says whether its Remind me puts it in the calendar feed. **med_doses** (the same

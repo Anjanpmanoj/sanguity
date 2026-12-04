@@ -791,7 +791,9 @@ UPLOADED_OUT = {("ALT", "U/L"): ["60", "Flagged", "", 1, 1], ("Glucose, Blood", 
                 ("Sodium, Blood", "mmol/L"): ["150", "High", "135–145", 1, 1]}
 UPLOADED_HERE = {"copies": 4, "results": 0}
 UPLOAD_ORDERS = (("csv", "ccda"), ("ccda", "csv"))
-SHOWN = {"Potassium, Blood": "Potassium", "Sodium, Blood": "Sodium"}   # as the summary names them (Settings' labNicknames)
+# as the summary, share links and the pages name them: Settings' labNicknames, then Sanguity's names (lab-aliases.json's
+# displays, #1332; tests/test_lab_mapping.py holds these to them)
+SHOWN = {"Chloride, Blood": "Chloride", "Glucose, Blood": "Glucose", "Potassium, Blood": "Potassium", "Sodium, Blood": "Sodium"}
 
 # ---- #847: two copies whose reports print different ranges, through the same uploads: in the edge ("<5" in the
 # spreadsheet, "<=5" in the C-CDA; ">=60" and ">60") and in the limits (13.5–17.5 and 12–16). They were one result, the

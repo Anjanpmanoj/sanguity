@@ -46,6 +46,14 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
 - The Labs heatmap: a result in its range is the reference ranges' light blue band, as on the charts; out of range is
   red in steps either way, its ▲ or ▼ saying which, and the key is one line. A result with no range to judge it by is
   grey. In Settings, In-range results offers Blue (the default, called Grey before) or Green (#1300).
+- Labs, Latest, Compare, the heatmap, the drawer, Settings' lab lists, the command palette, the visit summary, a lab
+  day's PDF and share links show many labs by Sanguity's plainer name for them: "Neutrophils (absolute)" for
+  "Automated Abs Neutrophil Cnt", "Eosinophils (%)", "Glucose" for "Glucose, Blood", "eGFR (CKD-EPI)". A name you gave
+  a lab still wins, and a lab whose Sanguity name would read like another of the profile's tests (letter case, spacing
+  and punctuation aside) keeps the name in its records. Only names change: nothing is grouped differently, no match or
+  calendar entry changes, and an export keeps each lab's name in the records (one of the records as shown also lists
+  Sanguity's names, which loading it again leaves out). Total Bilirubin's default name is now "Bilirubin (total)"
+  (#1332).
 
 ### Fixed
 - Buttons whose spoken name didn't hold the words they show now start with them, so a person using voice control can

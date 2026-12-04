@@ -3,7 +3,7 @@
 Standard library only: build.py imports this module and must keep running on a bare Python 3.
 Everything here is a plain function of its arguments, so an importer can use any piece of it on its own.
 """
-import functools, html, json, math, os, re
+import collections, functools, html, json, math, os, re
 from datetime import datetime
 
 # ------------------------------------------------------------------ dates, numbers, text
@@ -406,6 +406,107 @@ def canonical_lab(name=None, loinc=None):
     """The canonical series name for a lab, by LOINC code first, then by name or alias (case-insensitive).
     None when lab-aliases.json doesn't know it: keep the source's own name then."""
     return (loinc and _by_loinc().get(str(loinc).strip())) or (name and lab_alias().get(name.strip().lower())) or None
+
+
+# ---- Sanguity's names for labs (#1332): lab-aliases.json's "display", what people read and never a key, a match, an
+# export code or a calendar UID. The order of choice is one everywhere (the page's util.js labNameShown, the visit summary,
+# a lab day's PDF, share links): a name the user gave the lab (Settings → Names, labNicknames), then Sanguity's name for
+# it, then the name in the records.
+
+@functools.lru_cache(maxsize=None)
+def _displays():
+    """{canonical name: its display}, for the labs lab-aliases.json gives one."""
+    return {c: d["display"].strip() for c, d in lab_defs().items()
+            if isinstance(d.get("display"), str) and d["display"].strip()}
+
+
+_SUFFIXED = re.compile(r"^(.*) \((.+)\)\Z", re.S)
+
+
+def lab_display(name):
+    """Sanguity's name for a lab series named name, or None: the display of the lab whose canonical name is exactly
+    name (letter case too); or, for "<that name> (<org or unit>)" as resolve_name names a lab in a second unit, that
+    display with the same brackets ("Sodium (Northfield Lab)"). Never through an alias: a series named by one ("HGB",
+    "Platelets") is one the importers or a lab name match kept as it was, so it isn't shown as the list's lab; nor is
+    "Cholesterol (HDL)", whose base is an alias, and a name the list knows whole is never read by its base ("CMV PCR
+    (log)" is a lab of its own)."""
+    if not isinstance(name, str):
+        return None
+    if name in _displays():
+        return _displays()[name]
+    m = _SUFFIXED.match(name)
+    if m and m.group(1) in _displays() and name.strip().lower() not in lab_alias():
+        return f"{_displays()[m.group(1)]} ({m.group(2)})"
+    return None
+
+
+def _spaced(s):
+    return " ".join(s.split())
+
+
+def lab_names(names, rows=()):
+    """{name: Sanguity's name for it} for each of names (the profile's charted lab series) and rows (names its results
+    were reported under, a drawer row's own, which aren't tests of their own) whose Sanguity name differs from the name
+    beyond its spacing, letter case included ("D-Dimer" is shown as "D-dimer"): what the records the page reads carry
+    as "labNames" (records._assemble, #1332). A pure function of the names and lab-aliases.json, the same for everyone
+    who reads the profile (a user's names are applied over it: display_name, util.js labNameShown).
+    A Sanguity name that would read as another series' name or another series' Sanguity name (letter case, spacing and
+    punctuation aside, as _loose has them) is dropped, so two series kept apart never look like one test: beside a
+    series "Platelets", "Platelet Count" stays "Platelet Count", and beside "Neutrophils%", "Neutrophils %" stays as it
+    is. A row's name is never one a series' is dropped for: a report's "SODIUM" row is a result of the series "Sodium,
+    Blood", not another test; a row's own Sanguity name is dropped when it reads as a series' name or a series'
+    Sanguity name. (#1334 adds the tidied names of the labs the list doesn't know here, under the same rule.)"""
+    series = list(dict.fromkeys(n for n in names if isinstance(n, str) and n.strip()))
+    charted = set(series)
+    every = list(dict.fromkeys([*series, *(n for n in rows if isinstance(n, str) and n.strip())]))
+    taken = collections.Counter(_loose(n) for n in series)
+    shown = {}
+    for n in every:
+        built = lab_display(n)
+        if built and _spaced(built) != _spaced(n):
+            shown[n] = built
+    # (#1334 hook: the tidy rules' names for the rest go in here, before the guard)
+    alike = collections.Counter(_loose(s) for n, s in shown.items() if n in charted)   # the series' only: rows aren't tests
+    out = {}
+    for n, s in shown.items():
+        k, own = _loose(s), n in charted
+        if taken[k] - (own and k == _loose(n)) or alike[k] - own:
+            continue   # it reads as another series' name, or as another's Sanguity name: each as in the records
+        out[n] = s
+    return out
+
+
+def _nickname(nicknames, name):
+    v = nicknames.get(name) if isinstance(nicknames, dict) else None
+    return v if isinstance(v, str) and v.strip() else None
+
+
+def _loose(s):
+    """A name for telling two apart as people read them: letter case and everything but letters and digits aside
+    (util.js looseSame)."""
+    return "".join(c for c in str(s).lower() if c.isalnum())
+
+
+def display_name(name, nicknames=None, shown=None):
+    """The name a lab series is shown by (#1332), as the page's util.js labNameShown gives it: the name the user gave it
+    (nicknames: Settings → Names, labNicknames; a blank or non-text one is no name, and one equal to name means the
+    name in the records), else Sanguity's name for it (shown: the records' "labNames", lab_names), unless that reads as
+    a name the user gave another lab, else the name itself."""
+    if (own := _nickname(nicknames, name)) is not None:
+        return own
+    s = shown.get(name) if isinstance(shown, dict) else None
+    if isinstance(s, str) and s.strip():
+        others = (v for k, v in nicknames.items() if k != name) if isinstance(nicknames, dict) else ()
+        if not any(isinstance(v, str) and v.strip() and _loose(v) == _loose(s) for v in others):
+            return s
+    return name
+
+
+def renamed(name, nicknames=None):
+    """Whether the user gave the lab series named name a name of its own, other than the name in the records: one that
+    reads as it, letter case and punctuation aside, is that name (_loose, as the page's labRenamed has it)."""
+    own = _nickname(nicknames, name)
+    return own is not None and _loose(own) != _loose(name)
 
 
 # vital signs by LOINC code: (series name, unit), the one table every importer names a vital by (#1102: FHIR's

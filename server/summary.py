@@ -2,7 +2,8 @@
 
 build() reads the records the page reads (records.assemble: corrections, matched lab names and every import put
 together) and the profile's settings (the Overview's key labs, lab nicknames), and returns the summary as a plain
-object; the page previews that object, and render() lays the same object out as a PDF (pdfdoc.py, standard
+object, each lab by the name the page shows it by (a name the user gave it, else Sanguity's, the records' labNames,
+else the records' own: importers.common.display_name, #1332); the page previews that object, and render() lays the same object out as a PDF (pdfdoc.py, standard
 library only). The PDF is made in memory for each request and streamed: it is never written to disk or kept.
 
 Sections, each optional (SECTIONS):
@@ -48,6 +49,7 @@ notice on every page.
 import contextlib, contextvars, datetime, json, math, re
 
 from . import crypto, db as dbm, family, measures, pdfdoc, ranges, records, settings, units
+from .importers import common
 
 SECTIONS = [("out_of_range", "Out-of-range results"), ("trends", "Trends since the last visit"),
             ("medications", "Current medications"), ("family", "Family history"), ("appointments", "Upcoming appointments"),
@@ -403,14 +405,14 @@ def options(db, pid, uid):
     data = records.assemble(db, pid) or {"events": [], "labs": []}
     cfg = settings.merged(db, pid, uid)
     series = _series(data)
-    nick = cfg.get("labNicknames") or {}
+    nick, shown = cfg.get("labNicknames") or {}, data.get("labNames")   # (#1332) the user's names, then Sanguity's
     key_labs = [n for n in (cfg.get("overview") or {}).get("keyLabs") or [] if n in series]
     have = set(measures.offered(measures.context(db, pid, data, cfg)))   # (#225) those with something, unticked ("off")
     ticked = set((cfg.get("summary") or {}).get("ticked") or [])   # unless Settings ticks them at first (#186)
     secs = [{"id": s, "label": l, **({"off": True} if s in measures.IDS and s not in ticked else {})} for s, l in sections()
             if s not in measures.IDS or s in have]
     return {"today": now, "upcoming": _upcoming(data, now), "visits": _visits(data, now)[:40],
-            "labs": sorted(({"name": n, "label": nick.get(n, n)} for n in series), key=lambda x: x["label"].lower()),
+            "labs": sorted(({"name": n, "label": common.display_name(n, nick, shown)} for n in series), key=lambda x: x["label"].lower()),
             "keyLabs": key_labs, "questions": questions(db, pid, uid), "sections": secs,
             "notice": NOTICE, "has_records": bool(data.get("events") or data.get("labs"))}
 
@@ -423,7 +425,7 @@ def build(db, pid, uid, profile_name, opts):
     now = now_d.isoformat()
     data = records.assemble(db, pid) or {"events": [], "labs": []}
     cfg = settings.merged(db, pid, uid)
-    nick = cfg.get("labNicknames") or {}
+    nick, shown = cfg.get("labNicknames") or {}, data.get("labNames")   # (#1332) the user's names, then Sanguity's
     series = _series(data, ranges.config(cfg))   # the ranges set, with About this person's birth date and sex (#194)
     visits, upcoming = _visits(data, now), _upcoming(data, now)
     wanted = [s for s in (opts.get("sections") or []) if s in {x for x, _ in sections()}]
@@ -461,7 +463,7 @@ def build(db, pid, uid, profile_name, opts):
             if not flagged:
                 continue
             p = flagged[-1]
-            rows.append({"name": name, "label": nick.get(name, name), "value": value_text(p), "unit": s["unit"],
+            rows.append({"name": name, "label": common.display_name(name, nick, shown), "value": value_text(p), "unit": s["unit"],
                          "flag": out_of_range(p), "range": range_text(p), "date": p["d"], "source": p["src"],
                          "out": len(flagged), "of": len(recent), "key": name in key_labs})
         rows.sort(key=lambda r: r["label"].lower())
@@ -487,7 +489,7 @@ def build(db, pid, uid, profile_name, opts):
             # its value as given, its range's edge]: its range from settings where its report gave none (#44), the chart's
             # band marked so; its value as the table says it, "<5" (#718); "<" or ">" where its range leaves its limit's
             # edge out, "<5" (#780)
-            rows.append({"name": name, "label": nick.get(name, name), "unit": s["unit"],
+            rows.append({"name": name, "label": common.display_name(name, nick, shown), "unit": s["unit"],
                          "then": then and at_cell(then, last), "now": last and {**at_cell(last), "range": range_text(last)},
                          "change": change if change in (None, NOT_WORKED_OUT) else ("+" if change > 0 else "") + fmt_num(0 if abs(change) < 1e-9 else change),
                          "since": len(after),

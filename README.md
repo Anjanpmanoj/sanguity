@@ -77,9 +77,10 @@ on the **Settings** page, appear on every chart and as "since" periods.
 **Making it yours**
 
 - **Settings** per profile: the Overview's key labs and home readings, the tabs shown and their order, saved Labs views, lab
-  and source nicknames (rename anything with the pencil where it's shown), milestones, visits counted as workouts, your
-  own reference ranges for results without one, and, per person, units (exact conversions only), time zone, date
-  format and a light or dark theme.
+  and source nicknames (rename anything with the pencil where it's shown; a lab you haven't renamed shows by Sanguity's
+  plainer name for it where it has one, like "Neutrophils (absolute)" or "Glucose"), milestones, visits counted as
+  workouts, your own reference ranges for results without one, and, per person, units (exact conversions only), time
+  zone, date format and a light or dark theme.
 - A **journal** of symptoms, side effects and notes, on the timeline and the charts, listed on the Timeline tab:
   your own symptom groups logged in one go, where on the body (a front and back outline, or a list), photos with
   their location data taken out, a day's mood and energy in a lane of their own, and a body map of where symptoms
@@ -1155,7 +1156,8 @@ docker/setup.py     First-run secrets and folders, data rebuilds
 docker/allinone.py  The published image's default command: every service in one container (the Unraid template)
 docker/dev-stack.sh A test copy from any branch beside a real install (see above)
 build.py            Builds a profile's data.json from the exports listed in sources.json (standard-library Python 3)
-lab-aliases.json    Canonical lab names, LOINC codes and other spellings that map onto them
+lab-aliases.json    Canonical lab names, LOINC codes and other spellings that map onto them, and Sanguity's name
+                    shown for a lab (its "display", #1332)
 lab-test-pages.json "What is this test?": a plain-language page about each lab, by LOINC code or name (CONTRIBUTING.md
                     says how to add one)
 condition-presets.json  Profile → Dashboard's presets by condition: labs by LOINC code, home readings, a guideline

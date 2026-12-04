@@ -155,6 +155,19 @@ lab to one:
 - Run `python tests/test_lab_test_pages.py`: addresses and hosts, codes and check digits, each lab once, and that the
   demo's and the starter conditions' labs each have a page.
 
+### Giving a lab Sanguity's name for it
+
+A lab in [`lab-aliases.json`](lab-aliases.json) can have a `display`: the name Labs, the drawer, Settings, the visit
+summary, a lab day's PDF and share links show for a series named exactly as the lab is there, unless the person
+renamed it (#1332). It is only what people read: the lab's name in the file stays its key, and nothing is matched or
+grouped by it.
+
+- Sentence case, the test's plain name first, the kind of measure or specimen in brackets: "Neutrophils (absolute)",
+  "Eosinophils (%)", "Bilirubin (total)", "eGFR (CKD-EPI)". Keep the short names everyone uses as they are (ALT, WBC,
+  TSH): a lab whose name already reads well needs none.
+- Plain ASCII (the PDFs are Windows-1252), and never another lab's name or spelling in the file.
+- Run `python tests/test_lab_mapping.py`, which checks each one.
+
 ## Rules this project keeps
 
 - **Fictional data only, never real records.** Not in fixtures, screenshots, tests, issues, pull requests or commit

@@ -156,7 +156,9 @@ function legendSync() { for (const k of document.querySelectorAll("#view-labs .c
   // the header's Legend and ⓘ (#279, index.html): each opens under its button as a menu does (nav.js), words, not items
   if ($("#legendBtn")) menuWire({btn: $("#legendBtn"), list: $("#legendList"), text: true});   // (the ⓘ: util.js aboutWire, #280)
 }
-const nice = n => CFG.labNicknames[n] || n;   // the name a lab is shown by (Settings > Names, or renamed where shown: rename.js)
+// the name a lab is shown by: the user's (Settings > Names, or renamed where shown: rename.js), else Sanguity's (the
+// records' labNames, #1332), else the records' own (util.js labNameShown)
+const nice = n => labNameShown(n, CFG.labNicknames, DATA && DATA.labNames);
 /* under a lab's table: the source tags its results carry, each as shown, with the tag in the records and ✎ */
 function tagLine(pts) {
   const tags = [...new Set(pts.map(p => p[6]).filter(t => t && t !== "Clinic"))];

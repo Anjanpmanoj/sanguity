@@ -232,6 +232,7 @@ class Journal(unittest.TestCase):
         self.assertEqual(got.headers["X-Records-Rev"], r.headers["X-Records-Rev"])
         d = got.json()
         self.assertEqual((d["events"], d["labs"], d["imports"], [e["note"] for e in d["journal"]]), ([], [], {}, ["Fictional"]))
+        self.assertEqual(d["labNames"], {}, "no labs, none of Sanguity's names for them (#1332)")
         self.assertEqual(self.kim.get(f"/api/profiles/{pid}/data").status_code, 404)   # still only for its members
         self.robin.delete(f"/api/profiles/{pid}/journal/{r.json()['id']}", headers=H)
         self.assertEqual(data().status_code, 204)

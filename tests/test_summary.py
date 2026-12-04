@@ -290,6 +290,27 @@ class Summary(unittest.TestCase):
         self.assertEqual(next(r for r in s["out_of_range"] if r["name"] == "Sodium, Blood")["label"], "Sodium",
                          "the profile's lab nicknames are used")
 
+    def test_labs_by_sanguitys_names(self):   # #1332
+        """each lab by the name the pages show: the user's (Settings → Names; one the same as the record's name: that
+        name), else Sanguity's (lab-aliases.json's display), unless it reads as a name the user gave another lab"""
+        c, path = self.c["robin"], f"/api/profiles/{self.pid}/settings/labNicknames"
+        label = lambda rows, n: next(r["label"] for r in rows if r["name"] == n)
+        try:
+            for nick, want in (({"Fictional Marker Q": "Marker Q"}, ("Platelets", "Sodium")),   # neither renamed: Sanguity's
+                               ({"Platelet Count": "Thrombocytes", "Sodium, Blood": "Sodium, Blood"}, ("Thrombocytes", "Sodium, Blood")),
+                               ({"Glucose": "PLATELETS."}, ("Platelet Count", "Sodium"))):   # (it reads as Glucose's)
+                r = c.put(path, json={"value": nick}, headers=H)
+                self.assertEqual(r.status_code, 200, r.text)
+                o = c.get(f"/api/profiles/{self.pid}/summary").json()
+                s = self.preview(since=d(-150))
+                self.assertEqual((label(o["labs"], "Platelet Count"), label(o["labs"], "Sodium, Blood")), want, nick)
+                self.assertEqual((label(s["trends"], "Platelet Count"), label(s["out_of_range"], "Sodium, Blood")), want, nick)
+                self.assertEqual([x["label"] for x in o["labs"]], sorted((x["label"] for x in o["labs"]), key=str.lower), "sorted by it")
+            _, text = text_of(self.pdf().content)
+            self.assertIn("Platelet Count (", text, "the PDF's trend, by the same name")
+        finally:
+            c.delete(path, headers=H)
+
     def test_now_says_high_or_low(self):
         # a trend's out-of-range Now value says High or Low in words, not by red alone, so a black-and-white print
         # shows it (#213); the fonts have no ▲ ▼, so words; and the Now column holds it with an earlier year's date

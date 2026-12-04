@@ -1289,6 +1289,131 @@ class LabMapping(unittest.TestCase):
             db.close()
         self.assertEqual(stored, [("Hemoglobin", ""), ("Made-up assay (fictional)", ""), ("Potassium, Blood", ""), ("WBC", ""), ("WBC", "My clinic's own panel")])
 
+    # ---------------------------------------------------------------- Sanguity's names (#1332)
+
+    def test_each_display_is_one_labs_plain_name(self):
+        """lab-aliases.json's "display", Sanguity's name for a lab: text, trimmed, unique (letter case aside), plain
+        ASCII (the PDFs are Windows-1252, server/pdfdoc.py), and never another lab's canonical name or spelling (its
+        own lab's may be one: "Platelets"); the file's spellings and codes each one lab's, the codes well formed"""
+        from server import presets
+        with open(os.path.join(ROOT, "lab-aliases.json"), encoding="utf-8") as f:
+            text = f.read()
+        labs = json.loads(text)["labs"]
+        self.assertEqual(json.dumps(json.loads(text), indent=1, ensure_ascii=False) + "\n", text, "the file's own layout")
+        self.assertEqual(list(labs), sorted(labs, key=str.lower), "labs sorted, letter case aside")
+        spelled = {}
+        for c, d in labs.items():
+            for a in {x.lower() for x in [c, *d.get("aliases", [])]}:
+                self.assertNotIn(a, spelled, f"“{a}” is {spelled.get(a)}'s and {c}'s")
+                spelled[a] = c
+        codes = [d["loinc"] for d in labs.values() if d.get("loinc")]
+        self.assertEqual(sorted(x for x in set(codes) if codes.count(x) > 1), [], "a code two labs have")
+        self.assertEqual([x for x in codes if not presets.loinc_ok(x)], [], "a code that isn't one")
+        shown = {c: d["display"] for c, d in labs.items() if "display" in d}
+        self.assertGreaterEqual(len(shown), 30, "the labs with a name of Sanguity's")
+        seen = {}
+        for c, s in shown.items():
+            self.assertTrue(isinstance(s, str) and s.strip() == s and s and "  " not in s, f"{c}: “{s}”")
+            self.assertTrue(s.isascii() and s.isprintable(), f"{c}: “{s}” in plain ASCII")
+            s.encode("cp1252")
+            self.assertNotEqual(s, c, f"{c}: a display the same as its name")
+            self.assertIn(spelled.get(s.lower(), c), (c,), f"{c}: “{s}” is {spelled.get(s.lower())}'s name")
+            self.assertNotIn(s.lower(), seen, f"{c} and {seen.get(s.lower())} both “{s}”")
+            seen[s.lower()] = c
+        self.assertLessEqual({"NRBC", "Hemoglobin", "WBC", "ALT"}, set(labs) - set(shown), "names that read well kept as they are")
+
+    def test_sanguitys_name_for_a_lab(self):
+        """common.lab_display: the display of the lab named exactly so, or of "<that name> (<org or unit>)" as an
+        importer names a lab in a second unit, its brackets kept; never through a spelling (an alias)"""
+        from server.importers import common
+        cases = {"Platelet Count": "Platelets", "Automated Abs Neutrophil Cnt": "Neutrophils (absolute)",
+                 "Total Bilirubin": "Bilirubin (total)", "CKD-EPI eGFR": "eGFR (CKD-EPI)",
+                 "Glucose, Blood (Fictional Clinic)": "Glucose (Fictional Clinic)",
+                 "Automated Abs Neutrophil Cnt (K/uL)": "Neutrophils (absolute) (K/uL)",   # (a unit's brackets stack)
+                 "CMV PCR (log)": "CMV viral load (log)",   # (a lab of its own, never read by its base)
+                 "platelet count": None, "Platelets": None, "HGB": None, "Hemoglobin": None, "NRBC": None,
+                 "Cholesterol (HDL)": None, "Glucose (CSF)": None, "eGFR (CKD-EPI)": None, "Glucose (External)": None,
+                 "Fictional Marker Q": None, "constructor": None, "": None, None: None, 5: None}
+        self.assertEqual({n: common.lab_display(n) for n in cases}, cases)
+
+    def test_sanguitys_names_for_a_profiles_labs(self):
+        """common.lab_names: {name: Sanguity's name} for a profile's series and its rows' own names, a name dropped
+        where it would read as another series' name or Sanguity name (letter case, spacing and punctuation aside), a
+        name differing only in letter case sent too, and a row's name taking none away"""
+        from server.importers import common
+        self.assertEqual(common.lab_names(["Platelet Count", "Hemoglobin", "Fictional Marker Q"]), {"Platelet Count": "Platelets"})
+        self.assertEqual(common.lab_names(["Platelet Count", "Platelets"]), {}, "two series kept apart don't read as one")
+        self.assertEqual(common.lab_names(["Platelet Count", " PLATELETS "]), {})
+        self.assertEqual(common.lab_names(["Hemoglobin", "HGB"]), {}, "a spelling kept as its own series isn't the list's lab")
+        self.assertEqual(common.lab_names(["Glucose, Blood (Fictional Clinic)", "Glucose (Fictional Clinic)", "Sodium, Blood"]),
+                         {"Sodium, Blood": "Sodium"})
+        self.assertEqual(common.lab_names(["Sodium, Blood"], ["SODIUM", "Sodium", "Chloride, Blood", "Sodium, Blood"]),
+                         {"Sodium, Blood": "Sodium", "Chloride, Blood": "Chloride"}, "a report's row is no test of its own")
+        self.assertEqual(common.lab_names(["Glucose"], ["Glucose, Blood"]), {}, "a row's name read as a series': as in the records")
+        self.assertEqual(common.lab_names([None, 3, "", "  ", "constructor", "Platelet Count", "Platelet Count"]), {"Platelet Count": "Platelets"})
+        cased = {"Alkaline Phosphatase": "Alkaline phosphatase", "Antithrombin Activity": "Antithrombin activity", "D-Dimer": "D-dimer",
+                 "HDL Cholesterol": "HDL cholesterol", "LDL Cholesterol": "LDL cholesterol", "Non-HDL Cholesterol": "Non-HDL cholesterol",
+                 "LDL Cholesterol (Fictional Lab)": "LDL cholesterol (Fictional Lab)"}
+        self.assertEqual(common.lab_names(cased), cased, "a name Sanguity's differs from in letter case only")
+        self.assertEqual(common.lab_names(["D-Dimer"]), {"D-Dimer": "D-dimer"})
+        self.assertEqual(common.lab_names(["LDL Cholesterol", "LDL cholesterol"]), {}, "two series named alike: each as in the records")
+        self.assertEqual(common.lab_names(["Neutrophils %"]), {"Neutrophils %": "Neutrophils (%)"})
+        self.assertEqual(common.lab_names(["Neutrophils %", "Neutrophils%"]), {}, "punctuation aside, they read as one")
+        self.assertEqual(common.lab_names(["Glucose, Blood", "Glucose."]), {})
+        self.assertEqual(common.lab_names(["Sodium, Blood (Fictional Clinic)"], ["Sodium, Blood (FICTIONAL CLINIC)"]),
+                         {"Sodium, Blood (Fictional Clinic)": "Sodium (Fictional Clinic)"}, "a row's name never takes a series' away")
+
+    def test_the_name_a_lab_is_shown_by(self):
+        """common.display_name, the order of choice the page's util.js labNameShown has: the user's name (blank or not
+        text: none; the same as the name: the name in the records), then Sanguity's unless it reads as a name the user
+        gave another lab, then the name"""
+        from server.importers import common
+        built = {"Platelet Count": "Platelets", "Glucose, Blood": "Glucose"}
+        cases = [("Platelet Count", None, built, "Platelets"), ("Platelet Count", {}, None, "Platelet Count"),
+                 ("Platelet Count", {"Platelet Count": "Thrombocytes"}, built, "Thrombocytes"),
+                 ("Platelet Count", {"Platelet Count": "  "}, built, "Platelets"),
+                 ("Platelet Count", {"Platelet Count": 5}, built, "Platelets"),
+                 ("Platelet Count", {"Platelet Count": "Platelet Count"}, built, "Platelet Count"),
+                 ("Glucose, Blood", {"Fictional Sugar": "GLUCOSE."}, built, "Glucose, Blood"),
+                 ("Glucose, Blood", {"Fictional Sugar": "Glucose meter"}, built, "Glucose"),
+                 ("Glucose, Blood", ["not", "a", "map"], built, "Glucose"),
+                 ("constructor", {}, {}, "constructor"), ("Fictional Marker Q", {"Fictional Marker Q": "Marker Q"}, built, "Marker Q")]
+        self.assertEqual([common.display_name(n, k, b) for n, k, b, _ in cases], [w for *_, w in cases])
+        self.assertEqual([common.renamed("Platelet Count", k) for k in ({"Platelet Count": "Thrombocytes"}, {"Platelet Count": "Platelet Count"},
+                                                                         {"Platelet Count": ""}, None, {"Platelet Count": "platelet count"},
+                                                                         {"Platelet Count": "PLATELET-COUNT"})],
+                         [True, False, False, False, False, False], "a name that reads as the records' (looseSame) is no rename")
+
+    def test_the_records_carry_sanguitys_names(self):
+        """the records the page reads have "labNames" (records._assemble), worked out from their labs (a watch's metrics
+        and a visit's Vitals aside) and their result rows' names, a study's as well as a lab result's (the drawer lists
+        both), never stored from an import; an export's records as imported have none"""
+        from server import records
+        t = "2026-01-05T09:00:00-05:00"
+        pt = lambda v: [[t, v, None, None, "", str(v)]]
+        pid = self.profile("Sanguity's names")
+        data = {"events": [{"id": 1, "t": t, "k": "labitem", "title": "Fictional panel"}, {"id": 2, "t": t, "k": "study", "title": "Fictional study"}],
+                "details": {"1": {"type": "result", "rows": [["PLATELETS", "250", "K/uL"], ["Chloride, Blood", "101", "mmol/L"]]},
+                            "2": {"type": "result", "rows": [["Total Bilirubin", "0.8", "mg/dL"]]}},
+                "labs": [{"name": "Platelet Count", "unit": "K/uL", "pts": pt(250)}, {"name": "HGB", "unit": "g/dL", "pts": pt(13.1)},
+                         {"name": "Hemoglobin", "unit": "g/dL", "pts": pt(13.4)},
+                         {"name": "Sodium, Blood (Fictional Clinic)", "unit": "mEq/L", "pts": pt(140)},
+                         {"name": "Total Protein", "unit": "g/dL", "panel": "Vitals", "pts": pt(7)},
+                         {"name": "Total Cholesterol", "unit": "mg/dL", "watch": True, "pts": pt(180)}],
+                "costs": [], "labNames": {"Platelet Count": "FORGED name"}}
+        db = dbm.connect()
+        try:
+            with dbm.transaction(db):
+                records.store(db, pid, data, "dataset")
+            raw = records.assemble(db, pid, raw=True)
+        finally:
+            db.close()
+        self.assertIn("labNames", records.SERVED)
+        self.assertNotIn("labNames", raw, "never stored, never exported")
+        got = self.data(pid)["labNames"]
+        self.assertEqual(got, {"Platelet Count": "Platelets", "Sodium, Blood (Fictional Clinic)": "Sodium (Fictional Clinic)",
+                               "Chloride, Blood": "Chloride", "Total Bilirubin": "Bilirubin (total)"})
+
 
 if __name__ == "__main__":
     try:

@@ -23,7 +23,9 @@ server/measures.py: home blood pressure, glucose, temperature, blood oxygen, res
 ECGs and irregular rhythm notifications as the device stated them, never their samples, BMI and growth): each a
 section of its own, offered only when the profile has some, shown only when ticked, in the units of the owner who made
 the link. Cycle tracking (#183) is never offered here, whatever the profile's setting. Labs go by the names the profile
-gives them (Settings → Names, labNicknames; #289), each with its report's name and the panel it came in.
+gives them (Settings → Names, labNicknames; #289), else Sanguity's name for them (lab-aliases.json's, #1332: the
+records' labNames, worked out over the whole profile), each with its report's name and the panel it came in, and
+"renamed" where the name is the owner's rename (so the page says the report's name only then).
 
   sections   chosen from SECTIONS; each says plainly what it shows (the owner's page repeats it)
   labs       for "results": the lab series to show, by name; empty = every lab
@@ -43,6 +45,7 @@ import json, re
 from datetime import date
 
 from . import activity, crypto, db as dbm, insurance, journal, journal_photos, measures, medications, person, records, security as sec, settings, summary
+from .importers import common
 
 SECTIONS = [   # #576: each line names everything its page shows, and _build sends nothing more (test_share_links.py ties them)
     ("visits", "Visits and hospital stays", "the date (a hospital stay's first and last days), the title, and the details its "
@@ -342,8 +345,8 @@ def _build(db, link, today, section):
         cfg = cfg or settings.merged(db, pid, link["created_by"])
         return cfg
 
-    if "results" in want:   # (#289) each lab by the profile's name for it (Settings → Names), with its panel; v: the number, lo and hi its range's, for a sparkline (#299)
-        pick, nick = set(scope["labs"]), owners().get("labNicknames") or {}
+    if "results" in want:   # (#289) each lab by the profile's name for it (Settings → Names, else Sanguity's: #1332), with its panel; v: the number, lo and hi its range's, for a sparkline (#299)
+        pick, nick, shown = set(scope["labs"]), owners().get("labNicknames") or {}, data.get("labNames")
         panel = {}
         for s in data.get("labs") or []:
             if isinstance(s, dict) and s.get("name") and s.get("panel") and not s.get("watch"):
@@ -357,8 +360,8 @@ def _build(db, link, today, section):
                     "lo": p["lo"], "hi": p["hi"], "flag": summary.out_of_range(p), **({"edge": p["edge"]} if p["edge"] else {})}
                    for p in s["pts"] if _in(p["d"], scope)]   # (edge: "<" where its range is "<5", leaving 5 out, #780)
             if pts:
-                label = nick.get(name) if isinstance(nick.get(name), str) and nick[name].strip() else name
-                labs.append({"name": name, "label": _text(label, 200), "panel": panel.get(name, ""), "unit": s["unit"],
+                labs.append({"name": name, "label": _text(common.display_name(name, nick, shown), 200), "panel": panel.get(name, ""),
+                             "unit": s["unit"], **({"renamed": True} if common.renamed(name, nick) else {}),   # (#1332: the owner's rename)
                              "results": pts[::-1]})
         out["results"] = sorted(labs, key=lambda x: x["label"].lower())
     if "appointments" in want:
