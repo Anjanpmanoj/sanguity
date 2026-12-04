@@ -682,8 +682,14 @@ function ckFlagNames(g, items, L, R, top) {
    one of the sequential steps by level(v) (0: none, 1 to 3: --seq3 to --seq1), the months named over their first week
    where there's room, Mon, Wed and Fri beside the rows where they're tall enough. Drawn at its box's width, and again as
    that changes (ckSoloRO). days: Map of "YYYY-MM-DD" to a value; a..b the times it covers; tip(t, v): a cell's words on
-   hover. Decorative for screen readers (label: what it shows, in words) */
-function ckCalendar(days, a, b, {level, tip, label = ""}) {
+   hover. Decorative for screen readers (label: what it shows, in words).
+   Two options, both off by default (#1283, Body and activity's workouts): minCell, a cell's least width in px: where
+   the box hasn't room for every week at that, only the latest weeks that fit are drawn, and onSpan(t0), with the first
+   day drawn (a when all are), gives the label for them, called as that changes (the caller says the span shown);
+   sparse: the days without a value as one path, not a rect each, so a long calendar of few days costs little (#763);
+   years: the months named with their year ("Nov ’25", ckMonth) where the weeks drawn cross a year or number more than
+   60, every third month at least over 60 weeks, so two Novembers can be told apart (#561, Body and activity's) */
+function ckCalendar(days, a, b, {level, tip, label = "", minCell = 0, onSpan = null, sparse = false, years = false}) {
   const svg = el("svg:svg", {class: "ck-cal", role: "img", "aria-label": label});
   svg._draw = () => {
     const W = Math.round(svg.getBoundingClientRect().width), K = ckK();
@@ -691,22 +697,33 @@ function ckCalendar(days, a, b, {level, tip, label = ""}) {
     svg._w = W; svg._k = K;
     const start = zdate(a); start.setHours(12, 0, 0, 0); start.setDate(start.getDate() - (start.getDay() + 6) % 7);
     // its weeks by the cells' own half-day rule (no empty column after a last Sunday); the day names' gutter only where they're drawn
-    const weeks = Math.floor((b + DAY / 2 - start.getTime()) / (7 * DAY)) + 1, top = 16 * K, L = Math.min(16, (W - 30 * K) / weeks) >= 10 * K ? 30 * K : 0;
-    const col = Math.min(16, (W - L) / weeks), gap = col > 8 ? 2.5 : 1, cs = Math.max(1, col - gap), row = Math.max(cs + gap, 6), hh = top + 7 * row;
+    let weeks = Math.floor((b + DAY / 2 - start.getTime()) / (7 * DAY)) + 1, a0 = a;
+    if (minCell && (W - 30 * K) / weeks < minCell + 1) {   // the latest weeks that fit at minCell (and a 1 px gap), from a Monday
+      const fit = Math.max(1, Math.floor((W - 30 * K) / (minCell + 1)));
+      start.setDate(start.getDate() + 7 * (weeks - fit)); weeks = fit; a0 = start.getTime();
+    }
+    const top = 16 * K, L = Math.min(16, (W - 30 * K) / weeks) >= 10 * K ? 30 * K : 0;
+    const col = Math.min(16, (W - L) / weeks), gap = minCell && col > 8 && col - 2.5 < minCell ? Math.max(1, col - minCell) : col > 8 ? 2.5 : 1;
+    const cs = Math.max(1, col - gap), row = Math.max(cs + gap, 6), hh = top + 7 * row;
+    if (onSpan && a0 !== svg._a0) { svg._a0 = a0; svg.setAttribute("aria-label", onSpan(a0)); }
+    const empty = [];   // (sparse: the empty days' cells, as one path)
     const g = [], months = [], fills = ["var(--grid)", "var(--seq3)", "var(--seq2)", "var(--seq1)"];
     ["Mon", "", "Wed", "", "Fri", "", ""].forEach((d, i) => d && L && row >= 10 * K && g.push(el("svg:text", {x: 0, y: top + i * row + row - gap - 2, text: d})));
     let lastM = -1;
+    const withY = years && (weeks > 60 || zdate(Math.max(a0, start.getTime())).getFullYear() !== zdate(b).getFullYear());
     for (let wk = 0; wk < weeks; wk++) for (let dd = 0; dd < 7; dd++) {
-      const t = start.getTime() + (wk * 7 + dd) * DAY; if (t < a - DAY / 2 || t > b + DAY / 2) continue;
+      const t = start.getTime() + (wk * 7 + dd) * DAY; if (t < a0 - DAY / 2 || t > b + DAY / 2) continue;
       const k = isoDay(t), v = days.get(k), cx = L + wk * col, cy = top + dd * row, m = zdate(t).getMonth();
-      if (dd === 0 && m !== lastM) { lastM = m; months.push({x: cx, text: zdate(t).toLocaleDateString(undefined, {month: "short"})}); }
+      if (dd === 0 && m !== lastM) { lastM = m; months.push({x: cx, text: withY ? ckMonth(t) : zdate(t).toLocaleDateString(undefined, {month: "short"})}); }
+      if (sparse && v == null) { empty.push(ckRoundRect(cx, cy, cs, row - gap, cs > 6 ? 2.5 : 0)); continue; }
       const r = el("svg:rect", {x: cx, y: cy, width: cs, height: row - gap, rx: cs > 6 ? 2.5 : 0, fill: fills[v == null ? 0 : level(v)]});
       if (v != null) { r.addEventListener("pointermove", ev => showTip(tip(t, v), ev)); r.addEventListener("pointerleave", hideTip); }
       g.push(r);
     }
-    const mw = Math.max(0, ...months.map(c => labelW(c.text, ""))) + 8 * K, step = [1, 2, 3, 6, 12].find(s => s * 4.35 * col >= mw) || 12;
+    const mw = Math.max(0, ...months.map(c => labelW(c.text, ""))) + 8 * K, step = [1, 2, 3, 6, 12].find(s => (!withY || weeks <= 60 || s >= 3) && s * 4.35 * col >= mw) || 12;
     let prevB = -Infinity;   // a partial first month is a column or two wide: the next name is left out where it would touch it
     months.forEach((c, i) => { const w = labelW(c.text, ""); if (i % step === 0 && c.x >= prevB + 6 * K && c.x + w <= W) { g.push(el("svg:text", {x: c.x, y: top - 5 * K, text: c.text})); prevB = c.x + w; } });
+    if (empty.length) g.unshift(el("svg:path", {d: empty.join(""), fill: fills[0]}));
     svg.setAttribute("viewBox", `0 0 ${W} ${hh}`);
     svg.setAttribute("height", hh);
     svg.replaceChildren(...g);
@@ -714,6 +731,9 @@ function ckCalendar(days, a, b, {level, tip, label = ""}) {
   ckSoloRO.observe(svg);
   return svg;
 }
+/* a rect as a path's commands, its corners rounded by r (as a rect's rx), for many cells drawn as one path (to the hundredth of a px) */
+const ckRoundRect = (x, y, w, h, r) => (([x, y, w, h]) => r ? `M${x + r},${y}h${w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h - 2 * r}a${r},${r} 0 0 1 ${-r},${r}h${2 * r - w}a${r},${r} 0 0 1 ${-r},${-r}v${2 * r - h}a${r},${r} 0 0 1 ${r},${-r}z`
+  : `M${x},${y}h${w}v${h}h${-w}z`)([x, y, w, h].map(v => Math.round(v * 100) / 100));
 
 /* ---- labs compared (#297, compare.js): each result placed within its own printed range, 0 at its low limit and 100
    at its high, so labs of any units share one axis (never a second y-scale). ckPos(p): that place, or null for a

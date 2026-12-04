@@ -2559,6 +2559,9 @@ th>.cell-btn{font-weight:inherit;white-space:nowrap}
    line as tall as its own words (#624) */
 .tiles.ov-read.h-tiles:has(>:nth-child(7):last-child),.tiles.ov-read.h-tiles:has(>:nth-child(8):last-child){--n:4;--k:2}
 .tiles.ov-read.h-tiles:has(>:nth-child(9):last-child){--n:5;--k:3}
+/* the workouts' calendar key (#1283, the Overview's .ov-cal-key): its swatches keep their steps in forced colours, as
+   the calendar's cells do (a background would be dropped, #409) */
+@media (forced-colors:active){ #h-activity .ov-cal-key i{forced-color-adjust:none} }
 /* forced colours miss SVG: its marks in the app's ink in the system's (#975: 1.18:1, the theme opposite); the
    rings, medications' and doses' marks on the system's background too (#1038), not the heatmap's .hm-mark on its cells */
 @media (forced-colors:active){ #view-health{--ink:CanvasText;--ink2:CanvasText;--muted:CanvasText}

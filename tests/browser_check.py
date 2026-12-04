@@ -9048,7 +9048,7 @@ def main():
             settle(200)
             left291 = js("[...document.querySelectorAll('#view-health svg.ck .cross')].filter(c => c.getAttribute('visibility') === 'visible').length")
             keys291 = js("[...document.querySelectorAll('#h-body .legend i, #h-heart .legend i')].map(i => [i.parentElement.textContent, i.className])")
-            cal561 = js("[...document.querySelectorAll('#h-activity svg:not(.ck):not(.icon) text')].map(t => t.textContent).filter(t => /\\d/.test(t))")   # the workouts' calendar, 87 weeks
+            cal561 = js("[...document.querySelectorAll('#h-activity svg.ck-cal text')].map(t => t.textContent).filter(t => /\\d/.test(t))")   # the workouts' calendar, 87 weeks
             js("[state.preset, state.from, state.to] = window._was291; renderAll()")
             settle(300)
             check("Body and activity (#291): on All its time axes are months over their years, more than one year named, none overlapping, "
@@ -15548,7 +15548,7 @@ def main():
                 const cr = (Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05); out.n++;
                 if (cr < 3) out.bad.push(`${m.closest('[id^=h-]')?.id} ${m.tagName.toLowerCase()} ${m.getAttribute('fill') || m.getAttribute('style') || ''}: ${cr.toFixed(2)}:1`); };
               for (const m of document.querySelectorAll('#view-health svg [fill^="var(--seq"], #h-activity svg.ck path[fill-opacity]')) if (m.checkVisibility()) { const c = getComputedStyle(m); look(m, c.fill, +c.fillOpacity * +c.opacity); }
-              for (const m of document.querySelectorAll('#view-health .legend i[style*="--seq"], #h-activity > .legend > span:first-child > i')) if (m.checkVisibility()) { const c = getComputedStyle(m); look(m, c.backgroundColor, +c.opacity); }
+              for (const m of document.querySelectorAll('#view-health .legend i[style*="--seq"], #h-activity > .legend > span:first-child > i, #h-activity .ov-cal-key i:is(.l1,.l2,.l3)')) if (m.checkVisibility()) { const c = getComputedStyle(m); look(m, c.backgroundColor, +c.opacity); }
               out.bad = [...new Set(out.bad)].slice(0, 10); return out; }"""
             was984, seq984 = js("[document.documentElement.dataset.theme || null, matchMedia('(prefers-color-scheme: dark)').matches, state.tab, state.preset, state.labsView]"), {}
             for system984 in ("dark", "light"):
@@ -19025,9 +19025,9 @@ def main():
             # ---- #655: #622's check for the workouts' calendar on Steps and workouts, at 360 and 412 px, light and dark, with
             # text at 200% and as usual, in 90 days and All: its months' and days' names inside it, none over another, a month
             # named at least, and every day's square inside it too (All's 87 weeks ran past its right edge on a phone)
-            CAL655 = r"""() => { const s = document.querySelector('#h-activity svg:not(.ck):not(.icon)'), out = [];
+            CAL655 = r"""() => { const s = document.querySelector('#h-activity svg.ck-cal'), out = [];
               if (!s?.checkVisibility()) return ['no calendar'];
-              const R = s.getBoundingClientRect(), days = [...s.querySelectorAll('rect')], months = [...s.querySelectorAll('text')].filter(t => !/^(Mon|Wed|Fri)$/.test(t.textContent));
+              const R = s.getBoundingClientRect(), days = [...s.querySelectorAll('rect, path')], months = [...s.querySelectorAll('text')].filter(t => !/^(Mon|Wed|Fri)$/.test(t.textContent));
               const past = days.filter(d => { const b = d.getBoundingClientRect(); return b.left < R.left - .5 || b.right > R.right + .5 || b.top < R.top - .5 || b.bottom > R.bottom + .5; }).length;
               if (past) out.push(`${past} of ${days.length} days outside it`);
               if (!months.length) out.push('no month named');
@@ -19043,11 +19043,11 @@ def main():
                             js("([t, css, p]) => { document.documentElement.dataset.theme = t; const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = css ? [s] : []; applyPreset(p); }",
                                [mode, BIG622 if big else "", per])
                             settle(400)
-                            got = js(L633, "#h-activity svg:not(.ck):not(.icon)") + js(CAL655)
+                            got = js(L633, "#h-activity svg.ck-cal") + js(CAL655)
                             if got:
                                 bad655[f"{w} {mode} {per}{' 200%' if big else ''}"] = got[:8]
                             if big and per == "all" and os.environ.get("SANGUITY_SHOTS"):
-                                page.locator("#h-activity svg:not(.ck):not(.icon)").screenshot(path=os.path.join(os.environ["SANGUITY_SHOTS"], f"655-workouts-{w}-{mode}-200.png"))
+                                page.locator("#h-activity svg.ck-cal").screenshot(path=os.path.join(os.environ["SANGUITY_SHOTS"], f"655-workouts-{w}-{mode}-200.png"))
             js("w => { document.adoptedStyleSheets = []; [state.preset, state.from, state.to] = w; if (w[3]) document.documentElement.dataset.theme = w[3]; else delete document.documentElement.dataset.theme; renderHealth(); }", was655)
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(300)

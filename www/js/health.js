@@ -574,7 +574,7 @@ function renderHealth() {
       const exPts = [...exBy.keys()].map(t => Object.assign([t], {wk: long}));   // (a week's: its row with the steps' week, hIn)
       act.append(...hTable("#h-activity", [long ? "Week" : "Date", long ? "Steps (average a day)" : "Steps", "Workouts"],
         byDay(stBars, exPts).map(({t, v: [p, e]}) => [long ? weekOf(t) : fmtD(t), p && sSide(p) ? [f0(p), sSide(p), TGT_WORDS[sSide(p)]] : f0(p),
-          (exBy.get(e ? e[0] : NaN) || []).map(x => x.pt ? `${x.rule} appointment, counted as ${x.min} min` : `${x.name || "Workout"} ${x.min} min`).join("; ")])));
+          (exBy.get(e ? e[0] : NaN) || []).map(x => x.pt ? `${x.rule} appointment, counted as ${x.min} min` : `${capFirst(x.name || "Workout")} ${x.min} min`).join("; ")])));
     } else {   // a pale tint under the line of its average (#298), the loudest thing on the page before
       act.append(legend([[C.steps, long ? "Steps / day (weekly avg)" : "Steps", "tint"], [C.avg, long ? "30-day average" : "7-day average", "line"]]));
       if (sT) act.lastChild.append(tgtKey());
@@ -585,38 +585,8 @@ function renderHealth() {
       {type: "line", data: rolling(H.steps, long ? 30 : 7), color: C.avg, width: 2, gap: 10, trend: true}],
       tip: t => { const p = nearest(stBars, t, long ? 4 : .6); return p && {t: p[0], rows: [el("div", {class: "v", text: `${Math.round(p[1]).toLocaleString("en-US")} steps${long ? " / day avg" : ""}`}), el("div", {class: "s", text: long ? "Week of " + fmtD(p[0] - 3 * DAY) : fmtD(p[0])}),
         sSide(p) ? el("div", {class: "s", text: tgtWord(sSide(p))}) : null]}; }});
-    // workout calendar (in the table instead, with Table, #60)
-    const cal = el("div", {class: "mt-3"}, el("h4", {class: "sub", text: `Workouts · ${exIn.length} in this period${exIn.some(x => x.pt) ? ` (${listOf([...new Set(exIn.filter(x => x.pt).map(x => x.rule))].map(r => { const xs = exIn.filter(x => x.pt && x.rule === r); return `${xs.length} ${r.toLowerCase()} appointment${xs.length === 1 ? "" : "s"}, counted as ${xs[0].min} min each`; }))})` : ""}`}));
-    if (!state.tables.has("#h-activity")) act.append(cal);
-    if (!state.tables.has("#h-activity")) requestAnimationFrame(() => {
-      // a week a column as wide as the room allows (on a phone, All's 87 weeks ran past the right edge), a day a row, 4 px
-      // at least; the days' and months' names, and the room they take, grow with the text (ckK, #655)
-      const K = ckK(), start = zdate(a); start.setHours(12, 0, 0, 0); start.setDate(start.getDate() - (start.getDay() + 6) % 7);
-      const weeks = Math.ceil((b - start.getTime()) / (7 * DAY)), w = Math.max(300, cal.clientWidth), L = 28 * K, top = 16 * K;
-      const col = Math.min(22, (w - L) / weeks), row = Math.max(4, col), gap = col > 8 ? 2 : 1, cs = Math.max(.5, col - gap), hh = top + 7 * row;
-      const byDay = new Map(); for (const x of exIn) { const k = isoDay(x.t); const v = byDay.get(k) || {min: 0, list: []}; v.min += x.min; v.list.push(x); byDay.set(k, v); }
-      const svg = el("svg:svg", {viewBox: `0 0 ${w} ${hh}`, height: hh, style: "width:100%"}), g = [], months = [];
-      ["Mon", "", "Wed", "", "Fri", "", ""].forEach((d, i) => d && row >= 10 * K && g.push(el("svg:text", {x: 0, y: top + i * row + row - gap - 2, text: d})));
-      let lastM = -1;
-      for (let wk = 0; wk < weeks; wk++) for (let dd = 0; dd < 7; dd++) {
-        const t = start.getTime() + (wk * 7 + dd) * DAY; if (t < a - DAY || t > b) continue;
-        const k = isoDay(t), v = byDay.get(k), cx = L + wk * col, cy = top + dd * row;
-        const m = zdate(t).getMonth(); if (dd === 0 && m !== lastM) { lastM = m; months.push({x: cx, m, text: weeks > 60 ? ckMonth(t) : zdate(t).toLocaleDateString(undefined, {month: "short"})}); }
-        const fill = !v ? "var(--grid)" : v.min >= 60 ? "var(--seq1)" : v.min >= 30 ? "var(--seq2)" : "var(--seq3)";
-        const r = el("svg:rect", {x: cx, y: cy, width: cs, height: row - gap, rx: cs > 6 ? 2 : 0, fill});
-        if (v) { r.style.cursor = "default"; r.addEventListener("pointermove", ev => showTip([el("div", {class: "v", text: fmtD(t)}), ...v.list.map(x => el("div", {class: "s", text: x.pt ? `${x.rule} appointment${x.who ? " with " + x.who : ""} · counted as ${x.min} min` : `${x.name} · ${x.min} min`}))], ev)); r.addEventListener("pointerleave", hideTip); }
-        g.push(r);
-      }
-      // each month named over its first week, or every 2, 3, 6 or 12 months as the names' width needs; none past the edge
-      const mw = Math.max(0, ...months.map(c => labelW(c.text, ""))) + 8 * K, step = [1, 2, 3, 6, 12].find(s => (weeks <= 60 || s >= 3) && s * 4.35 * col >= mw) || 12;
-      let right = -Infinity;
-      for (const c of months) if (c.m % step === 0 && c.x >= right && c.x + labelW(c.text, "") <= w) { g.push(el("svg:text", {x: c.x, y: 12 * K, text: c.text})); right = c.x + mw; }
-      svg.replaceChildren(...g); cal.append(svg,
-        el("div", {class: "legend"}, el("span", {}, el("i", {style: {background: "var(--grid)"}}), "None"), el("span", {}, el("i", {style: {background: "var(--seq3)"}}), "Under 30 min"),
-          el("span", {}, el("i", {style: {background: "var(--seq2)"}}), "30–60 min"), el("span", {}, el("i", {style: {background: "var(--seq1)"}}), "60+ min")));
-      const kinds = new Map(); for (const x of exIn) { const k = x.name || "Workout"; const v = kinds.get(k) || {n: 0, min: 0}; v.n++; v.min += x.min; kinds.set(k, v); }
-      if (kinds.size) cal.append(el("p", {class: "hint mt-2", text: [...kinds.entries()].sort((p, q) => q[1].min - p[1].min).slice(0, 6).map(([k, v]) => `${k}: ${v.n}× · ${Math.round(v.min / 6) / 10} h`).join("   ·   ")}));
-    });
+    // the workouts as a calendar and their kinds (#1283, hWorkouts below; in the table instead, with Table, #60)
+    if (!state.tables.has("#h-activity")) act.append(...hWorkouts(exIn, a, b, per));
   }
   hZones(S.activity, a, b, vx);
   vo2Card(S.activity, vx);
@@ -1183,6 +1153,38 @@ function phoneDayCard(box, {a, b, long, legend, head, per, len}, o) {
       if (!r) return {t: p[0], rows: [el("div", {class: "v", text: `${fmt(p[1])} ${o.unit} average`}), el("div", {class: "s", text: `Week of ${fmtD(p[0] - 3 * DAY)} · phone, daily figures`})]};
       return {t: p[0], rows: [el("div", {class: "v", text: val(r)}), el("div", {class: "s", text: where(r)}), flags(r) ? el("div", {class: "s", text: flags(r)}) : null]}; }});
   latestList(card, all, 3, val, where, flags);
+}
+
+/* ---------------------------------------------------------------- the workouts' calendar (#1283) */
+/* the period's workouts on Steps and workouts, as the Overview's steps (ovSteps): what they come to as a heading, then
+   a calendar from the chart kit (ckCalendar), a week a column and a day a row, each day darker for more minutes (under
+   30, 30 to 60, 60 or more), its tip the day's workouts, with the Overview's key. Its cells 6 px wide at least: where
+   the period's weeks don't fit at that (a phone, or years: #735), it draws the latest weeks that do and says from when,
+   the Table listing every workout; its days without one are a single path (#763). Under it the kinds as ledger rows,
+   most time first, each a kind whatever its letter case (#619): its name in sentence case, how many (appointments, for
+   a kind of appointments counted as workouts), the hours. Over a year or more its months have their year (#561) */
+function hWorkouts(exIn, a, b, per) {
+  if (!exIn.length) return [];   // (the card's finding says there were none)
+  const days = new Map();
+  for (const x of exIn) { const k = isoDay(x.t), v = days.get(k) || {min: 0, list: []}; v.min += x.min; v.list.push(x); days.set(k, v); }
+  const n = exIn.length, words = `${n} workout${n === 1 ? "" : "s"} on ${days.size} day${days.size === 1 ? "" : "s"} ${per}`;
+  const rules = [...new Set(exIn.filter(x => x.pt).map(x => x.rule))].map(r => { const xs = exIn.filter(x => x.pt && x.rule === r);
+    return `${xs.length} ${r.toLowerCase()} appointment${xs.length === 1 ? "" : "s"}, counted as ${xs[0].min} min each`; });
+  const span = el("p", {class: "hint h-cal-span", hidden: true});
+  const cal = ckCalendar(days, a, b, {level: v => v.min < 30 ? 1 : v.min < 60 ? 2 : 3, label: words + ".", minCell: 6, sparse: true, years: true,
+    tip: (t, v) => [el("div", {class: "v", text: fmtD(t)}), ...v.list.map(x => el("div", {class: "s",
+      text: x.pt ? `${x.rule} appointment${x.who ? " with " + x.who : ""} · counted as ${x.min} min` : `${capFirst(x.name || "Workout")} · ${x.min} min`}))],
+    onSpan: t0 => { const part = t0 > a + DAY / 2;   // the latest weeks only: from when, in words over it and in its label
+      span.hidden = !part; span.textContent = part ? `The calendar shows ${fmtD(t0)} on, as much as fits here; Table lists every workout.` : "";
+      return part ? `${words}; the calendar shows ${fmtD(t0)} on.` : words + "."; }});
+  const kinds = new Map();
+  for (const x of exIn) { const nm = x.name || "Workout", k = nm.toLowerCase(), v = kinds.get(k) || {name: capFirst(nm), n: 0, min: 0, pt: true}; v.n++; v.pt = v.pt && !!x.pt; v.min += x.min; kinds.set(k, v); }
+  return [el("h4", {class: "sub next", text: words}), rules.length ? el("p", {class: "hint", text: capFirst(listOf(rules)) + "."}) : null, span, cal,
+    el("div", {class: "ov-cal-key", "aria-hidden": "true"}, el("i", {class: "l0"}), "No workout", " · Less", ...[1, 2, 3].map(i => el("i", {class: "l" + i})), "More",
+      el("span", {class: "hint", text: "under 30 min · 30–60 min · 60 min or more a day"})),
+    el("h4", {class: "sub next", text: "By kind, the most time first"}),
+    ...[...kinds.values()].sort((p, q) => q.min - p.min).map(v => el("div", {class: "ov-row still h-kind"}, el("span", {class: "n plain", text: v.name}),
+      el("span", {class: "r", text: `${v.n} ${v.pt ? "appointment" : "workout"}${v.n === 1 ? "" : "s"}`}), el("span", {class: "r", text: `${Math.round(v.min / 6) / 10} h`})))];
 }
 
 /* ---------------------------------------------------------------- heart rate zones on workouts (#197) */
