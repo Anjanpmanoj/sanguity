@@ -32859,6 +32859,17 @@ def main():
                         js("delete document.documentElement.dataset.theme")
                         wraps335 += [[f"{t}, 320 px"] + w for w in js(SCROLL_TABLES_JS)]
                 if not spaced:   # and the drawer's tables: a lab's results, a claim's services, a medication's listings and fills
+                    def heatmap_table_wraps(px):   # (#1316) the heatmap as a table, which scrolls both ways: since a medication's
+                        open_tab("heatmap")        # listings and a lab's results became ledger rows (#1288, #1295), no drawer table does
+                        page.click("#hmHd .view-seg button:text-is('Table')")
+                        settle(300)
+                        out = [[f"heatmap's table, {px} px"] + w for w in js(SCROLL_TABLES_JS)]
+                        page.click("#hmHd .view-seg button:text-is('Grid')")
+                        open_tab("labs")   # (left showing charts, as the tabs' walk leaves it)
+                        settle(150)
+                        return out
+                    wraps335 += heatmap_table_wraps(320)
+
                     def drawer_wraps(px):
                         out = []
                         for k in ("lab", "claim", "med", "history"):   # (history: a medication's, its listings and fills)
@@ -32877,7 +32888,7 @@ def main():
                         open_tab(t)
                         settle(250)
                         wraps335 += [[f"{t}, 1400 px"] + w for w in js(SCROLL_TABLES_JS)]
-                    wraps335 += drawer_wraps(1400)
+                    wraps335 += heatmap_table_wraps(1400) + drawer_wraps(1400)
                     page.set_viewport_size({"width": 320, "height": 640})
                     js("[state.preset, state.from, state.to] = window._was335; save()")
                     check("at 320 px (#335): axe-core finds nothing serious on any records tab, every record shown, in light and dark",
@@ -32885,8 +32896,8 @@ def main():
                     unreached = scroll_table_faults(wraps335)
                     check("…and at 320 and 1400 px every table wrapper that scrolls takes focus and is named, a region, and every "
                           "one that doesn't is neither (the tabs and the drawer, #340)",
-                          # one that scrolls at 320 px: a medication's listings in the drawer (Costs' tables stack instead, #443,
-                          # and a lab's results, #829)
+                          # one that scrolls at 320 px: the heatmap's table (Costs' tables stack instead, #443, and the
+                          # drawer's are ledger rows that fold, #829, #1288, #1295)
                           any(w[0].endswith("320 px") and w[1] for w in wraps335) and any(w[0].endswith("1400 px") and not w[1] for w in wraps335)
                           and not unreached, unreached[:8] or wraps335)
                 for path in (f"sources.html?profile={conn_pid}", "sharing.html?profile=1", "settings.html?profile=1"):   # (its You and Install: Account and Admin before #991)
@@ -32944,9 +32955,15 @@ def main():
             # #465: with those amounts the claims need about 720 px in French, and stacked only under 680 px of box: from 700
             # to 800 px, every 4 px, the claims' table runs past neither its box nor its card, stacked where it doesn't fit,
             # and the page doesn't scroll sideways
+            # (#1316) since the cards' 24 px padding (#1301) the box is 50 px narrower at a width, so it stops being stacked
+            # past 800 px: the 100 px swept start 48 px under the window it would fit at, measured at 800 px (700 if it fits there)
             frp.evaluate("switchTab('costs', 'claims')")
+            frp.set_viewport_size({"width": 800, "height": 900})
+            frp.wait_for_timeout(250)
+            need465 = frp.evaluate("(w => [w.firstElementChild.sgNeed || 0, innerWidth - w.getBoundingClientRect().width])(document.querySelector('#costTable .tablewrap'))")
+            from465 = max(700, round((need465[0] + need465[1]) / 4) * 4 - 48) if need465[0] else 700
             fr465, fold465 = [], set()
-            for w in range(700, 801, 4):
+            for w in range(from465, from465 + 101, 4):
                 frp.set_viewport_size({"width": w, "height": 900})
                 frp.wait_for_timeout(120)
                 got = frp.evaluate("""(w => (t => [Math.round(t.getBoundingClientRect().width - w.clientWidth), Math.round(t.getBoundingClientRect().right - w.closest('.card').getBoundingClientRect().right),
@@ -33000,8 +33017,8 @@ def main():
                   not fr_bad and fr_seen and all(t.startswith("$") for t in fr_seen) and any(len(re.sub(r"\D", "", t)) >= 9 for t in fr_seen), fr_bad[:6] or fr_seen)
             check("…and with five times the ten-year fixture's amounts no figure overflows its tile or card at 1280, 1024 and 568 px, on the Overview's costs card or Costs (#456)",
                   not fr456 and len(seen456) == 18 and all(v.startswith("$") for v in seen456) and any(len(re.sub(r"\D", "", v)) >= 9 for v in seen456), fr456[:6] or seen456)
-            check("…and from 700 to 800 px, every 4, the claims' table runs past neither its box nor its card, stacked where it doesn't fit, the page not scrolling sideways (#465)",
-                  not fr465 and fold465 == {True, False}, fr465[:6] or fold465)
+            check("…and across 100 px around the width where it fits (from 700 px at least), every 4, the claims' table runs past neither its box nor its card, stacked where it doesn't fit, the page not scrolling sideways (#465)",
+                  not fr465 and fold465 == {True, False}, fr465[:6] or [from465, need465, fold465])
             check("…and at 1300 and 1400 px a claim opened is in sight once the drawer has docked (at 1300 the claims stacked), and closed by Escape or ✕ "
                   "the row given focus is in sight once the page is wider again (#467)", not dock467 and (1300, True) in fold467, dock467 or sorted(fold467))
             check("…and a claim opened from the window's bottom at 1300 (stacked) and 1400 px has its whole row in sight once the drawer has docked (#473)",
