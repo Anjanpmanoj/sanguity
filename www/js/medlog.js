@@ -342,7 +342,7 @@ function todayDoses({id = "ovDoses", head = el("h3", {text: "Today's medication 
   }
   return el("div", {class: "card", id, "data-more": rows.length - n || null}, head,
     el("p", {class: "hint", text: !write ? (todays.length ? "What was logged today." : "Nothing logged today.") : away ? "Logging a dose needs the server: you're offline."
-      : "Log what happened, for your own record: taken, taken late or skipped."}),
+      : "For your own record: taken, late or skipped."}),
     rows.length ? el("ul", {class: "doselist today" + (few ? " few" : "")}, ...rows.slice(from, from + n).map(r => r[1])) : null,
     el("p", {class: "dose-week", text: doseWeekSaid(cur)}),
     aboutWords({name: "today's medication doses"}, `The times and amounts are those of the schedule set on each medication (its details, ${id === "ovDoses" ? "on the Medications tab" : "below"}). This keeps what is logged, nothing more. Doses logged in Apple Health's Medications come with the phone's data when Health Auto Export sends them, each beside the scheduled dose within two hours of it. This isn't medical advice.`),   // (#447: on the Medications tab, they're below it; one name on both, #460)

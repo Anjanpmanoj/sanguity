@@ -66,7 +66,7 @@
      The question sits right above the button that confirms it, not in the side note, which is put away meanwhile (#1310) */
   function shlWho(t, bad = false, more = null) {
     const who = $("#shlWho"), side = $("#panel-link .shl-side");
-    who.className = more ? "howto" : "hint";
+    who.className = more ? "howto" : "shl-who";   // (beside the field, the panel's own words: not a hint, #280)
     who.classList.toggle("bad", bad);
     if (more) { go.parentElement.before(who); side.hidden = true; }
     else { side.append(who); side.hidden = false; }

@@ -6755,8 +6755,10 @@ def main():
         check("share links: …at 1400 and 375 px each table's wrapper is a named region in the Tab order while it scrolls, and neither "
               "while it doesn't (#340)", sh_wraps and not scroll_table_faults(sh_wraps), scroll_table_faults(sh_wraps)[:6] or sh_wraps)
         cl_tables, cl_bad = cell_labels(hp, "share.html")   # #320: each table's values under their columns' names
-        check("share links: …each table's cells labelled with their columns' names, its headings hidden (#320)",
-              not cl_bad and any(t[1] and t[3] for t in cl_tables), cl_bad[:6] or cl_tables)
+        # (#1314: on a phone the tables are the Overview's ledger rows, their columns' names kept as visually hidden headings
+        # a screen reader reads, so a table's cells need labels only where its headings are hidden from it too)
+        check("share links: …each table's columns named to a screen reader on a phone, by its hidden headings or each cell's label (#320, #1314)",
+              not cl_bad and cl_tables and all(t[3] or not t[1] for t in cl_tables), cl_bad[:6] or cl_tables)
         shared_bad = phone_fits(hp, "light")   # #61: and no control cut off or overlapping, in light and dark
         shared_axe = axe_check(hp, "share.html, light")   # #202: and axe-core's WCAG A and AA rules, under the real CSP
         hp.emulate_media(color_scheme="dark")
@@ -6828,7 +6830,7 @@ def main():
         all_open = hp.evaluate("[...document.querySelectorAll('#share-results .share-hist')].every(h => !h.hidden) && [...document.querySelectorAll('#share-results .share-open')].every(b => b.getAttribute('aria-expanded') === 'true')")
         check("…a test's name opens its history under it, a row per result as many as its count, the report's name above them; again "
               "closes it; Open every history opens every one",
-              opened["expanded"] == "true" and opened["shown"] and opened["next"] and opened["rows"] == int(opened["count"]) > 1
+              opened["expanded"] == "true" and opened["shown"] and opened["next"] and opened["rows"] == int(re.match(r"\d+", opened["count"]).group()) > 1
               and "“Automated Abs Neutrophil Cnt”" in opened["named"] and closed["expanded"] == "false" and not closed["shown"]
               and all_open and every.get_attribute("aria-pressed") == "true", [opened, closed, all_open])
         # #491: Open every history follows the histories: one closed by hand and it's no longer pressed, so the next press
