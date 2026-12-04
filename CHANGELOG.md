@@ -55,9 +55,8 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
   "Automated Abs Neutrophil Cnt", "Eosinophils (%)", "Glucose" for "Glucose, Blood", "eGFR (CKD-EPI)". A name you gave
   a lab still wins, and a lab whose Sanguity name would read like another of the profile's tests (letter case, spacing
   and punctuation aside) keeps the name in its records. Only names change: nothing is grouped differently, no match or
-  calendar entry changes, and an export keeps each lab's name in the records (one of the records as shown also lists
-  Sanguity's names, which loading it again leaves out). Total Bilirubin's default name is now "Bilirubin (total)"
-  (#1332).
+  calendar entry changes, and an export keeps each lab's name in the records: Sanguity's names are worked out each
+  time the records are read, never stored, and no export (Export everything, FHIR) carries them. Total Bilirubin's default name is now "Bilirubin (total)" (#1332).
 - Renaming a lab Sanguity has a name for keeps what you pick: **Use the original name** now keeps the name in the
   records (Settings → Names lists the lab with that same name), and **Use Sanguity's name**, or typing it, takes your
   name away; the form says what Sanguity's name is, and each button shows only where it would change the name shown.
