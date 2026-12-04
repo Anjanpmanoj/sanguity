@@ -45,18 +45,29 @@
     <p class="page-lead" id="introHint"></p>
   </div>
 
-  <!-- All sources, its id overview (sources-overview.js, #283, #1273): what's waiting for you (an import left to review, a portal to sign in to
-       again), then one card per way records come in, each opening its section: on a phone, the way into them -->
-  <section class="card" id="waiting" hidden>
-    <h2>Waiting for you</h2>
-    <ul class="src-wait" id="srcWait"></ul>
-    <div id="srcReview"></div>
-  </section>
-  <section class="card" id="srcOverview" hidden>
-    <h2>Where records come from</h2>
-    <p class="hint">Every way records reach this profile, and when each last brought something.</p>
-    <div id="srcList"></div>
-  </section>
+  <!-- All sources, its id overview (sources-overview.js, #283, #1273): its state in a sentence under the title (#1306),
+       then what's waiting for you (an import left to review, a portal to sign in to again) and a row per way records
+       come in, each opening its section (on a phone, the way into them); beside them where there's room, the latest
+       imports. The columns' box isn't a part of the group: empty under the others -->
+  <div class="src-cols" id="srcCols">
+    <div class="src-cols-main">
+      <section class="card" id="waiting" hidden>
+        <h2>Waiting for you</h2>
+        <ul class="src-wait" id="srcWait"></ul>
+        <div id="srcReview"></div>
+      </section>
+      <section class="card" id="srcOverview" hidden>
+        <h2>Where records come from</h2>
+        <p class="hint">Every way records reach this profile, and when each last brought something.</p>
+        <div id="srcList"></div>
+      </section>
+    </div>
+    <section class="card" id="srcLatest" hidden>
+      <h2>Latest imports</h2>
+      <p class="hint">What came in last, newest first.</p>
+      <ul class="src-latest" id="srcLatestList"></ul>
+    </section>
+  </div>
 
   <!-- Upload files (import.js): one drop target (dropTarget), a drop anywhere on the page coming here too (drop.js);
        each upload's card under it, from Sending to Saved (import-jobs.js) -->

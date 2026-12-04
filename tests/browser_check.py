@@ -907,7 +907,7 @@ def open_group(page, g, nav=".set-nav"):
     if page.evaluate("document.querySelector('main').dataset.group") != "overview":
         page.click(".src-back")
     if g != "overview":
-        page.click(f"#srcList .src-way-t a[href='#{g}']")
+        page.click(f"#srcList .src-in-n a[href='#{g}']")
 
 
 def shot_of(loc, path):
@@ -5492,7 +5492,7 @@ def main():
               strict.evaluate("document.querySelectorAll('#profile option').length") == 2 and strict.evaluate(
                   "[...document.querySelectorAll('#srcNav a')].map(a => a.textContent)") == ["All sources", "Portals and health plans", "Phone and watch",
                   "Upload files", "Type records in", "Paste a Health Link", "Import history"])
-        for sel in ("#srcList h3", "#historyList li", "#watch .w-addr", "#connList p"):
+        for sel in ("#srcList .src-in", "#historyList li", "#watch .w-addr", "#connList p"):
             strict.wait_for_selector(sel, state="attached", timeout=10000)
         check("…every section drawn, only the group's shown", strict.evaluate(
               "['importer', 'typeIn', 'healthLink', 'mine', 'watch', 'history', 'srcOverview'].filter(id => getComputedStyle(document.getElementById(id)).display !== 'none')") == ["importer"])
@@ -6439,7 +6439,7 @@ def main():
           document.activeElement && document.activeElement.blur(); const hidden = box(); a.focus(); const shown = box(); a.blur(); document.adoptedStyleSheets = [];
           return {hidden, shown, ok: hidden[1] <= 0 && shown[0] >= 0 && shown[2] >= 0 && shown[1] <= innerHeight && shown[3] <= innerWidth}; }"""
         skips, titles, skip1036 = {}, {}, {}
-        for path, ready, title, width in (("", "#view-overview .card", None, 1400), ("sources.html?profile=1", "#srcList h3", "Sources: All sources", 375),
+        for path, ready, title, width in (("", "#view-overview .card", None, 1400), ("sources.html?profile=1", "#srcList .src-in", "Sources: All sources", 375),
                                           ("sharing.html?profile=1#people", "#memberList tbody tr", "My records' profile: People", 375),
                                           ("settings.html?profile=1#security", "#setNav a", "Settings: Sign-in and security", 1400),   # Account's and Admin's (#991)
                                           ("sharing.html?profile=1#dashboard", "#sec-overview .set-labs li", "My records' profile: Dashboard", 1400),   # (#1166: Settings' before)
@@ -20662,7 +20662,7 @@ def main():
             pick512("hub-513.csv", "Phosphorus,3.6,mg/dL,2.5 - 4.5")
             js("SgSources.show('overview')")
             page.wait_for_selector("#srcWait button:text-is('Review')", timeout=10000)
-            hub513 = "document.querySelector('[data-way=history] .src-way-st')?.textContent"
+            hub513 = "document.querySelector('[data-way=history] .src-in-st')?.textContent"
             page.wait_for_function(f"!!{hub513}", timeout=10000)
             hubs513 = [js(hub513)]
             page.click("#srcWait li:first-child button:text-is('Review')")
@@ -20767,17 +20767,18 @@ def main():
                 typed517.append([what517, answer_ask(page, yes=False)[1].split(": ", 1)[1].split(".")[0]])
             check("a typed problem, appointment, payment and vitals entry each name what was typed in Import history and their Undo question (#517)",
                   typed517 == [[w, w] for w in ("1 problem or diagnosis", "1 upcoming appointment", "1 payment", "1 vitals entry")], typed517)
-            # (#517) each time on the hub and in Import history kept whole, with its AM or PM, from 320 to 1100 px (fmtDT: a
-            # no-break space before it, at the source); "Last upload Nov 21, 2026, 10:06 / AM" at 320, 568 and 1100
+            # (#517) each time in Import history kept whole, with its AM or PM, from 320 to 1100 px (fmtDT: a no-break
+            # space before it, at the source); "Last upload Nov 21, 2026, 10:06 / AM" at 320, 568 and 1100. All sources
+            # shows no times now (#1306: "3 min ago", a date after a week, the time only in its title)
             ampm517 = {"fmtDT": js("fmtDT(Date.UTC(2026, 10, 21, 15, 6)).includes('\\u00a0') && /\\d\\u00a0[AP]M$/.test(fmtDT(Date.UTC(2026, 10, 21, 15, 6)))")}
-            for sec517, sel517 in (("history", "#historyList"), ("overview", "#srcOverview")):
+            for sec517, sel517 in (("history", "#historyList"),):
                 js(f"SgSources.show('{sec517}')")
                 page.wait_for_function(f"/\\d:\\d\\d\\s?[AP]M/.test(document.querySelector('{sel517}')?.textContent || '')", timeout=10000)
                 for w in (320, 568, 768, 1100):
                     page.set_viewport_size({"width": w, "height": 900})
                     settle(150)
                     ampm517[f"{sec517} {w}"] = js(AMPM509, sel517)
-            check("fmtDT's time has a no-break space before AM or PM, and the hub and Import history keep each time whole at 320–1100 px (#517)",
+            check("fmtDT's time has a no-break space before AM or PM, and Import history keeps each time whole at 320–1100 px (#517)",
                   ampm517["fmtDT"] is True and not any(v for k, v in ampm517.items() if k != "fmtDT"), ampm517)
             # (#522) a review's results possibly the same as another source's: each time in the person's date format (here
             # year-month-day) and zone, through dates.js, its AM or PM kept with it at 375 px (it was the browser's own
@@ -22311,11 +22312,11 @@ def main():
             page.set_viewport_size({"width": 375, "height": 800})
             page.click(".src-back")
             page.wait_for_function("document.querySelector('main').dataset.group === 'overview' && document.activeElement.id === 'groupTitle'", timeout=10000)
-            ways = js("[...document.querySelectorAll('#srcList .src-way-t a')].map(a => a.getAttribute('href'))")
+            ways = js("[...document.querySelectorAll('#srcList .src-in-n a')].map(a => a.getAttribute('href'))")
             check("on a phone the Sources sidebar gives way to the Overview's cards, one for each section, the way back to them focusing its title (#283)",
                   not js("document.getElementById('srcNav').checkVisibility()") and ways == ["#portals", "#phone", "#upload", "#manual", "#link", "#history"], ways)
             hub_bad = phone_fits(page, "Sources' Overview, 375 px")
-            page.click("#srcList .src-way[data-way=manual] h3 a")
+            page.click("#srcList .src-in[data-way=manual] .src-in-n a")
             page.wait_for_function("document.querySelector('main').dataset.group === 'manual' && document.querySelector('.src-back').checkVisibility()", timeout=10000)
             check("…a card opening its section, with the way back above it, and the Overview fitting 375 px", not hub_bad, hub_bad)
             back1076 = js("document.querySelector('.src-back').textContent.trim()")
@@ -22390,8 +22391,8 @@ def main():
             page.keyboard.press("Escape")
             seen1122["card"] = page.inner_text("#healthLink > #panel-link > .hint")
             page.goto(base + "/sources.html?profile=2#overview")
-            page.wait_for_selector("#srcList [data-way=link] .src-way-last", timeout=10000)
-            seen1122["way"] = page.inner_text("#srcList [data-way=link] .src-way-last")
+            page.wait_for_selector("#srcList [data-way=link] .src-in-s", state="attached", timeout=10000)
+            seen1122["way"] = page.text_content("#srcList [data-way=link] .src-in-s")   # (said; hidden on a phone, #1306)
             page.goto(base + "/sources.html?profile=2#upload")
             page.wait_for_selector("#importer", state="visible", timeout=10000)
             seen1122["upload"] = js("[...document.querySelectorAll('.about-words')].map(w => w.textContent).join(' ').replace(/\\s+/g, ' ')")   # (behind its ⓘ: util.js aboutWire)
@@ -27908,11 +27909,11 @@ def main():
             zb.wait_for_function("location.hash === '#overview' && document.querySelector('#srcNav [aria-current=page]')?.dataset.group === 'overview'", timeout=10000)
             src_groups = zb.evaluate("[...document.querySelectorAll('#srcNav a')].map(a => a.dataset.group)")
             check("Sources, view only: the Overview and the import history only, the old Upload files address showing the Overview (#401)",
-                  src_groups == ["overview", "history"] and "you can view this profile" in zb.inner_text("#introHint")
+                  src_groups == ["overview", "history"] and "you can view this profile" in zb.text_content("#introHint")   # (hidden here: the sentence above says it, #1306)
                   and zb.evaluate("['importer', 'typeIn', 'healthLink', 'watch', 'mine'].every(id => getComputedStyle(document.getElementById(id)).display === 'none')"),
                   [src_groups, zb.inner_text("#introHint")])
-            zb.wait_for_selector("#srcList h3", timeout=10000)
-            ov = zb.inner_text("#srcOverview")
+            zb.wait_for_selector("#srcList .src-in", timeout=10000)
+            ov = zb.inner_text("#srcCols")   # (the setup build's import in Latest imports, #1306)
             check("…the Overview lists what reached the profile, with no phone and nothing to add",
                   "Setup build" in ov and "Phone app" not in ov and "Connect a portal" not in ov, ov[:300])
             zb.click("#srcNav a[data-group=history]")
@@ -31644,8 +31645,9 @@ def main():
             page.wait_for_selector("#waiting .src-wait-row.bad", timeout=10000)
             ov = page.inner_text("#srcOverview")
             check("the Sources overview says under Waiting for you that the source's access ended, and its card says so with when it last brought records",
-                  "Fake Epic sandbox: access ended" in page.inner_text("#waiting") and "Fake Epic sandbox" in ov and "Last brought records" in ov
-                  and page.locator("#srcList .src-way[data-state=bad]", has_text="Fake Epic sandbox").count() == 1, ov[:500])
+                  "Fake Epic sandbox: access ended" in page.inner_text("#waiting") and "Fake Epic sandbox" in ov and "access ended" in ov
+                  and page.locator("#srcList .src-in[data-state=bad] .src-in-r time").count() == 1   # when it last synced (#1306)
+                  and page.locator("#srcList .src-in[data-state=bad]", has_text="Fake Epic sandbox").count() == 1, ov[:500])
             page.click("#waiting .src-wait-row.bad a:text-is('Sign in again')")
             page.wait_for_function("location.hash.startsWith('#conn-') && getComputedStyle(document.getElementById('mine')).display !== 'none'", timeout=5000)
             check("…its link opens the connection under Portals and health plans",

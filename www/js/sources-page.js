@@ -29,7 +29,9 @@ const SgSources = (() => {
     allowed: g => !none && (!g.needs || !ME || canEdit()) && (!g.cs || sgConnected(ME)), refuse: () => !!profile(),   // (#1096: once /api/me says they're on)
     alias: {zip: "upload", folder: "upload", files: "upload", payment: "manual", "home-reading": "manual", watch: "phone"},   // Add → Home reading (#264);   // the old pages' addresses (import.html#manual, #link, #zip, #payment; settings.html#watch: moved.js)
     later: [[/^import-\d+$/, "history"], [/^conn-\d+$/, "portals"]],   // drawn after the page loads: an import in the history (a record's Source link, #100), a connection
-    intro: hint, shown: g => document.dispatchEvent(new CustomEvent("sources:group", {detail: g.id}))});
+    intro: hint, shown: g => document.dispatchEvent(new CustomEvent("sources:group", {detail: g.id})),
+    // All sources' state in a sentence under its title (#1306: sources-overview.js srcFound, loaded after this one)
+    found: g => g.id === "overview" && typeof srcFound === "function" ? srcFound() : null});
   const show = (id, opts) => nav.show(id, opts);
   nav.start();
   /* the way back to the getting-started guide (#199): its links here carry ?guide=records or ?guide=phone */
@@ -53,10 +55,12 @@ const SgSources = (() => {
   srcBack.onclick = ev => { ev.preventDefault(); show("overview", {push: true}); const h = $("#groupTitle"); h.tabIndex = -1; h.focus(); };
 
   /* ---------------------------------------------------------------- whose records, and what you can do here */
-  function hint() {
+  function hint(g = nav.current()) {   // (sideNav's intro gives the group shown, null while searching)
     const p = profile();
     if (!p) return;
     main.dataset.role = canEdit() ? "editor" : "viewer";   // the sidebar lists its groups again (sidebar.js)
+    // All sources says its state instead, in a sentence above (#1306: whose they are is the top bar's picker)
+    $("#introHint").hidden = g?.id === "overview";
     $("#introHint").replaceChildren(el("strong", {text: p.name}), canEdit()
       ? ": what you add here goes into this profile, for everyone it's shared with."
       : ": you can view this profile, so you see what reaches it; its owners and editors add records.");
