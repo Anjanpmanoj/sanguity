@@ -309,7 +309,7 @@ function ckSpark(pts, {band = true, r = 3, color = "var(--fc-ink,var(--c-lab))",
   const at = {x: x(last.ts) + "%", y: y(trend ? trend.at(-1)[1] : last[1]) + "%"};
   svg.append(el("svg:svg", {viewBox: "0 0 100 100", preserveAspectRatio: "none", width: "100%", height: "100%"}, ...g));
   if (flags && line) for (const p of pts.slice(0, -1)) if (p[4])   // at its own size, as the latest's is: never stretched
-    svg.append(el("svg:svg", {x: x(p.ts) + "%", y: y(p[1]) + "%", overflow: "visible"}, abnMark(0, 0, p[4], r * .85, "spark-abn")));
+    svg.append(el("svg:svg", {x: x(p.ts) + "%", y: y(p[1]) + "%", overflow: "visible"}, abnMark(0, 0, p[4], r * .85, "spark-abn spark-was")));   // (.spark-was: an earlier result's, not the latest's mark)
   svg.append(last[4] ? el("svg:svg", {...at, overflow: "visible"}, abnMark(0, 0, last[4], r * 1.15, "spark-abn"))   // ▲ or ▼, not only red (#60)
     : el("svg:circle", {cx: at.x, cy: at.y, r, fill: color}));
   return svg;

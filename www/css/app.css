@@ -3559,8 +3559,9 @@ main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
 .ov-feat-pick .chip[aria-pressed="true"]{border-color:var(--accent);color:var(--ink);background:color-mix(in srgb,var(--accent) 15%,var(--raised))}   /* a control: pressed in ink, as .btn and .seg are, never the labs' blue */
 @media (forced-colors:active){ .ov-feat-pick .chip[aria-pressed="true"]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight} }
 /* key labs as a ledger: a row each, lab | latest | where in its range | 6 months | change. Still a .tile in .tiles
-   (the tests and the tile's own rules find it), laid out as a row */
-.lab-cols,.tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{display:grid;grid-template-columns:minmax(0,1.3fr) 112px minmax(80px,1fr) 128px 64px;
+   (the tests and the tile's own rules find it), laid out as a row. The change's column seven of its small type wide, 80 px
+   (#339: a year-month-day date under the change, "2026-09-10", ran past 64 px; #722: with text at 200% it grows with it) */
+.lab-cols,.tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{display:grid;grid-template-columns:minmax(0,1.3fr) 112px minmax(80px,1fr) 128px calc(7 * var(--fs-1));
   grid-template-areas:"lbl val pos spark delta" "lbl orig pos spark delta";column-gap:var(--sp-4);row-gap:0;align-items:center}
 .lab-cols{font-size:var(--fs-2);color:var(--muted);padding:0 var(--sp-2) var(--sp-2);margin-top:var(--sp-3)}
 .card:has(>.tiles.lab-list>.tile-tq)>.lab-cols{padding-right:calc(var(--sp-2) + var(--sp-1) + var(--sp-5))}   /* the ? beside each row's change: the column's name over the change, not over the ? */
@@ -3593,19 +3594,22 @@ main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
   .tiles.lab-list .tile.lab-row>.delta{min-height:0}
 }
 /* …and the same wherever its card is too narrow for the row, by the card's own width (#1272: beside the rail with text
-   at 200%, a change ran 62 px past the page). The row's least width is about 368 px and 9.2em (its fixed columns, and
-   its words): 496 px with text at its size, 624 at 200% */
+   at 200%, a change ran 62 px past the page). The row's least width is its fixed columns and gaps, and its name's and
+   change's words, which grow with the text (the change's column too, #722): 560 px with text at its size, 840 at 200%,
+   so a lab's name keeps its words whole beside them */
 .card:has(>.tiles.lab-list){container-type:inline-size}
-@container (width < calc(384px + 9.5em)){
+@container (width < calc(280px + 20em)){
   .lab-cols{display:none}
   .tiles.lab-list>:is(.tile,.tile-tq)>.tile,.tiles.lab-list>.tile{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;grid-template-areas:"lbl val" "lbl orig" "lbl delta" "pos spark";row-gap:0}   /* name | value, then the range bar | the trend */
   .tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){width:110px;justify-self:end}
   .tiles.lab-list .lab-row>svg:not(.icon){margin-top:var(--sp-2)}
   .tiles.lab-list .tile.lab-row>.delta{min-height:0}
 }
-@media (max-width:640px),(pointer:coarse){   /* each row's ? a 44 px target on a touch screen, over the row's last 12 px so a name keeps its room; the column names over it kept clear */
-  .tiles.lab-list>.tile-tq>.test-page{min-width:44px;min-height:44px;margin:0 0 0 calc(-1 * var(--sp-3))}
-  .card:has(>.tiles.lab-list>.tile-tq)>.lab-cols{padding-right:calc(var(--sp-2) + var(--sp-6))}   /* 8 + 44 − 12 */
+@media (max-width:640px),(pointer:coarse){   /* each row's ? a 44 px target on a touch screen, beside the row, not over its last 12 px (#1316: a target over
+     another is two at once, phone_fits); the room round the ? its gap from the change; the column names over it kept clear */
+  .tiles.lab-list>.tile-tq>.test-page{min-width:44px;min-height:44px;margin:0;justify-content:center}
+  .tiles.lab-list>.tile-tq>.tile.lab-row{padding-right:0}
+  .card:has(>.tiles.lab-list>.tile-tq)>.lab-cols{padding-right:calc(var(--sp-6) + var(--sp-3))}   /* the ?'s 44 px */
 }
 /* up next: a date badge beside each appointment */
 .ov-row.up-row{display:grid;grid-template-columns:52px minmax(0,1fr);gap:2px var(--sp-3);align-items:start}

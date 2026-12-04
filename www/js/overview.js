@@ -146,8 +146,9 @@ function labTile(s, since, lastDraw) {
   // its place in its range, value, trend and change, as every ledger row draws them (lab-ledger.js, #1268); the trend
   // over the page's period (ovSpan), up to its latest result
   const c = labLedgerCells(s, last, prev, {from: ovFrom(last.ts, s.pts[0].ts, lastDraw), flags: true});
-  // a date said without its year where it's the latest draw's (the header says that year once)
-  const day = t => lastDraw && zdate(t).getFullYear() === zdate(lastDraw).getFullYear() ? fmtD(t).replace(/, \d{4}$/, "") : fmtD(t);
+  // a date said without its year where it's the latest draw's (the header says that year once): "Sep 10", "10 Sep" (#339:
+  // "21 Mar 2026" kept its year in the change column, past its edge); a year-month-day date whole
+  const day = t => lastDraw && zdate(t).getFullYear() === zdate(lastDraw).getFullYear() ? fmtD(t).replace(/,? \d{4}$/, "") : fmtD(t);
   // "as of" (a value older than the latest draw) under the value, on a line of its own (#389, #338)
   if (last.ts < (lastDraw || 0) - 2 * DAY) c.val.append(el("span", {class: "asof"}, ...keepDates(`as of ${day(last.ts)}`)));
   // a nickname's name in the records and "Against a range from settings": the name's and the status's tips, said in
@@ -450,7 +451,8 @@ function ovRecord() {
   const probs = (DATA.problems || []).filter(p => p.type !== "Allergy" && !/^entered in error$/i.test(p.status || ""))
     .map((p, i) => [p, i]).sort(([a, i], [b, j]) => ((a.status || "").toLowerCase() !== "active") - ((b.status || "").toLowerCase() !== "active") || i - j).map(([p]) => p);
   if (probs.length) {
-    const pc = el("div", {class: "card", id: "ovProblems"}, el("h2", {text: "Problems"}), listOf(probs.map(p => p.src)) ? el("p", {class: "hint", text: "As recorded by " + listOf(probs.map(p => p.src))}) : null);
+    // (no "As recorded by …" hint over them: each row names its source, and beside Up next two names took the hint two lines, #280)
+    const pc = el("div", {class: "card", id: "ovProblems"}, el("h2", {text: "Problems"}));
     const FEW = 8, rows = probs.map(p => el("div", {class: "ov-row still prob-row", role: "listitem"}, el("span", {class: "n plain", text: p.name}),
       p.status ? el("span", {class: "pill", text: capFirst(p.status)}) : null,
       p.date || p.src ? el("span", {class: "s", text: [p.date ? "Since " + (/^\d{4}-\d{2}(-\d{2})?/.test(p.date) ? monthYear(p.date.length === 7 ? p.date + "-15" : p.date) : p.date) : "", p.src].filter(Boolean).join(" · ")}) : null));
@@ -569,11 +571,14 @@ function renderOverview() {
   ovOrder();
 }
 // today's doses first in the page on a phone (#440), after Up next wider, so the order read by a keyboard or a screen
-// reader is the order drawn (WCAG 1.3.2, 2.4.3); moved again when the width crosses a phone's
+// reader is the order drawn (WCAG 1.3.2, 2.4.3); moved again when the width crosses a phone's, focus in it kept there
+// (#738: a dose's Taken focused, a phone turned, and moving its card took focus to the page), where it is on the screen
 const OV_PHONE = matchMedia("(max-width:700px)");
 function ovOrder() {
   const g = document.getElementById("ovGrid"), t = g && g.querySelector(":scope>.ov-side-top"), n = g && g.querySelector(":scope>.ov-side-next");
   if (!t || !n) return;
+  const a = document.activeElement, had = a && a !== document.body && g.contains(a);
   if (OV_PHONE.matches) { if (g.firstElementChild !== t) g.prepend(t); } else if (n.nextElementSibling !== t) n.after(t);
+  if (had && document.activeElement !== a && a.isConnected) a.focus({preventScroll: true});
 }
 OV_PHONE.addEventListener("change", ovOrder);

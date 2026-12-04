@@ -3271,16 +3271,22 @@ def said_keys(d):
 # the sparklines under root (#299), each as chartkit.js ckSpark draws it: how many points its line has (0: none), its
 # marks, its band's tallest step in the plot's 100 (the band is the middle 60% at most: the scale is set by it), its
 # first mark's width over its height (1 for a dot not stretched); and how many other pictures are in its place (old;
-# not a result's place in its range beside it, ckPosStrip, #1313)
+# not a result's place in its range beside it, ckPosStrip, #1313). The Overview's Key labs mark each earlier result
+# outside its range on the line too (#1316, ckSpark flags: a smaller ▲/▼/◆, .spark-was): was, how many, each a path
+# not stretched and smaller than the latest's mark (wasOk), and not counted in marks
 SPARK299_JS = r"""root => ({sparks: [...document.querySelectorAll(root + ' svg.spark')].map(s => {
   const plot = s.querySelector(':scope > svg[preserveAspectRatio=none]'), line = plot?.querySelector('path:not([class])');
-  const marks = [...s.querySelectorAll(':scope > circle, :scope > svg:not([viewBox]) > path')], m = marks[0]?.getBoundingClientRect();
-  return {pts: line ? line.getAttribute('d').split('L').length : 0, marks: marks.length,
+  const marks = [...s.querySelectorAll(':scope > circle, :scope > svg:not([viewBox]) > path:not(.spark-was)')], m = marks[0]?.getBoundingClientRect();
+  const was = [...s.querySelectorAll(':scope > svg:not([viewBox]) > path.spark-was')].map(w => w.getBoundingClientRect());
+  return {pts: line ? line.getAttribute('d').split('L').length : 0, marks: marks.length, was: was.length,
+    wasOk: was.every(w => w.height > 0 && w.width / w.height > .8 && w.width / w.height < 1.25 && (!m || w.width < m.width)),
     band: Math.max(0, ...[...(plot?.querySelectorAll('.refband') || [])].map(r => +r.getAttribute('height'))), round: m ? m.width / m.height : null};
 }), old: document.querySelectorAll(`${root} :is(td, .tile) > svg:not(.spark, .icon, .ck-pos)`).length})"""
-# … and whether they're all right: a line of three points or more with its latest's mark, or no line and that mark alone
+# … and whether they're all right: a line of three points or more with its latest's mark (and an earlier result's flag
+# on fewer than all the rest of its points), or no line and that mark alone
 spark299_ok = lambda v: v["sparks"] and not v["old"] and all(
-    (s["pts"] >= 3 and s["marks"] == 1 or s["pts"] == 0 and s["marks"] <= 1) and s["band"] <= 60.01 and (s["round"] is None or .8 < s["round"] < 1.25)
+    (s["pts"] >= 3 and s["marks"] == 1 and s["was"] < s["pts"] or s["pts"] == 0 and s["marks"] <= 1 and not s["was"]) and s["wasOk"]
+    and s["band"] <= 60.01 and (s["round"] is None or .8 < s["round"] < 1.25)
     for s in v["sparks"])
 
 
@@ -7915,13 +7921,17 @@ def main():
             # ---- one tile for every tab (#260): the Overview's key labs and Readings,
             # Body and activity's and Costs' figures are all .tile (the Timeline's counts are a line now, #277), with nothing else drawn as a
             # tile (no .stat or .ov-mini left); its parts look the same on every tab (label, value, change line), a tile
-            # in a card is tinted with no edge and one on the page has the card's edge and surface
+            # in a card is tinted with no edge and one on the page has the card's edge and surface. Two looks of their own
+            # in the approved design (#1316), each alike within itself: the Overview's Body and activity tiles, their shape
+            # and change line the others', their label muted and value a size down, outlined in the card's edge on the card
+            # (not tinted); and Key labs' rows, a ledger (a .tile laid out as a row)
             look260 = r"""() => { const s = (e, ...ps) => e ? ps.map(p => getComputedStyle(e)[p]).join(' ') : null, out = [];
               for (const t of document.querySelectorAll('main .tile')) { if (!t.checkVisibility() || t.closest('.tile-tq, .sets')) continue;
                 const inCard = !!t.parentElement.closest('.card');
                 out.push([inCard, s(t, 'borderTopLeftRadius', 'paddingTop', 'paddingLeft', 'textRendering'),   // a grid's tiles lay their parts out in its rows (#351)
                   s(t, 'backgroundColor', 'borderTopColor'), s(t.querySelector('.lbl'), 'fontSize', 'color', 'fontWeight'),
-                  s(t.querySelector('.val'), 'fontSize', 'fontFamily', 'fontWeight', 'fontVariantNumeric'), s(t.querySelector('.delta'), 'fontSize', 'color', 'textWrap')]); }
+                  s(t.querySelector('.val'), 'fontSize', 'fontFamily', 'fontWeight', 'fontVariantNumeric'), s(t.querySelector('.delta'), 'fontSize', 'color', 'textWrap'),
+                  t.closest('.lab-list') ? 'ledger ' : t.closest('#ovReadings') ? 'ov ' : '']); }
               return {tiles: out, others: document.querySelectorAll('.stat, .ov-mini, .ov-mini-v').length}; }"""
             seen260, odd260 = {}, []
             page.set_viewport_size({"width": 1400, "height": 900})
@@ -7933,14 +7943,18 @@ def main():
                 seen260[tab] = len(got260["tiles"])
                 if got260["others"]:
                     odd260.append(f"{tab}: {got260['others']} tiles of another kind")
-                for in_card, box, paint, lbl, val, delta in got260["tiles"]:
+                for in_card, box, paint, lbl, val, delta, own in got260["tiles"]:
                     for k, v in (("box", box), ("lbl", lbl), ("val", val), ("delta", delta), ("card" if in_card else "page", paint)):
+                        k = (own if own == "ledger " or k in ("lbl", "val", "card") else "") + k   # (the Overview's Body tiles: their shape and change line everyone's)
                         if v is not None and seen260.setdefault("look " + k, v) != v:
                             odd260.append(f"{tab}: {k} {v} ≠ {seen260['look ' + k]}")
+            edge260 = re.findall(r"rgba?\([^)]*\)", seen260.get("look page", ""))[-1:]   # the card's edge, as a tile on the page has it
             check("one tile on every tab (#260): the Overview's, Body and activity's and Costs' figures are one "
-                  "component, alike in shape, label, value and change line; tinted in a card, the card's edge on the page",
+                  "component, alike in shape, label, value and change line; tinted in a card, the card's edge on the page "
+                  "(the Overview's Body and activity tiles outlined in it on their card, #1316)",
                   all(seen260.get(t, 0) > 0 for t in ("overview", "health", "costs")) and not odd260
-                  and "rgba(0, 0, 0, 0)" in seen260.get("look card", "") and seen260.get("look card") != seen260.get("look page"),
+                  and "rgba(0, 0, 0, 0)" in seen260.get("look card", "") and seen260.get("look card") != seen260.get("look page")
+                  and edge260 and seen260.get("look ov card") == "rgba(0, 0, 0, 0) " + edge260[0],
                   odd260[:8] or seen260)
             # #351: at 1400, 375 and 320 px no tile's value or label runs past its tile (a grid's tiles wrap to another
             # row instead), no tile overlaps another, and the values in each row of tiles share one
@@ -19204,16 +19218,24 @@ def main():
                   and [n for n, _ in ov279] == js("labGroups(keyLabTiles(CFG.overview.keyLabs, SERIES, JSON.stringify(CFG.overview.keyLabs) === JSON.stringify(DEFAULT_SETTINGS.overview.keyLabs))).flatMap(g => g.labs)"), ov279)
             # ---- one way to name a panel (#441): in readable case, as a heading, the same words on the Overview, Labs (its
             # list and charts) and the heatmap (its grid and table; Settings: with #36's checks); a key lab's change line
-            # keeps two lines' height under its panel's name (#338); Labs' chart view has headings (the list's and the
-            # charts' h2, their panels h3s), its charts in the list's order; the heatmap's names stay out of its grid
+            # keeps its row's height (#338: a tile's two lines' height kept, so the fonts arriving moved nothing; #1316, a
+            # ledger row now, its change in a column of its own: two lines at most, "+0.4" over "since Sep 10", never
+            # taller than the row's name or its value, so the change never sets the row's height); Labs' chart view has
+            # headings (the list's and the charts' h2, their panels h3s), its charts in the list's order; the heatmap's
+            # names stay out of its grid
             ov441 = js("""[[...document.querySelectorAll('#view-overview .ov-panel')].map(h => [h.tagName, h.innerText]),
               (s => [s.fontSize, s.fontWeight, s.color])(getComputedStyle(document.querySelector('#view-overview .ov-panel'))),
-              [...document.querySelectorAll('#view-overview :is(.ov-panel, .ov-out) + .tiles .tile > .delta')].map(d => parseFloat(getComputedStyle(d).minHeight) / parseFloat(getComputedStyle(d).lineHeight)),
+              [...document.querySelectorAll('#view-overview .lab-list .lab-row > .delta')].map(d => { const t = d.parentElement, h = e => e ? e.getBoundingClientRect().height : 0;
+                const tops = [], w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT);   /* its lines: its words' tops */
+                for (let n; (n = w.nextNode());) if (n.data.trim() && !n.parentElement.closest('.vh')) { const r = document.createRange(); r.selectNodeContents(n);
+                  for (const x of r.getClientRects()) if (x.width && !tops.some(y => Math.abs(y - x.top) < 4)) tops.push(x.top); }
+                return [t.querySelector('.lbl > span').textContent, tops.length,
+                  Math.round(h(d) - Math.max(h(t.querySelector(':scope > .lbl')), h(t.querySelector(':scope > .val')) + h(t.querySelector(':scope > .orig'))))]; }),
               document.querySelectorAll('#view-overview .tiles:not(.ov-read) .tile > .delta').length]""")
             check("Panels (#441): the Overview names the key labs' panels in readable case, as h3s",
                   ov441[0] == [["H3", n] for n in want441], ov441[0])
-            check("…each key lab's change line keeps two lines' height under its panel's name (#338)",
-                  ov441[3] and len(ov441[2]) == ov441[3] and all(abs(r - 2) < .01 for r in ov441[2]), ov441[2:])
+            check("…each key lab's change in its row's height under its panel's name: two lines at most, no taller than the row's name or value (#338, #1316)",
+                  ov441[3] and len(ov441[2]) == ov441[3] and all(n <= 2 and over <= 0 for _, n, over in ov441[2]), ov441[2:])
             # #451: a name in capitals keeps its abbreviations (a short word, one with a digit, a hyphened one's parts),
             # its common words in sentence case
             names451 = {"IRON AND TIBC": "Iron and TIBC", "SED RATE (ESR)": "Sed rate (ESR)", "UA WITH MICROSCOPIC": "UA with microscopic",
