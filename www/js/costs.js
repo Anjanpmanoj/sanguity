@@ -262,7 +262,7 @@ function drawCosts() {
     [...buckets].reverse().map(([k, m]) => [when(k),
       usd(m.paid), usd(m.owe), usd(m.billed), m.n.toLocaleString("en-US")]))));
   else {
-    const leg = ckLegend([["var(--measure)", "Your share"], [MUTED, "Paid by insurance"], ["var(--stay)", "Hospital stay", "stay-key"]]);   // a stay's edge too (#450)
+    const leg = ckLegend([["var(--measure)", "Your share"], [OTHER, "Paid by insurance"], ["var(--stay)", "Hospital stay", "stay-key"]]);   // a stay's edge too (#450)
     leg.classList.add("mb-2"); mc.append(leg);
     const svg = chartSvg(by === "year" ? "Yearly insurance costs" : "Monthly insurance costs", {id: "costChart"}); mc.append(svg);   // a tab stop as it's made (#652)
     requestAnimationFrame(() => drawCostBars(svg, rows, by));
@@ -518,7 +518,7 @@ function renderPaid(box, claimRows) {
       cum.append(stacked(chartTable(["Month", "Your share listed", "Bills paid", "Share so far", "Paid so far", "Difference"], out.reverse())));
     } else {
       const svg = chartSvg("Your share and the bills you paid, running totals. Table lists them by month.", {id: "paidChart", height: 210});   // its height from the start, so what's under it doesn't move when it's drawn a frame later (#473); a tab stop (#652)
-      const leg = ckLegend([["var(--measure)", "Your share per insurers, running total", "line"], [INK2, "Medical bills you paid, running total", "line"]]);
+      const leg = ckLegend([["var(--measure)", "Your share per insurers, running total", "line"], [SERIES2, "Medical bills you paid, running total", "line"]]);
       leg.classList.add("mb-2"); cum.append(leg, svg);
       requestAnimationFrame(() => drawPaidCum(svg, claimRows, bills));
     }
@@ -540,7 +540,7 @@ function renderPaid(box, claimRows) {
       ...pressable(() => pick(g.key)), "aria-pressed": paidState.q === g.key},
       el("span", {class: "n", text: g.key}), el("span", {class: "v", text: usd(g.v)}),
       el("span", {class: "s cost-bars"},   // the bar the row's width on one scale, its note under it, as the claims' (#483, #485)
-        el("span", {class: "cost-bar-run"}, el("span", {class: "cost-bar", style: {width: Math.max(0, g.v / max * 100) + "%", background: INK2}})),
+        el("span", {class: "cost-bar-run"}, el("span", {class: "cost-bar", style: {width: Math.max(0, g.v / max * 100) + "%", background: OTHER}})),
         el("span", {class: "cost-bar-note", text: `${g.n} amount${g.n === 1 ? "" : "s"}`}))));
   };
   bars(g1, grp(r => r.group)); bars(g2, grp(r => r.who || "(no payee)"));
@@ -917,8 +917,8 @@ function drawPaidCum(svg, claimRows, payRows) {
   const t0 = dayTs(pts[0].d), t1 = Math.max(dayTs(pts.at(-1).d), t0 + 30 * DAY);
   const series = [[], []], acc = [0, 0];
   for (const p of pts) { acc[p.s] += p.a; series[p.s].push([dayTs(p.d), acc[p.s]]); }
-  // money is a measure, not a kind of record (#301): your share in --measure, what was paid in ink
-  const color = ["var(--measure)", INK2], label = ["Your share", "Bills paid"], ends = label.map((l, i) => `${l} ${usd(acc[i])}`);
+  // money is a measure, not a kind of record (#301): your share in --measure, what was paid in the second series' (#1265)
+  const color = ["var(--measure)", SERIES2], label = ["Your share", "Bills paid"], ends = label.map((l, i) => `${l} ${usd(acc[i])}`);
   const max = Math.max(1, acc[0], acc[1]) * 1.08, vals = niceTicks(0, max, 4), k = ckK();
   const w = Math.max(240, svg.parentElement.clientWidth - 32), endW = Math.max(...ends.map(t => labelW(t, "cum-end"))) + 25;
   const narrow = w < 560 || w - endW < 360, L = costGutter(vals), R = w - (narrow ? 10 : endW + 8);   // 240: fits 320 px (#202)
@@ -987,7 +987,7 @@ function barList(card, groups, onPick, active) {
       // largest's bar squeezed its note to two lines, and bars sized to what each note left didn't compare)
       el("span", {class: "s cost-bars"},
         el("span", {class: "cost-bar-run"},
-          el("span", {class: "cost-bar", style: {width: w1 + "%", background: MUTED, borderRadius: w2 > 0.3 ? "2px 0 0 2px" : null}}),
+          el("span", {class: "cost-bar", style: {width: w1 + "%", background: OTHER, borderRadius: w2 > 0.3 ? "2px 0 0 2px" : null}}),
           w2 > 0.3 ? el("span", {class: "cost-bar", style: {width: w2 + "%", background: "var(--measure)", borderRadius: "0 2px 2px 0"}}) : null),
         el("span", {class: "cost-bar-note", text: `${g.n} claim${g.n === 1 ? "" : "s"}${g.owe >= 1 ? ` · your share ${usd(g.owe)}` : ""}`}))));
   }
@@ -1005,7 +1005,7 @@ function costBuckets(rows, by = "month") {
 }
 /* the claims by month or year (by), every one from the first shown to the last, as two plots over one time axis (#300):
    your share on a scale of its own, in --measure, so a month's share reads even beside insurance's thousands; under it
-   what insurance paid, grey, for context. A hospital stay's months shaded in both, the milestones named over the top
+   what insurance paid, in the data's grey (--other, #1265), for context. A hospital stay's months shaded in both, the milestones named over the top
    (#1303); a month's figures by pointer or the arrow keys, its slot marked in both */
 function drawCostBars(svg, rows, by = "month") {
   if (!rows.length) { svg.replaceChildren(); svg.removeAttribute("tabindex"); return; }   // nothing to step through: no tab stop (#652)
@@ -1035,7 +1035,7 @@ function drawCostBars(svg, rows, by = "month") {
   const mid = i => (x(ts[i]) + x(ts[i + 1])) / 2;
   keys.forEach((key, i) => {   // a bar a slot, 24 px at most, rounded at its end (2 px), from its plot's foot
     const bw = Math.max(2, Math.min(24, (x(ts[i + 1]) - x(ts[i])) * .7));
-    for (const [f, y, B, fill] of [["owe", yO, B1, "var(--measure)"], ["paid", yP, B2, MUTED]]) {
+    for (const [f, y, B, fill] of [["owe", yO, B1, "var(--measure)"], ["paid", yP, B2, OTHER]]) {
       const v = val(i, f); if (v > 0) g.push(el("svg:rect", {x: mid(i) - bw / 2, y: Math.min(B - 1, y(v)), width: bw, height: Math.max(1, B - y(v)), rx: Math.min(2, bw / 2), fill}));
     }
   });
@@ -1047,7 +1047,7 @@ function drawCostBars(svg, rows, by = "month") {
     ckCrossAt(cross, mid(i));
     const m = months.get(keys[i]), rows = [el("div", {class: "v", text: say(i)}),
       el("div", {class: "s"}, el("span", {class: "k", style: {background: "var(--measure)"}}), `Your share ${usd(m.owe)}`),
-      el("div", {class: "s"}, el("span", {class: "k", style: {background: MUTED}}), `Insurance paid ${usd(m.paid)}`),
+      el("div", {class: "s"}, el("span", {class: "k", style: {background: OTHER}}), `Insurance paid ${usd(m.paid)}`),
       el("div", {class: "s", text: `${m.n} claims · billed ${usd(m.billed)}`}),
       ...ms.filter(([t]) => t >= ts[i] && t < ts[i + 1]).map(([t, n]) => el("div", {class: "s", text: `${n}, ${fmtD(t)}`}))];   // a milestone in it, named
     ckTip(svg, mid(i), rows);

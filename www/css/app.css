@@ -2309,14 +2309,15 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
 @media (max-width:600px){main.acct.share{padding:var(--sp-3) var(--sp-4)}.acct .share-form .row label{flex:1 1 140px}}
 /* the medication timeline (#50, meds.js): spans, dose changes, stops and pharmacy fills */
 svg text.medname{fill:var(--ink2);font-size:var(--fs-1)}
-.medbar{fill:var(--muted)}   /* (#1289) drawn by chartkit.js ckLane, its shades here, never an attribute: 3:1 or more on the card */
+.medbar{fill:var(--other)}   /* (#1289) drawn by chartkit.js ckLane, its shades here, never an attribute: 3:1 or more on the card; the
+   Medications kind's grey, as its chip and key (#1265, util.js CATS), its marks on it in --other-mark, never the text's inks */
 .medbar.alt,.medopen{fill-opacity:.75}   /* every other listing, a new shade at each (as .ck-span-bar.alt); the arrow where no end is given */
-.medopen{fill:var(--muted)}
+.medopen{fill:var(--other)}
 .medbar.ev:hover,.medbar.ev.sel{stroke:var(--mark-sel);stroke-width:2}
-.medchange{stroke:var(--ink2);stroke-width:1.5}   /* data in a secondary ink, as .medstop and .medfill: --ink is the accent's colour (controls) */
-.medstop{stroke:var(--ink2);stroke-width:2;stroke-linecap:round}
-.medsupply{stroke:var(--muted);stroke-width:2;stroke-opacity:.5}
-.medfill{fill:var(--ink2);stroke:var(--surface);stroke-width:.75}
+.medchange{stroke:var(--other-mark);stroke-width:1.5}   /* the bar's grey, another shade, as .medstop and .medfill: never ink, the controls' (#1265) */
+.medstop{stroke:var(--other-mark);stroke-width:2;stroke-linecap:round}
+.medsupply{stroke:var(--other);stroke-width:2;stroke-opacity:.5}
+.medfill{fill:var(--other-mark);stroke:var(--surface);stroke-width:.75}
 .medfill.ev:hover,.medfill.ev.sel{stroke:var(--mark-sel);stroke-width:2}   /* its own fill kept, the outline only (#1266) */
 .medchanges:not(.med-ledger){margin:0;padding-left:var(--sp-4)}   /* your own's "Started again" list (medmine.js, #1161) */
 .medchanges:not(.med-ledger) li{margin:2px 0}
@@ -2356,11 +2357,11 @@ svg.med-one{display:block;width:100%;margin:var(--sp-2) 0 var(--sp-1)}
 .med-cols.past,.med-rows.past>.med-row{grid-template-columns:52px minmax(0,1fr) 120px;grid-template-areas:"date n strip" "date s strip" "date r strip"}   /* Past: no schedule */
 svg.ck-span,svg.ck-span svg{display:block;width:100%;height:28px;overflow:visible}   /* (its marks drawn at 0, 0 of an inner svg, ckSpanStrip) */
 .ck-span-track{fill:var(--grid)}
-.ck-span-bar{fill:var(--muted);stroke:var(--surface);stroke-width:1}   /* (a gap where two listings meet) */
+.ck-span-bar{fill:var(--other);stroke:var(--surface);stroke-width:1}   /* (a gap where two listings meet) */
 .ck-span-bar.alt{fill-opacity:.75}   /* every other listing, a new shade at each: at .75 still 3:1 on the card, light or dark */
-.ck-span-fill{fill:var(--ink2);stroke:var(--surface);stroke-width:.75}
-.ck-span-dose{fill:var(--ink2)}
-.ck-span-dose.skipped{fill:var(--muted)}   /* (with the label's count: shorter, not by its colour alone) */
+.ck-span-fill{fill:var(--other-mark);stroke:var(--surface);stroke-width:.75}
+.ck-span-dose{fill:var(--other-mark)}
+.ck-span-dose.skipped{fill:var(--other)}   /* (with the label's count: shorter, not by its colour alone) */
 @media (forced-colors:active){ .ck-span-bar,.ck-span-fill,.ck-span-dose{fill:CanvasText} .ck-span-bar{stroke:Canvas} }
 @container (width < 470px){
   .med-cols{display:none}
@@ -2421,8 +2422,8 @@ svg.ck-span,svg.ck-span svg{display:block;width:100%;height:28px;overflow:visibl
 .mr-add{align-self:flex-start}
 /* ---- the medication log (#235, medlog.js): marks by shape (● taken, ◆ taken late, ○ skipped), the drawer's list,
    the Overview's today's doses */
-.dosemark{fill:var(--ink2);stroke:var(--surface);stroke-width:1}   /* data in a secondary ink, not the accent's (controls) */
-.dosemark.skipped{fill:var(--surface);stroke:var(--ink2);stroke-width:1.3}
+.dosemark{fill:var(--other-mark);stroke:var(--surface);stroke-width:1}   /* the Medications grey's other shade (#1265): data, never ink (controls) */
+.dosemark.skipped{fill:var(--surface);stroke:var(--other-mark);stroke-width:1.3}
 .dosehalo{fill:var(--surface)}   /* (#1289) under each mark on a bar (chartkit.js ckLane), within the bar's height so the bar reads whole: the bar's own 3:1 with the card around the mark, light or dark */
 .doseicon{flex:none;vertical-align:-1px}
 .doselist{list-style:none;margin:var(--sp-2) 0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
@@ -3069,9 +3070,10 @@ th>.cell-btn{font-weight:inherit;white-space:nowrap}
 /* the workouts' calendar key (#1283, the Overview's .ov-cal-key): its swatches keep their steps in forced colours, as
    the calendar's cells do (a background would be dropped, #409) */
 @media (forced-colors:active){ #h-activity .ov-cal-key i{forced-color-adjust:none} }
-/* forced colours miss SVG: its marks in the app's ink in the system's (#975: 1.18:1, the theme opposite); the
-   rings, medications' and doses' marks on the system's background too (#1038), not the heatmap's .hm-mark on its cells */
-@media (forced-colors:active){ #view-health{--ink:CanvasText;--ink2:CanvasText;--muted:CanvasText}
+/* forced colours miss SVG: its marks in the app's ink, and in the data's grey and the second series' colour (#1265),
+   in the system's (#975: 1.18:1, the theme opposite); the rings, medications' and doses' marks on the system's
+   background too (#1038), not the heatmap's .hm-mark on its cells */
+@media (forced-colors:active){ #view-health{--ink:CanvasText;--ink2:CanvasText;--muted:CanvasText;--other:CanvasText;--other-mark:CanvasText;--series-2:CanvasText}
   :is(.ev,.jmark):is(:hover,.sel),.jmark:focus-visible,:is(.medbar,.medfill).ev:is(:hover,.sel),.medchange,.medstop,.medsupply,.dosemark.skipped{stroke:CanvasText}
   .medbar,.medopen,.medfill,.medfill.ev:is(:hover,.sel),.dosemark{fill:CanvasText} .dosehalo,.dosemark.skipped{fill:Canvas} .med-lane text.medname{stroke:Canvas} }   /* (#1289: ○ hollow, each mark ringed off its bar) */
 

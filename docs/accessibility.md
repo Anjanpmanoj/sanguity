@@ -168,7 +168,12 @@ stands off the page by its white and its edge, not by contrast, and the bar's ru
 | `--c-visit` | `--raised` | an Add a record chip's icon (#1310): a visit's, an upcoming appointment's | 4.95 (#008300 on #ffffff) | 3.47 (#008300 on #1b1b1f) | 3:1 |
 | `--c-lab` | `--raised` | an Add a record chip's icon (#1310): lab results' | 4.42 (#2a78d6 on #ffffff) | 4.72 (#3987e5 on #1b1b1f) | 3:1 |
 | `--c-imaging` | `--raised` | an Add a record chip's icon (#1310): imaging's | 3.20 (#eb6834 on #ffffff) | 4.42 (#d95926 on #1b1b1f) | 3:1 |
-| `--stay-line` | `--raised` | an Add a record chip's icon (#1310): a hospital stay's (the rest --ink2 or --muted, as text) | 3.71 (#84848c on #ffffff) | 3.55 (#71717a on #1b1b1f) | 3:1 |
+| `--stay-line` | `--raised` | an Add a record chip's icon (#1310): a hospital stay's | 3.71 (#84848c on #ffffff) | 3.55 (#71717a on #1b1b1f) | 3:1 |
+| `--other` | `--raised` | an Add a record chip's icon (#1310): the rest's, procedures' and reports' too (#1265) | 5.53 (#68686f on #ffffff) | 5.08 (#8b8b93 on #1b1b1f) | 3:1 |
+| `--other` | `--surface` | a kind's marks without a colour of its own (chart activity, letters...), Paid by insurance | 5.53 (#68686f on #ffffff) | 5.53 (#8b8b93 on #121214) | 3:1 |
+| `--other-mark` | `--surface` | a Medications bar's fill, dose, change and stop marks, on or by the bar in --other | 8.11 (#4f4f57 on #ffffff) | 9.81 (#bbbbc3 on #121214) | 3:1 |
+| `--series-2` | `--surface` | a second series: Bills paid, a reading at a visit, a second lab compared | 3.92 (#898335 on #ffffff) | 4.78 (#898335 on #121214) | 3:1 |
+| `--series-3` | `--surface` | a third series: a third lab compared | 9.71 (#4e3680 on #ffffff) | 9.17 (#b0aff5 on #121214) | 3:1 |
 | `--milestone` | `--surface` | a milestone's label on a chart (its dashed rule needs 3) | 14.89 (#27272a on #ffffff) | 14.75 (#e4e4e7 on #121214) | 4.5:1 |
 | `--cursor` | `--surface` | a chart's cursor, a crosshair or an ECG trace's | 5.95 (#63636b on #ffffff) | 7.30 (#a1a1aa on #121214) | 3:1 |
 | `--mark-sel` | `--surface` | a mark's outline under the pointer or selected (#1266) | 21.00 (#000000 on #ffffff) | 18.71 (#ffffff on #121214) | 3:1 |
@@ -184,6 +189,7 @@ stands off the page by its white and its edge, not by contrast, and the bar's ru
 | `--mark-sel` | `--c-journal` | the same, on a mark in the journal's | 3.13 (#000000 on #a02192) | 5.60 (#ffffff on #9840b7) | 3:1 |
 | `--mark-sel` | `--c-cycle` | the same, on a mark in the cycle's | 5.70 (#000000 on #b26fa4) | 3.94 (#ffffff on #d55181) | 3:1 |
 | `--mark-sel` | `--measure` | the same, on a mark in a measure's | 5.07 (#000000 on #06899d) | 3.24 (#ffffff on #0b9db3) | 3:1 |
+| `--mark-sel` | `--other` | the same, on a mark in the data's neutral grey | 3.80 (#000000 on #68686f) | 3.38 (#ffffff on #8b8b93) | 3:1 |
 | `--mark-sel` | `--hm-out1` | the heatmap's ring under the pointer, on its lightest red (40%) | 7.93 (#000000 on #ca918b) | 5.15 (#ffffff on #8b6363) | 3:1 |
 | `--surface` | `--hm-out2` | the same, in the card's colour, on its second (60%) red | 3.52 (#ffffff on #c57268) | 4.70 (#121214 on #ad6f6c) | 3:1 |
 | `--surface` | `--hm-out3` | the same, in the card's colour, on its third (80%) red | 4.76 (#ffffff on #bd5045) | 6.02 (#121214 on #cf7b74) | 3:1 |
@@ -210,15 +216,27 @@ neighbours at least 8.4 apart (OKLab ×100) for protanopia and deuteranopia and 
 that meet on a Labs chart (the lab's line, procedures, imaging, the journal) as far apart with every pair.
 `python tests/test_palette.py` holds them to it. In dark each is 3:1 or more against the card; in light aqua
 (procedures) and yellow (reports) are under it, so their marks have a shape, the lane's name, an icon and a list or
-table beside them. Cycle tracking's lane stays 3:1 against the page in both (#183). Chart activity, immunizations, letters and ECGs are in neutral ink
-with their icons, and insurance claims in `--muted` with theirs, 3:1 or more on the card (#612). A measure that isn't a kind of record (weight, heart rate, money) is in `--measure`, a teal apart
+table beside them. Cycle tracking's lane stays 3:1 against the page in both (#183). The kinds without a colour of their own (chart
+activity, immunizations, letters, medications, insurance claims, the watch's workouts and ECGs) are in the data's
+neutral grey, `--other`, with their icons (#1265: they were in the text's `--ink2` and `--muted`, near the controls'
+ink): 3:1 or more on the card (#612), 8 or more from a hospital stay's `--stay-line`, and at night no lighter (OKLab L)
+than the lightest of the coloured kinds (it is still brighter by luminance than visits, labs and imaging at night).
+A medication's bar is in `--other` too, as its chip, and what's drawn on or by it (a fill, a dose, a change, a stop)
+in `--other-mark`, its other shade: 1.4:1 or more from the bar, 3:1 on the card, and kept off the text's inks. A measure that isn't a kind of record (weight, heart rate, money) is in `--measure`, a teal apart
 from all eight, never in a kind's colour (and 8 or more from the labs' colour for colour-blind eyes, as the two meet on Body and activity). The steps calendar's levels, `--grid` then `--seq3` to `--seq1`, each sit further from the card than the one before, 15 apart in normal vision and 8 for colour-blind eyes; `tests/test_palette.py` checks both (#1318). A warning or a caution (a key to keep, a late backup, being offline, who a share shows) is in
 `--warn`, an ochre that's status, not data (#1263): 3:1 or more on the card in both themes and 15 or more (OKLab ×100)
 from every kind's colour, the reports' amber included, so a warning never reads as a record in normal vision (under deuteranopia it nears the visits' green and --crit; a warning always has its words). A mark in a colour is never the only way to tell what it is, and text about
 it is in ink. Labs compared (#297) are all lab results, so only the first is the Labs blue: the second is
-`--ink2`, dashed, with squares, and the third `--field-line`, dotted, with rings (chartkit.js `CK_SERIES`). Each is
-3:1 or more on the card in both themes and the three are 16 or more apart (OKLab ×100) for every pair, with and
-without colour-blindness simulated; the dash and the mark tell them apart where colour doesn't.
+`--series-2`, an olive, dashed, with squares, and the third `--series-3`, an indigo (a periwinkle at night), dotted,
+with rings (chartkit.js `CK_SERIES`; #1265: once `--ink2` and `--field-line`, near the controls' ink). The second
+series' colour is also Costs' Bills paid, a reading at a visit beside a measure on Body and activity, a day's heart
+rate and the glucose bar's time above range. Each is 3:1 or more on the card in both themes, 10 or more from every
+kind's colour, 15 from `--crit` and the accent, and 15 or more apart (8 for colour-blind eyes) from what it's drawn
+with: the three on Compare are 18 or more apart for every pair in normal vision and 14 or more with colour-blindness
+simulated, and `--series-2` as far from `--measure` and the sequential steps. It isn't apart from imaging's and
+procedures' colours for colour-blind eyes, an exemption: Trends' smoothed line in it is a line on the plot, their marks
+shapes in the event track's own labelled rows. In forced colours the second and third
+are the system's text, and the dash and the mark tell them apart there, as they do wherever colour doesn't.
 
 ## Still open
 

@@ -33,7 +33,10 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
 - Type and colour: one family, Inter, for everything (Source Serif 4 is left only to the logo tools), cooler
   neutrals and controls in ink. Records are never drawn in the controls' colour: each kind of record keeps its own,
   reference ranges are a light band of their own, a warning has an amber apart from reports and studies, and a mark
-  pointed at or selected has one outline (#1263, #1264, #1266, #1267). The new colours' contrast is measured in
+  pointed at or selected has one outline (#1263, #1264, #1266, #1267). The kinds without a colour of their own (chart
+  activity, letters, medications, claims, the watch's) are one mid grey, a medication's bar and its marks in two
+  shades of it, and a second or third series (Compare's second and third labs, Bills paid, a reading at a visit) has an olive and an
+  indigo of its own instead of near-black ink (#1265). The new colours' contrast is measured in
   docs/accessibility.md, and a test holds the rules (#1317, #1318).
 
 ### Fixed

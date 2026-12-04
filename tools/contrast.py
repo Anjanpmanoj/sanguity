@@ -44,8 +44,14 @@ PAIRS = TEXT + [
     ("--seq1", "--surface", 3, "the import review's split on its card: what's new (#1307; already here --muted, possibly the same --warn)"),
 ] + [(c, "--raised", needs, f"an Add a record chip's icon (#1310): {what}") for c, needs, what in (
     ("--c-visit", 3, "a visit's, an upcoming appointment's"), ("--c-lab", 3, "lab results'"), ("--c-imaging", 3, "imaging's"),
-    # (the rest --ink2 or --muted, as text: procedures' and reports' too, under 3:1 in light until the series colours, #1265)
-    ("--stay-line", 3, "a hospital stay's (the rest --ink2 or --muted, as text)"))] + [
+    # (procedures' and reports' are under 3:1 on a white chip, so theirs are --other, as the uncategorised kinds', #1265)
+    ("--stay-line", 3, "a hospital stay's"), ("--other", 3, "the rest's, procedures' and reports' too (#1265)"))] + [
+    # the data's neutral grey and the series colours (#1265): marks, 3:1 or more on the card
+    ("--other", "--surface", 3, "a kind's marks without a colour of its own (chart activity, letters...), Paid by insurance"),
+    ("--other-mark", "--surface", 3, "a Medications bar's fill, dose, change and stop marks, on or by the bar in --other"),
+    ("--series-2", "--surface", 3, "a second series: Bills paid, a reading at a visit, a second lab compared"),
+    ("--series-3", "--surface", 3, "a third series: a third lab compared"),
+] + [
     ("--milestone", "--surface", 4.5, "a milestone's label on a chart (its dashed rule needs 3)"),
     ("--cursor", "--surface", 3, "a chart's cursor, a crosshair or an ECG trace's"),
     ("--mark-sel", "--surface", 3, "a mark's outline under the pointer or selected (#1266)"),
@@ -55,7 +61,7 @@ PAIRS = TEXT + [
 ] + [("--mark-sel", c, 3, f"the same, on a mark in {what}") for c, what in (
     ("--c-visit", "a visit's colour"), ("--c-lab", "a lab's"), ("--c-imaging", "imaging's"), ("--c-procedure", "a procedure's"),
     ("--c-study", "a study's"), ("--c-message", "a message's"), ("--c-journal", "the journal's"), ("--c-cycle", "the cycle's"),
-    ("--measure", "a measure's"))] + [
+    ("--measure", "a measure's"), ("--other", "the data's neutral grey"))] + [
     # the heatmap's out-of-range steps (#1300: --div-mid mixed toward --crit, either way, heatmap.js hmFill) under the
     # pointer (#1054): the lightest in the selection's colour, the three deeper in the card's; the 60% step's ring is
     # the thinnest margin (3.5:1 in light)

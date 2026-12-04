@@ -455,9 +455,9 @@ function renderHealth() {
     : b < H.first || a > H.last ? `No readings from the phone, watch or scale ${per}.` : null;   // (blood pressure or glucose alone: the tab's name, each card its own)
   tabHead(headline, ...keepDates(`Watch and smart scale via Health Connect${WATCH.last_payload ? " · last sync " + fmtDT(WATCH.last_payload) : ""}`));
 
-  // a measure in --measure, a second beside it in ink, a visit's hollow: never a kind of record's colour (#301); the
+  // a measure in --measure, a second beside it in --series-2 (#1265: not ink), a visit's hollow: never a kind of record's colour (#301); the
   // steps' average in --measure over their pale tint, as a sparkline's trend over its readings, not --ink (#1264)
-  const C = {w: "var(--measure)", clinic: "var(--muted)", fat: "var(--measure)", lean: "var(--measure)", deep: "var(--seq1)", rem: "var(--seq2)", light: "var(--seq3)", steps: "var(--measure)", hr: "var(--ink2)", rest: "var(--measure)", avg: "var(--measure)"};
+  const C = {w: "var(--measure)", clinic: "var(--series-2)", fat: "var(--measure)", lean: "var(--measure)", deep: "var(--seq1)", rem: "var(--seq2)", light: "var(--seq3)", steps: "var(--measure)", hr: "var(--series-2)", rest: "var(--measure)", avg: "var(--measure)"};
   const legend = items => { const k = ckLegend(items); k.classList.add("mb-2"); return k; };   // the kit's (chartkit.js): [colour, words, "line" / 1 a dot / "ring"]
 
   /* Chart | Table on each card (#60, head above): its charts, or one table of what they show, a row per day (or week)
@@ -557,9 +557,9 @@ function renderHealth() {
     if (state.tables.has("#h-sleep")) sl.append(...hTable("#h-sleep", [long ? "Week" : "Night", long ? "Asleep (h, average a night)" : "Asleep (h)", "Deep (min)", "REM (min)", "Light (min)"],
       byDay(sBars).map(({t, v: [p]}) => [long ? weekOf(t) : fmtD(t), (p[1] + p[2] + p[3] + p[4]).toFixed(1), mins(p[1]), mins(p[2]), mins(p[3])])));
     else sl.append(legend([[C.deep, "Deep"], [C.rem, "REM"], [C.light, "Light"],   // the key of nights without stages only with one in the period, not a dragged window (#1284)
-      sBars.some(p => p[4] > 0 && hIn(p, a, b)) && ["var(--muted)", "Asleep, no stages"]].filter(Boolean)));
+      sBars.some(p => p[4] > 0 && hIn(p, a, b)) && ["var(--other)", "Asleep, no stages"]].filter(Boolean)));
     if (!state.tables.has("#h-sleep")) hChart(sl, a, b, {h: 200, zero: true, fmtY: v => ckNum(v) + "h", label: long ? "Sleep, weekly averages" : "Sleep", noun: long ? "week" : "night", nav: sBars, find: F.sleep, layers: [   // over 150 days the same stacks, a week's each (#1284: a line with the stages a strip under it hid them)
-      {type: "bars", data: sBars, keys: ["deep", "rem", "light", "other"], colors: [C.deep, C.rem, C.light, "var(--muted)"], every: long ? 7 * DAY : DAY}],
+      {type: "bars", data: sBars, keys: ["deep", "rem", "light", "other"], colors: [C.deep, C.rem, C.light, "var(--other)"], every: long ? 7 * DAY : DAY}],
       tip: t => { const p = nearest(sBars, t, long ? 4 : .6); if (!p) return null; const tot = p[1] + p[2] + p[3] + p[4];
         return {t: p[0], rows: [el("div", {class: "v", text: `${tot.toFixed(1)} h${long ? " avg / night" : ""}`}), el("div", {class: "s", text: long ? "Week of " + fmtD(p[0] - 3 * DAY) : fmtD(p[0])}),
           p[1] ? tipRow(C.deep, `Deep ${Math.round(p[1] * 60)} min`) : null, p[2] ? tipRow(C.rem, `REM ${Math.round(p[2] * 60)} min`) : null, p[3] ? tipRow(C.light, `Light ${Math.round(p[3] * 60)} min`) : null]}; }});
@@ -696,7 +696,7 @@ function renderVitals(box, vx) {
   respCard(box, vx);   // respiratory rate (#226), below
 }
 function bpCard(box, a, b, long, legend, head, home, clinic, per) {
-  const C = {home: "var(--measure)", clinic: "var(--ink2)"}, inP = r => r.t >= a && r.t <= b;
+  const C = {home: "var(--measure)", clinic: "var(--series-2)"}, inP = r => r.t >= a && r.t <= b;
   // the finding (#1281): the home readings' average, else the visits' latest; how many a report flagged
   const hm = home.filter(inP), cl = clinic.filter(inP), avg = i => { const m = mean(hm.map(r => r.v[i]).filter(v => v != null)); return m == null ? "–" : fmtNum(Math.round(m)); };
   const latest = [...home, ...clinic].sort((p, q) => p.t - q.t).at(-1);
@@ -784,8 +784,8 @@ function openVital(id) {
    targets. Values are in this person's lab units (#41: mg/dL, or mmol/L with the SI choice) by the metrics' conv.
    Lab glucose stays a Labs series; it is drawn here too only when asked (gOpt.labs, remembered per profile). */
 const G_STD = {mg: ["54", "70", "180"], mmol: ["3.0", "3.9", "10.0"]};   // the standard ranges, as each unit writes them
-// the CGM in --measure, a meter's readings in ink, a lab's results in the Labs colour (they are lab results, #301)
-const G_C = {cgm: "var(--measure)", meter: "var(--ink2)", lab: "var(--c-lab)", lt54: "var(--seq1)", lt70: "var(--seq3)", in: "var(--measure)", gt180: "var(--ink2)"};
+// the CGM in --measure, a meter's readings and the time above range in --series-2 (#1265), a lab's results in the Labs colour (they are lab results, #301)
+const G_C = {cgm: "var(--measure)", meter: "var(--series-2)", lab: "var(--c-lab)", lt54: "var(--seq1)", lt70: "var(--seq3)", in: "var(--measure)", gt180: "var(--series-2)"};
 const gOpt = {labs: false};
 const G_MEAL = {before: "before a meal", after: "after a meal", other: "other"};   // a typed reading's note, when chosen (#224)
 const gMeter = (m, fmt, u) => `${m[2] || "Meter"}, ${fmtTime(m[0])}: ${fmt(m[1])} ${u}${m[3] ? " · " + m[3] : ""}${m[4] ? " · " + tgtWord(m[4]) : ""}`;
@@ -1035,7 +1035,7 @@ function latestList(card, all, n, text, flags) {
 }
 /* body temperature (#184): each reading at home and at a visit, in the unit chosen */
 function tempCard(box, a, b, legend, head, {unit, chosen, home, clinic}, per) {
-  const C = {home: "var(--measure)", clinic: "var(--ink2)"};
+  const C = {home: "var(--measure)", clinic: "var(--series-2)"};
   const val = r => `${r.v[0].toFixed(1)} ${unit}`, where = r => `${fmtDT(r.t)} · ${r.home ? "at home" : "at a visit"} · ${r.src}${homeAlso(r)}`;
   const flags = r => flagsOf(r, ["Temperature"]);
   const inP = [...home, ...clinic].filter(r => r.t >= a && r.t <= b).sort((p, q) => p.t - q.t), latest = [...home, ...clinic].sort((p, q) => p.t - q.t).at(-1);
@@ -1065,7 +1065,7 @@ function tempCard(box, a, b, legend, head, {unit, chosen, home, clinic}, per) {
 /* blood oxygen (#184): the phone's daily average above the day's low, and each reading at a visit; a reading typed in
    at home (#224) one by one, filled, as a visit's is hollow */
 function oxygenCard(box, a, b, long, legend, head, {home, typed = [], clinic}, per) {
-  const C = {home: "var(--measure)", typed: "var(--measure)", clinic: "var(--ink2)"};
+  const C = {home: "var(--measure)", typed: "var(--measure)", clinic: "var(--series-2)"};
   const val = r => r.day ? `${fmtNum(r.v[0])}% average${r.v[1] != null ? `, low ${fmtNum(r.v[1])}%` : ""}` : `${fmtNum(r.v[0])}%`;
   const where = r => r.day ? `${fmtD(r.t)} · ${r.src}` : `${fmtDT(r.t)} · ${r.home ? "at home" : "at a visit"} · ${r.src}${homeAlso(r)}`, flags = r => flagsOf(r, ["SpO2"]);
   // the finding (#1281): the phone's daily averages' span, and the readings one by one beside them; else those alone
@@ -1134,7 +1134,7 @@ function vo2Card(box, vx) {
 }
 /* one card: the phone's days (weekly averages over a long period) as a line with dots, the visits' readings hollow */
 function phoneDayCard(box, {a, b, long, legend, head, per, len}, o) {
-  const C = {home: o.color, clinic: "var(--ink2)"}, key = "#" + o.id, visits = o.clinic.length > 0, fmt = v => fmtNum(Math.round(v * 10) / 10);
+  const C = {home: o.color, clinic: "var(--series-2)"}, key = "#" + o.id, visits = o.clinic.length > 0, fmt = v => fmtNum(Math.round(v * 10) / 10);
   const val = r => `${fmt(r.v[0])} ${o.unit}`, flags = r => flagsOf(r, [o.name]);
   const where = r => r.day ? `${fmtD(r.t)} · ${r.src}` : `${fmtDT(r.t)} · at a visit · ${r.src}`;
   // the finding (#1281): the phone's days' average against the period before's, the visits' readings beside it
@@ -1342,7 +1342,7 @@ function bmiChart(card, a, b, {long, per}) {
   if (who) box.append(el("p", {class: "hint", text: "The World Health Organization's categories of BMI for adults (20 and over): under 18.5, 18.5–24.9, 25–29.9, and 30 and over. "
     + "Shown because they were turned on; they're the WHO's, not advice."}));
   card.append(box);
-  const C = {bmi: "var(--measure)", clinic: "var(--muted)"};
+  const C = {bmi: "var(--measure)", clinic: "var(--series-2)"};
   const pts = all.map(r => [r.t, r.v, r]), clinic = pts.filter(p => p[2].w[2]), scale = pts.filter(p => !p[2].w[2]);
   const inP = all.filter(r => r.t >= a && r.t <= b).map(r => [r.t, bmiRound(r.v)]);   // its finding in its name (#1281)
   hChart(box, a, b, {h: 150, label: "BMI", noun: "weight", nav: pts, find: hChgSay("BMI", inP, v => v.toFixed(1), "", per) || hNoneSay("BMI", per, all.at(-1).t), layers: [

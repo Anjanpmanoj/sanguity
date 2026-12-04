@@ -12,7 +12,17 @@ thresholds and colour-blindness model, so a palette passing here passes there):
   contrast         3:1 against the card in dark; in light the two under it are named (aqua, yellow), each mark having
                    its words, its icon and a list or table beside it; cycle tracking 3:1 against the page too (#183)
 and with every pair, not only neighbours, for the four colours that meet on a Labs chart: the lab's line, procedures'
-and imaging's marks and the journal's row. Then: chart activity, immunizations, letters and ECGs are in a neutral ink, and claims in one 3:1 on the card (#612);
+and imaging's marks and the journal's row. Then: the kinds without a colour of their own (chart activity, immunizations,
+letters, medications, claims, the watch's, ECGs) are in the data's neutral grey, --other (#1265; #612: claims 3:1 on the
+card), a grey 3:1 or more on the card, 8 or more from a hospital stay's --stay-line and at night no lighter (OKLab L)
+than the lightest kind's colour; its other shade --other-mark (a Medications bar's fills, doses, changes and stops, on
+or by the bar) a grey 3:1 or more on the card, 1.4:1 or more from --other and 6 or more from the text's inks (a grey
+between them); the series colours (--series-2, --series-3, #1265: a second and a third series, once ink) are 3:1 or more
+on the card, 10 or more from every kind's colour, 15 from --crit and from the accent (8 from --crit for colour-blind
+eyes, red held), and 15 apart (8 colour-blind) from what they're drawn with: the labs' blue and each other on Compare,
+--measure on Costs and Body and activity, the sequential steps beside --series-2 in the glucose bar (not from imaging's
+and procedures' colours for colour-blind eyes: Trends' smoothed line in --series-2 is a line on the plot, their marks
+shapes in the event track's own labelled rows, so an exemption, as tokens.css says);
 --measure (a value over time that isn't a kind of record) is not one of the kinds' colours, sits in their lightness band
 3:1 on the card, and stays 8 from the labs' colour for colour-blind eyes (#1318); the steps calendar's levels (--grid,
 then --seq3 to --seq1) are a monotone sequential ramp, each step further from the card and told apart from the next (#1318); --warn (a warning, status
@@ -64,9 +74,11 @@ def contrast(a, b):
 
 
 def tokens():
-    """{name: (light, dark)} for each --c-*, --measure, --warn, --seq1 to --seq3 and --grid in tokens.css"""
+    """{name: (light, dark)} for each --c-*, --measure, --warn, --seq1 to --seq3, --grid, --other, --series-2 and 3,
+    --other-mark, --stay-line, --crit, --accent and the text's inks in tokens.css"""
     out = {}
-    for name, val in re.findall(r"--((?:c-[a-z]+)|measure|warn|seq[1-3]|grid):\s*([^;]+);", read("www", "css", "tokens.css")):
+    for name, val in re.findall(r"--((?:c-[a-z]+)|measure|warn|seq[1-3]|grid|other|other-mark|series-[23]|ink2|ink|muted|stay-line|crit|accent):\s*([^;]+);",
+                                read("www", "css", "tokens.css")):
         m = re.fullmatch(r"light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)", val.strip())
         out[name] = (m[1], m[2]) if m else (val.strip(), val.strip())
     return out
@@ -74,7 +86,7 @@ def tokens():
 
 def kinds():
     """the Timeline's kinds in order, [(k, its colour as CATS gives it)]"""
-    util = read("www", "js", "util.js")   # a colour by its name too (INK2, MUTED: #1053's), as util.js gives it
+    util = read("www", "js", "util.js")   # a colour by its name too (OTHER: #1053's, #1265), as util.js gives it
     cats, named = util.split("const CATS = [", 1)[1].split("];", 1)[0], dict(re.findall(r'\b([A-Z][A-Z0-9]*) = "(var\([^"]+\))"', util))
     return [(k, named.get(c, c.strip('"'))) for k, c in re.findall(r'\{k:"(\w+)",\s*label:"[^"]*",\s*color:("[^"]+"|[A-Z][A-Z0-9]*)', cats)]
 
@@ -148,18 +160,61 @@ def main():
         if near[0] < 15:
             fail(f"{mode}: --warn {w} is {near[0]:.1f} from {near[1]}: a warning would read as a kind of record")
     colour = dict(ks)
-    for k in ("contact", "immunization", "letter", "ecg"):
-        if colour.get(k) != "var(--fc-ink,var(--ink2))":   # the system's text in forced colours (#1053)
-            fail(f"{k} is {colour.get(k)}, not the neutral ink")
-    # Insurance claims (#612): a neutral ink with their icon, 3:1 or more on the card in both themes (--axis was 1.8:1)
-    inks = {n: (a, b) for n, a, b in re.findall(r"--(ink2|muted):light-dark\((#[0-9a-f]{6}),(#[0-9a-f]{6})\)", read("www", "css", "tokens.css"))}
-    m = re.fullmatch(r"var\(--fc-ink,var\(--(ink2|muted)\)\)", colour.get("claim") or "")
-    if not m:
-        fail(f"claim is {colour.get('claim')}, not a neutral ink")
-    else:
-        for mode, i in (("light", 0), ("dark", 1)):
-            if contrast(inks[m[1]][i], SURFACE[mode]) < 3:
-                fail(f"{mode}: claims' --{m[1]} {inks[m[1]][i]} under 3:1 against the card")
+    # the kinds without a colour of their own (#1265): the data's neutral grey, the system's text in forced colours (#1053)
+    for k in ("contact", "immunization", "letter", "med", "claim", "watch", "ecg"):
+        if colour.get(k) != "var(--fc-ink,var(--other))":
+            fail(f"{k} is {colour.get(k)}, not the data's neutral grey (OTHER, --other)")
+    CV = tuple(MACHADO)
+    apart = lambda x, y: (delta(x, y), min(delta(x, y, k) for k in CV))
+    for mode, i in (("light", 0), ("dark", 1)):
+        g, surf = tok["other"][i], SURFACE[mode]
+        L, a, b = oklab(lin(g))
+        top = max(oklab(lin(tok[t][i]))[0] for t in order)
+        print(f"{mode}: --other {g} {contrast(g, surf):.2f}:1 on the card, {delta(g, tok['stay-line'][i]):.1f} from --stay-line, "
+              f"lightness {L:.2f} (the kinds' up to {top:.2f})")
+        if contrast(g, surf) < 3:   # (#612: claims in --axis were 1.8:1)
+            fail(f"{mode}: --other {g} under 3:1 against the card")
+        if math.hypot(a, b) > 0.02:
+            fail(f"{mode}: --other {g} isn't a neutral grey (chroma {math.hypot(a, b):.3f})")
+        if delta(g, tok["stay-line"][i]) < 8:
+            fail(f"{mode}: --other {g} too like a hospital stay's --stay-line {tok['stay-line'][i]}")
+        if mode == "dark" and L > top:
+            fail(f"dark: --other {g} lighter (OKLab L) than the lightest kind's colour: the neutral kinds' dots would outshine the coloured ones")
+        # its other shade (#1265): a Medications bar's marks, told from the bar and kept off the text's inks
+        om = tok["other-mark"][i]
+        ink = min((delta(om, tok[t][i]), t) for t in ("ink", "ink2", "muted"))
+        print(f"{mode}: --other-mark {om} {contrast(om, surf):.2f}:1 on the card, {contrast(om, g):.2f}:1 from --other, "
+              f"{ink[0]:.1f} from --{ink[1]}")
+        if contrast(om, surf) < 3:
+            fail(f"{mode}: --other-mark {om} under 3:1 against the card")
+        if math.hypot(*oklab(lin(om))[1:]) > 0.02:
+            fail(f"{mode}: --other-mark {om} isn't a neutral grey")
+        if contrast(om, g) < 1.4:
+            fail(f"{mode}: --other-mark {om} too like --other {g}: a bar's marks would vanish into it")
+        if ink[0] < 6:
+            fail(f"{mode}: --other-mark {om} {ink[0]:.1f} from --{ink[1]}: data in a text ink")
+        # the series colours (#1265): a second and a third series, apart from the kinds, red and the controls' ink
+        s2, s3 = tok["series-2"][i], tok["series-3"][i]
+        with_ = {"series-2": ["c-lab", "series-3", "measure", "seq1", "seq2", "seq3"], "series-3": ["c-lab", "series-2"]}
+        for n, x in (("series-2", s2), ("series-3", s3)):
+            near = min((delta(x, tok[t][i]), t) for t in order)
+            crit, acc = apart(x, tok["crit"][i]), delta(x, tok["accent"][i])
+            beside = min((min(apart(x, tok[t][i])[0] / 15, apart(x, tok[t][i])[1] / 8), t) for t in with_[n])
+            print(f"{mode}: --{n} {x} {contrast(x, surf):.2f}:1 on the card, {near[0]:.1f} from the nearest kind's colour "
+                  f"({near[1][2:]}), {crit[0]:.1f} ({crit[1]:.1f} colour-blind) from --crit, {acc:.1f} from the accent")
+            if contrast(x, surf) < 3:
+                fail(f"{mode}: --{n} {x} under 3:1 against the card")
+            if near[0] < 10:
+                fail(f"{mode}: --{n} {x} is {near[0]:.1f} from {near[1]}: too like a kind of record")
+            if crit[0] < 15 or crit[1] < 8:
+                fail(f"{mode}: --{n} {x} too near --crit: red is for out of range only")
+            if acc < 15:
+                fail(f"{mode}: --{n} {x} {acc:.1f} from the accent: a series would read as a control")
+            if beside[0] < 1:
+                fail(f"{mode}: --{n} {x} too near --{beside[1]}, drawn beside it (15 apart, 8 for colour-blind eyes)")
+        three = [tok["c-lab"][i], s2, s3]
+        print(f"{mode}: Compare's three, every pair: normal vision {min(delta(x, y) for n, x in enumerate(three) for y in three[n + 1:]):.1f}, "
+              f"colour-blind {min(delta(x, y, k) for n, x in enumerate(three) for y in three[n + 1:] for k in CV):.1f}")
     for f in ("health.js", "costs.js"):
         used = sorted(set(re.findall(r"--c-[a-z]+", read("www", "js", f))) - {"--c-lab"})
         if used:

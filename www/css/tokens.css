@@ -14,7 +14,8 @@
      status    --crit (out of range, or something wrong), --good (in range, or done) and --warn (a warning or a
                caution, #1263): a value's flag, a message's or a callout's edge;
      data      what a chart or a list draws to show the records: each kind's --c-* (a kind of record and nothing
-               else: never a warning or a control), --crit and --good on a value,
+               else: never a warning or a control), --other (the kinds without a colour of their own), --measure and
+               the series colours (--series-2, --series-3), --crit and --good on a value,
                --range, --stay, the zones, the diverging and sequential steps, a chart's --grid and --axis, a
                milestone's rule and label (--milestone), the cursor that follows the pointer or the arrow keys
                (--cursor) and the outline of a mark under the pointer or selected (--mark-sel). Never the accent, so a
@@ -73,13 +74,28 @@
   --warn:light-dark(#8a5a00,#f0c35a); --warn-fill:color-mix(in srgb,var(--warn) 10%,transparent);
   --brand:light-dark(#8a2438,#b4485e); --brand-ink:light-dark(#fbf4f1,#1c1a19);
   /* the data: each kind of record in its own colour everywhere, eight at most, in the Timeline's order (#301:
-     tests/test_palette.py checks them as one palette in light and dark, docs/accessibility.md has the figures); the
-     other kinds are in a neutral ink with their icon (CATS, util.js) */
+     tests/test_palette.py checks them as one palette in light and dark, docs/accessibility.md has the figures) */
   --c-visit:#008300; --c-lab:light-dark(#2a78d6,#3987e5); --c-imaging:light-dark(#eb6834,#d95926);
   --c-procedure:light-dark(#1baf7a,#199e70); --c-study:light-dark(#eda100,#c98500); --c-message:light-dark(#6250d6,#9085e9);
   --c-journal:light-dark(#a02192,#9840b7); --c-cycle:light-dark(#b26fa4,#d55181);
-  /* a measure that isn't a kind of record (weight, money...), apart from all eight; a second beside it in ink (#301) */
+  /* the other kinds (chart activity, letters, medications, claims, the watch's...: CATS, util.js) in one neutral data
+     grey with their icon (#1265): a mid zinc, 3:1 or more on the card, darker than a hospital stay's --stay-line in
+     light and lighter in dark so the two stay apart, and at night no lighter (OKLab L) than the lightest of the
+     coloured kinds. Never --ink2 or --muted, which are text: since controls are in ink (--accent), a mark in ink would
+     read as one. --other-mark is its other shade, for what's drawn on or by a Medications bar in --other (a fill, a
+     dose, a change, a stop: app.css .medfill, .dosemark): deeper in light and paler at night, 3:1 or more on the card,
+     kept off the text's inks */
+  --other:light-dark(#68686f,#8b8b93); --other-mark:light-dark(#4f4f57,#bbbbc3);
+  /* a measure that isn't a kind of record (weight, money...), apart from all eight. Beside it, or after a lab's blue,
+     the series colours (#1265, no longer ink as #301 had it): a second series (Bills paid, a reading at a visit, a
+     day's heart rate, a second lab compared) in an olive, a third (a third lab compared) in an indigo, deeper than
+     the kinds in light and paler at night. Each 3:1 or more on the card, apart from every kind's colour, from --crit
+     and from the accent, and from the colours it's drawn with (the labs' blue, --measure, the sequential steps) for
+     colour-blind eyes too: tests/test_palette.py. Not from imaging's and procedures' colours for colour-blind eyes
+     (an olive reads as their orange and green): Trends' smoothed line in --series-2 is a line on the plot, their marks
+     shapes in the event track's own labelled rows over it, so an exemption, named in the test */
   --measure:light-dark(#06899d,#0b9db3);
+  --series-2:#898335; --series-3:light-dark(#4e3680,#b0aff5);
   --stay:light-dark(rgb(9 9 11 / .07),rgb(250 250 250 / .07)); --stay-line:light-dark(#84848c,#71717a);
   --range:light-dark(rgba(42,120,214,.10),rgba(57,135,229,.16));
   /* a card's light along its top at night (--shadow-card, below), and the glow down from it; nothing in light */

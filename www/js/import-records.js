@@ -105,13 +105,13 @@
      (util.js kindIcon and CATS' colours; a kind with no category of its own takes the review's icon and colour for it,
      import-jobs.js EXTRA, copied here: keep the two in step). The chip stays a neutral ink control: only the icon is
      coloured, by its colour attribute. Procedures' and reports' colours are under 3:1 on a white chip, so their icons
-     are drawn in ink2, as the uncategorised kinds' are, until the series colours (#1265) */
-  const MARK = {labs: ["test-tube-diagonal", "var(--c-lab)"], procedure: [null, INK2], study: [null, INK2],
-    vitals: ["heart-pulse", INK2], problem: ["clipboard", INK2],
-    upcoming: ["calendar", "var(--c-visit)"], home_bp: ["heart-pulse", INK2], home_glucose: ["droplet", INK2], home_temp: ["gauge", INK2],
-    home_spo2: ["activity", INK2], home: ["watch", INK2], workout: ["dumbbell", INK2], payment: ["banknote", INK2]};
+     are drawn in the data's neutral grey, as the uncategorised kinds' are (--other, #1265) */
+  const MARK = {labs: ["test-tube-diagonal", "var(--c-lab)"], procedure: [null, OTHER], study: [null, OTHER],
+    vitals: ["heart-pulse", OTHER], problem: ["clipboard", OTHER],
+    upcoming: ["calendar", "var(--c-visit)"], home_bp: ["heart-pulse", OTHER], home_glucose: ["droplet", OTHER], home_temp: ["gauge", OTHER],
+    home_spo2: ["activity", OTHER], home: ["watch", OTHER], workout: ["dumbbell", OTHER], payment: ["banknote", OTHER]};
   const mark = k => {
-    const [ic, c] = MARK[k] || [null, (CAT_OF[k] || {}).color || MUTED], i = ic ? icon(ic) : kindIcon(k);
+    const [ic, c] = MARK[k] || [null, (CAT_OF[k] || {}).color || OTHER], i = ic ? icon(ic) : kindIcon(k);
     i.classList.add("man-kicon"); i.setAttribute("color", c);
     return i;
   };

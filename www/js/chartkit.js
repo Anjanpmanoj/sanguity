@@ -282,7 +282,7 @@ function ckSpark(pts, {band = true, r = 3, color = "var(--fc-ink,var(--c-lab))",
   ckBand(g, steps, x, y, 0, 100, 0, 100);
   const path = ps => ps.map((p, i) => (i ? "L" : "M") + x(p.ts ?? p[0]).toFixed(1) + "," + y(p[1]).toFixed(1)).join("");
   trend = line && trend && trend.length > 1 ? trend : null;
-  if (line) g.push(el("svg:path", {d: path(pts), fill: "none", stroke: MUTED, "stroke-width": trend ? 1 : 1.5, "stroke-opacity": trend ? .45 : null}));
+  if (line) g.push(el("svg:path", {d: path(pts), fill: "none", stroke: OTHER, "stroke-width": trend ? 1 : 1.5, "stroke-opacity": trend ? .45 : null}));
   if (trend) g.push(el("svg:path", {class: "spark-trend", d: path(trend), fill: "none", stroke: color, "stroke-width": 2}));
   for (const e of g) e.setAttribute("vector-effect", "non-scaling-stroke");
   const at = {x: x(last.ts) + "%", y: y(trend ? trend.at(-1)[1] : last[1]) + "%"};
@@ -895,11 +895,12 @@ function ckPosTicks(lo, hi) {
   for (let v = Math.ceil(lo / s) * s; v <= hi; v += s) out.push(v);
   return out;
 }
-/* the labs compared, in order: each a line in its own ink and dash and a mark of its own shape, so none is told by its
-   colour alone: the Labs blue, solid, dots; the secondary ink, dashed, squares; a lighter grey, dotted, rings (each 3:1
-   or more on the card, light and dark) */
-const CK_SERIES = [{color: "var(--c-lab)", dash: null, shape: "circle"}, {color: INK2, dash: "7 4", shape: "square"},
-  {color: "var(--field-line)", dash: "1.5 3.5", shape: "ring"}];
+/* the labs compared, in order: each a line in its own colour and dash and a mark of its own shape, so none is told by
+   its colour alone: the Labs blue, solid, dots; the second series' olive, dashed, squares; the third's indigo, dotted,
+   rings (--series-2 and --series-3, #1265: never the controls' ink; each 3:1 or more on the card, light and dark, and
+   the three apart for colour-blind eyes too, tests/test_palette.py) */
+const CK_SERIES = [{color: "var(--c-lab)", dash: null, shape: "circle"}, {color: SERIES2, dash: "7 4", shape: "square"},
+  {color: SERIES3, dash: "1.5 3.5", shape: "ring"}];
 /* series i's mark at x, y, in its shape and ink, a ring of the card round it where it's filled */
 const ckSeriesMark = (i, x, y, r) => { const k = CK_SERIES[i], ring = k.shape === "ring";
   return shapeMark(k.shape, x, y, r, {fill: ring ? "var(--surface)" : k.color, stroke: ring ? k.color : "var(--surface)", "stroke-width": ring ? 2 : 1.5}); };

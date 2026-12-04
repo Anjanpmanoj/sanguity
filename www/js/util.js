@@ -35,29 +35,34 @@ const keyDocWords = e => e.keyDoc ? `key document ${KEYDOC[e.keyDoc.kind] || ""}
 const KIND_LABEL = {lab:"Lab draw",imaging:"Imaging",procedure:"Procedure",study:"Report / study",message:"Conversation",appt_msg:"Appointment message",auto_msg:"Automated message",letter:"Letter",document:"Document",stay:"Hospital stay",visit:"Visit",contact:"Chart activity",labitem:"Lab result",exercise:"Workout (watch)",med:"Medication",rx:"Pharmacy fill",claim:"Insurance claim",journal:"Journal",mood:"Mood and energy",immunization:"Immunization",ecg:"ECG (watch)",rhythm:"Irregular rhythm notification (watch)",cycle:"Cycle tracking"};
 /* the app's neutral inks for a mark JS colours: the system's text in forced colours (--fc-ink, app.css), where SVG
    keeps the app's, under 3:1 on the system's background with the app's theme opposite (#1053). Not --ink2 itself:
-   the heatmap's marks keep the app's ink on cells in its colours */
-const INK = "var(--fc-ink,var(--ink))", INK2 = "var(--fc-ink,var(--ink2))", MUTED = "var(--fc-ink,var(--muted))";
+   the heatmap's marks keep the app's ink on cells in its colours. OTHER is the data's neutral grey (--other, #1265):
+   a record or an amount drawn without a colour of its own, never the text's inks. SERIES2 and SERIES3 are a second
+   and a third series' colours (--series-2, --series-3: Compare's labs, Bills paid, a trend line), the system's text
+   in forced colours too, where their dashes and marks' shapes tell them apart */
+const INK = "var(--fc-ink,var(--ink))", MUTED = "var(--fc-ink,var(--muted))", OTHER = "var(--fc-ink,var(--other))";
+const SERIES2 = "var(--fc-ink,var(--series-2))", SERIES3 = "var(--fc-ink,var(--series-3))";
 /* the Timeline's kinds (core.js, the records page) and each kind's icon, here for the command palette on every page
    too (#470): its events off the records page, counted as the Timeline lists them and shown with their kinds' icons.
    Each kind's colour is the same in its chip, its Timeline lane, its rows and the drawer. Eight kinds have a colour of
-   their own (#301, tokens.css: validated in light and dark); the rest are in a neutral ink and known by their icon and
-   label: chart activity, immunizations, letters and ECGs in --ink2, as the watch's workouts, medications and claims in
-   --muted (#612: claims were in --axis, 1.8:1 on the card), hospital stays in --stay-line. */
+   their own (#301, tokens.css: validated in light and dark); the rest are in the data's neutral grey and known by their
+   icon and label: chart activity, immunizations, letters, medications, claims, the watch's workouts and ECGs in --other
+   (#1265: they were --ink2 and --muted, near the controls' ink; #612: claims were in --axis, 1.8:1 on the card),
+   hospital stays in --stay-line. */
 const CATS = [
   {k:"stay",      label:"Hospital stays",   color:"var(--stay-line)", kinds:["stay"]},
   {k:"visit",     label:"Visits",           color:"var(--c-visit)",   kinds:["visit"]},
-  {k:"contact",   label:"Chart activity",   color:INK2,      kinds:["contact"]},   // chart reviews, calls, faxes (#236)
+  {k:"contact",   label:"Chart activity",   color:OTHER,      kinds:["contact"]},   // chart reviews, calls, faxes (#236)
   {k:"lab",       label:"Labs",             color:"var(--c-lab)",     kinds:["lab"]},
   {k:"imaging",   label:"Imaging",          color:"var(--c-imaging)", kinds:["imaging"]},
   {k:"procedure", label:"Procedures",       color:"var(--c-procedure)",kinds:["procedure"]},
-  {k:"immunization", label:"Immunizations", color:INK2, kinds:["immunization"]},   // #179: vaccines given
+  {k:"immunization", label:"Immunizations", color:OTHER, kinds:["immunization"]},   // #179: vaccines given
   {k:"study",     label:"Reports & studies",color:"var(--c-study)",   kinds:["study"]},
   {k:"message",   label:"Messages",         color:"var(--c-message)", kinds:["message","appt_msg","auto_msg"]},
-  {k:"letter",    label:"Letters & docs",   color:INK2,      kinds:["letter","document"]},
-  {k:"med",       label:"Medications",      color:MUTED,     kinds:["med","rx"]},
-  {k:"claim",     label:"Insurance claims", color:MUTED,      kinds:["claim"]},
-  {k:"watch",     label:"Watch",            color:INK2,      kinds:["exercise"]},
-  {k:"ecg",       label:"ECG & rhythm",     color:INK2,      kinds:["ecg","rhythm"]},   // #182: a watch's ECGs and irregular rhythm notifications (ecg.js)
+  {k:"letter",    label:"Letters & docs",   color:OTHER,      kinds:["letter","document"]},
+  {k:"med",       label:"Medications",      color:OTHER,     kinds:["med","rx"]},
+  {k:"claim",     label:"Insurance claims", color:OTHER,      kinds:["claim"]},
+  {k:"watch",     label:"Watch",            color:OTHER,      kinds:["exercise"]},
+  {k:"ecg",       label:"ECG & rhythm",     color:OTHER,      kinds:["ecg","rhythm"]},   // #182: a watch's ECGs and irregular rhythm notifications (ecg.js)
   {k:"journal",   label:"Journal",          color:"var(--c-journal)", kinds:["journal"]},   // the person's own entries (journal.js)
   {k:"mood",      label:"Mood & energy",    color:"var(--c-journal)", kinds:["mood"]},      // #161: a day's mood and energy, written in the journal
   {k:"cycle",     label:"Cycle tracking",   color:"var(--c-cycle)",   kinds:["cycle"]},     // #183: only when its owner turned it on (cycle.js)

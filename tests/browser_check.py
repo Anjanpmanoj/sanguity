@@ -3659,7 +3659,7 @@ INK975 = r"""() => { const probe = c => { const s = document.createElement('span
     const v = getComputedStyle(s).color; s.remove(); return v; };
   const rgb = c => /^color\(srgb /.test(c) ? c.slice(11).split(/[\s/)]+/).slice(0, 3).map(v => Math.round(v * 255)).join() : (c.match(/[\d.]+/g) || []).slice(0, 3).join();
   const clear = c => !c || c === 'none' || /(, 0| \/ 0)\)$/.test(c), sys = new Set(['Canvas', 'CanvasText', 'Highlight', 'HighlightText', 'GrayText'].map(c => rgb(probe(c))));
-  const ink = new Map(['--ink', '--ink2', '--muted', '--surface'].map(n => [rgb(probe(`var(${n})`)), n]).filter(([c]) => !sys.has(c)));   // the app's, as the page has them
+  const ink = new Map(['--ink', '--ink2', '--muted', '--surface', '--other', '--other-mark', '--series-2'].map(n => [rgb(probe(`var(${n})`)), n]).filter(([c]) => !sys.has(c)));   // the app's, as the page has them
   const out = {n: 0, bad: []}, name = m => `${m.closest('[id^=h-]')?.id || ''} ${m.tagName.toLowerCase()}${[...m.classList].map(c => '.' + c).join('')}`;
   const look = (m, props) => { const c = getComputedStyle(m); out.n++;
     for (const p of props) if (!clear(c[p]) && ink.has(rgb(c[p])) && !(p.startsWith('border') && c.borderTopStyle === 'none')) out.bad.push(`${name(m)}: ${p} ${ink.get(rgb(c[p]))} ${c[p]}`); };
@@ -9247,7 +9247,7 @@ def main():
                 js("t => { document.documentElement.dataset.theme = t; }", theme)
                 settle(150)
                 ends += js("""t => { const tok = v => { const s = document.createElement('span'); s.style.color = `var(${v})`; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
-                  const ink = [tok('--ink'), tok('--ink2')], keys = [tok('--measure'), tok('--ink2')];   // money's colours (#301)
+                  const ink = [tok('--ink'), tok('--ink2')], keys = [tok('--measure'), tok('--series-2')];   // money's colours (#301, #1265)
                   return [...document.querySelectorAll('#view-costs svg text.cum-end')].map((e, i) => { const k = e.previousElementSibling;
                     return [t, e.textContent, getComputedStyle(e).fill, ink.includes(getComputedStyle(e).fill), getComputedStyle(e.closest('.card')).backgroundColor,
                       !!k && k.matches('line.cum-key') && getComputedStyle(k).stroke === keys[i]]; }); }""", theme)
@@ -9280,8 +9280,8 @@ def main():
               const bars = [...svg.querySelectorAll('rect[rx]')], mid = +svg.querySelectorAll('text.ck-unit')[1].getAttribute('y');   // the second plot's title
               return {units: [...svg.querySelectorAll('text.ck-unit')].map(t => t.textContent), yr: svg.querySelectorAll('text.ck-yr').length,
                 share: bars.filter(b => getComputedStyle(b).fill === tok('--measure')).every(b => +b.getAttribute('y') + +b.getAttribute('height') < mid),
-                paid: bars.filter(b => getComputedStyle(b).fill === tok('--muted')).every(b => +b.getAttribute('y') > mid),
-                n: [tok('--measure'), tok('--muted')].map(c => bars.filter(b => getComputedStyle(b).fill === c).length),
+                paid: bars.filter(b => getComputedStyle(b).fill === tok('--other')).every(b => +b.getAttribute('y') > mid),
+                n: [tok('--measure'), tok('--other')].map(c => bars.filter(b => getComputedStyle(b).fill === c).length),
                 want: [...costBuckets(costRows(), costState.by || 'month').values()].reduce((a, m) => [a[0] + (m.owe > 0), a[1] + (m.paid > 0)], [0, 0]),
                 legend: [...svg.parentElement.querySelectorAll('.legend > span')].map(s => s.textContent),
                 notes: [...document.querySelectorAll('#view-costs .cost-bar-note')].every(n => getComputedStyle(n).color === tok('--ink2')) && !!document.querySelector('#view-costs .cost-bar-note')}; }"""
@@ -15513,7 +15513,7 @@ def main():
               return out; }"""
             mark1038 = {}
             # (#1053: …and the marks JS colours in the app's neutral inks, as drawn: the Timeline's dots of the kinds in
-            # --ink2 or --muted (chart activity, letters, the watch...) and its steps, Costs' "Paid by insurance" bars and
+            # --other, once --ink2 or --muted (chart activity, letters, the watch...: #1265) and its steps, Costs' "Paid by insurance" bars and
             # their key, Compare's second lab (its line, medians and keys), each at its opacity over Canvas, 3:1 or more. (#hm's hover ring keeps the app's ink: it's on cells
             # in the app's colours, where the system's text would be fainter)
             SEEN1053 = r"""what => { const cv = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
@@ -15524,7 +15524,7 @@ def main():
               const bg = rgb(probe('Canvas')), out = {};
               const look = (k, m, p, under = bg) => { if (!m.checkVisibility()) return; const c = getComputedStyle(m), a = p === 'fill' || p === 'stroke' ? +c[p + 'Opacity'] * +c.opacity : 1;
                 const v = cr(rgb(c[p]).map((x, i) => a * x + (1 - a) * under[i]), under); out[k] = Math.min(out[k] ?? 99, +v.toFixed(2)); };
-              const neutral = c => /--fc-ink|--ink2|--muted/.test(c);
+              const neutral = c => /--fc-ink|--ink2|--muted|--other|--series-[23]/.test(c);
               if (what === 'timeline') { const byId = new Map(EV.map(e => [e.id, e]));
                 for (const m of document.querySelectorAll('#tl circle.ev[data-id]')) { const c = CAT_OF[byId.get(+m.dataset.id)?.k]; if (c && neutral(c.color)) look(`a dot, ${c.label}`, m, m.getAttribute('fill') === 'var(--surface)' ? 'stroke' : 'fill'); }   // a ring's (hollow: an ECG's notification), its edge
                 for (const m of document.querySelectorAll('#tl .tl-steps')) look("the watch's steps", m, 'fill'); }
@@ -15584,9 +15584,9 @@ def main():
                   "of chart activity, letters and the watch 1.8:1, its steps 1.5:1, Costs' insurance bars 2.8:1, Compare's second lab 1.8:1): the "
                   "dots, the steps, the bars and their key, and Compare's second lab's line, medians and keys",
                   all(len(v) >= 12 and sum(k.startswith("Compare") for k in v) >= 6 and all(r >= 3 for r in v.values()) for v in mark1053.values()), mark1053)
-            # ---- #1081: …and Compare's third lab, its dotted line in --field-line (CK_SERIES[2]), which forced colours leave
-            # as it is: measured on the system's background, the system dark or light and the app either theme, 3:1 or more
-            # (3.6:1 to 5.8:1 when measured: so it keeps its colour, not the system's)
+            # ---- #1081: …and Compare's third lab, its dotted line (CK_SERIES[2]): in --series-3 since #1265, the system's
+            # text in forced colours (--fc-ink, as the second's), its dots and rings telling it apart: measured on the
+            # system's background, the system dark or light and the app either theme, 3:1 or more
             LINE1081 = r"""() => { const probe = c => { const s = document.createElement('span'); s.style.forcedColorAdjust = 'none'; s.style.color = c; document.body.append(s);
                 const v = getComputedStyle(s).color; s.remove(); return v; };
               const rgb = c => /^color\(srgb /.test(c) ? c.slice(11).split(/[\s/)]+/).slice(0, 3).map(v => Math.round(v * 255)) : (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
@@ -15607,7 +15607,7 @@ def main():
               state.sel = new Set(sel); applyPreset(preset); switchTab(tab, tab === 'labs' ? view : undefined); }""", was1081)
             settle(300)
             check("…and Compare's third lab's dotted line 3:1 or more on the system's background in forced colours, the system dark or light, the app "
-                  "either theme (#1081)", all(v and v[0] == "var(--field-line)" and v[1] >= 3 for v in got1081.values()), got1081)
+                  "either theme (#1081)", all(v and v[0] == "var(--fc-ink,var(--series-3))" and v[1] >= 3 for v in got1081.values()), got1081)
             # ---- #984: …and Body and activity's coloured steps, either theme: the steps' bars (the measure's teal at 30%) were
             # about 1.5:1 on the system's black, sleep's deep stage (--seq1) 2.5:1 on it and the dark theme's 1.8:1 on white.
             # In forced colours, the system dark and light, the app light and dark, in 90 days (a bar a night, a bar a day) and
@@ -16794,7 +16794,7 @@ def main():
               }
               for (const v of Object.values(out)) { if (v.e) { openEvent(v.e); v.drawer = col(document.getElementById('dkey')); closeDrawer(); } delete v.e; }   // (it draws the page again)
               const tok = v => { const s = document.createElement('span'); s.style.color = `var(${v})`; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
-              return {kinds: out, ink2: tok('--ink2'), colours: [...new Set(CATS.map(c => c.color).filter(c => /--c-/.test(c)))].length};
+              return {kinds: out, other: tok('--other'), colours: [...new Set(CATS.map(c => c.color).filter(c => /--c-/.test(c)))].length};
             }"""
             theme_before, got301 = js("document.documentElement.dataset.theme || null"), {}
             for theme in ("light", "dark"):
@@ -16807,9 +16807,9 @@ def main():
             wrong301 = [f"{t} {k}: {v}" for t, g in got301.items() for k, v in g["kinds"].items()
                         if not v["row"] or v["lane"] != [v["chip"]] or v["row"] != v["chip"] or v["drawer"] != v["chip"]]
             neutral301 = [f"{t} {k}" for t, g in got301.items() for k in ("contact", "immunization", "letter", "ecg")
-                          if k in g["kinds"] and g["kinds"][k]["chip"] != g["ink2"]]
+                          if k in g["kinds"] and g["kinds"][k]["chip"] != g["other"]]
             check("Timeline (#301): each kind's chip, its lane's marks, its rows' icons and the drawer's key are one colour, in light and dark; "
-                  "eight colours at most, chart activity, immunizations, letters and ECGs in neutral ink",
+                  "eight colours at most, chart activity, immunizations, letters and ECGs in the data's neutral grey (--other, #1265)",
                   all(len(g["kinds"]) >= 6 for g in got301.values()) and not wrong301 and not neutral301
                   and all(g["colours"] <= 8 for g in got301.values()), wrong301 or neutral301 or got301)
             # Insurance claims (#612, hidden at first): their marks 3:1 or more on the card, in light, dark and forced

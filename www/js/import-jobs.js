@@ -379,29 +379,30 @@
     return said.length > 1 ? said.slice(0, -1).join(", ") + " and " + said.at(-1) : said[0] || "";
   }
 
-  // what an import brings besides events, in the order the counts are listed: [count key, words, icon, colour]
+  // what an import brings besides events, in the order the counts are listed: [count key, words, icon, colour]: a
+  // kind's colour, or the data's neutral grey as CATS gives the kinds without one (--other, #1265)
   // (#179 the profile's lists, #182 ECGs, #223 an Apple Health export's readings and cycle records)
   const UPDATED = ["lab result updated", "lab results updated"];   // (#869: counts' "updated", once saved)
   const CHANGED = ["record updated", "records updated"];   // (#920: counts' "changed", once saved)
   const EXTRA = [["results", ["lab result", "lab results"], "test-tube-diagonal", "var(--c-lab)"],
-    ["documents", ["attached file", "attached files"], "file-text", INK2],
-    ["allergies", ["allergy", "allergies"], "triangle-alert", MUTED],
-    ["problems", ["problem or diagnosis", "problems or diagnoses"], "clipboard", INK2],
+    ["documents", ["attached file", "attached files"], "file-text", OTHER],
+    ["allergies", ["allergy", "allergies"], "triangle-alert", OTHER],
+    ["problems", ["problem or diagnosis", "problems or diagnoses"], "clipboard", OTHER],
     ["upcoming", ["upcoming appointment", "upcoming appointments"], "calendar", "var(--c-visit)"],
-    ["payments", ["payment", "payments"], "banknote", INK2],   // a payments spreadsheet's, for Costs (#1163)
-    ["family", ["family history entry", "family history entries"], "users", INK2],   // a relative's (#1201: jobs.summarise)
-    ["watch_days", ["day of activity data", "days of activity data"], "watch", INK2],
-    ["workouts", KIND.exercise, "dumbbell", INK2],
-    ["ecgs", ["ECG recording", "ECG recordings"], "activity", INK2],
-    ["rhythm", ["irregular rhythm notification", "irregular rhythm notifications"], "activity", INK2],
-    ["bp_readings", ["blood pressure reading", "blood pressure readings"], "heart-pulse", INK2],
-    ["temp_readings", ["body temperature reading", "body temperature readings"], "gauge", INK2],
-    ["glucose_readings", ["glucose meter reading", "glucose meter readings"], "droplet", INK2],
-    ["cgm_days", ["day of CGM readings", "days of CGM readings"], "droplet", INK2],
-    ["heights", ["height, offered for About this person", "heights, offered for About this person"], "ruler", INK2],
+    ["payments", ["payment", "payments"], "banknote", OTHER],   // a payments spreadsheet's, for Costs (#1163)
+    ["family", ["family history entry", "family history entries"], "users", OTHER],   // a relative's (#1201: jobs.summarise)
+    ["watch_days", ["day of activity data", "days of activity data"], "watch", OTHER],
+    ["workouts", KIND.exercise, "dumbbell", OTHER],
+    ["ecgs", ["ECG recording", "ECG recordings"], "activity", OTHER],
+    ["rhythm", ["irregular rhythm notification", "irregular rhythm notifications"], "activity", OTHER],
+    ["bp_readings", ["blood pressure reading", "blood pressure readings"], "heart-pulse", OTHER],
+    ["temp_readings", ["body temperature reading", "body temperature readings"], "gauge", OTHER],
+    ["glucose_readings", ["glucose meter reading", "glucose meter readings"], "droplet", OTHER],
+    ["cgm_days", ["day of CGM readings", "days of CGM readings"], "droplet", OTHER],
+    ["heights", ["height, offered for About this person", "heights, offered for About this person"], "ruler", OTHER],
     ["cycle", ["cycle tracking record", "cycle tracking records"], "droplet", "var(--c-cycle)"],
     ["updated", UPDATED, "test-tube-diagonal", "var(--c-lab)"],   // results here updated in place (#869), once saved
-    ["changed", CHANGED, "pencil", INK2]];   // records here updated in place (#920), once saved
+    ["changed", CHANGED, "pencil", OTHER]];   // records here updated in place (#920), once saved
   const RECORDS = new Set(["results", "allergies", "problems", "upcoming", "payments", "family"]);   // besides events: what's a record
   // a wearable's (the server's jobs._watch_counts), counted in the review's bar beside the records (#500)
   const WATCH = new Set(["watch_days", "workouts", "ecgs", "rhythm", "bp_readings", "temp_readings", "glucose_readings", "cgm_days", "heights", "cycle"]);
@@ -410,7 +411,7 @@
   function counted(c) {
     const kinds = c.kinds || {};
     const ev = Object.entries(kinds).filter(([k, n]) => n > 0 && k !== "labitem" && !(k === "lab" && c.results)).sort((a, b) => b[1] - a[1])
-      .map(([k, n]) => ({k, n, words: KIND[k] || [k, k], mark: () => kindIcon(k), tone: (CAT_OF[k] || {}).color || MUTED, record: true}));
+      .map(([k, n]) => ({k, n, words: KIND[k] || [k, k], mark: () => kindIcon(k), tone: (CAT_OF[k] || {}).color || OTHER, record: true}));
     return ev.concat(EXTRA.filter(([k]) => c[k] > 0 && !(k === "workouts" && kinds.exercise))
       .map(([k, words, ic, tone]) => ({k, n: c[k], words, mark: () => icon(ic), tone, record: RECORDS.has(k)})));
   }
@@ -813,7 +814,7 @@
                 workout: "workouts", home: "heights", vitals: "bp_readings"};   // weight or steps typed in at home: the ruler, not a watch
   function part([k, text]) {
     const x = EXTRA.find(e => e[0] === (PART[k] || k));
-    return {k, text, mark: () => x ? toned(icon(x[2]), x[3]) : toned(kindIcon(k), (CAT_OF[k] || {}).color || MUTED)};
+    return {k, text, mark: () => x ? toned(icon(x[2]), x[3]) : toned(kindIcon(k), (CAT_OF[k] || {}).color || OTHER)};
   }
   function importCounts(c, draws = true) {
     return importParts(c, draws).map(p => p.text).join(", ") || "No records";
