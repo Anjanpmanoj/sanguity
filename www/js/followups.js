@@ -55,7 +55,7 @@ function fuCard() {
   const open = fuAll().filter(f => !f.done).sort(fuOrder), reqs = typeof rqCardRows === "function" ? rqCardRows() : [];
   const done = fuAll().filter(f => f.done).sort((a, b) => (b.done_at || 0) - (a.done_at || 0) || b.id - a.id), past = typeof rqDoneRows === "function" ? rqDoneRows() : [];
   if (!open.length && !reqs.length && !done.length && !past.length) return null;
-  const FEW = 4, card = el("div", {class: "card", id: "ovFollowups"}, el("h3", {text: "Follow-ups"}),
+  const FEW = 4, card = el("div", {class: "card", id: "ovFollowups"}, el("h2", {text: "Follow-ups"}),
     el("p", {class: "hint", text: reqs.length || past.length ? "What you noted to do, and records you asked for" : "What you noted to do"}));
   card.append(...open.slice(0, FEW).map(fuRow), ...reqs);
   // the rest, reachable too (#1201: "2 more noted" was words only)

@@ -861,7 +861,6 @@ main:not(:has(>#view-timeline:not([hidden]))) #tabHd>.tl-head{display:none}
 .ov-h:first-child{margin-top:var(--sp-1)}
 .ov-h h2{margin:0;flex-shrink:0;max-width:100%}   /* its name kept whole beside a long hint */
 .ov-h .hint{margin:0}
-.ov-today{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:0 var(--sp-5);align-items:start}
 .ov-out-say{margin:0 0 var(--sp-1);font-weight:var(--fw-semibold)}
 .ov-out{margin-bottom:var(--sp-4)}
 .lab-panel{font-size:var(--fs-2);font-weight:var(--fw-semibold);color:var(--ink2);margin:0 0 var(--sp-2)}   /* a panel's name over its labs, as everywhere they're grouped (labGroups, #279, #441) */
@@ -3467,27 +3466,41 @@ td:has(>.cell-btn~.test-page.tq)>:is(.cell-btn,small)+.test-page.tq{margin-left:
 main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
 
 /* ---- the Overview's layout (overview.js renderOverview): the headline (the page header's, above), then two columns
-   where there's room, the labs and readings on the left (.ov-main), today and the record on the right (.ov-side). In
-   the page's order today comes first (#274), so one column starts with it; in two, it sits at the top of the
-   right-hand column */
-.ov-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:0 var(--sp-5);align-items:start}
-.ov-main{grid-column:1;grid-row:1 / span 2}
-.ov-side-top{grid-column:2;grid-row:1}
-.ov-side-rec{grid-column:2;grid-row:2}
-.ov-grid .ov-today{grid-template-columns:minmax(0,1fr)}
-.ov-grid .ov-side>.ov-h:first-child{margin-top:0}
-@media (max-width:1299px){   /* two columns only where the main one has room beside the sidebar: narrower, Key labs' names broke letter by letter */
+   where there's room, the labs and readings on the left (.ov-main); on the right Up next (.ov-side-next), today's
+   doses (.ov-side-top), then the follow-ups and the record (.ov-side-rec). Narrower, beside the rail, the labs across
+   the page, then Up next and the doses beside the record; on a phone one column, today's doses first (#440: ovOrder
+   puts them first in the page there, after Up next wider) */
+.ov-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);grid-template-rows:auto auto 1fr;gap:0 var(--sp-5);align-items:start}
+.ov-main{grid-column:1;grid-row:1 / span 3}
+.ov-side-next{grid-column:2;grid-row:1}
+.ov-side-top{grid-column:2;grid-row:2}
+.ov-side-rec{grid-column:2;grid-row:3}
+@media (max-width:1299px){   /* the main column across the page where it hasn't the room beside the side one: narrower, Key labs' names broke letter by letter */
+  .ov-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto 1fr}
+  .ov-main{grid-column:1 / -1;grid-row:1}
+  .ov-side-next{grid-column:1;grid-row:2}
+  .ov-side-top{grid-column:1;grid-row:3}
+  .ov-side-rec{grid-column:2;grid-row:2 / span 2}
+}
+@media (max-width:1899px){   /* docked, the drawer takes up to 600 px more: so too until there's the room 1300 px has undocked */
+  html.sg-docked .ov-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto 1fr}
+  html.sg-docked .ov-main{grid-column:1 / -1;grid-row:1}
+  html.sg-docked .ov-side-next{grid-column:1;grid-row:2}
+  html.sg-docked .ov-side-top{grid-column:1;grid-row:3}
+  html.sg-docked .ov-side-rec{grid-column:2;grid-row:2 / span 2}
+}
+@media (max-width:1299px){ html.sg-docked .ov-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none} html.sg-docked :is(.ov-main,.ov-side){grid-column:1;grid-row:auto} }
+@media (max-width:700px){   /* a phone: one column, in the page's order */
   .ov-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
-  .ov-main,.ov-side-top,.ov-side-rec{grid-column:1;grid-row:auto}
-  .ov-grid .ov-today{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+  .ov-main,.ov-side{grid-column:1;grid-row:auto}
 }
-@media (max-width:1899px){   /* docked, the drawer takes up to 600 px more: one column until there's the room 1300 px has undocked */
-  html.sg-docked .ov-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
-  html.sg-docked :is(.ov-main,.ov-side-top,.ov-side-rec){grid-column:1;grid-row:auto}
-  html.sg-docked .ov-grid .ov-today{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
-}
-/* a card of its own heading (Key labs, Readings, the featured trend): the group's h2 at its top */
-.ov-card>.ov-h:first-child{margin-top:0}
+/* every Overview card titled inside itself in one style: its h2 (over main's section size), the muted line under it
+   on a line of its own, the ⓘ beside the title */
+#view-overview .card h2{font-size:var(--fs-4);font-weight:var(--fw-semibold);line-height:1.5;margin:0}
+#view-overview .card>h2+.hint{margin-top:2px}
+.ov-card>.ov-h:first-child,.card>.ov-h:first-child{margin-top:0}
+.card>.ov-h{flex-wrap:wrap;align-items:center;gap:2px var(--sp-2);margin-bottom:var(--sp-3)}
+.card>.ov-h>.hint{flex-basis:100%;margin:0}
 .ov-card-h{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--sp-2) var(--sp-3)}
 .ov-card-h>h2,.ov-card-h>h3{margin:0;font-size:var(--fs-4)}
 /* insurance costs (#1279): your share as one figure, its months as a sparkline beside it (under it where the column is
@@ -3569,10 +3582,6 @@ main>.filters{padding:0;margin:0 0 var(--sp-4);border:0;background:none}
 .tiles.lab-list .lab-row>.delta>.sgn{font-size:var(--fs-2);white-space:nowrap}   /* the change, "+0.4": the column's figure, its date under it smaller */
 .tiles.lab-list .lab-row>svg:not(.icon,.ck-pos){grid-area:spark;width:128px;height:30px;margin:0}
 .lab-spark .refedge{display:none}   /* a ledger row's trend: its band tinted, with no rules at its edges */
-/* Key labs' heading as every card's title, the latest draw's line under it, the ⓘ beside the title */
-#ovKeyLabs>.ov-h{flex-wrap:wrap;align-items:center;row-gap:2px}
-#ovKeyLabs>.ov-h>h2{font-size:var(--fs-4);font-weight:var(--fw-semibold)}
-#ovKeyLabs>.ov-h>.hint{flex-basis:100%}
 @media (max-width:640px){
   .lab-cols{display:none}
   .ov-cal-key .hint{margin:0;flex-basis:100%}   /* the ranges on a line of their own, at the card's edge */

@@ -41,7 +41,7 @@ function famResume() {
 function ovFamily() {
   const groups = famGroups(), hid = Array.isArray(DATA.hiddenFamily) ? DATA.hiddenFamily : [];
   if (!groups.length && !canEdit()) return null;
-  const card = el("div", {class: "card", id: "ovFamily"}, el("h3", {text: "Family history" + (groups.length ? ` (${groups.length})` : "")}),
+  const card = el("div", {class: "card", id: "ovFamily"}, el("h2", {text: "Family history" + (groups.length ? ` (${groups.length})` : "")}),
     el("p", {class: "hint", text: groups.length ? "From the records and your own entries" : "From the records, or added here"}));
   for (const xs of groups) card.append(el("div", {class: "ov-row", "data-fam": famOf(xs[0]), ...pressable(ev => openFrom(ev.currentTarget, () => openFamily(famOf(xs[0]))))},
     el("span", {class: "n", text: famWho(xs[0])}), el("span", {class: "r", text: famStatus(xs)}),

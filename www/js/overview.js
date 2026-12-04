@@ -54,13 +54,14 @@ function homeTiles() {
   return out;
 }
 
-/* ---- the Overview grouped by the questions it answers (#274, plan #243), in this order at every width:
-   Today (today's doses, what's coming up, when the watch last synced), Key labs (in the person's own order, by panel,
-   the status only where it's an exception), Readings (the watch's, the scale's and the home readings, in one row), then
-   the Health record (problems, allergies, immunizations, family history), what's Recent (clinical records, the workouts in one line) and
-   the insurance costs. Each group under its own h2, its cards under it as h3s (#331); one with nothing in it says what
-   would be there (#440), as Key labs does. */
+/* ---- the Overview as cards, each answering a question (#274, plan #243), each titled inside itself in one style: its
+   h2 under the page's h1, a muted line under it (ovHead). In two columns the labs and readings on the left, and on the
+   right Up next, today's doses, follow-ups, problems, Recent activity, the rest of the health record (allergies, key
+   documents, immunizations, family history) and the insurance costs. In one column today's doses come first, so they
+   stay on a phone's first screen (#440), then the featured trend, Key labs, Readings, Up next and the rest. A card
+   with nothing in it says what would be there (#440), as Key labs does. */
 const ovHead = (title, ...more) => el("div", {class: "ov-h"}, el("h2", {text: title}), ...more);
+const ovEmpty = (title, what, id = null) => el("div", {class: "card ov-card", id}, ovHead(title), emptyState(what, null, {cls: ""}));
 /* "today", "tomorrow", "in 9 days", "in 3 weeks", "in 4 months", "in 72 years": a day (YYYY-MM-DD) from today, in
    this person's zone; years beyond 24 months (#1103: it was "in 867 months") */
 function inDays(day) {
@@ -85,23 +86,16 @@ const upWhen = u => fmtD(dayTs(upDay(u))) + (u.t.length > 10 ? ", " + fmtTime(zP
 const ovGo = (tab, text, go = () => pickTab(tab)) => el("a", {class: "btn", href: "#" + tab, onclick: ev => {
   if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || ev.button) return;
   ev.preventDefault(); go(); }}, text + " ", icon("arrow-right"));
-/* an Overview group with nothing in it (#440): what would be there, as Key labs says it; the one next step is Key labs'
-   (#199), so none here */
-const ovNone = what => emptyState(what, null);
 
 function ovToday() {
   // today's medication doses (medlog.js, #235): how they look and work is the dose list's own. With the Medications
-  // tab shown, the next few, one line each, so Upcoming stays on a phone's first screen (#440), and the way to the
-  // tab under them, whoever is looking: to the rest, or to the tab
-  const meds = shownTabs().includes("medications") && MEDS.length, doses = todayDoses({few: meds ? 3 : 0});
+  // tab shown, the next few, one line each, so the card stays short on a phone's first screen (#440), and the way to
+  // the tab under them, whoever is looking: to the rest, or to the tab
+  const meds = shownTabs().includes("medications") && MEDS.length, doses = todayDoses({few: meds ? 3 : 0, head: el("h2", {text: "Today's medication doses"})});
   const more = doses ? +doses.dataset.more || 0 : 0, go = meds ? ovGo("medications", more ? `${more} more on Medications` : "Open Medications") : null;
   if (doses && go) doses.querySelector(".dose-week").after(go);
-  const card = doses || (go && el("div", {class: "card", id: "ovMeds"}, el("h3", {text: "Medications"}),
-    el("p", {class: "hint", text: "None listed as current: the records give each an end."}), go));   // only past ones
-  const up = ovUpcoming(), fu = fuCard(), sync = WATCH && WATCH.last_payload ? `watch last synced ${fmtDT(WATCH.last_payload)}` : "";
-  const day = zdate(Date.now()).toLocaleDateString(undefined, {weekday: "long", month: "long", day: "numeric"});
-  return [ovHead("Today", el("p", {class: "hint", text: [day, sync].filter(Boolean).join(" · ")})),
-    card || up || fu ? el("div", {class: "ov-today"}, card, up, fu) : ovNone("Today's medication doses and upcoming appointments appear here, from the records or typed in.")];
+  return doses || (go && el("div", {class: "card", id: "ovMeds"}, el("h2", {text: "Medications"}),
+    el("p", {class: "hint", text: "None listed as current: the records give each an end."}), go)) || null;   // only past ones
 }
 /* the appointments from today on, the next first, each saying when ("in 9 days") and opening its details; and the
    visit summary to prepare for the next */
@@ -109,7 +103,7 @@ function ovUpcoming() {
   const up = upFrom(zToday());
   if (!up.length) return null;
   const FEW = 4, at = listOf(up.map(u => u.where));
-  const uc = el("div", {class: "card", id: "ovUpcoming"}, el("h3", {text: "Up next"}), at ? el("p", {class: "hint", text: "Scheduled at " + at}) : null);
+  const uc = el("div", {class: "card", id: "ovUpcoming"}, el("h2", {text: "Up next"}), at ? el("p", {class: "hint", text: "Scheduled at " + at}) : null);
   up.slice(0, FEW).forEach((u, i) => { const d = zdate(dayTs(upDay(u))); uc.append(el("div", {class: "ov-row up-row", "data-up": i, ...pressable(ev => openFrom(ev.currentTarget, () => openUpcoming(u)))},
     el("span", {class: "up-date", "aria-hidden": "true"}, el("b", {text: d.getDate()}), el("small", {text: d.toLocaleDateString(undefined, {month: "short"})})),
     el("span", {class: "n", text: u.title || "Appointment"}), el("span", {class: "r"}, ...keepDates(`${inDays(upDay(u))} · ${upWhen(u)}`)),
@@ -345,7 +339,7 @@ function ovFeatured() {
       chart._zoom(q, a, b, label(q)); find.textContent = words(q); hint.textContent = count(q);
       const k = keyOf(q, a, b); if (key) key.replaceWith(...present(k)); else if (k) zoom.after(k); key = k;
     }});
-  card.append(el("div", {class: "ov-card-h"}, el("h3", {text: "Featured trend"}), chips),
+  card.append(el("div", {class: "ov-card-h"}, el("h2", {text: "Featured trend"}), chips),
     find,
     chart, zoom,
     ...present(key),
@@ -401,7 +395,7 @@ function ovReadings() {
   // the hint says only what the tiles compare: the watch's week if it has a tile, the weight against the milestone it was compared with
   const hint = [watch.some(t => t.querySelector(".lbl")?.textContent !== "Weight") ? "the watch's last 7 days against the 4 weeks before" : "",
     ovWeightSince ? `the latest weight against your weight at ${ovWeightSince}` : ""].filter(Boolean).join(", and ");
-  if (!watch.length && !home.length) return [ovHead("Readings"), ovNone("Readings from a watch, a smart scale or taken at home appear here as tiles, each with its latest value.")];
+  if (!watch.length && !home.length) return [ovEmpty("Readings", "Readings from a watch, a smart scale or taken at home appear here as tiles, each with its latest value.")];
   return [el("div", {class: "card ov-card", id: "ovReadings"},
     ovHead("Readings", hint ? el("p", {class: "hint", text: capFirst(hint) + "."}) : null),
     watch.length ? aboutWords("Sparklines show the last 30 days for the watch (faint: each day; bold: the 7-day average), and the last year for weight.") : null,
@@ -432,18 +426,19 @@ const NOT_CLINICAL = new Set(["exercise", "ecg", "rhythm", "journal", "mood", "c
 
 function ovRecord() {
   const left = [], right = [];
+  let probCard = null;
   // problem list (allergies have a card of their own, under it: #179)
   const probs = (DATA.problems || []).filter(p => (p.status || "").toLowerCase() === "active" && p.type !== "Allergy");
   if (probs.length) {
-    const pc = el("div", {class: "card"}, el("h3", {text: `Active problem list (${probs.length})`}), listOf(probs.map(p => p.src)) ? el("p", {class: "hint", text: "As recorded by " + listOf(probs.map(p => p.src))}) : null);
+    const pc = el("div", {class: "card", id: "ovProblems"}, el("h2", {text: `Active problem list (${probs.length})`}), listOf(probs.map(p => p.src)) ? el("p", {class: "hint", text: "As recorded by " + listOf(probs.map(p => p.src))}) : null);
     for (const p of probs) pc.append(el("div", {class: "ov-row still"}, el("span", {class: "n plain", text: p.name}), el("span", {class: "r", text: p.date ? fmtD(dayTs(p.date)) : ""})));
-    left.push(pc);
+    probCard = pc;
   }
   // ---- allergies and immunizations (#179): as the records say them, from C-CDA, FHIR, a Health Card or typed in
   const ended = s => /^(resolved|inactive|refuted|entered in error)$/i.test(s || "");
   const allergies = (DATA.problems || []).filter(p => p.type === "Allergy" && !ended(p.status));
   if (allergies.length) {
-    const ac = el("div", {class: "card", id: "ovAllergies"}, el("h3", {text: `Allergies and intolerances (${allergies.length})`}),
+    const ac = el("div", {class: "card", id: "ovAllergies"}, el("h2", {text: `Allergies and intolerances (${allergies.length})`}),
       listOf(allergies.map(p => p.src)) ? el("p", {class: "hint", text: "As recorded by " + listOf(allergies.map(p => p.src))}) : null);
     for (const p of allergies) ac.append(el("div", {class: "ov-row still"},
       el("span", {class: "n plain", text: p.substance || p.name.replace(/^Allergy: /, "")}),
@@ -454,11 +449,11 @@ function ovRecord() {
   }
   // ---- key documents (#1135): each marked one, a tap from its drawer
   const keys = EV.filter(e => e.keyDoc && !e.hidden).sort((a, b) => Object.keys(KEYDOC).indexOf(a.keyDoc.kind) - Object.keys(KEYDOC).indexOf(b.keyDoc.kind) || b.ts - a.ts);
-  if (keys.length) left.push(el("div", {class: "card", id: "ovKeyDocs"}, el("h3", {text: `Key documents (${keys.length})`}),
+  if (keys.length) left.push(el("div", {class: "card", id: "ovKeyDocs"}, el("h2", {text: `Key documents (${keys.length})`}),
     ...keys.map(e => eventRow(e, KEYDOC[e.keyDoc.kind] + (e.keyDoc.kept ? ` · kept at ${e.keyDoc.kept}` : "")))));
   const imms = EV.filter(e => e.k === "immunization" && !e.hidden).sort((a, b) => b.ts - a.ts);
   if (imms.length) {
-    const ic = el("div", {class: "card", id: "ovImmunizations"}, el("h3", {text: `Immunizations (${imms.length})`}),
+    const ic = el("div", {class: "card", id: "ovImmunizations"}, el("h2", {text: `Immunizations (${imms.length})`}),
       el("p", {class: "hint", text: "Vaccines the records say were given, newest first"}));
     for (const e of imms.slice(0, 8)) { const d = DATA.details[e.id] || {}; ic.append(eventRow(e, [d.dose ? "Dose " + d.dose : "", d.where || d.performer].filter(Boolean).join(" · "))); }
     // (all of them for this visit: the period and kinds saved stay the person's, #475)
@@ -469,14 +464,14 @@ function ovRecord() {
   // (#1134) family history, grouped by relative (family.js); with no relative yet, only beside the record's other cards:
   // a Health record with nothing else says what would be there (#440), Add a relative in the palette
   const fam = ovFamily();
-  if (fam && (left.length || famGroups().length || (DATA.hiddenFamily || []).length)) left.push(fam);
+  if (fam && (left.length || probCard || famGroups().length || (DATA.hiddenFamily || []).length)) left.push(fam);
   // Recent: the clinical records (cycle records only in their lane, #183), and the watch's workouts in one line: those
   // of the 30 days to the latest one
   const recent = EV.filter(e => !e.hidden && !NOT_CLINICAL.has(e.k)).sort((a, b) => b.ts - a.ts).slice(0, 8);
   const all = EV.filter(e => e.k === "exercise" && !e.hidden && e.ts <= Date.now()), end = all.length ? Math.max(...all.map(e => e.ts)) : 0;
   const works = all.filter(e => e.ts > end - 30 * DAY);
   if (recent.length || works.length) {
-    const rc = el("div", {class: "card", id: "ovRecent"}, ...recent.map(e => eventRow(e, e.sub || null)));
+    const rc = el("div", {class: "card", id: "ovRecent"}, ovHead("Recent activity"), ...recent.map(e => eventRow(e, e.sub || null)));
     if (works.length) {
       const min = works.reduce((m, e) => m + ((DATA.details[e.id] || {}).minutes || 0), 0), key = kindIcon("exercise", "key");
       key.style.color = CAT_OF.exercise.color;
@@ -485,8 +480,8 @@ function ovRecord() {
         el("span", {class: "r", text: min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`}),
         el("span", {class: "s", text: listOf(works.map(e => e.title)) + ", from the watch"})));
     }
-    right.push(ovHead("Recent"), rc);
-  } else right.push(ovHead("Recent"), ovNone("The latest visits, results and other clinical records appear here."));
+    right.push(rc);
+  } else right.push(ovEmpty("Recent activity", "The latest visits, results and other clinical records appear here.", "ovRecent"));
   // insurance costs (#1279): its h2 in its card, as Key labs' and Readings' are (a group of its own, #331, not an h3
   // under Recent). Your share first, a figure and its months as a sparkline (a grey line, the latest month's dot in
   // --measure, the colour of your share in Costs' chart), then what insurance paid and what was billed as rows of the ledger; in its foot, as the featured trend's, the date
@@ -505,7 +500,9 @@ function ovRecord() {
       line("Billed by providers", "", usd(billed)),
       el("div", {class: "ov-feat-foot"}, dx.length ? el("span", {class: "hint", text: `Claims from ${fmtD(dayTs(dx.reduce((m, r) => r.d < m ? r.d : m, dx[0].d)))} on`}) : el("span"), ovGo("costs", "Open Costs", () => { if (pm) setPeriod(msKey(pm)); costState.view = "claims"; pickTab("costs"); }))));   // the same period, on Claims (#443), as the Overview's other ways to a tab (#440)
   }
-  return [ovHead("Health record"), ...(left.length ? left : [ovNone("Active problems, allergies, immunizations and family history appear here, as the records list them.")]), ...right];
+  // the problems first, then Recent activity, then the rest of the record, then the costs (right's last)
+  const recentCard = right.shift(), rest = left.length || probCard ? left : [ovEmpty("Health record", "Active problems, allergies, immunizations and family history appear here, as the records list them.")];
+  return [probCard, recentCard, ...rest, ...right].filter(Boolean);
 }
 
 /* nothing imported yet, whatever there is of a journal or a watch (#477: the empty profile's card, #199, is gone once
@@ -527,13 +524,26 @@ function renderOverview() {
   // no lab results yet (#199): what the tiles would show, and where results come from, in place of the key labs
   // (which would otherwise say nothing is outside its range)
   const noLabs = !SERIES.some(s => !s.watch && s.pts.length);
-  // the mockup's two columns (#ovGrid): the labs and readings on the left, today and the record on the right. In the
-  // page's order Today comes first, then the labs, then the record (#274), so a phone's one column starts with today
-  const today = el("div", {class: "ov-side ov-side-top"}, ...present(...ovToday()));
+  // two columns where there's room (#ovGrid): the labs and readings on the left; on the right Up next, today's doses,
+  // then the follow-ups and the record. On a phone (one column, its tab bar) today's doses come first (#440); wider, the
+  // page's order is the screen's: the labs, Up next, the doses, the record (ovOrder)
+  const doses = ovToday(), up = ovUpcoming(), fu = fuCard();
+  const today = doses ? el("div", {class: "ov-side ov-side-top"}, doses) : null;
+  const next = el("div", {class: "ov-side ov-side-next"}, up || ovEmpty("Up next", "Upcoming appointments appear here, from the records or typed in."));
   const main = el("div", {class: "ov-main"}, ...(noLabs ? [el("div", {class: "card ov-card"}, ovHead("Key labs"), emptyState("Key lab results appear here, each with its latest value and whether it's outside its reference range.",
-    canEdit() ? {href: `sources.html?profile=${PROFILE.id}#manual`, text: "Add lab results"} : null))] : [...ovFeatured(), ...ovKeyLabs(lastDraw)]), ...present(...ovReadings()));
-  const record = el("div", {class: "ov-side ov-side-rec"}, ...ovRecord());
+    canEdit() ? {href: `sources.html?profile=${PROFILE.id}#manual`, text: "Add lab results"} : null, {cls: ""}))] : [...ovFeatured(), ...ovKeyLabs(lastDraw)]), ...present(...ovReadings()));
+  const record = el("div", {class: "ov-side ov-side-rec"}, ...present(fu), ...ovRecord());
   if (!noLabs) ovHeadline(lastDraw);
   $("#pageTools").replaceChildren(...(noLabs ? [] : [ovPeriodSeg(lastDraw)]));   // the page's period, in its top bar
-  box.append(...ovStart(), el("div", {class: "ov-grid", id: "ovGrid"}, today, main, record));
+  box.append(...ovStart(), el("div", {class: "ov-grid", id: "ovGrid"}, ...present(today, main, next, record)));
+  ovOrder();
 }
+// today's doses first in the page on a phone (#440), after Up next wider, so the order read by a keyboard or a screen
+// reader is the order drawn (WCAG 1.3.2, 2.4.3); moved again when the width crosses a phone's
+const OV_PHONE = matchMedia("(max-width:700px)");
+function ovOrder() {
+  const g = document.getElementById("ovGrid"), t = g && g.querySelector(":scope>.ov-side-top"), n = g && g.querySelector(":scope>.ov-side-next");
+  if (!t || !n) return;
+  if (OV_PHONE.matches) { if (g.firstElementChild !== t) g.prepend(t); } else if (n.nextElementSibling !== t) n.after(t);
+}
+OV_PHONE.addEventListener("change", ovOrder);

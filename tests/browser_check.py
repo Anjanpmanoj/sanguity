@@ -1662,7 +1662,7 @@ def family_check(browser, base, cookies, check):
         check("Family history on the Overview's Health record (#1134): each relative from the records, its conditions under it",
               rows() == [["Mother", "Living", "Hypothyroidism (onset age 45)"],
                          ["Maternal grandfather", "Deceased, age 71", "Non-Hodgkin lymphoma (onset age 68) (contributed to death)"]]
-              and js("document.querySelector('#ovFamily h3').textContent") == "Family history (2)", rows())
+              and js("document.querySelector('#ovFamily h2').textContent") == "Family history (2)", rows())
         pg.click("#ovFamily button:text-is('Add a relative')")
         settle()
         form = js("""[document.getElementById('dtitle').textContent, document.activeElement.id.startsWith('fam-relation'),
@@ -7735,19 +7735,20 @@ def main():
             js("() => { EV.length = window._was389; renderOverview(); }")
             check("…and with a lab dated today, each key lab saying “as of”, none starts a line with “·” at 1400, 375 or 320 px (#389)",
                   all(r[0] > 5 and not r[1] and not r[2] for r in asof389.values()), asof389)
-            # ---- the Overview grouped by question (#274): Today (today's doses, what's coming up, the watch's last sync),
-            # Key labs, Readings, the Health record and Recent, in that order at every width; today's doses and the next
-            # appointment on the first screen at 1400 and 390 px (under the top bar, above a phone's tab bar). The page
-            # header's lead (#1270, overview.js ovHeadline) names the next appointment ("Next up: …") over Today now: on a
-            # phone that is the first screen's next appointment, with Up next's heading still on it, where its first row
-            # was (it's under the fold at 390 px, #1315); beside the sidebar, Up next's first row as before
+            # ---- the Overview as cards, each titled inside itself (#274, #1316): today's doses, the featured trend, Key
+            # labs, Readings, Up next and Recent activity, in that order in a phone's page (beside the sidebar today's
+            # doses after Up next, as drawn); today's doses on the
+            # first screen at 1400 and 390 px (under the top bar, above a phone's tab bar). The page header's lead (#1270,
+            # overview.js ovHeadline) names the next appointment ("Next up: …"): on a phone that is the first screen's next
+            # appointment, Up next's card coming after the labs there; beside the sidebar, Up next's heading and first row
+            # at the top of the right-hand column
             OV274 = r"""() => { scrollTo(0, 0); const v = document.getElementById('view-overview'), tabs = document.querySelector('nav.tabs')?.getBoundingClientRect();
               const hb = document.querySelector('header.topbar').getBoundingClientRect(), low = tabs && tabs.top > innerHeight / 2 ? tabs.top : innerHeight, top = hb.height >= innerHeight - 1 ? 0 : hb.bottom;   /* (the sidebar: over none of it) */
               const box = e => { if (!e) return null; const b = e.getBoundingClientRect(); return b.height > 0 && b.top >= top - 1 && b.bottom <= low + 1; }, seen = s => box(v.querySelector(s));
               const ahead = (DATA.upcoming || []).some(u => u && typeof u.t === 'string' && u.t.slice(0, 10) >= zToday());
               const nx = upFrom(zToday())[0], lead = document.getElementById('tabLead');
-              return {h2: [...v.querySelectorAll('.ov-h h2')].map(h => h.textContent), doses: seen('#ovDoses h3'), dosesRow: seen('#ovDoses .dose-today'),
-                ahead, up: seen('#ovUpcoming h3'), next: seen('#ovUpcoming .ov-row'),
+              return {h2: [...v.querySelectorAll('.card h2')].map(h => h.textContent), doses: seen('#ovDoses h2'), dosesRow: seen('#ovDoses .dose-today'),
+                ahead, up: seen('#ovUpcoming h2'), next: seen('#ovUpcoming .ov-row'),
                 headNext: !!nx && !lead.hidden && lead.textContent.startsWith('Next up: ') && lead.textContent.includes(nx.title || 'Appointment') && box(lead),
                 fits: document.documentElement.scrollWidth <= innerWidth}; }"""
             got274 = {}
@@ -7758,16 +7759,18 @@ def main():
                 got274[width] = js(OV274)
                 if width == 320:
                     got274["fits320"] = phone_fits(page, "overview at 320 px (#274)")
-            order = ["Today", "Key labs", "Readings", "Health record", "Recent"]
-            check("Overview (#274): grouped by question, in order at 1400, 390 and 320 px: Today, Key labs, Readings, Health record, Recent",
-                  all([h for h in got274[w]["h2"] if h in order] == order for w in (1400, 390, 320)) and not got274["fits320"], got274)
+            order = ["Today's medication doses", "Featured trend", "Key labs", "Readings", "Up next", "Recent activity"]
+            wide = ["Featured trend", "Key labs", "Readings", "Up next", "Today's medication doses", "Recent activity"]
+            check("Overview (#274): its cards in order, at 390 and 320 px today's doses, the featured trend, Key labs, Readings, Up next, Recent activity; "
+                  "at 1400 px the screen's order, today's doses after Up next",
+                  all([h for h in got274[w]["h2"] if h in order] == (wide if w == 1400 else order) for w in (1400, 390, 320)) and not got274["fits320"], got274)
             check("…today's doses and the next appointment on the first screen at 1400 and 390 px (on a phone, named in the page header's lead, #1270)",
-                  all(got274[w]["doses"] and got274[w]["dosesRow"] and (got274[w]["up"] and got274[w]["next" if w == 1400 else "headNext"] or not got274[w]["ahead"])
+                  all(got274[w]["doses"] and got274[w]["dosesRow"] and (((got274[w]["up"] and got274[w]["next"]) if w == 1400 else got274[w]["headNext"]) or not got274[w]["ahead"])
                       for w in (1400, 390)), got274)
             # #440: with reminders at 8:00 AM and 8:00 PM every day on each current medication (six rows today), the
             # Overview shows the next three, each on one line (Taken, with Taken late and Skipped under its ⋯), then
-            # "3 more on Medications": Upcoming's heading is still on a phone's first screen at 390 px, the next appointment
-            # named over Today in the page header's lead (#1270; its first row was, before the header, #1315). Removed after
+            # "3 more on Medications", the card on a phone's first screen at 390 px, the next appointment named in the
+            # page header's lead (#1270; Up next's card comes after the labs on a phone, #1316). Removed after
             rem440 = js("""async () => { const ids = []; for (const m of MEDS.filter(mrCurrent)) {
                 const r = await api(`profiles/${PROFILE.id}/medications/reminders`, {method: 'POST', body: JSON.stringify({med: m.key, times: ['08:00', '20:00'],
                   days: ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'], start: '2026-01-01', until: null})});
@@ -7784,10 +7787,10 @@ def main():
             js("""async ids => { for (const id of ids) { const r = await api(`profiles/${PROFILE.id}/medications/reminders/${id}`, {method: 'DELETE'});
                 storePut('reminders', await r.json()); } }""", rem440)
             check("…with twice-daily reminders on every current medication (#440): at 390 px the next three doses, one line each with Taken and its ⋯, "
-                  "“N more on Medications”, Upcoming's heading and the header's next appointment on the first screen",
+                  "“N more on Medications” and the header's next appointment on the first screen",
                   rows440["n"] == 3 and rows440["all"] >= 6 and rows440["more"] == str(rows440["all"] - 3) and rows440["link"] == f"{rows440['all'] - 3} more on Medications"
                   and rows440["one"] and all(b == ["Taken", "Taken late or skipped"] for b in rows440["btns"])
-                  and first440["doses"] and (first440["up"] and first440["headNext"] or not first440["ahead"]), [rows440, first440])
+                  and first440["doses"] and (first440["headNext"] or not first440["ahead"]), [rows440, first440])
             page.set_viewport_size({"width": 1400, "height": 900})
             js("switchTab('overview')")
             settle(200)
@@ -36485,10 +36488,10 @@ def main():
             tab_click(fp, "#tab-overview")
             groups440 = fp.evaluate("""() => { const out = {};
                 for (const h of document.querySelectorAll('#view-overview .ov-h')) { let n = h.nextElementSibling; while (n && n.matches('.about-words')) n = n.nextElementSibling;
-                  out[h.querySelector('h2').textContent] = !n ? null : n.matches('.empty-state') ? 'empty' : n.id || n.className; }
+                  out[h.querySelector('h2').textContent] = !n ? null : n.matches('.empty-state') ? 'empty' : h.closest('.card')?.id || n.id || n.className; }
                 return out; }""")
-            check("…on the Overview, Today, Key labs, Readings and the Health record each say what would be there, and Recent lists the visit (#440)",
-                  groups440 == {"Today": "empty", "Key labs": "empty", "Readings": "empty", "Health record": "empty", "Recent": "ovRecent"}, groups440)
+            check("…on the Overview, Up next, Key labs, Readings and the Health record each say what would be there, and Recent activity lists the visit (#440)",
+                  groups440 == {"Up next": "empty", "Key labs": "empty", "Readings": "empty", "Health record": "empty", "Recent activity": "ovRecent"}, groups440)
             tab_click(fp, "#tab-timeline")
             fp.click("#list .empty-next")
             f_until("document.querySelectorAll('#list .tl-row').length === 1 && state.q === '' && state.preset === 'all'", 5000)
