@@ -15111,6 +15111,11 @@ def main():
             tab_click(page, "#tab-labs")
             js("applyPreset('1y')")
             settle()
+            # the first chart scrolled to the window's middle, as a person would bring it in to drag it: Labs' headline
+            # and finding hints (#1298, #1299) push it down, its middle under the stack's pinned time axis in a 900 px
+            # window with this run's labs, where a press drags and ctrl+wheel zooms nothing (#1315)
+            js("() => { const r = document.querySelector('#charts .chart svg.ck').getBoundingClientRect(); scrollBy(0, r.top + r.height / 2 - innerHeight / 2); }")
+            settle(300)
             box = page.locator("#charts .chart svg:not(.icon)").first.bounding_box()
             before = js("[state.from, state.to]")
             page.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + box["height"] * 0.5)   # back in time: the last year ends at the
@@ -15148,8 +15153,22 @@ def main():
                 if at895 == "track":
                     js("() => { const r = document.querySelector('#evTrack').getBoundingClientRect(); scrollBy(0, r.top + r.height / 2 - 80); }")
                     settle(300)
+                    # (and on, if need be, till the plot's top is 48 px over the stack's pinned time axis: with Labs' head
+                    # (#1270, #1298) and the chart cards' finding (#1299) taller, the track at the window's top left the
+                    # first plot under the axis at 360 px, and the drag pressed on the axis, not the plot, #1315)
+                    js("() => { const s = document.querySelector('#charts .chart svg.ck').getBoundingClientRect(), f = document.querySelector('#charts > .ck-foot').getBoundingClientRect(); scrollBy(0, Math.max(0, s.top - f.top + 48)); }")
+                    settle(300)
                 was895 = js(ABOVE895)
-                x895, y895 = js("() => { const r = document.querySelector('#charts .chart svg.ck').getBoundingClientRect(); return [r.left + r.width / 2, Math.min(innerHeight - 40, r.top + r.height / 2)]; }")
+                # pressed in the middle of what shows of the plot over the stack's pinned time axis (#1315: with Labs'
+                # headline, #1298, the first plot's middle is under the axis at 900 px with 150% text, and 40 px over
+                # the window's foot was the axis, 60 px tall there, where a press drags nothing), and on the plot
+                x895, y895, on895 = js("() => { const s = document.querySelector('#charts .chart svg.ck'), r = s.getBoundingClientRect(), f = document.querySelector('#charts > .ck-foot').getBoundingClientRect(),"
+                                       " x = r.left + r.width / 2, y = (Math.max(r.top, 0) + Math.min(r.bottom, f.top, innerHeight)) / 2;"
+                                       " return [x, y, document.elementFromPoint(x, y)?.closest('svg.ck') === s]; }")
+                if not on895:
+                    bad895.append(f"{w895} px, text at {k895:.0%}: the first plot isn't in view over the time axis to be pressed")
+                    continue
+                from895 = js("state.from")
                 page.mouse.move(x895, y895)
                 page.mouse.down()
                 for i895 in range(1, 11):
@@ -15161,6 +15180,8 @@ def main():
                         bad895.append(f"{w895} px, text at {k895:.0%}, frame {i895} of the drag: the plot at {now895[0] - was895[0]:+.0f} px, the bar, Labs' head and "
                                       f"the event track {was895[1:]} → {now895[1:]}")
                         break
+                if js("state.from") == from895:   # (the drag panned, past the records' end till it's let go: a press that missed the plot moves nothing, #1315)
+                    bad895.append(f"{w895} px, text at {k895:.0%}: the drag didn't move the period")
                 page.mouse.up()
                 settle(800)
                 end895 = js(ABOVE895)
