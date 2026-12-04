@@ -66,11 +66,16 @@ function keepFocus(draw, was) {
   // focus off the page (in the drawer over it, a dialog, or nowhere): the page's scroll kept as it was (#271). Left to
   // the browser, its scroll anchoring picked a node as the page was drawn, its charts placeholders, and followed it down
   // as they took their heights (150 px, a dose logged from the drawer over the Overview): no anchoring till they're drawn
-  // (only on the tab and view it was drawn on: a tab switch in the meantime starts its tab at the top, app.js switchTab)
+  // (only on the tab and view it was drawn on: a tab switch in the meantime starts its tab at the top, app.js switchTab;
+  // and only while the page is where the draw left it, or pulled up to its foot as it got shorter: a scroll since, the person's or
+  // the page's own, wins. Frames don't come while the tab is in the background, or under a test's paused clock, #1202)
   const held = was === undefined && (!key || a.closest("dialog")) ? scrollY : null, on = () => [state.tab, state.labsView, state.tlView].join("/"), at = on();
-  if (held !== null) { scrollHold(1); requestAnimationFrame(() => requestAnimationFrame(() => { if (on() === at) keepY(held); scrollHold(-1); })); }
+  let left = null;
+  const foot = () => scrollY >= document.documentElement.scrollHeight - innerHeight - 1;
+  if (held !== null) { scrollHold(1); requestAnimationFrame(() => requestAnimationFrame(() => { if (on() === at && (Math.abs(scrollY - left) < 1 || scrollY < left && foot())) keepY(held); scrollHold(-1); })); }
   draw();
   if (held !== null && on() === at) keepY(held);
+  left = scrollY;
   aboutWire();   // the ⓘ drawn with it, there now to be found (util.js, #280)
   // one shown: a tab not shown keeps its controls, and a twin of the same name there can't take focus (#455)
   if (key && !a.isConnected) [...document.querySelectorAll(a.tagName)].find(x => focusKey(x) === key && x.checkVisibility())?.focus({preventScroll: true});
