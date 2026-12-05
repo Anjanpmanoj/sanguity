@@ -849,7 +849,7 @@ def watch_charts():
                       *WATCH_ONLY, *WATCH_PAGE])
 
 
-def _lab_names(data):
+def _lab_names(data, also=()):
     """(#1332) Sanguity's names for the profile's labs (common.lab_names): {name: the name shown}, for its lab series
     as charted (a watch's metrics and a visit's Vitals aren't labs) and the names the drawer's result rows were reported
     under (the rows of any event whose details are a result, as drawer.js resultTable lists them: a lab result's, or a
@@ -858,7 +858,9 @@ def _lab_names(data):
     right for everyone who reads it; a user's own names (labNicknames) are applied over it wherever a name is shown.
     (#1334) A name the list doesn't know has the tidy rules' name here (common.tidy_lab_name), never a watch's or a
     Vitals series'; and their names, with those the page charts a watch's metrics by (watch_charts), are reserved: no
-    lab's Sanguity name reads as one ("TEMPERATURE" stays as it is beside a visit's "Temperature")."""
+    lab's Sanguity name reads as one ("TEMPERATURE" stays as it is beside a visit's "Temperature").
+    also: more names read as a row's are, for a page that names labs the profile has no results for (presets.offer: a
+    condition's labs, by lab-aliases.json's names), so none takes a series' name away or reads as one."""
     labs = [s for s in data.get("labs") or [] if isinstance(s, dict) and isinstance(s.get("name"), str)]
     other = {s["name"] for s in labs if s.get("watch") or s.get("panel") == "Vitals"}
     names = [s["name"] for s in labs if s["name"] not in other]
@@ -873,7 +875,7 @@ def _lab_names(data):
         for r, row in enumerate(d["rows"]):
             if isinstance(row, list) and row and isinstance(row[0], str) and row[0] not in other and (r >= len(at) or at[r] not in other):
                 rows.append(row[0])
-    return common.lab_names(names, rows, other | watch_charts())
+    return common.lab_names(names, [*rows, *also], other | watch_charts())
 
 
 def _row_series(data):

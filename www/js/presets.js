@@ -9,13 +9,17 @@
    own section): the person saves them as any other change, with the group's bar (#272), or its Discard puts them
    back; Reset to defaults after saving. Applied once, not linked: nothing here is kept, and a later change to a preset changes no one's
    settings. Not medical advice: "commonly followed for", as its guideline says; labs with no results here are named
-   without suggesting anyone get them. Uses settings.js's call, PID, LABS, nick and SET_ITEMS; nothing goes into
-   innerHTML. */
+   without suggesting anyone get them. Uses settings.js's call, PID, LABS, NICK, LAB_SHOWN, nick and SET_ITEMS;
+   nothing goes into innerHTML. */
 "use strict";
 const PRESET_TILES = 12;   // a preset's tiles at most (the default list's length)
 let PRESETS = null;        // {pid, data}: the server's offer for this profile, fetched once per profile
 
 const presetText = list => list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + " and " + list.at(-1);
+/* (#1332) a condition's lab by the name it's shown by, as settings.js nick names the rest: the user's name for it, else
+   Sanguity's (the records' labNames for a lab with results, the offer's labNames for one without: "LDL cholesterol",
+   not "LDL Cholesterol"), else its name */
+const presetNick = n => labNameShown(n, NICK, {...LAB_SHOWN, ...(PRESETS?.data?.labNames || {})});
 /* a condition's name without its "(…)" (where a tile says which conditions it's from, #187) */
 const presetShort = name => name.replace(/\s*\(.*\)$/, "");
 /* search text: case, accents and apostrophes aside, so "crohns" finds Crohn's and "addisons" Addison's (#187) */
@@ -163,12 +167,12 @@ function presetsBlock(sec) {
     const own = c => el("details", {class: "pre-def", "data-id": c.id, open: openDefs.has(c.id) ? "" : null,
       ontoggle: ev => ev.target.open ? openDefs.add(c.id) : openDefs.delete(c.id)}, el("summary", {text: `Its list: ${c.labs.length} lab${c.labs.length === 1 ? "" : "s"}` +
         (c.home.length ? `, ${c.home.length} home reading${c.home.length === 1 ? "" : "s"}` : "")}),
-      el("ol", {}, ...c.labs.map(x => el("li", {}, nick(x.series || x.name),
+      el("ol", {}, ...c.labs.map(x => el("li", {}, presetNick(x.series || x.name),
         x.series ? null : el("span", {class: "muted", text: " · no results here"})))),
       c.home.length ? el("p", {class: "muted", text: `At home: ${presetText(c.home.map(h => h.label))}.`}) : null,
-      c.adultOnly.length ? el("p", {class: "muted", text: `Left out for a child's profile: ${presetText(c.adultOnly)}.`}) : null);
+      c.adultOnly.length ? el("p", {class: "muted", text: `Left out for a child's profile: ${presetText(c.adultOnly.map(presetNick))}.`}) : null);
     const home = [...new Set(conds.flatMap(c => c.home.map(h => h.label)))];
-    const left = [...new Set(conds.flatMap(c => c.adultOnly))];
+    const left = [...new Set(conds.flatMap(c => c.adultOnly))].map(presetNick);
     const tick = SET_ITEMS["summary.ticked"], secs = [...new Set(conds.flatMap(c => c.home.map(h => (tick?.st.choices || {})[h.section] || h.label)))];
     out.replaceChildren(...[
       el("h4", {class: "set-ph", text: "Where each list comes from"}),
@@ -182,7 +186,7 @@ function presetsBlock(sec) {
       el("div", {class: "tiles pre-tiles", role: "group", "aria-label": "Preview of the key lab tiles"},
         ...(tiles.length ? tiles : [el("p", {class: "hint", text: "None of these labs has results in this profile yet, so they'd add no tiles."})])),
       missing.length ? el("p", {class: "hint", id: "preMissing", text: `No results in this profile's records, so no tile: ` +
-        missing.map(x => nick(x.name) + (several ? ` (${presetText(from.get(x.code).map(presetShort))})` : "")).join("; ") + "."}) : null,   // (semicolons: some names have commas)
+        missing.map(x => presetNick(x.name) + (several ? ` (${presetText(from.get(x.code).map(presetShort))})` : "")).join("; ") + "."}) : null,   // (semicolons: some names have commas)
       left.length ? el("p", {class: "hint", id: "preChild", text: `Left out for a child's profile (About this person's birth date): ` +
         `${presetText(left)}, ${left.length === 1 ? "a measure" : "measures"} for adults.`}) : null,
       el("p", {class: "hint", id: "preHome"}, home.length ? `Home readings: ${presetText(home)}. ` +
