@@ -1574,7 +1574,9 @@ def keep_record_names(db):
     """(#1333) Once, at start-up (after the key is checked: the maps are sealed): every stored labNicknames map (a
     profile's, or any other scope's) lacking one of OLD_LAB_NAMES gets {name: name} for it. A map it can't read, or that
     would then hold more names than it takes, is left as it is (said in the log, without the names). Returns the number
-    of maps changed."""
+    of maps changed. The app's start runs it, and so does every python -m server.manage command that checks the key,
+    before it does anything else: a map stored before it runs (an export's, sanguity-settings/3, by manage import before
+    the app's first start on this version) is already in today's terms, and must not be filled."""
     if dbm.meta_get(db, NAMES_KEPT):
         return 0
     s, n = SETTINGS["labNicknames"], 0
@@ -1592,3 +1594,9 @@ def keep_record_names(db):
                       f"{type(e).__name__}", flush=True)
         dbm.meta_set(db, NAMES_KEPT, "1")
     return n
+
+
+def kept_record_names_said(kept):
+    """What the log says when keep_record_names changed kept maps."""
+    return (f"Kept the name in the records for the labs whose default name {kept} profile(s) had taken off, now that a "
+            "lab no one renamed shows by Sanguity's name for it.")

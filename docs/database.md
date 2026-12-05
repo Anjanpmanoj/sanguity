@@ -129,7 +129,9 @@ takes profiles/' numbered folders as its own, once (`profiles.check_folders`), t
 (#1333, no schema step) marks `settings.keep_record_names` done: once, at start-up, each stored `labNicknames` map
 lacking one of the six names the default named before #1332 gets `{name: name}` for it (see
 [Settings](#settings-per-profile-per-user-or-per-install)); a backup from before has no marker, so a restore of one
-is filled at its next start.
+is filled at its next start. `python -m server.manage` runs it too, before any command that checks the key, so a map
+a command stores in today's terms (`manage import` of an export made now, before the app's first start) is never
+filled after it.
 
 ## Records and imports
 

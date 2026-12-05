@@ -141,8 +141,7 @@ async def lifespan(app):
                 print("Connected sources are experimental and off by default now; this install has a connected-source app "
                       "or a connection, so they stay on (Settings → Install → Connected sources).", flush=True)
             if (kept := settings.keep_record_names(db)):   # (#1333) once: a default lab name a profile took off stays off
-                print(f"Kept the name in the records for the labs whose default name {kept} profile(s) had taken off, now "
-                      "that a lab no one renamed shows by Sanguity's name for it.", flush=True)
+                print(settings.kept_record_names_said(kept), flush=True)
             pid = prof.bootstrap(db)
             from . import cycle_tracking   # cycle tracking turned off, its deletion done: its setting goes (#935)
             cycle_tracking.restored(db)   # (#964) cycle records a restore a stop cut short brought back and doesn't keep, and

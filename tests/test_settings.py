@@ -1241,6 +1241,35 @@ class Settings(unittest.TestCase):
             dbm.meta_set(db, settings.NAMES_KEPT, "1")
             db.close()
 
+    def test_a_manage_import_before_the_first_start_keeps_its_map(self):   # #1333
+        """python -m server.manage runs the start-up's one-off fill before its command, so an export made now
+        (sanguity-settings/3, its map in today's terms) loaded by manage import before the app's first start on this
+        version is never filled at that start: a default name its owner took off stays off"""
+        from server import manage
+        pid = self.fresh_profile("Imported by manage (fictional)")
+        taken_off = {k: v for k, v in settings.SETTINGS["labNicknames"].default.items() if k != "Platelet Count"}
+        folder = os.path.join(TMP, "manage-import-1333")
+        write(os.path.join(folder, "data.json"), {"events": [], "details": {}, "labs": [], "costs": []})
+        write(os.path.join(folder, "settings.json"), {"_format": settings.FORMAT, "labNicknames": taken_off})
+        db = dbm.connect()
+        others = db.execute("SELECT profile_id, user_id, value, sealed FROM settings WHERE key='labNicknames'").fetchall()
+        try:
+            dbm.meta_set(db, settings.NAMES_KEPT, None)   # not yet started on this version
+            with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+                manage.run(["import", str(pid), folder])
+            self.assertIn(f"into profile {pid}", out.getvalue())
+            self.assertTrue(dbm.meta_get(db, settings.NAMES_KEPT), "the fill ran first")
+            self.assertEqual(settings.stored(db, "profile", pid)["labNicknames"], taken_off)
+            self.assertEqual(settings.keep_record_names(db), 0, "the app's start: nothing left to fill")
+            self.assertEqual(self.merged(pid)["labNicknames"], taken_off, "Platelet Count still shows by Sanguity's name")
+        finally:
+            for o in others:
+                db.execute("UPDATE settings SET value=?, sealed=? WHERE key='labNicknames' AND IFNULL(profile_id, 0)=IFNULL(?, 0) "
+                           "AND IFNULL(user_id, 0)=IFNULL(?, 0)", (o["value"], o["sealed"], o["profile_id"], o["user_id"]))
+            dbm.meta_set(db, settings.NAMES_KEPT, "1")
+            db.close()
+            shutil.rmtree(folder, ignore_errors=True)
+
     def test_a_rebuild_reports_only_the_names_its_file_gives(self):   # #1332
         """A linked setup build's hand-written settings.json adds its names to the default ones. A profile seeded from it
         before #1332 has the default's "Bilirubin, total", now "Bilirubin (total)": a rebuild says nothing of that, nor
