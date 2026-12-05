@@ -188,9 +188,11 @@ def pieces(db, pid, peppered=True, nick=None):
         reported, charted = _unsourced(reported, sources), _unsourced(charted, sources, masked)
         said = None
         # (#1336) a name the user gave it, even one that reads as the name as charted (its letter case or punctuation
-        # changed), is the user's own text: never printed, so "-"
-        if unlisted and common._nickname(nick, raw) is None:
-            labs_name = " ".join(common.display_name(raw, nick, sanguity).split())
+        # changed), is the user's own text: never printed, so "-". One that reads as Sanguity's name gets Sanguity's
+        # name, as the records' labNames have it ("Protein (urine)" for "protein (URINE)"), not the user's text
+        own = common._nickname(nick, raw)
+        if unlisted and (own is None or common._loose(own) != common._loose(raw)):
+            labs_name = " ".join(common.display_name(raw, {k: v for k, v in nick.items() if k != raw}, sanguity).split())
             if labs_name != " ".join(raw.split()):
                 got = collections.Counter()
                 said = _unsourced(labs_name, sources, got)

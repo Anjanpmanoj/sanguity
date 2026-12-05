@@ -33,6 +33,9 @@ SHORT_RIDGE = "Ridge Lab"
 # (#1336) a name the user gave a lab that reads as the name as charted (punctuation and letter case aside): the lab is
 # still listed, but the user's own text is never printed
 ZORBIC_NICK = "Zorbic-Acid Score!"
+# (#1336) a name the user gave a lab that reads as Sanguity's name for it, "Protein (urine)": the lab is listed with
+# Sanguity's name, as the records' labNames have it, and never with the user's own text
+PROTEIN_NICK = "protein (URINE)"
 NOTE = "Fixture note: fasting, left arm"
 TEXT = "Fixture text result QZX"
 DAYS = ["2024-03-05", "2024-07-19", "2025-01-28"]
@@ -96,9 +99,10 @@ FOUR = {"events": [], "details": {}, "labs": [
     series("HDL Cholesterol", "mg/dL", [58.5]),   # Sanguity's list knows it: not listed
     {**series("PULSE SPOT CHECK", "/min", [61.0, 64.0]), "panel": "Vitals"},   # a visit's Vitals: no lab, not listed
     series("PULSE SPOT CHECK:", "/min", [62.0]),   # a lab tidied to the Vitals series' name: as charted, "-"
+    series("PROTEIN, UA", "mg/dL", [6.5]),   # the user's name for it reads as Sanguity's: Sanguity's is printed
 ]}
 NICKS = {"Fictional Marker Q": "My fictional marker", "QUARTZ PANEL SCORE": "QUARTZ PANEL SCORE",
-         "ZORBIC ACID SCORE": ZORBIC_NICK}
+         "ZORBIC ACID SCORE": ZORBIC_NICK, "PROTEIN, UA": PROTEIN_NICK}
 
 
 def files():
@@ -242,6 +246,7 @@ class LabNames(unittest.TestCase):
             ("Blasts Absolute", "Blasts (absolute)", ["10*3/uL"], 2),
             ("FERROXIN INDEX (a source)", "Ferroxin index (a source)", ["U/L"], 2),
             ("(a source)", None, [], 1),   # tidied only inside the source's name: as charted once masked
+            ("PROTEIN, UA", "Protein (urine)", ["mg/dL"], 1),   # the user's name reads as Sanguity's: Sanguity's
             ("PULSE SPOT CHECK:", None, ["/min"], 1),   # its tidied name is a visit's Vitals series': as charted
             ("QUARTZ PANEL SCORE", None, [], 1),   # kept as the records name it: shown so
             ("Specimen Type:", "Specimen Type", [], 1),
@@ -255,8 +260,9 @@ class LabNames(unittest.TestCase):
         rows = text[text.index("Not in Sanguity's list"):].splitlines()
         self.assertEqual(rows[1].split(), ["Name", "as", "charted", "Shown", "as", "Unit", "Results"])
         self.assertEqual(rows[2].split(), ["HEPATITIS", "C", "ANTIBODY", "Hepatitis", "C", "antibody", "S/CO", "3"])
-        self.assertEqual(rows[7].split(), ["QUARTZ", "PANEL", "SCORE", "-", "-", "1"])
-        self.assertEqual(rows[10].split(), ["ZORBIC", "ACID", "SCORE", "-", "U/L", "1"])
+        self.assertEqual(rows[8].split(), ["QUARTZ", "PANEL", "SCORE", "-", "-", "1"])
+        self.assertEqual(rows[11].split(), ["ZORBIC", "ACID", "SCORE", "-", "U/L", "1"])
+        self.assertNotIn("URINE", text)   # the user's own text
         # the main profile: none renamed; names the list knows (Hemoglobin, HGB, Glucose, ...) aren't listed, nor one
         # charted under one by a match (Ferritin Lvl, as Ferritin); unknown ones shown as charted
         mine = {e["name"]: e for e in self.mine(self.report())["not_in_list"]}
@@ -280,6 +286,9 @@ class LabNames(unittest.TestCase):
                     raw = e["name"].replace("(a source)", f"({CLINIC})")
                     want = names.get(raw)
                     self.assertEqual(e["shown"], want and want.replace(f"({CLINIC})", "(a source)"), (pid, e))
+            p = self.report("--profile", str(self.unknown))["profiles"][0]
+            self.assertEqual(next(e["shown"] for e in p["not_in_list"] if e["name"] == "PROTEIN, UA"),
+                             records.assemble(db, self.unknown)["labNames"]["PROTEIN, UA"])   # a name the user gave reads as it
             self.assertEqual(records.assemble(db, self.unknown)["labNames"].get(f"ZYMOGEN QV {RIDGE.upper()}"),
                              "Zymogen QV tamsin ridge LAB")   # Labs has it: the command doesn't print it
             self.assertEqual(records.assemble(db, self.unknown)["labNames"].get(CLINIC.upper()),

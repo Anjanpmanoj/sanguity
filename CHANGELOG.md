@@ -18,7 +18,7 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
   name the list doesn't know and you haven't renamed, most results first, with its unit, its count and the name Labs
   shows it by (tidied, or "-" when that's the name as charted; "-" too where tidying changed a word of a source's name
   in it, so no part of one is printed, and for a name you gave it that only changes its letter case or punctuation,
-  never printed): what the list could learn next (#1336).
+  never printed; Sanguity's name for a name you gave it that reads as Sanguity's): what the list could learn next (#1336).
 - A PDF of one day's lab results, from that day's drawer (**PDF of this day's results**): every result of the day with
   its range and flag in words, and a history chart for each lab you tick (the flagged ones ticked at first) or add,
   over 6 months to everything up to that day; the profile's activity log says who made one, for which day (#1258).
