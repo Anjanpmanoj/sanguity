@@ -12451,7 +12451,7 @@ def main():
             # Overview tile (tip and screen-reader text) or the heatmap's table (its row's tip and description); its lab
             # panel says it, and so does the palette, where what's typed matched that name and not "Platelets". Renamed
             # (for this check only: CFG, not saved), the header, the tile and the heatmap say it again
-            SAID1335 = """n => { const out = {}, hd = document.querySelector(`#charts .chart .hd [data-key='${n}']`)?.parentElement;
+            SAID1335 = """n => { const out = {}, hd = document.querySelector(`#charts .chart .hd [data-key='${n}']`)?.closest('.hd');   // (Redesign 8: the unit on the header's second line)
                 const nm = [...document.querySelectorAll('#series label .nm')].find(x => x.textContent === nice(n));
                 out.header = hd ? hd.querySelector('.unit').textContent : null; out.list = nm ? nm.dataset.tip : null;
                 return out; }"""
