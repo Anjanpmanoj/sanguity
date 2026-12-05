@@ -29037,10 +29037,11 @@ def main():
               Object.fromEntries([...document.querySelectorAll('#ovOut .ov-row')].map(r => [r.querySelector('.n').textContent, r.querySelector('.r').textContent]))]""")
             for n, j in M752.JUDGED.items():
                 f, lo, hi, src = j[-1]
-                if ov752[0].get(n) != [FLAG752[f], "Against a range from settings" if f and src == "settings" else ""]:
-                    bad752.append(f"the Overview's {n} tile: {ov752[0].get(n)}")
-                if (n in ov752[1]) != bool(f) or f and ov752[1][n] != f"ref {words752(lo, hi, M752.edges(n)[-1])}" + (" (range from settings)" if src == "settings" else ""):
-                    bad752.append(f"the Overview's out-of-range {n}: {ov752[1].get(n)}")
+                sn = M752.SHOWN.get(n, n)   # (#1332: "Chloride" for "Chloride, Blood")
+                if ov752[0].get(sn) != [FLAG752[f], "Against a range from settings" if f and src == "settings" else ""]:
+                    bad752.append(f"the Overview's {n} tile: {ov752[0].get(sn)}")
+                if (sn in ov752[1]) != bool(f) or f and ov752[1][sn] != f"ref {words752(lo, hi, M752.edges(n)[-1])}" + (" (range from settings)" if src == "settings" else ""):
+                    bad752.append(f"the Overview's out-of-range {n}: {ov752[1].get(sn)}")
             # #782: one out-of-range count from the one rule. Each lab day's badge on the Timeline and the line over its list,
             # under a search naming a test too, and in the drawer each day's finding (#1295: its Out of range fact), its result's badge and each row's
             # flag as Labs shows it, a value flagged against a range from settings naming it (the badge was the importer's
@@ -29175,14 +29176,15 @@ def main():
                 pdf752 = f"no PDF: {e}"
             for n, (then, now, rng752) in M752.TRENDS.items():
                 cell = lambda c: f"{c[0]}{' ' + SAID752[{v: k for k, v in M752.SAID.items()}[c[1]]] if c[1] else ''}" + (f" ({' '.join(w for w in c[2] if w)})" if c[2] else "")
-                if sum752["rows"].get(n) != [cell(then), cell(now), rng752]:
-                    bad752.append(f"the summary's {n} row: {sum752['rows'].get(n)} not {[cell(then), cell(now), rng752]}")
+                sn = M752.SHOWN.get(n, n)   # (#1332)
+                if sum752["rows"].get(sn) != [cell(then), cell(now), rng752]:
+                    bad752.append(f"the summary's {n} row: {sum752['rows'].get(sn)} not {[cell(then), cell(now), rng752]}")
                 pdf_then = f"{then[0]}{' ' + then[1] if then[1] else ''} .{{1,16}}?" + (re.escape(f" ({' '.join(w for w in then[2] if w)})") if then[2] else "")
-                if not re.search(re.escape(n) + r" \(" + re.escape(unit_said(M752.UNITS[n])) + r"\) " + re.escape(then[0]) + pdf_then[len(then[0]):], pdf752):
-                    bad752.append(f"the PDF's {n} Then: {re.findall(re.escape(n) + ' .{0,60}', pdf752)[:1]}")
+                if not re.search(re.escape(sn) + r" \(" + re.escape(unit_said(M752.UNITS[n])) + r"\) " + re.escape(then[0]) + pdf_then[len(then[0]):], pdf752):
+                    bad752.append(f"the PDF's {n} Then: {re.findall(re.escape(sn) + ' .{0,60}', pdf752)[:1]}")
                 line = [i for i, p in enumerate(M752.CASES[n]) if p[0] > M752.SINCE][-1:] + [i for i, p in enumerate(M752.CASES[n]) if p[0] < M752.SINCE]
-                bad752 += [f"the summary's {n} chart: {b}" for b in chart752(sum752["charts"].get(n) or {"marks": [], "ref": []}, M752.JUDGED[n], M752.STEPS[n], line)]
-            want_oor = {n: [v, f, r or "not given"] for n, (v, f, r, *_) in M752.OUT_OF_RANGE.items()}   # (a flag with no range, #782)
+                bad752 += [f"the summary's {n} chart: {b}" for b in chart752(sum752["charts"].get(sn) or {"marks": [], "ref": []}, M752.JUDGED[n], M752.STEPS[n], line)]
+            want_oor = {M752.SHOWN.get(n, n): [v, f, r or "not given"] for n, (v, f, r, *_) in M752.OUT_OF_RANGE.items()}   # (a flag with no range, #782)
             got_oor = {n: [v.split(" ")[0], f, r] for n, (v, f, r) in sum752["oor"].items()}
             if got_oor != want_oor:
                 bad752.append(f"the summary's out of range: {got_oor} not {want_oor}")
@@ -29341,7 +29343,7 @@ def main():
                 # (#1079: About this person's GET …/person comes after the preview; under load it came once the caller had
                 # deleted the profile, a 404. Its card drawn, the page asks nothing more of it; and left before it's deleted)
                 page.wait_for_selector("#aboutBody .seg", state="attached", timeout=15000)   # (in its own group, out of sight)
-                want = {n: FLAG752[judged[k][-1][0]] for n, k in tiles.items()}
+                want = {M752.SHOWN.get(n, n): FLAG752[judged[k][-1][0]] for n, k in tiles.items()}   # (#1332: shown by Sanguity's name)
                 if {n: v[0] for n, v in pv.items()} != want or pv != ov:
                     bad.append(f"Settings' preview of the key-lab tiles: {pv} not {want}, the Overview's {ov}")
                 return bad
