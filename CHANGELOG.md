@@ -76,7 +76,8 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
   heatmap (on screen, in its tips and for screen readers), Labs' list and Settings' lab lists say it for a name you
   gave the lab in Settings → Names, not for Sanguity's name for it, and never for a name that differs only in letter
   case or punctuation; a Names entry that reads as Sanguity's name (each of the six Names starts with, "Platelets" for
-  Platelet Count) is no rename, so a profile that never changed Names says it for none. The lab's panel, the rename form, the drawer and the command palette
+  Platelet Count) is no rename, so a profile that never changed Names says it for none, unless its records also hold a
+  lab by that name ("Platelets" beside "Platelet Count"), where the name in the records tells the two apart. The lab's panel, the rename form, the drawer and the command palette
   (when what you typed matched the name in the records) say it for Sanguity's names too. The drawer names each result
   by its chart ("Chloride" for a report's "CHLORIDE"), the report's own name beside it where that reads otherwise, and
   renames it by its chart. The share-link form, Lab name matches and its picker list labs by the names they're shown
