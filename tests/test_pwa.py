@@ -53,6 +53,8 @@ print(json.dumps(out))
 _IDENT = re.compile(r"[A-Za-z_$][\w$]*")
 _DECL = re.compile(r"^(?:(?:async\s+)?function\*?|class)\s+([A-Za-z_$][\w$]*)|^(const|let|var)\s+", re.M)
 _REGEX_AFTER = set("(,=:[!&|?{};+-*%<>~^")   # a "/" after one of these (or nothing) starts a regular expression
+# and so does one after a word that ends an expression nowhere ("return /x/.test(s)")
+_REGEX_WORD = re.compile(r"(?<![\w$])(?:return|typeof|instanceof|case|in|of|delete|void|throw|new|yield|await|else|do)\s*\Z")
 
 
 def _scan(src, i, until):
@@ -84,7 +86,7 @@ def _scan(src, i, until):
         if src.startswith("/*", i):
             i = src.find("*/", i) + 2
             continue
-        if c == "/" and (prev == "" or prev in _REGEX_AFTER):
+        if c == "/" and (prev == "" or prev in _REGEX_AFTER or (prev == "a" and _REGEX_WORD.search(src, max(0, i - 12), i))):
             j, cls = i + 1, False
             while j < n and (src[j] != "/" or cls) and src[j] != "\n":
                 if src[j] == "\\":
@@ -245,6 +247,9 @@ class Pwa(unittest.TestCase):
         self.assertEqual(top_level_names("const a = f(1, [2, 3]), b = `${{x: 1, y: 2}.x}`, c = /[,;]/g, d = 'x;y'; // e, f\n"
                                          "var g;\nfunction h() {}\nclass K {}\n"),
                          [("a", "lexical"), ("b", "lexical"), ("c", "lexical"), ("d", "lexical"), ("g", "var"), ("h", "var"), ("K", "lexical")])
+        # a regular expression after "return" holding a quote, and a division by a name ending in "in" or "of" (not a word of its own)
+        self.assertEqual(top_level_names('const f = s => { return /"/.test(s); }, SECOND = 1, x = margin / 2, y = 1;\n'),
+                         [("f", "lexical"), ("SECOND", "lexical"), ("x", "lexical"), ("y", "lexical")])
         twice = []
         for page in PAGES:
             with open(os.path.join(WWW, page + ".html"), encoding="utf-8") as f:
