@@ -30571,7 +30571,8 @@ def main():
             open1259()
             first1259 = [p1259.evaluate(SHOW1259), p1259.evaluate(SEEN1259)]
             p1259.focus("#ltShow input[value=all]")
-            p1259.keyboard.press("ArrowRight")
+            with p1259.expect_response(lambda r: r.url.endswith("/api/settings/user/latest.show") and r.request.method == "PUT"):
+                p1259.keyboard.press("ArrowRight")   # (its save answered before it's read back: CI's runner read the old value)
             p1259.wait_for_timeout(400)
             first1259 += [p1259.evaluate(SHOW1259), p1259.evaluate("fetch('api/settings/user').then(r => r.json()).then(u => u['latest.show'])")]
             with p1259.expect_response(lambda r: r.url.endswith(f"/api/profiles/{pid1259}/latest/seen") and r.request.method == "PUT"):
