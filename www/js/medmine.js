@@ -57,9 +57,10 @@ let medHiddenOpen = false;
 function medHiddenCard() {
   const hid = Array.isArray(DATA.hiddenMeds) ? DATA.hiddenMeds : [];
   if (!hid.length) return null;
-  return el("details", {class: "card med-past", open: medHiddenOpen || null, ontoggle: e => { medHiddenOpen = e.target.open; }},
-    el("summary", {}, el("h2", {text: `Hidden (${hid.length})`})),
-    el("p", {class: "hint", text: "Taken off this list by hand: their records are kept, and a later pull doesn't bring them back."}),
+  // its one line of hint in its summary, seen while it's closed too (#1287, the cards' heading and hint)
+  return el("details", {class: "card ov-card med-past", open: medHiddenOpen || null, ontoggle: e => { medHiddenOpen = e.target.open; }},
+    el("summary", {}, el("h2", {text: `Hidden (${hid.length})`}),
+      el("span", {class: "hint", text: "Taken off this list by hand: their records are kept, and a later pull doesn't bring them back."})),
     el("ul", {class: "mr-list", "aria-label": "Hidden medications"}, ...hid.map(h => el("li", {class: "mr-item"},
       el("span", {class: "mr-says", text: h.name + (h.start ? ` · from ${fmtD(dayTs(h.start))}` : "") + (h.stop ? ` to ${fmtD(dayTs(h.stop))}` : "")}),
       canEdit() ? el("button", {class: "btn small needs-server", type: "button", text: "Show again", "aria-label": `Show ${h.name} again`, onclick: async () => {

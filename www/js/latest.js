@@ -1,12 +1,13 @@
 /* Sanguity · Labs' Latest (#993): each lab's latest result in the period, a row a lab, read by the one rule Labs reads
-   them by: its value and unit as Labs shows them (readText: the units chosen, a converted value's as reported), its
-   flag (ranges.js FLAG_OF: ▲ ▼ ◆ and their word), its range said as #752 says it (refText) and its day; two results at
-   the latest time both said, as the chart's readout says them (chartkit.js ckLast, #904). A row is a link to its lab's
-   chart: activating it charts the lab on Labs, focus on its chart, and Back returns to the row. It follows the period:
-   a lab with no result in it isn't listed, and how many aren't is said. Grouped by panel, with a name filter and
-   Flagged only (#994); each result's change since the one before and how long ago it was taken (#995); the results
-   new to this account since it last left Latest marked New, or shown alone, or the latest draw day's (#1259). Plain
-   script; all files share one scope. */
+   them by: its value and unit as Labs shows them (the units chosen, a converted value's as reported), its flag
+   (ranges.js FLAG_OF: ▲ ▼ ◆ and their word), its range said as #752 says it (ranges.js refWords, its unit after it,
+   as Key labs') and its day; two results at the latest time both said, as the chart's readout says them (chartkit.js
+   ckLast, #904). Each row a ledger row as the Overview's Key labs, drawn by the shared lab pieces (lab-ledger.js,
+   #1297). A row is a link to its lab's chart: activating it charts the lab on Labs, focus on its chart, and Back returns
+   to the row. It follows the period: a lab with no result in it isn't listed, and how many aren't is said. Grouped by
+   panel, with a name filter and Flagged only (#994); each result's change since the one before and how long ago it was
+   taken (#995); the results new to this account since it last left Latest marked New, or shown alone, or the latest
+   draw day's (#1259). Plain script; all files share one scope. */
 "use strict";
 /* the period in the view's line: "in the last 2 years", "since diagnosis (…)", "on file" for All */
 function ltPeriod() {
@@ -86,26 +87,39 @@ $("#ltShow").onchange = ev => {
   renderLatest();
   announce(ltSaid + (ltN ? ` ${$("#ltQn").textContent}.` : ""));   // the line's words, not its buttons'
 };
-/* a lab's row: [{s, pts: its results in the period, last: those at its latest time, the flagged first}] -> an <a>; its
-   change since the result before (ltChange) and how long ago it was taken (ltAge), a year or more ago dimmed (.old, its
-   words ink that keeps 4.5:1) and said "last taken 2 years ago"; marked New where a result of newIn is (ltNew, #1259:
-   its results in the period in Everything, so the tags agree with New alone; the day's in the latest draw day), newIn
-   null in New alone. Its ranges said once where two at one time have one (#1027) */
+/* a lab's row: [{s, pts: its results in the period, last: those at its latest time, the flagged first}] -> an <a>, a
+   ledger row as the Overview's Key labs (#1297): its name and range, the value, where it sits in its range, the 6
+   months up to it and the change, the cells drawn by the shared lab pieces (lab-ledger.js labLedgerCells, #1268) as
+   Key labs' tiles are (overview.js labTile). Two results at one time each have their value, flag, strip and change, in
+   the order they're said, the sparkline the latest's. The change is since the result before (ltChange), its second
+   line the day it was taken and how long ago (ltAge): a year or more ago dimmed (.old, its words ink that keeps 4.5:1)
+   and said "last taken 2 years ago". Marked New where a result of newIn is (ltNew, #1259: its results in the period in
+   Everything, so the tags agree with New alone; the day's in the latest draw day), newIn null in New alone. Its ranges
+   said once where two at one time have one (#1027); "ref" said, not shown, as Key labs show a range */
 function ltRow({s, pts, last}, id, newIn) {
-  const ranges = [...new Set(last.map(p => refText(p) || "no range"))].map((r, i, all) => r !== "no range" ? r
-    : all.length === 1 && last.length > 1 ? "no range on their reports" : "no range on its report"), from = last.map(p => ucOrig(s, p)).filter(Boolean);
+  const ranges = [...new Set(last.map(p => refWords(p) ? `${refWords(p)} ${s.unit}` : "no range"))].map((r, i, all) => r !== "no range" ? [el("span", {class: "vh", text: "ref "}), r]
+    : all.length === 1 && last.length > 1 ? "no range on their reports" : "no range on its report");
   const sep = () => el("span", {class: "vh", text: ", "}), age = ltAge(last[0].ts), chg = ltChange(pts, last);
+  const cells = last.map(p => labLedgerCells(s, p, chg.prev || null));
+  // the value and its unit as Labs says them (readText), a space between them for the words, the flag under it
+  const vals = last.map((p, i) => { const f = FLAG_OF(p[4]), v = cells[i].val;
+    v.insertBefore(document.createTextNode(" "), v.lastChild);
+    return el("span", {class: "lt-v" + (f ? " out" : "")}, i ? el("span", {class: "vh", text: "; "}) : null, v,
+      f ? el("span", {class: "st " + f.cls}, el("span", {"aria-hidden": "true", text: f.mark}), " " + f.word) : null); });
+  const origs = cells.map(c => c.orig).filter(Boolean);
   // at its charts' own address (#1026); opened in a new tab or window (the browser's), the lab is among those charted there
   const elsewhere = () => { state.sel.add(s.name); save(); };
   return el("a", {class: "ov-row lt-row" + (age.old ? " old" : ""), id, href: "#labs-chart", "data-lab": s.name, "data-unit": s.unit, onclick: ev => {
       if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || ev.button) return elsewhere();
       ev.preventDefault(); ltOpen(s, id); }, onauxclick: ev => { if (ev.button === 1) elsewhere(); }},
-    el("span", {class: "n"}, nice(s.name), ...(newIn?.some(ltIsNew) ? [" ", ltNew(!last.some(ltIsNew))] : [])), sep(),
-    el("span", {class: "v"}, ...last.map((p, i) => { const f = FLAG_OF(p[4]);
-      return el("span", {class: "lt-v"}, i ? el("span", {class: "vh", text: "; "}) : null, readText(s, p)[0],
-        f ? el("span", {class: "st " + f.cls}, el("span", {"aria-hidden": "true", text: f.mark}), " " + f.word) : null); })), sep(),
-    el("span", {class: "s", text: [ranges.join("; "), from.length ? "reported " + from.join("; ") : "", fmtD(last[0].ts), (age.old ? "last taken " : "") + age.words].filter(Boolean).join(" · ")}), sep(),
-    el("span", {class: "c", "data-tip": chg.prev ? `Since ${fmtD(chg.prev.ts)}: ${readText(s, chg.prev)[0]}` : null}, chg.words, el("span", {class: "vh", text: " " + chg.said})));
+    el("span", {class: "lbl"}, el("span", {class: "n"}, nice(s.name), ...(newIn?.some(ltIsNew) ? [" ", ltNew(!last.some(ltIsNew))] : [])), sep(),
+      el("span", {class: "r"}, ...ranges.flatMap((r, i) => [i ? "; " : "", r].flat()))), sep(),
+    el("span", {class: "v"}, ...vals),
+    origs.length ? el("span", {class: "lt-orig"}, el("span", {class: "vh", text: ", "}), ...origs.flatMap((o, i) => [i ? "; " : "", o])) : null,
+    el("span", {class: "lt-pos"}, ...cells.map(c => c.pos)), cells[0].spark, sep(),
+    el("span", {class: "c", "data-tip": chg.prev ? `Since ${fmtD(chg.prev.ts)}: ${readText(s, chg.prev)[0]}` : null}, chg.words, el("span", {class: "vh", text: " " + chg.said + ", "}),
+      // its day and age each kept whole, so a narrow column breaks the line between them
+      el("span", {class: "s"}, el("span", {class: "nw", text: fmtD(last[0].ts)}), " · ", el("span", {class: "nw", text: (age.old ? "last taken " : "") + age.words}))));
 }
 /* ---- its filters (#994): a name and Flagged only, kept per profile in this browser (ht-latest:<profile>, every read
    and write guarded: with storage blocked they're kept for the page). ltKept(): what's kept, {} for nothing;
@@ -179,11 +193,19 @@ function renderLatest() {
     : [!n ? `No lab has a result ${ltPeriod()}.` + longer(none)
       : `Each lab's latest result ${ltPeriod()}.` + (none ? ` ${none} more ${none === 1 ? "has" : "have"} none in it.` : "")];   // (with none in the period, said once: #1027)
   $("#ltSays").replaceChildren(...says);
+  // the heading's hint (#1298): how many of the labs Show lists are outside their range at their latest, whatever the
+  // filters (lab-ledger.js labsOutWords; ◆, a flag that says neither way, said apart)
+  const nw = show === "new" ? " new" : "", outR = rows.filter(r => r.last.some(p => flagOut(p[4]))).length, oddR = rows.filter(ltFlagged).length - outR;
+  const find = labsOutWords(n, outR, oddR, k => `at ${k > 1 ? "their" : "its"} latest${nw} result${k > 1 ? "s" : ""}`);
+  $("#ltFind").textContent = find ? find + "." : "";
+  $("#ltFind").hidden = !find;
   ltSaid = says.filter(x => typeof x === "string" && !/^\s*·?\s*$/.test(x)).join("").trim(); ltN = n;
   const by = new Map(shown.map(r => [r.s, r])), groups = labGroups(byFrequency(shown.map(r => r.s)));
   $("#ltRows").replaceChildren(...!n ? []
     : !k ? [el("p", {class: "hint", text: f.flagged && !f.q ? `No lab's ${show === "new" ? "new result" : "latest result"} in this period is flagged.` : "No lab matches these filters."})]
-    : groups.flatMap(({panel, labs}) => [groups.length > 1 ? el("h3", {class: "lab-panel", text: panel}) : null,
+    : groups.flatMap(({panel, labs}) => [groups.length > 1 ? el("h3", {class: "ov-panel lab-panel", text: panel}) : null,
+      // each panel's columns named over its rows, as Key labs' (#1297)
+      el("div", {class: "lab-cols lt-cols", "aria-hidden": "true"}, ...["Lab", "Latest", "Within its range", "6 months", "Change"].map(t => el("span", {text: t}))),
       el("ul", {class: "lt-list"}, ...labs.map(s => el("li", {}, ltRow(by.get(s), ids.get(s), show === "new" ? null : show === "day" ? by.get(s).last : by.get(s).pts))))].filter(Boolean)));
 }
 /* the latest draw day's line (#1259): its date, and a link to its drawer, each lab day of it (a day of two imports has

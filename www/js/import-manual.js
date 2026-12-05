@@ -200,7 +200,7 @@
     r.remove();
     label();
     // the last row removed puts lab results away, like any other record's form; its chip brings it back
-    if (!rows().length) { labs.hidden = true; $("#manKind-labs").focus(); }
+    if (!rows().length) { labs.hidden = true; recs.chip("labs").focus(); }   // (unfolded first on a phone, #1310)
     else (next && next.isConnected ? next : rows()[0]).querySelector("input").focus();
     soon();
   });

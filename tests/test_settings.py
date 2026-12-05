@@ -1252,8 +1252,23 @@ class Settings(unittest.TestCase):
         # not part of a profile's settings.json (it's a person's, not the profile's)
         self.assertNotIn("theme", settings.from_file({"theme": "dark"}))
 
+    def test_tone(self):
+        """#1316: the neutrals, warm (the default) or cool, each person's own beside the theme, its choices listed"""
+        d = settings.SETTINGS["tone"]
+        self.assertEqual((d.scope, d.section, d.kind, d.default, d.private), ("user", "appearance", "choice", "warm", False))
+        for bad in ("grey", "", None, 1, ["cool"]):
+            self.put("tone", bad, who="kim", status=400)
+        self.put("tone", "cool", who="kim")
+        self.assertEqual((self.merged(1, "kim")["tone"], self.merged(2, "kim")["tone"], self.merged(1, "robin")["tone"]),
+                         ("cool", "cool", "warm"))
+        secs = {s["key"]: s for sec in self.c["kim"].get("/api/profiles/1/settings/sections").json()["sections"] for s in sec["settings"]}
+        self.assertEqual((secs["tone"]["value"], secs["tone"]["choices"]), ("cool", {"warm": "Warm", "cool": "Cool"}))
+        self.assertEqual([k for k in secs if k in ("theme", "tone", "inRange")], ["theme", "tone", "inRange"])
+        r = self.c["kim"].post("/api/profiles/1/settings/reset", json={"section": "appearance"}, headers=H)
+        self.assertEqual((r.json()["reset"], self.merged(1, "kim")["tone"]), (["tone"], "warm"))
+
     def test_in_range(self):
-        """#1108: In-range results, grey (the default) or green, each person's own beside the theme, its choices listed"""
+        """#1108: In-range results, blue (the default, kept as "grey", #1300) or green, each person's own beside the theme, its choices listed"""
         d = settings.SETTINGS["inRange"]
         self.assertEqual((d.scope, d.section, d.kind, d.default, d.private), ("user", "appearance", "choice", "grey", False))
         for bad in ("red", "", None, 1, ["green"]):
@@ -1262,7 +1277,7 @@ class Settings(unittest.TestCase):
         self.assertEqual((self.merged(1, "kim")["inRange"], self.merged(2, "kim")["inRange"], self.merged(1, "robin")["inRange"]),
                          ("green", "green", "grey"))
         secs = {s["key"]: s for sec in self.c["kim"].get("/api/profiles/1/settings/sections").json()["sections"] for s in sec["settings"]}
-        self.assertEqual((secs["inRange"]["value"], secs["inRange"]["choices"]), ("green", {"grey": "Grey", "green": "Green"}))
+        self.assertEqual((secs["inRange"]["value"], secs["inRange"]["choices"]), ("green", {"grey": "Blue", "green": "Green"}))
         r = self.c["kim"].post("/api/profiles/1/settings/reset", json={"section": "appearance"}, headers=H)
         self.assertEqual((r.json()["reset"], self.merged(1, "kim")["inRange"]), (["inRange"], "grey"))
 

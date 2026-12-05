@@ -8,16 +8,22 @@ and scale summary kept as that import's own (watch_store.save_import). Everythin
 folder, sealed like the rest; the meta row "demo_profile" names it. Remove demo deletes that profile, and only it,
 as Delete profile does (profiles.delete_profile): its records, documents, settings and folder. There is one at a time.
 
+The demo's current medications come with a schedule and four weeks of logged doses (#1286), so Today, the lane and
+the drawer have something to show: its data.json lists them as an export's does ("reminders" and "doses"), and
+own_parts() puts them back as the profile's own, as loading an export does (export.restore), here and when the demo
+is the setup build (profiles.sync_build).
+
 Before #1101 the Docker setup loaded the demo as the setup build when there was no sources.json, so the first
 account's profile was the demo; an install whose build is still the demo keeps it (docker/setup.py).
 """
 import os, secrets, shutil, subprocess, sys, threading
 
-from . import crypto, db as dbm, profiles as prof, records, watch_store
+from . import crypto, db as dbm, export, profiles as prof, records, watch_store
 
 NAME = "Demo (fictional)"
 META = "demo_profile"
 GENERATOR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "demo", "generate.py")
+DEMO_BY = "demo"   # who the demo's doses and schedule lines say logged them (demo/generate.py's DOSE_BY)
 _lock = threading.Lock()   # one Add at a time, so two clicks make one demo
 
 
@@ -54,6 +60,33 @@ def _generate(out):
                 crypto.write_file(p, body)
 
 
+def own_parts(db, pid, data, renew=False):
+    """(#1286) The demo's schedule lines and logged doses (its data.json's "reminders" and "doses") put back into
+    profile pid as an export's are (export.restore): the profile's own, so undoing the import leaves them. Call inside
+    the transaction that loads the records.
+
+    renew: the setup build that is the demo, which the Docker setup regenerates on each start with its last day today
+    (docker/setup.py), so its records' dates move forward. The doses and lines the demo wrote before (by DEMO_BY, put
+    back here, so no account made them, and changed by nobody since) are taken out first and this build's put in, so
+    the four weeks of doses keep ending yesterday. Whatever a person logged or changed stays; a medication with a
+    schedule line of theirs left gets no demo line beside it. Without renew (a new demo profile) they're added once:
+    only into a profile with none yet."""
+    if not (data.get("reminders") or data.get("doses")):
+        return
+    part = {k: data.get(k) or [] for k in ("events", "reminders", "doses")}
+    if renew:
+        for table in ("med_doses", "med_reminders"):
+            db.execute(f"""DELETE FROM {table} WHERE profile_id=? AND created_by IS NULL AND created_name=? AND
+                           changed IS NULL""", (pid, DEMO_BY))
+        kept = {(export._dec(r[0]) or {}).get("med") for r in
+                db.execute("SELECT body FROM med_reminders WHERE profile_id=?", (pid,))}
+        part["reminders"] = [x for x in part["reminders"] if not (isinstance(x, dict) and x.get("med") in kept)]
+    elif db.execute("""SELECT 1 FROM med_doses WHERE profile_id=? UNION ALL SELECT 1 FROM med_reminders WHERE
+                       profile_id=? LIMIT 1""", (pid, pid)).fetchone():
+        return
+    export.restore(db, pid, part, lambda name: None, [])
+
+
 def add(db, owner_id):
     """Add the demo profile, owned by owner_id; returns its id (the one there already, if there is one)."""
     if not available():
@@ -74,6 +107,7 @@ def add(db, owner_id):
             def then(db, data, folder):   # the watch summary, as the import's own: undoing the import takes it too
                 if summary:
                     watch_store.save_import(db, pid, summary, import_id=records.imports(db, pid)[-1])
+                own_parts(db, pid, data)
             prof.import_dataset(db, pid, new, then=then, unpacked=True)
             dbm.meta_set(db, META, str(pid))
         except BaseException:

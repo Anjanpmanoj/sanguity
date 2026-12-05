@@ -1,13 +1,17 @@
 /* Sanguity · the top bar on every signed-in page (after util.js, pwa.js and groups.js, before the page's own script).
 
-   One row, the same on every page (#264): the brand (back to the records), the profile menu (its own page, "<name>'s profile",
-   #1166, and its Emergency card; Sources; switch profile; New profile), the records tabs as links (those that don't fit under More, #265), then two menus. Add:
+   The same on every page (#264), a row only on a phone: the brand (back to the records), the profile menu (its own page, "<name>'s profile",
+   #1166, and its Emergency card; Sources; switch profile; New profile), the records tabs as links, then two menus. Add:
    today's (a dose, a journal entry, a home reading) and records in (what's waiting for you, #283; upload, connect, type
    in, a Health Link). The person's own menu: Settings (#991: yours and, for admins, the server's, in
    one page; "backups late" beside it for an admin: nav.js asks the API itself, #200), Getting started (the first-run
    guide, #199), the light/dark toggle, log out. The items keep the ids the pages
    already use (#importLink, #journalBtn, #settingsLink, #theme, #logout, #who, #profile, #tab-labs), so each page's
-   script sets them up as before; nav.js only builds the bar and its menus (menuWire, below).
+   script sets them up as before; nav.js only builds the bar and its menus (menuWire, below). At 1100 px or wider the
+   bar is a sidebar down the left instead (SIDE, below; app.css), with Manage's links too, and from 701 to 1099 px that
+   sidebar narrowed to a rail of icons (RAIL, #1272). On a phone it's a row, the tabs at the screen's foot. (More, and
+   its Edit tabs…, only on a phone: in the rail and the sidebar Tabs is reached from the profile's page, Manage's
+   Profile, under Dashboard.)
 
    <header class="topbar" data-profile> gets the bar; data-profile says the page fills the profile menu itself
    (SgNav.profiles). Anything already in it (the records page's Install app button) stays, before the menus. */
@@ -89,7 +93,7 @@ function menuPlace(m) {
 /* what's waiting for you on a profile (#283), from its jobs in state "preview" (GET .../jobs?state=preview) and its
    connections (GET .../connections): each import left at its preview to save or cancel, {job, conn} (conn: the portal
    whose first pull it is, or null), newest first, then each portal that needs you, {conn}: its access ended, or it
-   stopped syncing. Add's count (below) and Sources' Overview (sources-overview.js) both read it; not an import with
+   stopped syncing. Add's count (below) and Sources' All sources (sources-overview.js) both read it; not an import with
    nothing in it (sgNothing) */
 function sgWaiting(jobs, conns) {
   const cs = (conns && conns.connections || []).filter(c => c.state !== "disconnected");
@@ -103,13 +107,29 @@ const sgNothing = j => j.new === false && !j.stale && !(j.possible || []).length
 /* the top bar's Search (#273): opens the command palette (palette.js wires it, and puts the keys that open it too in
    its tip). An icon, its name said. Hidden with the rest of the bar by lock() */
 function barSearch() {
-  return el("button", {class: "iconbtn bar-search", type: "button", id: "barSearch", "aria-label": "Search", "aria-haspopup": "dialog", "data-tip": "Search"},
-    icon(sgIcon("search")));
+  // its word and keys are shown only in the sidebar (SIDE, below: "Search records") and the rail ("Search"); its name the
+  // longer, holding either word it shows
+  const mac = /Mac|iP(hone|ad|od)/.test(navigator.platform || "");
+  return el("button", {class: "iconbtn bar-search", type: "button", id: "barSearch", "aria-label": "Search records", "aria-haspopup": "dialog", "data-tip": "Search"},
+    icon(sgIcon("search")), el("span", {class: "bar-search-word", "aria-hidden": "true", text: "Search"}, el("span", {class: "bar-search-more", text: " records"})),
+    // the keys drawn from data-key by app.css, not as the button's text: axe counts even hidden text as what the button
+    // shows (label-content-name-mismatch), and the keys aren't its name; they're said by aria-keyshortcuts (palette.js)
+    el("kbd", {class: "bar-search-key", "aria-hidden": "true", "data-key": mac ? "⌘K" : "Ctrl K"}));
 }
 /* ---- phones (#268, #269): at 700 px or narrower the top bar's menus, the records bar's period and the Timeline's
    filters open as sheets from the foot of the screen (openDialog's, util.js: #262), in reach of a thumb, the screen's
    width, swiped down by their grab handle or their heading, or closed with Escape or their ✕. */
 const PHONE = matchMedia("(max-width:700px)");
+/* ---- a wide screen (1100 px or wider): the top bar is a sidebar down the left instead (app.css), every tab in it
+   one under another, so none goes under More; the bar takes no height over the page (--bar-h 0), and Search comes
+   after the profile menu, as it's seen. The width matches app.css's. */
+const SIDE = matchMedia("(min-width:1100px)");
+/* ---- a tablet or a narrow laptop window (701 to 1099 px, #1272): the sidebar narrowed to a rail (app.css), each tab and
+   Manage's link an icon with a short name under it, so every one is there and none goes under More; the profile menu's
+   button the profile's initial. As the sidebar, it takes no height over the page (--bar-h 0). The widths match
+   app.css's. */
+const RAIL = matchMedia("(min-width:701px) and (max-width:1099px)");
+const barSide = () => SIDE.matches || RAIL.matches;   // the bar a column down the left, wide or a rail
 /* a sheet: its heading and ✕ (the heading a handle to swipe it down by, as its grab bar is), then kids; kept in the page
    (closed) for openDialog(d, {as: "sheet"}). -> the <dialog> */
 function phoneSheet(title, ...kids) {
@@ -171,7 +191,7 @@ function menuSheet(m, title, ...extra) {
 const sgMayNew = me => me?.may_create_profiles === true;
 const SgNav = (() => {
   const header = document.querySelector("header.topbar");
-  if (!header) return {sync() {}, lock() {}, profiles() { return null; }, profile() { return null; }, layout() { return {}; }, fit() {}, waited() {}, menu: menuWire, TABS: []};
+  if (!header) return {sync() {}, lock() {}, profiles() { return null; }, profile() { return null; }, layout() { return {}; }, fit() {}, waited() {}, synced() {}, menu: menuWire, TABS: []};
   const svgLogo = header.querySelector(".brand-name");
   const onRecords = !!document.getElementById("view-overview"), page = location.pathname.split("/").pop() || "index.html";
 
@@ -258,7 +278,7 @@ const SgNav = (() => {
      to (not while the select is disabled: offline, or a save under way); its pages' and the tabs' addresses */
   function draw() {
     const p = known.find(x => String(x.id) === pick.value);
-    wrap.hidden = tabs.hidden = !p || locked;   // no profile left (#501: after Leave): no records tabs either
+    wrap.hidden = tabs.hidden = sideSrc.hidden = sideProf.hidden = moreSrc.hidden = moreProf.hidden = !p || locked;   // no profile left (#501: after Leave): no records tabs either
     sync();   // Add, by your role on it (#401)
     waitingFor(p);   // and what's waiting for you there (#283)
     canEditTabs(p);
@@ -267,12 +287,20 @@ const SgNav = (() => {
     empty = new Set(Array.isArray(p.empty) ? p.empty : []);   // (#1103) its tabs with nothing in them, as GET me says (phoneSlots)
     const role = x => ROLE[x.role] || x.role;
     const name = el("span", {class: "profile-name", text: p.name});
-    prof.btn.replaceChildren(el("span", {class: "vh", text: "Profile: "}), name, " ", el("span", {class: "profile-role", text: role(p)}), caret());
+    // (#1272) its initials, a circle before the name in the sidebar and the rail's button in place of the name and role
+    // (app.css), which are still its name: drawn from data-i, so they're no part of its words
+    const words = p.name.trim().split(/\s+/).filter(Boolean), initials = (words.length > 1 ? [words[0], words.at(-1)] : words).map(w => [...w][0]).join("");
+    const init = el("span", {class: "profile-init", "aria-hidden": "true", "data-i": (initials || "?").toUpperCase()});
+    // the name over its role in the sidebar ("owner · switch" there while there's another profile to switch to)
+    prof.btn.classList.toggle("profile-many", known.length > 1);
+    prof.btn.replaceChildren(el("span", {class: "vh", text: "Profile: "}), init,
+      el("span", {class: "profile-txt"}, name, " ", el("span", {class: "profile-role", text: role(p)})), caret());
     nameSeen.disconnect(); nameSeen.observe(name);
     radios.replaceChildren(...(known.length < 2 ? [] : [head("Switch profile"), ...known.map(x => el("button", {class: "menu-item", role: "menuitemradio",
       type: "button", tabindex: "-1", "data-pid": x.id}, icon("check"), x.name, el("span", {class: "menu-note", text: role(x)})))]));
     rSep.hidden = known.length < 2;
-    pageLink.lastChild.textContent = `${possessive(p.name)} profile`;   // (#1166) its page, by its name (util.js)
+    pageLink.lastChild.textContent = sideProf.lastChild.textContent = moreProf.lastChild.textContent = `${possessive(p.name)} profile`;   // (#1166) its page, by its name (util.js)
+    railTips();
     mark();
     for (const a of header.querySelectorAll("a[href]")) carry(a, p.id);
     for (const m of [prof, add, user, more]) for (const a of m.list.querySelectorAll("a[href]")) carry(a, p.id);   // (a sheet's list is out of the bar, #269)
@@ -314,91 +342,74 @@ const SgNav = (() => {
 
   /* ---- the records tabs (#264): links to the records page's tabs, on every page, in the profile's order without its
      hidden ones (the profile's page → Dashboard → Tabs: the records page passes its own, other pages ask for it). On the records
-     page app.js shows the one picked (aria-current, then SgNav.fit()) and follows the links itself. Those that don't
-     fit go under More (#265), which ends with Edit tabs…; the tab shown always stays in sight, taking the last place
-     there is. More itself is always whole (#395): the tabs never shrink, the profile's name does first, down to FLOOR
-     (or its whole length, if that's less); where even one tab beside More doesn't fit, that tab goes under More too,
-     and More takes its name ("Labs ▾", raised as the tab shown is); with still too little room for the name, other
-     things make way for it, or it takes a row of its own (#785, fit()). On a phone they're the bar at the screen's foot
-     instead, five places (phoneBar, below). */
+     page app.js shows the one picked (aria-current, then SgNav.fit()) and follows the links itself. Above 700 px every
+     one is in the bar, a column down the left (the sidebar, or its rail from 701 to 1099 px, #1272: before it, those
+     that didn't fit a top bar went under More, #265, which at 800 px was all but the one shown). On a phone they're the
+     bar at the screen's foot instead, five places, the rest under More, which ends with Edit tabs… (phoneBar, below). */
   const TABS = [["overview", "Overview"], ["health", "Body and activity"], ["medications", "Medications"], ["timeline", "Timeline"], ["labs", "Labs"], ["costs", "Costs"]];
-  const tabEl = Object.fromEntries(TABS.map(([t, text]) => [t, el("a", {id: "tab-" + t, href: (onRecords ? "#" : "./#") + t, text,
-    "data-tip": t === "health" ? "Watch, sleep and smart-scale data" : null})]));
+  const TIPS = {health: "Watch, sleep and smart-scale data"};
+  const tabEl = Object.fromEntries(TABS.map(([t, text]) => [t, el("a", {id: "tab-" + t, href: (onRecords ? "#" : "./#") + t, text, "data-tip": TIPS[t] || null})]));
   const editTabs = el("a", {class: "menu-item acct", role: "menuitem", id: "editTabs", href: "sharing.html#sec-tabs"}, icon(sgIcon("sharing/sec-tabs")), "Edit tabs…");
-  const editSep = sep(), more = menu("tabMore", "More", "", [editSep, editTabs]);
+  const editSep = sep(), mSep = sep(), more = menu("tabMore", "More", "", [editSep, editTabs, mSep]);
+  let manageHere = null;   // (#1273) More's Manage item for this page, when it's one of them (below)
   more.btn.className = "tab-more";
   more.btn.append(caret());
   const tabs = el("nav", {class: "tabs", "aria-label": "Records"}, ...Object.values(tabEl), more.wrap);
   wrap.after(tabs);
   let order = TABS.map(([t]) => t), hidden = new Set();
   let ordered = false, empty = new Set();   // (#1103) an order of the person's own (not the usual one); the tabs with nothing in them (draw)
-  const FLOOR = 8;   // the profile's name, in em, kept before a tab goes under More
   function fit() {
     const shown = order.filter(t => !hidden.has(t)).map(t => tabEl[t]), had = document.activeElement;
-    const cur = shown.find(a => a.getAttribute("aria-current") === "page"), word = more.btn.querySelector(".menu-word");
-    const put = vis => {
-      for (const a of shown) {
-        const out = !vis.includes(a);
-        a.classList.toggle("menu-item", out);
-        if (out) { a.setAttribute("role", "menuitem"); a.tabIndex = -1; } else { a.removeAttribute("role"); a.removeAttribute("tabindex"); }
-      }
-      tabs.prepend(...vis);
-      more.list.prepend(...shown.filter(a => !vis.includes(a)));
-      more.wrap.hidden = vis.length === shown.length;
-      const named = !vis.length && !!cur;   // every tab under More: it says which is shown
-      word.textContent = named ? cur.textContent : "More";
-      more.btn.setAttribute("aria-label", named ? cur.textContent + ", more tabs" : "More tabs");
-      more.btn.classList.toggle("tab-cur", named);
-    };
-    const name = wrap.hidden ? null : prof.btn.querySelector(".profile-name"), fs = name ? parseFloat(getComputedStyle(name).fontSize) : 0;
-    const floor = name ? Math.min(name.scrollWidth, FLOOR * fs) : 0;
-    const tight = () => header.scrollWidth > header.clientWidth + 1 || tabs.scrollWidth > tabs.clientWidth + 1
-      || (name && (floor < name.scrollWidth ? name.clientWidth + 1 < floor : name.scrollWidth > name.clientWidth));   // (a short name: whole)
-    // what's made way for the name (#785), off: its role said only ("role": in the button's name, as at 480 px and
-    // narrower; not on a row of its own), the brand's word ("word"), More's name for the tab shown ("more": "More", the
-    // tab still in its name, raised as the tab shown)
-    const off = [], squeeze = row => {
-      prof.btn.querySelector(".profile-role")?.classList.toggle("vh", off.includes("role") && !row);
-      header.querySelector(".brand-word")?.classList.toggle("vh", off.includes("word"));
-      word.textContent = more.btn.classList.contains("tab-cur") && !off.includes("more") ? cur.textContent : "More";
-    };
-    const back = (ok, row) => { for (const w of [...off].reverse()) { off.splice(off.indexOf(w), 1); squeeze(row); if (!ok()) { off.push(w); squeeze(row); } } };
-    header.classList.remove("prof-row");
-    put(shown);
-    squeeze();
-    if (PHONE.matches) put(phoneSlots(shown, cur));
-    else {
-      for (let n = shown.length - 1; n >= 0 && tight(); n--) {
-        const vis = shown.slice(0, n);
-        if (cur && n && !vis.includes(cur)) vis[n - 1] = cur;
-        put(vis);
-      }
-      // above 700 px (#785: a tablet, a phone on its side, larger text), every tab under More and the name still cut
-      // under 6 em (or its whole length, if that's less), or the bar wider than the window: its role, the brand's word
-      // and More's name go in turn until it has that, those it can spare then given back. Still cut, it goes to a row of
-      // its own under the bar, as on a phone (#622), its role beside it, and the others back where the bar's row has room
-      const low = Math.min(name?.scrollWidth ?? 0, 6 * fs), cramped = () => header.scrollWidth > header.clientWidth + 1
-        || name && (low < name.scrollWidth ? name.clientWidth + 1 < low : name.scrollWidth > name.clientWidth);   // (a short name: whole)
-      for (const w of ["role", "word", "more"]) if (cramped()) { off.push(w); squeeze(); }
-      if (name && cramped()) {
-        header.classList.add("prof-row");
-        squeeze(true);
-        back(() => header.scrollWidth <= header.clientWidth + 1 && header.querySelector(".bar-menus").getBoundingClientRect().top < svgLogo.getBoundingClientRect().bottom, true);
-      } else back(() => !cramped());
+    const cur = shown.find(a => a.getAttribute("aria-current") === "page");
+    const vis = PHONE.matches ? phoneSlots(shown, cur) : shown;
+    for (const a of shown) {
+      const out = !vis.includes(a);
+      a.classList.toggle("menu-item", out);
+      if (out) { a.setAttribute("role", "menuitem"); a.tabIndex = -1; } else { a.removeAttribute("role"); a.removeAttribute("tabindex"); }
     }
+    tabs.prepend(...vis);
+    more.list.prepend(...shown.filter(a => !vis.includes(a)));
+    // (#1273) on a phone More holds Manage too, so on Sources, the profile's page and Settings it stays, raised as the
+    // place you are, its item there "current page" (manageHere, below); its separators only between things. (The
+    // sidebar and its rail have Manage's own links, #1272)
+    const out = vis.length < shown.length, here = !!manageHere && !barSide();
+    more.wrap.hidden = !out && !here;
+    editSep.hidden = editTabs.hidden || !out;
+    mSep.hidden = !out && editTabs.hidden;
+    more.btn.setAttribute("aria-label", here ? `More, with ${manageHere.lastChild.textContent}, the page you're on` : "More tabs");
+    more.btn.classList.toggle("tab-cur", here);
+    const name = wrap.hidden ? null : prof.btn.querySelector(".profile-name"), fs = name ? parseFloat(getComputedStyle(name).fontSize) : 0;
     // on a phone with larger text (the name over 16 px, #622), a name cut short with less than 6 em of room beside the
     // brand and the menus goes to a row of its own under them (.prof-row); the room counted as it is on one row,
     // whichever it's on. At the usual size the bar stays one row, a name cut at 320 px as before (#268, #315)
+    header.classList.remove("prof-row");
     if (name && PHONE.matches) {
       const cs = getComputedStyle(header), gap = parseFloat(cs.columnGap) || 0, flow = [...header.children].filter(c => c.checkVisibility() && !/fixed|absolute/.test(getComputedStyle(c).position));
       const room = header.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (flow.length - 1) * gap
         - flow.reduce((s, c) => s + (c === wrap ? prof.btn.offsetWidth - name.clientWidth : c.matches(".spacer") ? 0 : c.offsetWidth), 0);
       header.classList.toggle("prof-row", fs > 16 && room < Math.min(name.scrollWidth + 1, 6 * fs));
     }
-    // the profile's name cut short: the whole of it in a tip (said in the button's name already, #396)
-    if (name && name.scrollWidth > name.clientWidth) prof.btn.dataset.tip = name.textContent; else delete prof.btn.dataset.tip;
+    // the profile's name cut short, or in the rail its initial alone: the whole of it in a tip (said in the button's name
+    // already, #396); in the rail your menu's too, where its name is cut short
+    if (name && (RAIL.matches || name.scrollWidth > name.clientWidth)) prof.btn.dataset.tip = name.textContent; else delete prof.btn.dataset.tip;
+    if (RAIL.matches && who.scrollWidth > who.clientWidth) user.btn.dataset.tip = who.textContent; else delete user.btn.dataset.tip;
     // a tab that had focus and moved: focus stays with it, or goes to More when it's put away
     if (shown.includes(had) && document.activeElement !== had) (had.parentElement === tabs ? had : more.btn).focus({preventScroll: true});
+    railShow();
+  }
+  /* (#1272) in the rail or the sidebar of a short window, the column scrolls: the one you're on scrolled into sight in
+     it, above Add and your menu at its foot (stuck over what's under them), once as it's marked or the bar changes
+     (sideMode) or its size does, so a column scrolled by hand stays as it was left. Only the column: the page stays where it is */
+  let railCur = null;
+  function railShow() {
+    const c = barSide() ? header.querySelector(":is(.tabs,.side-manage)>[aria-current=page]") : null;
+    if (c === railCur) return;
+    railCur = c;
+    if (!c || header.scrollHeight <= header.clientHeight) return;
+    const foot = header.querySelector(".bar-menus"), H = header.getBoundingClientRect(), C = c.getBoundingClientRect();
+    const bottom = Math.min(H.bottom, foot ? foot.getBoundingClientRect().top : H.bottom), pad = 8;
+    if (C.bottom > bottom) header.scrollTop += C.bottom - bottom + pad;
+    else if (C.top < H.top) header.scrollTop -= H.top - C.top + pad;
   }
   /* the profile's layout ({order, hidden}, as Settings saves it): every tab in order, a tab it doesn't name after the
      rest, except Medications, after Body and activity (a layout from before it, kept offline: server/settings.py
@@ -427,8 +438,8 @@ const SgNav = (() => {
   /* Edit tabs… (More's) for those who can change the profile's tabs, its owners and editors: a viewer would find only
      switches they can't turn (#415) */
   function canEditTabs(p) {
-    const can = !!p && (p.role === "owner" || p.role === "editor");
-    for (const x of [editTabs, editSep]) setHidden(x, !can);
+    setHidden(editTabs, !(p && (p.role === "owner" || p.role === "editor")));
+    fit();   // (its separators: fit's put)
   }
 
   /* ---- Add (#264), in two groups. Today: a dose of a current medication (the Medications tab's Today, #275, or the
@@ -471,8 +482,60 @@ const SgNav = (() => {
   if (inst) inst.before(el("span", {class: "spacer"}));
   else header.append(el("span", {class: "spacer"}));
   // in one box, so where the bar wraps on a phone the two go to the next row together, never your menu alone (#319)
-  const menus = el("div", {class: "bar-menus"}, barSearch(), add.wrap, user.wrap);
+  /* the watch's last sync, in the sidebar over your menu (#1316): "Watch and scale synced today, 6:55 AM", its dot in
+     --good. The records page says when (synced, from app.js once the watch's data is in); none without a watch, and
+     none elsewhere, which doesn't load it */
+  const syncLine = el("p", {class: "side-sync", hidden: ""}, el("span", {class: "side-sync-dot", "aria-hidden": "true"}), el("span"));
+  function synced(t) {
+    const ms = t ? (typeof t === "string" ? zParse(t) : +t) : NaN;
+    syncLine.hidden = !isFinite(ms);
+    if (syncLine.hidden) return;
+    syncLine.lastChild.textContent = "Watch and scale synced " + (isoDay(ms) === zToday() ? "today, " + fmtTime(ms) : fmtDT(ms));
+  }
+  const search = barSearch(), menus = el("div", {class: "bar-menus"}, syncLine, search, add.wrap, user.wrap);
   header.append(menus);
+  /* the sidebar's Manage (SIDE, and its rail: RAIL, #1272): the profile's Sources and its page, and your Settings, in
+     sight there as the tabs are; the profile menu and your menu keep theirs. Not on a phone (app.css), where More has
+     them instead, as a group after its tabs (#1273): the same three, made by the same sideLink() as menu items (menu:
+     link's class and role). In the rail the profile's page is "Profile" (data-short, as a phone's tabs have it), its
+     whole name its own and its tip (railTips) */
+  const sideLink = (href, ico, text, menu = false) => el("a", {href, "aria-current": href.split(/[?#]/)[0] === page ? "page" : null,
+    ...menu ? {class: "menu-item acct", role: "menuitem", tabindex: "-1"} : {}}, icon(sgIcon(ico)), el("span", {class: menu ? null : "tab-long", text}));
+  const MANAGE = [["sources.html", "sources", "Sources"], ["sharing.html", "sharing", "Profile"], ["settings.html#you", "settings", "Settings"]];
+  const [sideSrc, sideProf, sideSet] = MANAGE.map(m => sideLink(...m)), [moreSrc, moreProf, moreSet] = MANAGE.map(m => sideLink(...m, true));
+  sideProf.dataset.short = "Profile";
+  const manage = el("nav", {class: "side-manage", "aria-labelledby": "sideManage"}, el("p", {class: "side-hd", id: "sideManage", text: "Manage"}),
+    sideSrc, sideProf, sideSet);
+  tabs.after(manage);
+  const moreManage = group("Manage", moreSrc, moreProf, moreSet);
+  more.list.append(moreManage);
+  manageHere = moreManage.querySelector("[aria-current=page]");
+  /* (#1316) on the records page beside the sidebar or its rail, Add is in the page's top bar (index.html #pageAdd, at
+     its right, after the Overview's period), not at the column's foot: one Add on the screen either way */
+  const pageAdd = document.getElementById("pageAdd");
+  function sideMode() {   // Search where it's seen, so focus meets it in that order too
+    if (barSide()) { if (search.previousElementSibling !== wrap) wrap.after(search); }
+    else if (search.parentNode !== menus) syncLine.after(search);
+    if (pageAdd && barSide()) { if (add.wrap.parentNode !== pageAdd) pageAdd.append(add.wrap); }
+    else if (add.wrap.parentNode !== menus) user.wrap.before(add.wrap);
+    railTips();
+    railCur = null;   // (its current item shown again in the column it's now in, railShow)
+    barH();
+    requestAnimationFrame(fit);
+  }
+  /* (#1272) in the rail a name cut short says the whole of it in a tip: Body and Meds (their tabs' own tip after it),
+     and the profile's page; elsewhere only a tab's own */
+  function railTips() {
+    for (const [t, text] of TABS) {
+      const a = tabEl[t], tip = RAIL.matches && a.dataset.short ? [text, TIPS[t]].filter(Boolean).join("\n") : TIPS[t];
+      if (tip) a.dataset.tip = tip; else delete a.dataset.tip;
+    }
+    if (RAIL.matches) sideProf.dataset.tip = sideProf.lastChild.textContent; else delete sideProf.dataset.tip;
+  }
+  for (const q of [SIDE, RAIL]) q.addEventListener("change", sideMode);
+  sideMode();
+  // your name as the page sets it (who: the person signed in), cut short in the rail: its tip then (fit)
+  new MutationObserver(() => requestAnimationFrame(fit)).observe(who, {childList: true, characterData: true, subtree: true});
 
   /* light or dark (#410): the account's theme, as Settings → Display has it, shown at once and saved, a toast saying
      so with an Undo (back to what it was, if it's still as set here); a page with it shown draws it again (theme:changed,
@@ -545,9 +608,9 @@ const SgNav = (() => {
   sync();
 
   /* ---- Waiting for you (#283), first under Add's Records while something is: imports left at their preview, to save
-     or cancel, and portals that need you (sgWaiting, below), with how many, opening Sources' Overview where they're
+     or cancel, and portals that need you (sgWaiting, below), with how many, opening Sources' All sources where they're
      listed. Asked for the profile shown, by its owners and editors (the jobs are theirs), once the page is idle and
-     each time Add opens; Sources' Overview, which reads them itself, gives its count (SgNav.waited) */
+     each time Add opens; Sources' All sources, which reads them itself, gives its count (SgNav.waited) */
   const waitLink = document.getElementById("waitingLink"), waitN = el("span", {class: "menu-n"});
   waitLink.append(" ", waitN);
   let waitFor = null, waitSeq = 0;
@@ -588,7 +651,10 @@ const SgNav = (() => {
     if (!t || t.classList.contains("vh")) t = document.getElementById("groupTitle");   // a card alone in its group: the h1 says it
     return t && t.checkVisibility() ? t : null;
   }
-  function focusOn(id, wait) {
+  /* quiet: the link was clicked with a pointer, not taken from the keyboard: focus still moves to the heading, for a screen
+     reader, but with no ring (a page just opened takes a script's focus as a keyboard's, so a click left a ring round the
+     h1 until the next click). Its class goes once focus leaves it */
+  function focusOn(id, wait, quiet = false) {
     const go = () => {
       if (wait && document.activeElement !== document.body) return true;
       const modal = document.querySelector("dialog:modal");   // a phone's sheet the link was in: once it's closed, and has given focus back
@@ -596,6 +662,7 @@ const SgNav = (() => {
       const t = headingOf(id);
       if (!t) return false;
       if (!t.hasAttribute("tabindex")) t.tabIndex = -1;
+      if (quiet) { t.classList.add("sg-quiet"); t.addEventListener("blur", () => t.classList.remove("sg-quiet"), {once: true}); }
       focusDrawn(t, {preventScroll: true});   // (the sidebar has scrolled to it; its part drawn first: util.js)
       return true;
     };
@@ -605,22 +672,24 @@ const SgNav = (() => {
     ob.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"]});
     setTimeout(() => ob.disconnect(), wait);
   }
-  for (const m of [prof, add, user, more]) m.list.addEventListener("click", ev => {
+  for (const m of [prof, add, user, more, {list: manage}]) m.list.addEventListener("click", ev => {   // (and the sidebar's Manage)
     const a = ev.target.closest("a[href]");
     if (!a || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
     const u = new URL(a.href), file = u.pathname.split("/").pop() || "index.html", id = decodeURIComponent(u.hash.slice(1));
     if (!id || !sidePage(file)) return;
-    if (file !== page) { try { sessionStorage.setItem(ARRIVE, file + "#" + id); } catch (e) {} return; }
+    const quiet = ev.detail > 0;   // a pointer's click (a link taken with Enter is a click with detail 0)
+    if (file !== page) { try { sessionStorage.setItem(ARRIVE, file + "#" + id + (quiet ? "|quiet" : "")); } catch (e) {} return; }
     ev.preventDefault();   // the same page: the address only, the profile shown kept
-    addEventListener("hashchange", () => focusOn(id), {once: true});
+    addEventListener("hashchange", () => focusOn(id, 0, quiet), {once: true});
     if (location.hash !== u.hash) location.hash = u.hash;
     else dispatchEvent(new HashChangeEvent("hashchange", {oldURL: location.href, newURL: location.href}));   // (the page's own listeners read newURL)
   });
   document.addEventListener("DOMContentLoaded", () => {   // (groups.js is there by then)
     let w = null;
     try { w = sessionStorage.getItem(ARRIVE); sessionStorage.removeItem(ARRIVE); } catch (e) {}
-    const id = decodeURIComponent(location.hash.slice(1));
-    if (w && id && w === page + "#" + id) focusOn(id, 10000);
+    const id = decodeURIComponent(location.hash.slice(1)), quiet = !!w && w.endsWith("|quiet");
+    if (quiet) w = w.slice(0, -"|quiet".length);
+    if (w && id && w === page + "#" + id) focusOn(id, 10000, quiet);
   });
   /* for an admin, "backups late" beside Settings (#200; beside Admin before #991: Settings → Backups says why, in
      Install): once the page's own scripts have asked who's signed in; and on a page that isn't about a profile, the
@@ -661,7 +730,7 @@ const SgNav = (() => {
   /* nothing to go to but Log out (a password to change or a second factor to set up first, account.js) */
   function lock() {
     locked = true;
-    add.wrap.hidden = wrap.hidden = tabs.hidden = $("#barSearch").hidden = true;
+    add.wrap.hidden = wrap.hidden = tabs.hidden = manage.hidden = $("#barSearch").hidden = true;
     for (const x of items(user)) if (x.id !== "logout" && x.id !== "theme") x.hidden = true;
     for (const s of user.list.querySelectorAll(".menu-sep")) s.hidden = true;
     const b = header.querySelector(".brand-link");
@@ -670,11 +739,15 @@ const SgNav = (() => {
   /* the bar's height as --bar-h, so what gets focus is scrolled clear of it (scroll-padding in app.css, #202); and
      the tabs fitted again as the bar's room changes (the window, the profile's name, the fonts arriving), in the
      next frame, not inside the observer's own */
+  function barH() { document.documentElement.style.setProperty("--bar-h", (barSide() ? 0 : header.offsetHeight) + "px"); }   // (the sidebar and its rail are over none of it)
   new ResizeObserver(() => {
-    document.documentElement.style.setProperty("--bar-h", header.offsetHeight + "px");
+    barH();
     requestAnimationFrame(fit);
   }).observe(header);
   for (const x of [wrap, menus]) new ResizeObserver(() => requestAnimationFrame(fit)).observe(x);
+  // (#1272) the column or what's in it a new size (the window, the text larger, the profile's menu shown once its
+  // profiles are known): the one you're on shown in it again
+  for (const x of [header, wrap, tabs, header.querySelector(".side-manage")]) new ResizeObserver(() => { railCur = null; requestAnimationFrame(railShow); }).observe(x);
   document.fonts?.ready.then(fit);
 
   /* ---- phones (#268): the top bar one row, the brand (its mark alone at 480 px or narrower), the profile menu, then
@@ -684,7 +757,7 @@ const SgNav = (() => {
      tall the tabs go back to a row in the top bar, which scrolls away with the page (#308). The top bar's menus are
      sheets there (menuSheet, above, #269). */
   function phoneSlots(shown, cur) {
-    if (shown.length <= 5) return shown;
+    if (shown.length <= (manageHere ? 4 : 5)) return shown;   // (#1273: on a Manage page More is one of the five)
     // (#1103) while the order is the usual one, a tab with nothing in it (Body and activity with no phone or watch
     // data) gives its place to one with records: those after it move up, Labs first; an order the person set stays
     if (!ordered && empty.size) shown = [...shown.filter(a => !empty.has(a.id.slice(4))), ...shown.filter(a => empty.has(a.id.slice(4)))];
@@ -707,10 +780,10 @@ const SgNav = (() => {
     menuSheet(prof, "Profile");
     menuSheet(add, "Add");
     menuSheet(user, "Your menu");
-    menuSheet(more, "More tabs");
+    menuSheet(more, "More");
   }
   phoneBar();
   /* the profile shown, {id, name, role}, or null (a drop anywhere uploads to it: drop.js, #281) */
   const profile = () => locked ? null : known.find(x => String(x.id) === pick.value) || null;
-  return {sync, lock, profiles, profile, layout, fit, waited, menu: menuWire, TABS: TABS.map(([t]) => t)};
+  return {sync, lock, profiles, profile, layout, fit, waited, synced, menu: menuWire, TABS: TABS.map(([t]) => t)};
 })();

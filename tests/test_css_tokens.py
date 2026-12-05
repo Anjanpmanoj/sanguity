@@ -80,6 +80,15 @@ Each count is held against ALLOWED below, today's numbers. A count that goes up 
 what to use instead; one that goes down fails too, asking for the lower number here, so it can't creep back. A file
 not listed may have none. tokens.css itself may hold only custom properties and color-scheme.
 
+Then the direction's colour and type rules (#1318), which tokens.css's comments state, over every declaration under www/
+(tokens.css too), a page's style and colour attributes and a script's var()s, paint keys and fonts:
+  one family         no font-family, font shorthand or --font-* names a serif face or serif: Inter is the one family
+  data not in the accent  an SVG fill or stroke in var(--accent) only on a chart's own controls (ACCENT_MARKS)
+  range is a band    var(--range) only in the reference band's rules (RANGE_RULES), a heatmap cell in range
+  kinds only         a kind's var(--c-*) only in KIND_RULES, or in a script or page of KIND_FILES (the records' views,
+                     #611), and never on a line about a warning, a banner or a .btn
+  red where it is    var(--crit) and var(--crit-fill) per file, held at CRIT_ALLOWED as the raw values are
+
   python3 tests/test_css_tokens.py             # the check
   python3 tests/test_css_tokens.py --counts    # today's counts, as ALLOWED would list them
 """
@@ -100,25 +109,25 @@ ALLOWED = {
     # keep a 24 px target (the ✎, a test link, Reset filters on a phone) from making its line taller
     # its durations: the offline banner's .6s flash, and the reduced-motion rule's 1ms, which stops animations but still
     # lets them end (an animationend handler runs)
-    "www/css/app.css": {"colours": 1, "px font sizes": 2, "radii": 1, "shadows": 4, "px spacing": 4, "durations": 2},
-    # the pages have no colours of their own: the last, the brand mark's white highlight, went with the highlight
-    "www/index.html": {"style attributes": 1},
+    "www/css/app.css": {"colours": 1, "px font sizes": 2, "radii": 1, "shadows": 3, "px spacing": 4, "durations": 2},
+    # the pages have no colours or style attributes of their own: the brand mark's white highlight went with the
+    # highlight, and the Labs chart's key to a value's line is .legend i.lab-key
     "www/js/app.js": {"script styles": 1},
     "www/js/chartkit.js": {"script styles": 1},   # a legend key's colour (ckLegend, #291): Labs' and Body and activity's four, as one
     "www/js/core.js": {"script styles": 7},
     # its spacing is on lines #333 left alone: margins of 8 and 12 px (on the scale, written out)
-    "www/js/costs.js": {"script styles": 16, "px spacing": 1},
+    "www/js/costs.js": {"script styles": 15, "px spacing": 1},
     "www/js/cycle.js": {"script styles": 1},
     # the colour and the spacing are a record's own frame (srcdoc), which doesn't load the tokens: its text, its margin
     # and its table cells' padding
     "www/js/drawer.js": {"script styles": 5, "colours": 1, "px spacing": 2},
     "www/js/event-track.js": {"script styles": 1},   # the sticky track's height, focus in a chart kept clear of it (#294)
-    "www/js/health.js": {"script styles": 13},
-    "www/js/heatmap.js": {"script styles": 5},
+    "www/js/health.js": {"script styles": 6},
+    "www/js/heatmap.js": {"script styles": 3},
     "www/js/journal.js": {"script styles": 2},
     "www/js/journal-spots.js": {"script styles": 1},   # the slider's place between two photos of a spot (--at, #1139), as it moves
     "www/js/medlog.js": {"script styles": 1},
-    "www/js/meds.js": {"script styles": 6},
+    "www/js/meds.js": {"script styles": 3},
     "www/js/nav.js": {"script styles": 1},
     "www/js/overview.js": {"script styles": 2},   # a record's kind icon in its lane's colour, as on the Timeline (#274)
     "www/js/rename.js": {"script styles": 2},
@@ -190,7 +199,7 @@ DISTINCT = ("px font sizes", "radii", "shadows", "px spacing")   # counted by th
 FIX = {
     "colours": "use a colour token from www/css/tokens.css (var(--ink), var(--accent)...); if none fits, add one there, "
                "light and dark",
-    "px font sizes": "use a size token from www/css/tokens.css, var(--fs-1) (11.5 px) to var(--fs-7) (28 px), or em",
+    "px font sizes": "use a size token from www/css/tokens.css, var(--fs-1) (11.5 px) to var(--fs-7) (34 px), or em",
     "radii": "use a radius token: var(--r-sm), var(--r-md), var(--r-lg), var(--r-pill) or var(--r-chip)",
     "shadows": "use an elevation token: var(--shadow-1) (raised a little) or var(--shadow-2) (floating: menus, dialogs)",
     "px spacing": "use a spacing token, var(--sp-1) (4 px) to var(--sp-7) (48 px), or a nudge of 3 px or less; in a "
@@ -564,6 +573,128 @@ def where(what, hits):
     return "; ".join(f"{v} (line {first[v]}, {uses[v]} use{'s' if uses[v] > 1 else ''})" for v in sorted(first, key=lambda v: (uses[v], first[v]))[:8]) + " ..."
 
 
+# The direction's colour and type rules (#1318), which tokens.css's comments state: one family, Inter; the accent for
+# controls only, never a chart's mark; --range for a reference band only; a kind's --c-* for that kind only; --crit
+# held where it is. Each reads every declaration under www/ (uses()), tokens.css included.
+SERIF = re.compile(r"(?<![\w-])(?:ui-)?serif\b|\b(?:georgia|times|cambria|garamond|palatino|baskerville|charter|didot|"
+                   r"bodoni|constantia|book antiqua|iowan|merriweather|lora|playfair|caslon|minion|hoefler|charis|"
+                   r"crimson|libre caslon|lucida bright|century schoolbook)\b", re.I)
+PAINT = ("fill", "stroke", "stop-color", "flood-color", "lighting-color")
+ACCENT = re.compile(r"var\(\s*--accent(?:-fill)?\s*[,)]")
+# a chart's own controls drawn in the accent: the period strip's window, its grips and the grip with focus (chartkit.js),
+# the chart picker's stage outline and its ring (#1266), and the featured trend's zoom strip's window, grips and the grip
+# with focus (chartkit.js ckZoom, #1316)
+ACCENT_MARKS = re.compile(r"\.(?:sb-win|sb-grip|sb-a|sb-b|cc-stage|cc-ring|zm-win|zm-grip|zm-a|zm-b)(?![\w-])")
+RANGE = re.compile(r"var\(\s*--range\s*[,)]")
+# the reference band, its key, the range strip (#1268), and the heatmap's cell in range and its key's swatch (#1300, by
+# way of --hm-in)
+RANGE_RULES = {".refband", ".legend i.refband", ".ck-pos-band", "#hm", ".hm-legend"}
+KIND = re.compile(r"var\(\s*--c-[a-z]+\s*[,)]")
+# the rules that draw a kind in its colour: a lab's line, points and range strip (its band, the band's end ticks and its dot), a
+# procedure's shape on the heatmap, the journal's severity bar and slider and its body map's regions, the Labs chart's key to a
+# value's line; the featured trend's ring (.pt.hollow, #1316)
+KIND_RULES = {".line", ".pt", ".pt.hollow", ".ck-pos-band", ".ck-pos-edge", ".ck-pos-dot", "#hm .hm-proc", ".jsev-bar span", ".jsev-in input",
+              ".jbody .jreg.on", ".jbmap .jreg.has", ".legend i.lab-key"}
+# the scripts and pages that show the records by kind (#611): the Timeline's kinds (util.js), the chart kit, Labs and its
+# ledger, the journal, cycle tracking, Body and activity's lab results, an import's review of what it found
+KIND_FILES = {"www/js/util.js", "www/js/chartkit.js", "www/js/trends.js", "www/js/lab-ledger.js", "www/js/journal.js",
+              "www/js/cycle.js", "www/js/health.js", "www/js/import-jobs.js", "www/js/import-records.js"}
+STATUS_WORDS = re.compile(r"warn|caution|alert|danger|error|offline|\blate\b|banner|callout|\bbtn\b", re.I)   # a status, not a kind
+CRIT = re.compile(r"var\(\s*--crit(?:-fill)?\s*[,)]")
+# file: var(--crit) and var(--crit-fill) uses, today's. Red is for out of range or wrong: lower a number when a change
+# brings it down; a new use goes through review, and the number with it
+CRIT_ALLOWED = {"www/css/app.css": 42, "www/css/summary.css": 3, "www/js/core.js": 1, "www/js/heatmap.js": 2,
+                "www/js/timeline.js": 1, "www/js/trends.js": 2}
+
+
+def www_texts():
+    """[(path, text)] for every stylesheet (tokens.css too), page and script under www/"""
+    out = []
+    for ext in ("css", "html", "js"):
+        for path in files(ext):
+            with open(path, encoding="utf-8") as f:
+                out.append((rel(path), f.read()))
+    return out
+
+
+def css_rules(css, first_line=1):
+    """(line, selector, property, value) for every declaration in a stylesheet's rules, the selector on one line"""
+    css = blank_comments(css, r"/\*.*?\*/")
+    for m in re.finditer(r"([^{}]*)\{([^{}]*)\}", css):
+        sel = " ".join(m.group(1).split())
+        for line, prop, value in declarations("{" + m.group(2) + "}", first_line + css.count("\n", 0, m.start(2))):
+            yield line, sel, prop, value
+
+
+def uses(texts):
+    """(path, line, where, property, value) for every declaration and colour attribute under www/: a stylesheet's and a
+    page's <style> rules (where: the selector), a page's style="..." and colour attributes (where: the tag), and in a
+    script (where: "a script") each var(--...), a paint key or attribute (fill: "...", setAttribute("stroke", ...),
+    "fill:..." in a string) and a font (font: or fontFamily: in an object or a string, x.font = ...)"""
+    out = []
+    for path, text in texts:
+        if path.endswith(".css"):
+            out += [(path, *u) for u in css_rules(text)]
+        elif path.endswith(".html"):
+            for m in re.finditer(r"<style[^>]*>(.*?)</style>", text, re.S | re.I):
+                out += [(path, *u) for u in css_rules(m.group(1), text.count("\n", 0, m.start(1)) + 1)]
+            markup = re.sub(r"<!--.*?-->|<(style|script)\b[^>]*>.*?</\1\s*>", lambda m: "\n" * m.group().count("\n"), text,
+                            flags=re.S | re.I)
+            for tag in TAG.finditer(markup):
+                name = re.match(r"<([\w:-]+)", tag.group()).group(1)
+                for a in ATTR.finditer(tag.group()):
+                    attr, value = a.group(1).lower(), next(v for v in a.group(2, 3, 4) if v is not None)
+                    line = markup.count("\n", 0, tag.start() + a.start(1)) + 1
+                    if attr == "style":
+                        out += [(path, line, f"<{name} style>", p, v) for _, p, v in declarations("{" + value + "}")]
+                    elif attr in PAINT:
+                        out.append((path, line, f"<{name}>", attr, value))
+        else:
+            js = blank_comments(text, JS_COMMENTS)
+            line = lambda i: js.count("\n", 0, i) + 1
+            for m in re.finditer(r"var\(\s*--[\w-]+\s*[,)]", js):   # where: its line, for the words around it
+                at = js.rfind("\n", 0, m.start()) + 1
+                out.append((path, line(m.start()), "script: " + js[at:js.find("\n", m.start()) % (len(js) + 1)].strip()[:160], "",
+                            m.group()))
+            for m in re.finditer(r"""\b(fill|stroke|stop-?[cC]olor)["']?\s*[:=,]\s*([^,;}\n]{0,80})""", js):
+                out.append((path, line(m.start()), "a script", m.group(1).lower(), m.group(2)))
+            for m in re.finditer(r"""(?:\bfont(?:-family|Family)?["']?\s*:|\.font(?:Family)?\s*=)\s*([^;}\n]*)""", js):
+                out.append((path, line(m.start()), "a script", "font", m.group(1)))
+    return out
+
+
+def rule_breaks(texts):
+    """{rule: ["path line N: where { property: value }", ...]} for each of the direction's colour and type rules"""
+    out = {"one family": [], "data not in the accent": [], "range is a band": [], "kinds only": []}
+    say = lambda u: f"{u[0]} line {u[1]}: {u[2]} {{ {u[3] + ': ' if u[3] else ''}{u[4]} }}"
+    for u in uses(texts):
+        path, _, where, prop, value = u
+        rule = not where.startswith(("script", "a script", "<"))   # a stylesheet's or a <style>'s rule, not a script or a tag
+        if (prop in ("font-family", "font") or prop.startswith("--font")) and SERIF.search(VAR.sub("", value)):
+            out["one family"].append(say(u))
+        if prop in PAINT and ACCENT.search(value) and not (rule and all(ACCENT_MARKS.search(s) for s in selector_list(where))):
+            out["data not in the accent"].append(say(u))
+        if where.startswith("a script"):
+            continue   # a script's paint key or font: its var()s are each read on their own too
+        if RANGE.search(value) and not (rule and set(selector_list(where)) <= RANGE_RULES):
+            out["range is a band"].append(say(u))
+        if KIND.search(value) and not (set(selector_list(where)) <= KIND_RULES if rule else
+                                       path in KIND_FILES and not STATUS_WORDS.search(where + " " + value)):
+            out["kinds only"].append(say(u))
+    return out
+
+
+def crit_counts(texts):
+    """{path: var(--crit) and var(--crit-fill) uses}, comments skipped, tokens.css's own declaration not counted"""
+    out = {}
+    for path, text in texts:
+        bare = blank_comments(text, JS_COMMENTS if path.endswith(".js") else r"/\*.*?\*/|<!--.*?-->")
+        n = len(CRIT.findall(bare))
+        if n:
+            out[path] = n
+    return out
+
+
 class CssTokens(unittest.TestCase):
     def test_the_token_file_holds_only_tokens(self):
         with open(os.path.join(ROOT, TOKENS), encoding="utf-8") as f:
@@ -751,6 +882,72 @@ class CssTokens(unittest.TestCase):
                                            "www/kit/p.html": {"style attributes": [(1, 'style="top:0"')]}})
                 self.assertEqual(where("colours", [(1, "#f00"), (2, "#FF0000")]),
                                  "line 1: #f00 (the light theme's var(--ink)); line 2: #FF0000 (the light theme's var(--ink))")
+
+    def test_one_family(self):   # #1318
+        """Inter is the one family (#253): no font-family, font shorthand or --font-* token names a serif face or serif"""
+        self.assertEqual(rule_breaks(www_texts())["one family"], [], "Inter is the one family: use var(--font-ui) or "
+                         "var(--font-display), never a serif face (the wordmark's serif is in its image, tools/make_*.py)")
+
+    def test_data_not_in_the_accent(self):   # #1318
+        """a chart's marks are never in the accent (#334): an SVG fill or stroke in var(--accent) only on a chart's own
+        controls (ACCENT_MARKS), never in a script or a page's attribute"""
+        self.assertEqual(rule_breaks(www_texts())["data not in the accent"], [], "--accent is for controls: draw data in "
+                         "its kind's --c-*, --measure or a neutral ink, a mark under the pointer in --mark-sel")
+
+    def test_range_is_a_band(self):   # #1318
+        """--range is the reference band's wash: only in RANGE_RULES (the band, its key, the range strip, a heatmap cell in range)"""
+        self.assertEqual(rule_breaks(www_texts())["range is a band"], [], "--range is a reference range's band only: a "
+                         "banner or a control takes --hover with a --ring edge, a selection --accent-fill")
+
+    def test_kinds_only(self):   # #1318, #611
+        """a kind's --c-* means that kind and nothing else: in a stylesheet only in KIND_RULES, in a script or a page only
+        in KIND_FILES (the records' views), and never on a line about a warning, a banner or a .btn (a chart's point
+        with role "button" is the kind's own mark)"""
+        self.assertEqual(rule_breaks(www_texts())["kinds only"], [], "a --c-* colour is a kind of record's: a warning takes "
+                         "--warn, a control --accent; a new chart rule drawing a kind goes in KIND_RULES")
+
+    def test_red_where_it_is(self):   # #1318
+        """var(--crit) (out of range, or wrong) may only get rarer, per file, as the raw values do"""
+        now, problems = crit_counts(www_texts()), []
+        for path in sorted(set(now) | set(CRIT_ALLOWED)):
+            n, cap = now.get(path, 0), CRIT_ALLOWED.get(path, 0)
+            if n > cap:
+                problems.append(f"{path}: {n} uses of var(--crit), {cap} allowed. Red is for out of range or wrong only: a "
+                                "warning takes --warn, a control --accent. A new flag that is red raises the number in review.")
+            elif n < cap:
+                problems.append(f"{path}: var(--crit) down to {n} from {cap}. Lower CRIT_ALLOWED[{path!r}] to {n} in "
+                                "tests/test_css_tokens.py.")
+        self.assertEqual(problems, [], "\n" + "\n".join(problems))
+
+    def test_the_colour_rules_catch_what_they_should(self):   # #1318
+        """each rule fails when it's broken on purpose, and lets the right thing by"""
+        breaks = lambda path, text: {r: len(v) for r, v in rule_breaks([(path, text)]).items() if v}
+        for path, text, rule in [("www/css/app.css", ".a{font-family:Georgia,serif}", "one family"),
+                                 ("www/css/app.css", ".a{font:600 14px/1.4 \"Source Serif 4\"}", "one family"),
+                                 ("www/css/tokens.css", ":root{--font-ui:ui-serif,system-ui}", "one family"),
+                                 ("www/js/x.js", 'el("p", {style: {fontFamily: "Times New Roman"}})', "one family"),
+                                 ("www/css/app.css", ".ck-line{fill:var(--accent)}", "data not in the accent"),
+                                 ("www/css/app.css", ".sb-win,.ck-line{stroke:var(--accent-fill)}", "data not in the accent"),
+                                 ("www/js/x.js", 'el("svg:circle", {fill: on ? "var(--accent)" : "none"})', "data not in the accent"),
+                                 ("www/js/x.js", 'c.setAttribute("stroke", "var(--accent)")', "data not in the accent"),
+                                 ("www/index.html", '<svg><path stroke="var(--accent)"/></svg>', "data not in the accent"),
+                                 ("www/css/app.css", ".btn{background:var(--range)}", "range is a band"),
+                                 ("www/css/app.css", ".refband,.btn{fill:var(--range)}", "range is a band"),
+                                 ("www/js/trends.js", 'el("rect", {fill: "var(--range)"})', "range is a band"),
+                                 ("www/css/app.css", ".warn{border-color:var(--c-study)}", "kinds only"),
+                                 ("www/js/backups.js", 'el("span", {class: "tag", style: {color: "var(--c-study)"}})', "kinds only"),
+                                 ("www/js/trends.js", 'el("p", {class: "warn", style: {borderColor: "var(--c-study)"}})', "kinds only")]:
+            self.assertEqual(breaks(path, text), {rule: 1}, text)
+        for path, text in [("www/css/app.css", ".a{font-family:var(--font-ui);font:var(--fs-3)/1.4 Inter,sans-serif}"),
+                           ("www/css/app.css", ".sb-win{fill:color-mix(in srgb,var(--accent) 12%,transparent)}.cc-stage polygon{stroke:var(--accent)}"),
+                           ("www/css/app.css", ".tab[aria-selected=true]{color:var(--accent);border-color:var(--accent)}"),
+                           ("www/css/app.css", ".refband{fill:var(--range)}.legend i.refband{background:var(--range)}"),
+                           ("www/css/app.css", ".line{stroke:var(--c-lab)}/* .warn{color:var(--c-study)} */"),
+                           ("www/js/journal.js", 'el("i", {fill: "var(--c-journal)", role: "button"})')]:
+            self.assertEqual(breaks(path, text), {}, text)
+        self.assertEqual(crit_counts([("www/js/x.js", 'a = "var(--crit)"; // var(--crit)\nb = "var(--crit-fill)"'),
+                                      ("www/css/x.css", "/* var(--crit) */.a{color:var(--crit)}")]),
+                         {"www/js/x.js": 2, "www/css/x.css": 1})
 
 
 if __name__ == "__main__":

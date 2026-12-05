@@ -145,10 +145,14 @@ class PageFigures(unittest.TestCase):
                       also=("lab-panel.js",), pre=chg)
         self.assertEqual(got, ["↑ 0.003", "↑ 0.006", "↓ 0.003", "↑ 0.165", "↓ 2.65", "no change"])
         # the tile and Latest each say it by that rule, and no view works out a lab's change's places on its own
-        js = {n: open(os.path.join(ROOT, "www", "js", n), encoding="utf-8").read() for n in ("overview.js", "latest.js", "lab-panel.js")}
+        # (the tile's cells are a ledger row's, lab-ledger.js labLedgerCells, #1268)
+        js = {n: open(os.path.join(ROOT, "www", "js", n), encoding="utf-8").read() for n in ("overview.js", "latest.js", "lab-panel.js", "lab-ledger.js")}
         tile = re.search(r"^function labTile\(.*?^}", js["overview.js"], re.S | re.M).group()
-        self.assertIn("labChgWords(prev, last)", tile)
-        self.assertNotIn("fmtNum(Math.abs(d)", tile)
+        cells = re.search(r"^function labLedgerCells\(.*?^}", js["lab-ledger.js"], re.S | re.M).group()
+        self.assertIn("labLedgerCells(s, last, prev", tile)
+        self.assertIn("labChgWords(prev, last)", cells)
+        self.assertIn("labChgSigned(labChgWords(prev, last))", cells, "the ledger's signed figure is the same change, signed")
+        self.assertNotIn("fmtNum(Math.abs(d)", tile + cells)
         self.assertIn("labChgWords(prev, q)", re.search(r"^function ltChange\(.*?^}", js["latest.js"], re.S | re.M).group())
         self.assertEqual(sum(t.count("toFixed(Math.max(labDec") for t in js.values()), 1, "lab-panel.js labChgAmt only")
 

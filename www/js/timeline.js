@@ -3,19 +3,19 @@
 "use strict";
 /* ---------------------------------------------------------------- timeline
    The lanes on the chart kit (#300, chartkit.js): its time scale and axis (ckScale, ckTimeTicks, ckAxis), a hairline
-   at each tick; the milestones named once over the lanes (ckFlagNames) and a faint line at each, as Labs' and Body's
-   have them. A lane's marks within 6 px of a mark's first are one mark, with how many it holds beside it where there's
+   at each tick; the milestones named once over the lanes (ckFlagNames) and a dashed line at each, as the Overview's
+   featured chart has them (#1293). A lane's marks within 6 px of a mark's first are one mark, with how many it holds beside it where there's
    room (its first record's data-id, and data-g, its place in tlSvg._groups: its readout lists them, a press zooms in
    to them), a lab day's ▲ when any of its draws has a value out of range (#250); a lane with nothing in the period isn't drawn, and a
    line under the chart names the kinds chosen that have nothing in it. The watch's steps are one path, a pixel's
-   tallest day. The lanes' names are in a gutter as wide as they need, or over each lane where that would take too
+   tallest day. The lanes' names are in a gutter as wide as they need (a medication's up to a fifth of the chart, kept through a gesture), or over each lane where that would take too
    much of a phone's width (larger text, #633), every size and row growing with the labels' (ckK). Dragged, pinched or
    scrolled through panZoom (charts.js, #631), drawn again once a frame with the overview strip's window */
 const tlSvg = $("#tl");
 /* lanes that draw themselves: {k: {height(w, S) -> px (0: draw the lane's events as dots), draw(g, S, top, h, c, w),
    shows() -> anything to draw in the period, labelY(S): where its name goes in the gutter (px under its top; its
-   middle without one)}}. S: {L, R, x, k, over (the names over the lanes)}. meds.js adds the Medications lane (#50): one row of
-   spans per medication; cycle.js and journal.js theirs */
+   middle without one), gutter() -> px its own names want in the gutter}}. S: {L, R, x, k, over (the names over the
+   lanes)}. meds.js adds the Medications lane (#50): one row of spans per medication; cycle.js and journal.js theirs */
 const TL_LANES = {};
 /* each lane's events in the period, in time order, from one pass over the records: Map(lane -> [event]) */
 function tlLaneEvents() {
@@ -56,9 +56,16 @@ function renderTimeline(live) {   // live: a frame of a gesture, at the width it
   const shows = c => TL_LANES[c.k]?.shows ? TL_LANES[c.k].shows() : evs.has(c) || (c.k === "watch" && steps.length > 0);
   // (a gesture's frames keep the lanes it began with, so the chart doesn't change height under the pointer)
   const lanes = live && tlSvg._lanes ? tlSvg._lanes : tlSvg._lanes = chosen.filter(shows), empty = chosen.filter(c => !lanes.includes(c));
-  // the gutter: as wide as the widest name, or the names over their lanes where that's more than a third of the chart
+  // the gutter: as wide as the widest name, or the names over their lanes where that's more than a third of the chart.
+  // Wider where a lane's own names want it (a medication's on one line), up to a fifth of the chart at any width, so it
+  // only tells where that's more than the base gutter (#1293: at 1440 px they broke in two beside 1100 px of lanes).
+  // A gesture's frames keep the width it began with, as its lanes, so the lanes don't slide under the pointer when a
+  // medication comes into or leaves the period
   const base = narrow ? 96 : 150, need = Math.max(0, ...lanes.map(c => labelW(tlName(c, narrow), "lane-label"))) + 10;
-  const over = need > Math.max(base, w * .36), L = over ? 8 : Math.max(base, need), R = w - (narrow ? 6 : 16);
+  const want = live && tlSvg._want != null ? tlSvg._want
+    : tlSvg._want = Math.max(need, ...lanes.map(c => TL_LANES[c.k]?.gutter?.() || 0));
+  const over = need > Math.max(base, w * .36);
+  const L = over ? 8 : Math.max(base, need, Math.min(want, w * .2)), R = w - (narrow ? 6 : 16);
   const x = ckScale(state.from, state.to, L, R), S = {L, R, x, k, over}, LH = over ? 15 * k : 0, g = [], groups = [];
   const ms = MILESTONES.map(m => [dayTs(m.date), m.label]).filter(([t]) => t >= state.from && t <= state.to);
   const top = ms.length ? ckFlagNames(g, ms.map(([t, n]) => ({x: x(t), text: n, title: `${n} · ${fmtD(t)}`})), L, R, 0) : 8;
@@ -71,8 +78,7 @@ function renderTimeline(live) {   // live: a frame of a gesture, at the width it
   tlSvg.setAttribute("viewBox", `0 0 ${w} ${h}`); tlSvg.setAttribute("height", h); tlSvg._geom = {L, R, T: top, B: plotB, w};
   for (const t of tk.ticks) g.push(el("svg:line", {class: "gridline", x1: x(t.t), x2: x(t.t), y1: top, y2: plotB}));
   ckAxis(g, tk, L, R, plotB, plotB + 16);
-  const msAt = g.length, msWords = msMarks(g, x, state.from, state.to, top, plotB, R, null);
-  for (const m of g.slice(msAt)) m.classList.add("faint");
+  const msWords = msMarks(g, x, state.from, state.to, top, plotB);   // dashed, as the Overview's featured chart (#1293)
   if (state.cats.has("stay")) for (const s of STAYS) {
     if (s.te < state.from || s.ts > state.to) continue;
     const x1 = Math.max(L, x(s.ts)), x2 = Math.min(R, x(s.te));
@@ -94,7 +100,7 @@ function renderTimeline(live) {   // live: a frame of a gesture, at the width it
         const x0 = Math.max(L, x(ts)), x1 = Math.min(R, x(ts) + bw); if (x1 <= x0) continue;
         d += `M${x0.toFixed(1)},${base}h${(x1 - x0).toFixed(1)}v${(-Math.max(1, (lh - 10) * v / max)).toFixed(1)}h${(x0 - x1).toFixed(1)}Z`;
       }
-      if (d) g.push(el("svg:path", {class: "tl-steps", d, fill: MUTED, "fill-opacity": .45}));
+      if (d) g.push(el("svg:path", {class: "tl-steps", d, fill: OTHER, "fill-opacity": .45}));
       tlSvg._steps = {list: steps, y0: t0, y1: t0 + lh};
     }
     const gs = tlGroups(evs.get(c) || [], x);
@@ -198,21 +204,58 @@ function renderTimelineTab() {
   const has = !!$("#journalHome");
   if (!has) state.tlView = "timeline";
   const j = state.tlView === "journal";
-  $(".tl-head").hidden = !has;
+  $(".tl-head").hidden = !has;   // (in the page header, beside the headline: #1292)
   for (const b of $("#tlView").children) b.setAttribute("aria-pressed", b.dataset.view === state.tlView);
   $("#tlMain").hidden = j; $("#tlJournal").hidden = !j;
-  if (j) return jHomeDraw?.();   // "Only the dates shown" and the body map follow the period
+  if (j) { tlJournalHead(); return jHomeDraw?.(); }   // "Only the dates shown" and the body map follow the period
   // nothing on any day it draws (#1207: a profile of problems, an upcoming appointment, family history or payments
   // alone): what would be here, as Labs says it (#199), not an empty chart saying "No categories selected" over "No
   // events in this period match these filters"
   const none = !CATS.some(hasLane), main = $("#tlMain");
   $("#tlNothing")?.remove();
   for (const c of main.children) c.hidden = none;
-  if (!none) { renderTimeline(); renderList(); return; }
+  if (!none) { renderTimeline(); renderList(); tlHeadline(); return; }
   const e = emptyState("Visits, lab draws, medications, stays and the rest appear here, each on its day, from the records or typed in.",
     canEdit() ? {href: `sources.html?profile=${PROFILE.id}#manual`, text: "Type records in"} : null);
   e.id = "tlNothing";
   main.append(e);
+}
+/* ---- the tab's headline, in the page header (app.js tabHead, #1292): what the period holds in one sentence, from the
+   records the chart and the list show (the period, the kinds and the search: "14 visits, 9 lab draws and a hospital
+   stay in the last 2 years"), and under it how many of those draws' results are outside their reference range, then
+   the other visits and tests. Counts and the records' own words only, never a judgement of them */
+const TL_SAY = [["visit", "visit"], ["lab", "lab draw"], ["stay", "hospital stay"], ["imaging", "imaging study", "imaging studies"],
+  ["procedure", "procedure"], ["immunization", "immunization"]];
+/* n of a kind in words: "a hospital stay", "an imaging study", "14 visits" */
+const tlSay = (n, one, many = one + "s") => n === 1 ? (/^[aeiou]/.test(one) ? "an " : "a ") + one : tlN(n, one, many);
+/* the period as the end of a sentence: "in the last 2 years", "in 2025", "since the transplant", "on file" */
+function tlWhen() {
+  const p = state.preset, m = msOf(p);
+  return m ? `since ${lcLabel(m.label)}` : p === "all" ? "on file" : isYearKey(p) ? "in " + p : PRESET_TEXT[p] ? "in " + PRESET_TEXT[p]
+    : `from ${fmtD(state.from)} to ${fmtD(state.to)}`;
+}
+function tlHeadline() {
+  const all = EV.filter(visible), by = k => all.filter(e => CAT_OF[e.k]?.k === k).length, f = timelineFilters().n ? ", with these filters" : "";
+  const said = TL_SAY.map(([k, ...w]) => [by(k), w]).filter(([n]) => n), named = said.slice(0, 3).map(([n, w]) => tlSay(n, ...w));
+  const rest = all.filter(e => !isWork(e)).length, work = all.length - rest;
+  const head = named.length ? `${listOf(named)} ${tlWhen()}${f}` : rest ? `${tlN(rest, "record")} ${tlWhen()}${f}`
+    : work ? `${tlN(work, "workout")} ${tlWhen()}${f}` : `Nothing ${tlWhen()}${f}`;
+  // the draws' results, as the hint over the list counts them (tlSum: a search's tests' only), and the kinds not named
+  const labs = all.filter(e => e.k === "lab"), tests = tlTestsHit(), [res, abn, flags] = tlLabValues(labs, tests.length ? new Set(tests) : null);
+  const what = tests.length && new Set(tests.map(s => nice(s.name))).size === 1 ? nice(tests[0].name) + " result" : "result";
+  const its = abn === 1 ? "its" : "their", odd = flags.some(flagSaysNeither) ? ` or flagged on ${its} report` : "";   // (a ◆: flagged, neither way)
+  const out = !res ? null : abn ? `${abn.toLocaleString("en-US")} of ${tlN(res, what)} ${abn === 1 ? "is" : "are"} outside ${its} reference range${odd}.`
+    : `None of the ${tlN(res, what)} ${res === 1 ? "is" : "are"} outside ${res === 1 ? "its" : "their"} reference range.`;
+  const more = said.slice(3).map(([n, w]) => tlSay(n, ...w));
+  tabHead(capFirst(head) + ".", ...present(out, more.length ? `${out ? " " : ""}Also ${listOf(more)}.` : null));   // ("An imaging study …": tlSay's "a" or "an" can start it)
+}
+/* the Journal view's (#1292): its entries in the period, as its body map counts them, and of which kinds */
+function tlJournalHead() {
+  const v = JOURNAL.filter(e => e.ts >= state.from && e.ts <= state.to && visibleJournal(e));
+  if (!JOURNAL.length) return tabHead();   // none written: the tab's name, the card saying what goes there
+  const kinds = J_KINDS.map(([k, t]) => [v.filter(e => e.j.kind === k).length, t.toLowerCase()]).filter(([n]) => n);
+  tabHead(capFirst(`${v.length ? tlSay(v.length, "journal entry", "journal entries") : "No journal entries"} ${tlWhen()}.`),
+    ...present(kinds.length > 1 ? capFirst(listOf(kinds.map(([n, t]) => tlSay(n, t)))) + "." : null));
 }
 $("#tlView").onclick = ev => {
   const b = ev.target.closest("button[data-view]"); if (!b || b.dataset.view === state.tlView) return;
@@ -271,8 +314,8 @@ const tlAbnFlags = e => e.k === "lab" && (tlAbnDay || e.res?.length) ? (e.res ||
 const tlAbn = e => tlAbnFlags(e)?.length ?? e.abn;
 /* its count in words, as its badge and tip say it (#819): "2 out of range", "2 out of range or flagged" where one is a ◆ */
 const tlAbnSaid = e => `${tlAbn(e)} ${flaggedWords(tlAbnFlags(e) || [], "short")}`;
-/* the line over the list: "The last year: 9 lab draws, 31 results, 3 out of range · 97 workouts, not listed". Under a
-   search that names tests, the draws' results are those tests' only ("23 lab draws, 23 PSA results": not the 598 values
+/* the line under the list's title, its hint (#1292): "The last year: 9 lab draws, 31 results, 3 out of range · 97
+   workouts, not listed". Under a search that names tests, the draws' results are those tests' only ("23 lab draws, 23 PSA results": not the 598 values
    of the draws that have a PSA, 8 of them out of range, read as PSA's), and it says which */
 function tlSum(v, listed) {
   const labs = v.filter(e => e.k === "lab"), tests = tlTestsHit(), [res, abn, flags] = tlLabValues(labs, tests.length ? new Set(tests) : null);
@@ -281,9 +324,8 @@ function tlSum(v, listed) {
     : `${tlN(res, "result")} of the ${names.length} tests matching “${timelineFilters().q || state.q}”`;
   if (labs.length) parts.push(`${tlN(labs.length, "lab draw")}, ${what}${abn ? `, ${abn.toLocaleString("en-US")} ${flaggedWords(flags, "short")}` : ""}`);
   if (work) parts.push(tlN(work, "workout") + (listed ? "" : ", not listed"));
-  const p = $("#tlSum");
-  p.hidden = !parts.length;
-  p.textContent = parts.length ? `${when[0].toUpperCase() + when.slice(1)}${timelineFilters().n ? ", with these filters" : ""}: ${parts.join(" · ")}` : "";
+  // the Events card's one-line hint (#1292): with no draws or workouts, what the list is
+  $("#tlSum").textContent = `${when[0].toUpperCase() + when.slice(1)}${timelineFilters().n ? ", with these filters" : ""}: ${parts.length ? parts.join(" · ") : "each record the chart shows, by day"}`;
 }
 let tlOpen = new Set(), tlList = null;   // the days whose workouts are open ("YYYY-MM-DD"); the list as drawn so far
 function renderList() {
@@ -344,14 +386,15 @@ function tlMore(n) {
   return first;
 }
 /* an event's row: its whole date (for screen readers: the day's is shown once), its kind's icon in its lane's colour
-   (#354), the title and its kind, a lab day's out-of-range count, and what it's about. It grows into the drawer
-   (drawer.js, #270), and is found again by its record after a redraw (#404) */
+   (#354), the title and its kind, a lab day's out-of-range count (the Overview's ▲ word mark, #1294), and what it's
+   about; wide, the kind and the count each in a column, lined up as the Overview's are (app.css). It grows into the
+   drawer (drawer.js, #270), and is found again by its record after a redraw (#404) */
 function tlRow(e, cls) {
   const key = kindIcon(e.k, "key");
   key.style.color = CAT_OF[e.k].color;
   return el("div", {class: "tl-row" + (cls ? " " + cls : "") + (state.selEv === e.id ? " sel" : ""), "data-id": e.id, ...pressable(ev => openFrom(ev.currentTarget, () => openEvent(e)))},
     el("span", {class: "d vh", text: fmtD(e.ts)}), key, el("span", {class: "t", text: e.title}),
-    el("span", {class: "k"}, KIND_LABEL[e.k], tlAbn(e) ? el("span", {class: "badge abn", text: tlAbnSaid(e)}) : null),
+    el("span", {class: "k"}, el("span", {class: "kl", text: KIND_LABEL[e.k]}), tlAbn(e) ? el("span", {class: "st flag tl-abn", text: tlAbnSaid(e)}) : null),
     e.sub ? el("span", {class: "s", text: e.sub}) : null);
 }
 /* a day's workouts: one row, or several folded into one that opens to each (kept open across redraws, tlOpen) */
@@ -367,7 +410,7 @@ function tlFold(w, d) {
       if (open) row.after(...fold()); else { subs.forEach(s => s.remove()); subs = []; }
     })},
     el("span", {class: "d vh", text: fmtD(d.ts)}), kindIcon("exercise", "key"), el("span", {class: "t", text: `${w.length} workouts${mins ? " · " + tlMins(mins) : ""}`}),
-    el("span", {class: "k"}, "Workouts", icon("chevron-down")), el("span", {class: "s", text: [...new Set(w.map(e => e.title))].join(", ")}));
+    el("span", {class: "k"}, el("span", {class: "kl"}, "Workouts", icon("chevron-down"))), el("span", {class: "s", text: [...new Set(w.map(e => e.title))].join(", ")}));
   if (!tlOpen.has(d.key)) return [row];
   row.setAttribute("aria-expanded", "true");
   return [row, ...fold()];

@@ -146,13 +146,13 @@ panZoom(chartsBox, {...mainWindow,
   plot: ev => { const s = ev.target.closest?.(".chart svg, .ck-axis"); return s && s._geom ? s : null; }, span: svgSpan,   // the charts' one axis too (#293)
   start: () => chartsBox.querySelectorAll(".chart svg").forEach(o => o._hover && o._hover(null)), data: () => seriesSpan(SERIES.filter(s => !s.watch && state.sel.has(s.name))),
   draw: () => { chartsBox.querySelectorAll(".chart svg").forEach(svg => { if (svg._s && svg._geom) drawChart(svg, svg._s, inWindow(svg._s), svg._read, true); }); labAxisDraw(); drawTrack(true); stripDraw(); },   // and their one axis (#293), and the event track over them (#294)
-  end: () => { renderFilters(); renderCharts(); save(); },
+  end: () => { renderFilters(); labsHead(); renderCharts(); save(); },
   twin: p => p.isConnected ? p : p.matches(".ck-axis") ? chartsBox.querySelector(".ck-axis")   // (a chart by its lab and unit: a lab in two units, #438)
     : [...chartsBox.querySelectorAll(".chart svg.ck")].find(o => o._s?.name === p._s?.name && o._s?.unit === p._s?.unit)});
 // Labs, as a heatmap: the same date window; columns are draw days, so the time axis is the column area
 panZoom($("#hmWrap"), {...mainWindow,
   plot: ev => ev.target.closest?.("#hm, #hmAxis") && $("#hm")._geom ? $("#hm") : null, span: svgSpan, data: () => seriesSpan(hmLabs().filter(labMatch)),
-  draw: () => { renderHeatmap(true); stripDraw(); }, end: () => { renderFilters(); renderHeatmap(); save(); }, twin: () => $("#hm")});   // renderHeatmap lives in a later file: call it, do not reference it at load
+  draw: () => { renderHeatmap(true); stripDraw(); }, end: () => { renderFilters(); labsHead(); renderHeatmap(); save(); }, twin: () => $("#hm")});   // renderHeatmap lives in a later file: call it, do not reference it at load
 // the Timeline (#631): its lanes drawn again once a frame, and the overview strip's window with them; its list once let go
 panZoom(tlSvg, {...mainWindow, plot: () => tlSvg._geom ? tlSvg : null, span: svgSpan, data: () => [state.min, Math.max(state.max, state.last)],
   draw: () => { renderTimeline(true); stripDraw(); }, end: () => renderAll()});
@@ -275,47 +275,21 @@ const stripUp = ev => {
 strip.addEventListener("pointerup", stripUp); strip.addEventListener("pointercancel", stripUp);
 strip.addEventListener("pointerleave", () => { if (!stripDrag) hideTip(); });
 
-/* milestone rules on a time chart: a dashed line in --milestone (never the accent, #334) from y0 to y1, label on its own
-   row at labelY (null = no labels). A label stays inside the plot, x(a) to R (#312): after its rule, before it near the
-   right edge, against that edge, or shortened with "…" to the room there is; its <title> has the full names and dates.
-   Returns the milestones shown, in words for the chart's aria-label ("" when none). */
-const msInRange = (a, b) => MILESTONES.some(m => { const t = dayTs(m.date); return t >= a && t <= b; });
 /* the milestones from a to b in words, as a chart's aria-label says them ("" when none): "Milestones: Diagnosis, Mar 3, 2025; …." */
 function msSay(a, b) {
   const shown = MILESTONES.map(m => [m.label, dayTs(m.date)]).filter(([, t]) => t >= a && t <= b).map(([l, t]) => `${l}, ${fmtD(t)}`);
   return shown.length ? `Milestone${shown.length > 1 ? "s" : ""}: ${shown.join("; ")}.` : "";
 }
-function msMarks(g, x, a, b, y0, y1, R, labelY) {
-  const L = x(a), tw = s => labelW(s, "mslabel"), names = items => items.map(([m]) => m.label).join(" · ");
-  const groups = [];   // a milestone whose label would run into the previous label joins it: "Diagnosis · Treatment start"
+/* milestone rules on a time chart: a dashed line in --milestone (never the accent, #334) from y0 to y1 at each from a
+   to b, as ckSolo draws them; their names go over the chart once (ckFlagNames, the event track), not here. Returns them
+   in words for the chart's aria-label ("" when none). (Its own label layout, which no chart reached, is gone, #665;
+   callers' trailing arguments from then are ignored.) */
+function msMarks(g, x, a, b, y0, y1) {
   for (const m of MILESTONES) {
     const t = dayTs(m.date); if (t < a || t > b) continue;
-    const mx = x(t);
-    g.push(el("svg:line", {class: "msmark", x1: mx, x2: mx, y1: y0, y2: y1}));
-    const last = groups[groups.length - 1];
-    if (last && mx < last.x + tw(names(last.items)) + 12) last.items.push([m, t]); else groups.push({x: mx, items: [[m, t]]});
+    g.push(el("svg:line", {class: "msmark", x1: x(t), x2: x(t), y1: y0, y2: y1}));
   }
-  const words = msSay(a, b);
-  if (labelY == null) return words;
-  const shorten = (s, room) => { for (let n = s.length - 1; n > 2; n--) { const t = s.slice(0, n).trimEnd() + "…"; if (tw(t) <= room) return t; } return null; };
-  const place = (items, mx, left) => {   // where a group's label goes, starting no further left than left; null: no room
-    const text = names(items), w = tw(text);
-    if (mx + 4 + w <= R) return {x: mx + 4, anchor: "start", text, end: mx + 4 + w};
-    if (mx - 4 - w >= left) return {x: mx - 4, anchor: "end", text, end: mx - 4};
-    if (R - w >= left) return {x: R, anchor: "end", text, end: R};
-    const short = shorten(text, R - left);
-    return short && {x: left, anchor: "start", text: short, end: left + tw(short)};
-  };
-  const labels = [];   // a group with no room left joins the one before it
-  for (let {x: mx, items} of groups) {
-    let left = labels.length ? labels[labels.length - 1].at.end + 8 : L, at;
-    while (!(at = place(items, mx, left)) && labels.length) { const p = labels.pop(); items = [...p.items, ...items]; mx = p.mx; left = p.left; }
-    if (at) labels.push({items, mx, left, at});
-  }
-  for (const {items, at} of labels)
-    g.push(el("svg:text", {class: "mslabel", x: at.x, y: labelY, "text-anchor": at.anchor}, at.text,
-      el("svg:title", {text: items.map(([m, t]) => `${m.label} · ${fmtD(t)}`).join("\n")})));
-  return words;
+  return msSay(a, b);
 }
 /* ---- chart accessibility (#60): every chart has a table to show instead, out-of-range results are marked by shape
    as well as colour, and a chart takes focus, its points stepped through from the keyboard.
@@ -329,7 +303,7 @@ function viewSeg(key, what, redraw, graphic = "Chart") {
   const table = state.tables.has(key);
   const pick = want => {
     if (want === table) return;
-    const top = seg.getBoundingClientRect().top;   // where it was, for once the charts are drawn (store.js keepSight, #720)
+    const top = seg.children[+want].getBoundingClientRect().top;   // where the button pressed was, for once the charts are drawn (store.js keepSight, #720); its own top, not the pair's, which has a padding round it (#1316)
     if (want) state.tables.add(key); else state.tables.delete(key);
     hideTip(); redraw();
     const b = [...document.querySelectorAll(".view-seg")].find(s => s.dataset.key === key)?.querySelector("[aria-pressed=true]");
@@ -400,8 +374,18 @@ function renderLabs() {
     return save();
   }
   for (const b of $("#labsView").children) b.setAttribute("aria-pressed", b.dataset.view === state.labsView);
+  labsHead();
   if (hm) renderHeatmap(); else if (cmp) renderCompare(); else if (lt) renderLatest(); else { renderSeriesList(); renderCharts(); }
   save();
+}
+/* Labs' headline, in the page header over every view (app.js tabHead, #1298): the latest draw in the period shown, in
+   the Overview's words (lab-ledger.js drawFinding), each lab's result as it was up to the period's end; with no draw
+   in it, the tab's name. Drawn again when the period moves (renderLabs, and the views' pan and zoom) */
+function labsHead() {
+  const days = EV.filter(e => e.k === "lab" && e.ts >= state.from && e.ts <= state.to).map(e => e.ts);
+  const draw = days.length ? Math.max(...days) : 0, past = draw && zdate(draw).getFullYear() !== zdate(Date.now()).getFullYear();
+  const find = draw ? drawFinding(draw, {upTo: state.to, year: past}) : null;   // the year said for a draw in a past year
+  tabHead(find ? find.replace(/(\p{L}{3,}\.?) (\d{1,2})(, \d{4})? draw/u, "$1\u00a0$2$3 draw") + "." : null);   // "Oct 17" kept whole on a phone
 }
 $("#labsView").onclick = ev => { const b = ev.target.closest("button[data-view]"); if (!b || b.dataset.view === state.labsView) return; hideTip(); state.labsView = labsPicked = b.dataset.view; renderLabs(); tabAddress(true); };   // #labs, #labs-heatmap, #labs-compare or #labs-latest (#208, #297, #993), Back returning to the view before (#442); the view picked, where Labs opens (#997)
 /* a lab on Labs as a chart, or as its table, from the drawer (a lab's panel's Chart these results or Show them as a

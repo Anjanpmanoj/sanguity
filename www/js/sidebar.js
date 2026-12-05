@@ -15,15 +15,17 @@
      another page are moved.js's.
 
    sideNav(o) with o.id (the sidebar's id, setNav: its search box setFind, its empty state setNone), o.page ("Settings":
-   the tab's title says "Settings: Display"), o.groups, o.find (the search box's words) and o.none(q) (what a search
+   the tab's title says "Settings: Display"; or a function, for a name that changes: "Ben's profile", #1273), o.groups, o.find (the search box's words) and o.none(q) (what a search
    finding nothing says). Optional: o.allowed(g, parts), whether g is listed (every group, else); o.refuse(g), for an
    address naming one that isn't, true to put the group shown in the address instead; o.shown(g, was), after another
-   group is shown; o.intro(g, q), after every change (g null while searching for q); o.label(g), the line above a part
+   group is shown; o.intro(g, q), after every change (g null while searching for q); o.found(g), the group's state in
+   a sentence (#1311: "Two-factor sign-in is off."), shown under its title, over the line intro() writes: null till it's
+   known, else a string or a list of them, where {warn: words} is a warning, in --warn; o.label(g), the line above a part
    a search finds; o.alias {old: group or part id}; o.later [[pattern, group id]], for parts drawn later; o.watch,
    elements whose children arriving redraw it, as hidden, data-dirty or data-role changing anywhere in main does; a
    group with rest: true holds their children no other group names.
    Gives {nav, start(), show(group or id, {push, scrollTo}), follow(), refresh(), again(), hide(none), current(),
-   partsOf(g)}.
+   partsOf(g), found()}; sideFound() is the page's found(), for the scripts that load what o.found says, once it changes.
 
    The group bar (#272), with o.bar = {save(parts, msg, had), discard(parts), profile(), keeps(part)?}: while a part shown has
    changes not saved (data-dirty, the number of them), one bar at the foot of the screen says how many, with Discard
@@ -35,12 +37,17 @@
    true for a part another profile doesn't draw again, Settings' Install's, #991). Plain script; all files share one
    scope. */
 "use strict";
+let SG_SIDE = null;   // the page's sidebar, for sideFound()
+/* the group shown's sentence (o.found) said again: a script calls it once what it says has changed (a link revoked, a
+   backup made), so it's right without a reload */
+function sideFound() { SG_SIDE?.found(); }
 function sideNav(o) {
   const main = $("main.sets"), G = o.groups, pre = o.id.replace(/Nav$/, ""), pools = o.watch || [];
   const named = id => G.some(g => g.has.includes(id));
   const partsOf = g => g.rest ? pools.flatMap(p => [...p.children].filter(c => !named(c.id)))
     : g.has.map(id => document.getElementById(id)).filter(Boolean);
   const listed = () => G.filter(g => !o.allowed || o.allowed(g, partsOf(g)));
+  const page = () => typeof o.page === "function" ? o.page() : o.page;
   const byId = id => { const k = (o.alias || {})[id] || id; return G.find(g => g.id === k) || G.find(g => g.part?.toLowerCase() === k); };
   function groupOf(n) {
     for (; n && n !== main; n = n.parentElement) {
@@ -51,9 +58,13 @@ function sideNav(o) {
   }
   const search = el("input", {type: "search", id: pre + "Find", placeholder: o.find, "aria-label": o.find, autocomplete: "off"});
   const list = el("ul", {class: "set-nav-list"});
-  const nav = el("nav", {class: "set-nav", id: o.id, "aria-label": o.page + " sections"}, search, list);
+  // the search box under a magnifier, a quiet field beside the app's sidebar, whose Search is the one in sight (#1274)
+  const nav = el("nav", {class: "set-nav", id: o.id, "aria-label": page() + " sections"}, el("span", {class: "search-box set-find"}, icon("search"), search), list);
   const none = el("div", {id: pre + "None", hidden: ""});
   const lone = el("button", {class: "btn small", type: "button", id: pre + "Reset", hidden: ""});   // a lone card's Reset, beside the h1
+  // the group's state, a sentence under the h1 (#1311): not a live region, so it's read once with the header, not at each
+  // load or change (the change's own words say what it did)
+  const state = el("p", {class: "set-found", id: pre + "Found", hidden: ""});
   let current = null, chosen = false, pending = false, drawn = null, shown = [], loneInfo = null, fromTop = false;
   const dirtyIn = ps => ps.filter(p => p.hasAttribute("data-dirty") && !p.closest("[inert]"));
   const bar = o.bar ? groupBar() : null;
@@ -140,8 +151,9 @@ function sideNav(o) {
       else if (!dirty && mark) mark.remove();
     }
     main.dataset.group = q ? "" : current?.id || "";
-    $("#groupTitle").textContent = q ? o.find : current?.title || o.page;
-    viewTitle(q || !current ? o.page : `${o.page}: ${current.title}`);   // the browser tab's title (#209)
+    $("#groupTitle").textContent = q ? o.find : current?.title || page();
+    viewTitle(q || !current ? page() : `${page()}: ${current.title}`);   // the browser tab's title (#209)
+    nav.setAttribute("aria-label", page() + " sections");   // and the sidebar's name, again: the profile's is known only once it's read (#1273)
     const nothing = !!q && !found;
     if (nothing) {
       const what = o.none(typed);
@@ -156,6 +168,18 @@ function sideNav(o) {
     }
     if (none.hidden === nothing) none.hidden = !nothing;   // only a real change (Settings watches hidden)
     if (o.intro) o.intro(q ? null : current, typed);
+    sayState();
+  }
+  /* the group shown's sentence (o.found), none while searching; drawn again only when its words change */
+  function sayState() {
+    const says = !search.value.trim() && current && o.found ? o.found(current) : null;
+    const parts = says == null ? [] : [].concat(says).filter(Boolean);
+    const key = JSON.stringify(parts);
+    if (state.dataset.says === key) return;
+    state.dataset.says = key;
+    state.replaceChildren(...parts.flatMap((w, i) => [i ? " " : "",
+      typeof w === "string" ? w : el("span", {class: "set-found-warn"}, icon("triangle-alert"), w.warn)]));
+    state.hidden = !parts.length;
   }
   function show(g, {push = false, scrollTo = null, by = false} = {}) {
     if (typeof g === "string") g = byId(g);
@@ -171,7 +195,7 @@ function sideNav(o) {
     search.value = "";
     apply();
     if (push && location.hash.slice(1) !== g.id) history.replaceState(null, "", "#" + g.id);
-    if (push && (by || g !== was)) announce(`${o.page}: ${g.title}`);   // a sidebar link says nothing of the group it shows (#209)
+    if (push && (by || g !== was)) announce(`${page()}: ${g.title}`);   // a sidebar link says nothing of the group it shows (#209)
     // on a phone the sidebar is a row that scrolls sideways: the group shown stays in sight
     const a = list.querySelector(`a[data-group="${g.id}"]`), at = a && a.getBoundingClientRect(), box = list.getBoundingClientRect();
     if (at && (at.left < box.left || at.right > box.right)) list.scrollLeft += at.left - box.left - 8;
@@ -275,6 +299,7 @@ function sideNav(o) {
     main.classList.add("with-nav");
     ($("#intro") || nav).after(none);
     $("#groupTitle")?.after(lone);
+    $("#introHint")?.before(state);   // above whose settings these are
     // a card's title hidden as the group's only one (alone, above) passes focus given it to the h1 that says it (#1077:
     // a save, or a reset, put it on a 1 px heading, with no ring to see)
     main.addEventListener("focusin", ev => { if (ev.target.matches("h2.vh") && $("#groupTitle")) { const h = $("#groupTitle"); h.tabIndex = -1; h.focus({preventScroll: true}); } });
@@ -287,7 +312,7 @@ function sideNav(o) {
       .observe(main, {attributes: true, attributeOldValue: true, subtree: true, attributeFilter: ["hidden", "data-dirty", "data-role", "inert"]});
     follow();
   }
-  return {nav, start, show, follow, refresh, partsOf, current: () => current,
+  return SG_SIDE = {nav, start, show, follow, refresh, partsOf, found: sayState, current: () => current,
     // once the parts have their content; a group not listed yet (Settings' Install, drawn before the rest is: #991)
     // stays the one to show once it is
     again: () => { const r = fromHash(); if (r.el && listed().includes(r.g)) { pending = false; show(r.g, {scrollTo: r.el}); } else apply(); },

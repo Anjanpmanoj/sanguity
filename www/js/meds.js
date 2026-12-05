@@ -11,7 +11,7 @@
    medication's drawer by owners and editors for a current medication; those with Remind me on listed by the calendar
    feed (Sharing → Calendar feed) as repeating events; the drawer says when one has ended.
    The medication log (#235, medlog.js) adds its doses to the drawer (medLogSection) and as marks on each span in the
-   Timeline's lane (medDoseMarks).
+   Timeline's lane (medLaneDoses).
    Plain script, loaded in order by index.html after journal.js; all files share one global scope. */
 "use strict";
 let MEDS = [];   // the medications
@@ -45,27 +45,17 @@ const medSpanSays = s => [s.title, s.dose].filter(Boolean).join(" · ");
 
 /* ---------------------------------------------------------------- one row per medication, drawn by kind of mark */
 const MED_ROW = 18;
-function medRow(g, m, x, y, L, R, color, opts = {}) {
-  const sel = opts.selectable && medShown() === m;
-  m.spans.forEach((s, n) => {
-    const x1 = x(s.ts), x2 = x(medEnd(s));
-    if (x2 < L || x1 > R) return;
-    const a = Math.max(L, x1), b = Math.min(R, Math.max(x2, x1 + 3));
-    const changed = n > 0 && m.changes.some(c => c.t === s.from);
-    const attrs = {class: "medbar" + (opts.selectable ? " ev" : "") + (sel ? " sel" : ""), x: a, y: y - 4, width: Math.max(3, b - a), height: 8, rx: 2,
-      fill: color, "fill-opacity": n % 2 ? .55 : .85, "data-med": m.i, "data-span": n};
-    g.push(el("svg:rect", attrs));
-    if (changed && x1 >= L && x1 <= R) g.push(el("svg:line", {class: "medchange", x1, x2: x1, y1: y - 7, y2: y + 7, "pointer-events": "none"}));
-    if (s.stopped && x2 >= L && x2 <= R) g.push(el("svg:line", {class: "medstop", x1: b, x2: b, y1: y - 6, y2: y + 6, "pointer-events": "none"}));
-    if (s.open && x2 <= R + 1) g.push(el("svg:path", {class: "medopen", d: `M${b + 1},${y - 4}L${b + 6},${y}L${b + 1},${y + 4}Z`, fill: color, "fill-opacity": .6, "pointer-events": "none"}));
-  });
-  if (opts.selectable) medDoseMarks(g, m, x, y, L, R);   // doses logged, on the span (medlog.js, #235)
-  for (const f of m.fills) {
-    const fx = x(f.ts); if (fx < L - 2 || fx > R + 2) continue;
-    if (f.supply) { const fe = Math.min(R, x(f.ts + f.supply * DAY)); if (fe > fx + 1) g.push(el("svg:line", {class: "medsupply", x1: Math.max(L, fx), x2: fe, y1: y + 7, y2: y + 7, "pointer-events": "none"})); }
-    g.push(el("svg:path", {class: "medfill" + (opts.selectable ? " ev" : "") + (state.selEv === f.id ? " sel" : ""), d: `M${fx},${y + 3}L${fx + 3.5},${y + 9}L${fx - 3.5},${y + 9}Z`,
-      "data-id": opts.selectable ? f.id : null, "data-med": m.i, "data-fill": f.id}));
-  }
+/* (#1289) drawn by the chart kit's lane (chartkit.js ckLane), as the Medications tab's card, the Timeline's lane and Labs'
+   layer all draw it: its shades, ticks and marks from app.css's classes, never a fill here. selectable: its marks open
+   what they are (the Medications tab, the Timeline), its doses logged on its spans (medlog.js, #235) */
+function medRow(g, m, x, y, L, R, opts = {}) {
+  const st = (opts.selectable ? "ev" : "") + (opts.selectable && !opts.here && medShown() === m ? " sel" : "");   // here: in its own drawer (#1290)
+  ckLane(g, [{y,
+    spans: m.spans.map((s, n) => ({ts: s.ts, te: medEnd(s), alt: n % 2 === 1, change: n > 0 && m.changes.some(c => c.t === s.from), stop: s.stopped, open: s.open,
+      cls: st, attrs: {"data-med": m.i, "data-span": n}})),
+    doses: opts.selectable ? medLaneDoses(m) : [],
+    fills: m.fills.map(f => ({ts: f.ts, te: f.supply ? f.ts + f.supply * DAY : null, cls: (opts.selectable ? "ev" : "") + (state.selEv === f.id ? " sel" : ""),
+      attrs: {"data-id": opts.selectable ? f.id : null, "data-med": m.i, "data-fill": f.id}}))}], x, {L, R});
 }
 /* a medication's name whole (#643: cut to "Acyclo…" with larger text, its title no help on a touch screen): broken
    into lines no wider than room, each word whole; null where a word is wider than room. Drawn as one label, a line
@@ -93,6 +83,8 @@ function medLaneRows(S) {
 TL_LANES.med = {
   shows: () => medsShown(state.from, state.to).length > 0,
   labelY: S => 11 * S.k,
+  // the gutter its names want, each on one line (timeline.js gives it up to a fifth of the chart, #1293)
+  gutter: () => Math.max(0, ...medsShown(state.from, state.to).map(m => labelW(m.name, "medname"))) + 14,
   height(w, S) {
     if (!MEDS.length) return 0;
     const rows = medLaneRows(S).rows;
@@ -104,7 +96,7 @@ TL_LANES.med = {
     for (const {m, lines, h: rh} of rows) {
       const y = over ? y0 + rh - 7 : y0 + rh / 2, wide = Math.max(...lines.map(l => labelW(l, "medname")));
       g.push(medName(m, lines, over ? Math.max(L, Math.min(x(medFrom(m)), R - wide)) : 8, over ? y0 + 11 * k : y + 4 * k - (lines.length - 1) * MED_LH * k / 2, k));
-      medRow(g, m, x, y, L, R, c.color, {selectable: true});
+      medRow(g, m, x, y, L, R, {selectable: true});
       y0 += rh;
     }
   },
@@ -112,7 +104,7 @@ TL_LANES.med = {
 function medTip(m, ds, ev) {
   if (!m) return hideTip();
   if (ds.fill) { const e = byId.get(+ds.fill); if (e) return showEvTip(e, ev); }
-  if (ds.dose != null) return doseTip(m, +ds.dose, ev);   // a dose logged (medlog.js, #235)
+  if (ds.dose != null) return doseTip(m, +ds.dose, ev, ds.doses ? ds.doses.split(",").map(Number) : null);   // a dose logged (medlog.js, #235), or a run of them (#1289)
   const s = m.spans[+ds.span]; if (!s) return hideTip();
   showTip([el("div", {class: "v", text: m.name}),
     el("div", {class: "s"}, el("span", {class: "k", style: {background: CAT_OF.med.color}}), medSpanWhen(s)),
@@ -146,7 +138,7 @@ CHART_LAYERS.push({
       g.push(medName(m, lines, Math.max(L + 2, Math.min(x(medFrom(m)), R - wide)), y - 8 - (lines.length - 1) * MED_LH * k, k));
       y0 += h;
       const before = g.length;
-      medRow(g, m, x, y, L, R, CAT_OF.med.color);
+      medRow(g, m, x, y, L, R);
       for (const node of g.slice(before)) if (node.dataset?.med != null) {
         node.addEventListener("pointermove", ev => { ev.stopPropagation(); medTip(m, node.dataset, ev); });
         node.addEventListener("pointerleave", hideTip);
@@ -163,34 +155,84 @@ CHART_LAYERS.push({
 }
 
 /* ---------------------------------------------------------------- the drawer: one medication's history */
+/* (#1290) the drawer laid out as the Overview's cards: its finding first, in a sentence from the records (.ov-feat-find:
+   "Listed since 4 Mar 2025 with no end in the records; 1 dose change; 3 pharmacy fills, the last on 2 Nov 2026"), then
+   the medication over its own dates (medChart), then its listings, changes and fills as dated ledger rows (medDayRows).
+   Its head says only what it is (Medication history, Your own entry), so the dates are said once */
+function medFind(m) {
+  const n = (k, one) => `${k} ${one}${k === 1 ? "" : "s"}`, s0 = m.spans[0], last = m.spans.at(-1), f = medLastFill(m), k = m.fills.length;
+  const out = [!m.spans.length ? "No listing in the records"
+    : last.open ? `${m.own ? "From" : "Listed since"} ${fmtD(s0.ts)} with no end ${m.own ? "date" : "in the records"}`
+    : m.stop ? `${m.own ? "From" : "Listed from"} ${fmtD(s0.ts)}; stopped ${fmtD(dayTs(m.stop))}`
+    : last.te != null ? `${m.own ? "From" : "Listed from"} ${fmtD(s0.ts)} to ${fmtD(last.te)}` : `Listed since ${fmtD(s0.ts)}`];
+  if (m.changes.length) out.push(n(m.changes.length, "dose change"));
+  if (k) out.push(k === 1 ? `1 pharmacy fill, on ${fmtD(f.ts)}` : `${n(k, "pharmacy fill")}, ${m.spans.length ? "" : `the first on ${fmtD(m.fills[0].ts)}, `}the last on ${fmtD(f.ts)}`);
+  else if (!m.own) out.push("no pharmacy fill in the records");
+  return out.join("; ") + ".";
+}
+/* (#1290) the medication over its own dates, a week either side, as the lane draws it (medRow, chartkit.js ckLane): its
+   listings, where the dose changed and where it stopped, its fills and their supply, the doses logged; at the drawer's
+   width, drawn again as that changes (ckSoloRO). A mark says what it is on hover; a listing or a fill opens it */
+function medChart(m, find) {
+  const ds = dosesOf(m), a0 = medFrom(m), b0 = Math.max(medTo(m), ...ds.map(d => d.ts)), pad = Math.max(7 * DAY, (b0 - a0) * .03), a = a0 - pad, b = b0 + pad;
+  const svg = el("svg:svg", {class: "med-one", role: "img", "aria-label": `${m.name}, ${fmtD(a0)} to ${fmtD(b0)}: ${find} `
+    + (ds.length ? `${ds.length} dose${ds.length === 1 ? "" : "s"} logged, marked on its bars.` : "No dose logged.")});
+  svg._draw = () => {
+    const w = Math.round(svg.getBoundingClientRect().width), k = ckK();
+    if (!w || (w === svg._w && k === svg._k)) return;
+    svg._w = w; svg._k = k;
+    const L = 4, R = w - 10, x = ckScale(a, b, L, R), y = 12, plotB = 28, tk = ckTimeTicks(a, b, x, w), g = [];
+    for (const t of tk.ticks) g.push(el("svg:line", {class: "gridline", x1: x(t.t), x2: x(t.t), y1: 0, y2: plotB}));
+    ckAxis(g, tk, L, R, plotB, plotB + 16);
+    medRow(g, m, x, y, L, R, {selectable: true, here: true});
+    svg.setAttribute("viewBox", `0 0 ${w} ${plotB + ckAxisH(tk.rows)}`); svg.setAttribute("height", plotB + ckAxisH(tk.rows));
+    svg.replaceChildren(...g);
+  };
+  const ds0 = ev => ev.target.dataset || {};
+  svg.addEventListener("pointermove", ev => { const d = ds0(ev); d.med != null ? medTip(m, d, ev) : hideTip(); });
+  svg.addEventListener("pointerleave", hideTip);
+  svg.addEventListener("click", ev => {
+    const d = ds0(ev), s = d.span != null && m.spans[+d.span], e = d.fill ? byId.get(+d.fill) : s && s.ids?.length ? byId.get(s.ids[0]) : null;
+    if (e) { hideTip(); openEvent(e); }
+  });
+  ckSoloRO.observe(svg);
+  return svg;
+}
+/* a day's badge's month: "Nov", or "Nov ’25" in another year (as the Medications tab's rows, medications.js medRows) */
+const medBadgeMonth = ts => { const d = zdate(ts); return d.getFullYear() === zdate(Date.now()).getFullYear() ? d.toLocaleDateString(undefined, {month: "short"}) : ckMonth(ts); };
+/* (#1290) a list of dated ledger rows, as the Overview's Up next (.ov-row.up-row): rows [{ts, say, r, s, open}], the
+   day in a badge (seen, not said: r says the date), say the row's one button where it opens something (open), else
+   plain words; under it r, when, and s, the rest, where there is any */
+function medDayRows(cls, label, rows) {
+  return el("ul", {class: "med-ledger " + cls, "aria-label": label}, rows.map(o => el("li", {class: "ov-row up-row" + (o.open ? "" : " still"), onclick: o.open},
+    el("span", {class: "up-date", "aria-hidden": "true"}, el("b", {text: zdate(o.ts).getDate()}), el("small", {text: medBadgeMonth(o.ts)})),
+    o.open ? el("button", {class: "cell-btn n", type: "button", text: o.say}) : el("span", {class: "n plain", text: o.say}),
+    el("span", {class: "r", text: o.r}), o.s ? el("span", {class: "s", text: o.s}) : null)));
+}
 function openMedication(m) {
   if (!m) return;
   state.selEv = null;
   const last = m.spans[m.spans.length - 1];
-  const body = drawerHead("med", m.name, (m.own ? "Your own entry · " : "Medication history · ") + (m.spans.length ? `${fmtD(m.spans[0].ts)} – ${last.open ? (m.own ? "no end date" : "no end in the records") : fmtD(last.te)}` : `pharmacy fills only, from ${fmtD(m.fills[0].ts)}`));   // drawer.js (#270)
+  const body = drawerHead("med", m.name, m.own ? "Your own entry" : "Medication history");   // drawer.js (#270); its dates in the finding (#1290)
   drawer.dataset.med = m.key;   // (medShown)
-  // its key facts, as every record's (#406): what the head says (when it started, that the records give no end) isn't
-  // said again
-  body.append(...present(drawerFacts([["Started", m.spans.length ? fmtD(m.spans[0].ts) : ""], ["Stopped", m.stop ? fmtD(dayTs(m.stop)) : ""],
-    ["Why it stopped", m.stop && last.reason || ""],
-    ["Dose changes", m.changes.length ? String(m.changes.length) : ""], ["Pharmacy fills", m.fills.length ? String(m.fills.length) : ""],
-    ["RxNorm", (m.rxnorm || []).join(", ")]], "facts")));
+  const find = medFind(m);
+  body.append(el("p", {class: "ov-feat-find med-find", text: find}), medChart(m, find));
+  // its key facts, as every record's (#406): those the finding doesn't say
+  body.append(...present(drawerFacts([["Why it stopped", m.stop && last?.reason || ""], ["RxNorm", (m.rxnorm || []).join(", ")]], "facts")));
   body.append(...medMineSection(m));   // your own entry, or your change beside the records', and Edit (medmine.js, #1092)
   const listed = m.listed ? m.listed.spans : m.own ? [] : m.spans;   // what the records list (none: your own entry)
-  if (listed.length) {
-    body.append(el("div", {class: "sect", text: "What the records list"}), scrollBox({class: "tablewrap", "aria-label": "What the records list", style: {maxHeight: "none"}}, el("table", {class: "data medspans"},
-      el("thead", {}, el("tr", {}, ["When", "Listed as", "Status", "Prescribed by", "Source"].map(h => el("th", {text: h})))),
-      el("tbody", {}, listed.map(s => el("tr", {class: "link", title: "Open this listing", onclick: () => openEvent(byId.get(s.ids[0]))},
-        el("td", {text: medSpanWhen(s)}), el("td", {}, el("button", {class: "cell-btn", type: "button", text: medSpanSays(s)})), el("td", {text: s.status || ""}), el("td", {text: s.prescriber || ""}),
-        el("td", {text: (s.sources.length ? s.sources : [...new Set(s.ids.map(id => importName(byId.get(id)?.imp)).filter(Boolean))]).join(", ")})))))));
-  }
-  if (m.changes.length) body.append(el("div", {class: "sect", text: "Changes"}), el("ul", {class: "medchanges"},
-    ...m.changes.map(c => el("li", {}, el("b", {text: fmtD(dayTs(c.t))}), ` · ${c.from} → ${c.to}`))));
+  const opens = id => { const e = id != null && byId.get(id); return e ? () => openEvent(e) : null; };
+  if (listed.length) body.append(el("div", {class: "sect", text: "What the records list"}), medDayRows("medspans", "What the records list", listed.map(s => ({ts: s.ts,
+    say: [s.title !== m.name && s.title, s.dose].filter(Boolean).join(" · ") || s.title || m.name, r: medSpanWhen(s), open: opens(s.ids?.[0]),   // (its name the drawer's, said once)
+    s: [s.status, s.prescriber && "Prescribed by " + s.prescriber, ...(s.sources?.length ? s.sources : [...new Set((s.ids || []).map(id => importName(byId.get(id)?.imp)).filter(Boolean))])].filter(Boolean).join(" · ")}))));
+  if (m.changes.length) body.append(el("div", {class: "sect", text: "Changes"}), medDayRows("medchanges", "Changes", m.changes.map(c => ({ts: dayTs(c.t),
+    say: `${c.from} → ${c.to}`, r: fmtD(dayTs(c.t)), open: opens(c.id)}))));
   if (m.fills.length) {
-    body.append(el("div", {class: "sect", text: "Pharmacy fills"}), scrollBox({class: "tablewrap", "aria-label": "Pharmacy fills", style: {maxHeight: "none"}}, el("table", {class: "data medfills"},
-      el("thead", {}, el("tr", {}, ["Date", "Drug", "Pharmacy", "Supply"].map(h => el("th", {text: h})))),
-      el("tbody", {}, m.fills.map(f => el("tr", {class: "link", title: "Open this fill", onclick: () => openEvent(byId.get(f.id))},
-        el("td", {text: fmtD(f.ts)}), el("td", {}, el("button", {class: "cell-btn", type: "button", text: f.title})), el("td", {text: f.pharmacy || ""}), el("td", {text: f.supply ? `${f.supply} days` : ""})))))));
+    // the drug's name only on a fill that names it otherwise (each fill on its own, so the others don't repeat it);
+    // the pharmacy only where it's given
+    const other = f => f.title && f.title.toLowerCase() !== m.name.toLowerCase(), days = f => f.supply ? `${f.supply} days’ supply` : "";
+    body.append(el("div", {class: "sect", text: "Pharmacy fills"}), medDayRows("medfills", "Pharmacy fills", m.fills.map(f => ({ts: f.ts,
+      say: other(f) ? f.title : days(f) || "Filled", r: [fmtD(f.ts), other(f) && days(f)].filter(Boolean).join(" · "), s: f.pharmacy || "", open: opens(f.id)}))));
   }
   body.append(...medReminderSection(m));   // its schedule, and its reminders through the calendar feed (#1094, #162)
   body.append(...medLogSection(m));        // the doses logged (medlog.js, #235)
@@ -204,6 +246,9 @@ function openMedication(m) {
     el("div", {class: "btns"}, el("button", {class: "btn", type: "button", text: "Zoom timeline to this medication", onclick: () => {
       const a = medFrom(m), b = medTo(m), pad = Math.max(7 * DAY, (b - a) * .05); setRange(a - pad, b + pad); pickTab("timeline"); }})));
   showDrawer();
+  // its chart and its log's calendar drawn now, at the drawer's width, not when the resize observer gets to them: so
+  // drawn again in place (medAgain, drawer.js drawerKeep) it's as tall as it was when its scroll is put back (#1290)
+  for (const svg of body.querySelectorAll("svg.med-one, svg.ck-cal")) svg._draw?.();
   renderTimeline();
 }
 /* the medication's history drawn again after a change: when the drawer shows it already, in place, as it was (its
@@ -393,7 +438,6 @@ function medReminderForm(m, r) {
   const dayBox = el("div", {class: "chips mr-days", role: "group", "aria-label": "Days of the week"}, ...MR_DAYS.map(([k, short]) => {
     const b = el("button", {type: "button", class: "toggle", "aria-pressed": days.has(k), "aria-describedby": id("day-" + k), text: short, onclick: () => {
       days.has(k) ? days.delete(k) : days.add(k); b.setAttribute("aria-pressed", days.has(k)); }});
-    b.style.setProperty("--tone", "var(--accent)");
     return b;
   }), MR_DAYS.map(([k, , long]) => el("span", {id: id("day-" + k), hidden: "", text: long})));
   const from = el("input", {type: "date", id: id("from"), required: true}); from.value = r ? r.from : zToday();

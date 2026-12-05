@@ -907,7 +907,7 @@ def open_group(page, g, nav=".set-nav"):
     if page.evaluate("document.querySelector('main').dataset.group") != "overview":
         page.click(".src-back")
     if g != "overview":
-        page.click(f"#srcList .src-way-t a[href='#{g}']")
+        page.click(f"#srcList .src-in-n a[href='#{g}']")
 
 
 def shot_of(loc, path):
@@ -1435,12 +1435,13 @@ AXE_RUN = """tags => axe.run(document, {runOnly: {type: 'tag', values: tags}, re
 
 CLEAR_OF_BAR_JS = r"""(() => {
   const bar = document.querySelector('header.topbar'); if (!bar) return 0;
-  const b = bar.getBoundingClientRect().bottom; let moved = 0;
+  const hb = bar.getBoundingClientRect(), b = hb.bottom; let moved = 0;
+  if (hb.height >= innerHeight - 1) return 0;   // the sidebar (1100 px and wider): over none of the page
   for (let i = 0; i < 4 && scrollY > 0; i++) {
     const cut = [...document.querySelectorAll('main :is(a[href], button, input, select, textarea, summary, [role=button])')].filter(e => e.checkVisibility())
-      .map(e => e.getBoundingClientRect()).filter(r => r.height > 0 && r.top < b && r.bottom > b);
+      .map(e => e.getBoundingClientRect()).filter(r => r.height > 0 && (r.top < b && r.bottom > b || r.top < 0 && r.bottom > 0));
     if (!cut.length) break;
-    const d = Math.max(...cut.map(r => b - r.top)) + 4;
+    const d = Math.max(...cut.map(r => b - r.top)) + 4;   // each one's top below the bar's measured bottom, whole
     scrollBy(0, -d); moved += d;
   }
   return moved;
@@ -1497,11 +1498,11 @@ def profile_page_check(browser, base, cookies, check):
                                  f"&& document.querySelector('#setNav a[aria-current=page]')?.dataset.group === '{grp}'", timeout=20000)
             got[path] = pg.evaluate("location.search") == "?profile=1"
         found = {}
-        for q, want in (("dashboard", "Dashboard, Profile"), ("settings dashboard", "Dashboard, Profile"), ("settings about", "About this person, Profile"),
-                        ("settings milestones", "Milestones, Profile"), ("insurance", "Insurance cards, Profile"), ("reference ranges", "Labs and ranges, Profile"),
-                        ("rename profile", "Rename or delete, Profile"), ("sharing people", "People, Profile"), ("sharing calendar", "Calendar feed, Profile"),
-                        ("emergency card", "Emergency card, Profile"), ("profile", "Profile, Page"),
-                        ("sharing", "Sharing, Profile › People")):   # (its Sharing part, at once: #423)
+        for q, want in (("dashboard", "Dashboard, My records' profile"), ("settings dashboard", "Dashboard, My records' profile"), ("settings about", "About this person, My records' profile"),
+                        ("settings milestones", "Milestones, My records' profile"), ("insurance", "Insurance cards, My records' profile"), ("reference ranges", "Labs and ranges, My records' profile"),
+                        ("rename profile", "Rename or delete, My records' profile"), ("sharing people", "People, My records' profile"), ("sharing calendar", "Calendar feed, My records' profile"),
+                        ("emergency card", "Emergency card, My records' profile"), ("profile", "My records' profile, Page"),
+                        ("sharing", "Sharing, My records' profile › People")):   # (its Sharing part, at once: #423; the page by its one name, #1273)
             pg.goto(base + "/sources.html?profile=1")
             pg.wait_for_selector("#srcNav a[aria-current=page]", timeout=20000)
             pg.keyboard.press("Control+k")
@@ -1510,7 +1511,8 @@ def profile_page_check(browser, base, cookies, check):
             pg.fill("#palQ", q)
             pg.wait_for_timeout(300)
             opts = pg.evaluate("[...document.querySelectorAll('dialog.palette [role=option]')].map(o => o.textContent.trim())")
-            found[q] = [bool(opts) and opts[0].startswith(want), [o[:60] for o in opts[:3]]]
+            # ("profile": the page, "My records' profile", now a word of its title as New profile is, so after it, #1273)
+            found[q] = [any(o.startswith(want) for o in opts[:2]) if q == "profile" else bool(opts) and opts[0].startswith(want), [o[:60] for o in opts[:3]]]
         pg.fill("#palQ", "settings about")
         pg.wait_for_timeout(300)
         pg.keyboard.press("Enter")
@@ -1522,9 +1524,9 @@ def profile_page_check(browser, base, cookies, check):
         ctx.close()
     ok = "stopped" not in got and not errs
     check("the profile's own page (#1166): the profile menu's first item, “My records' profile”, then Sources, the profiles to switch to and New "
-          "profile, its Emergency card one tap away; it opens on About this person, titled “Profile: About this person”, its sidebar About, Dashboard and labs, and Sharing; "
+          "profile, its Emergency card one tap away; it opens on About this person, titled “My records' profile: About this person” (#1273: the page's one name), its sidebar About, Dashboard and labs, and Sharing; "
           "Settings keeps You and Install", ok and got["menu"] == ["My records' profile", "Emergency card", "Sources", "|", "switch", "switch", "|", "New profile"]
-          and got["page"] == ["/sharing.html?profile=1", "about", "About this person", "Profile: About this person · Sanguity"]
+          and got["page"] == ["/sharing.html?profile=1", "about", "About this person", "My records' profile: About this person · Sanguity"]
           and got["parts"] == ["§About", "About this person", "Insurance cards", "Emergency card", "Milestones", "Rename or delete", "§Dashboard and labs",
                                "Dashboard", "Labs and ranges", "§Sharing", "People", "Share links", "Calendar feed", "Visit summary", "Export everything", "Activity"]
           and got["settings"] == ["You", "Install"], [got, errs])
@@ -1660,7 +1662,7 @@ def family_check(browser, base, cookies, check):
         check("Family history on the Overview's Health record (#1134): each relative from the records, its conditions under it",
               rows() == [["Mother", "Living", "Hypothyroidism (onset age 45)"],
                          ["Maternal grandfather", "Deceased, age 71", "Non-Hodgkin lymphoma (onset age 68) (contributed to death)"]]
-              and js("document.querySelector('#ovFamily h3').textContent") == "Family history (2)", rows())
+              and js("document.querySelector('#ovFamily h2').textContent") == "Family history (2)", rows())
         pg.click("#ovFamily button:text-is('Add a relative')")
         settle()
         form = js("""[document.getElementById('dtitle').textContent, document.activeElement.id.startsWith('fam-relation'),
@@ -2412,8 +2414,8 @@ def dashboard_edit_check(browser, base, cookies, check):
             pals[q] = pg.evaluate("[...document.querySelectorAll('#palList [role=option]')].map(o => o.textContent)")
             pg.keyboard.press("Escape")
         check("…old addresses (Settings', #1166) open each part on the profile's page (#activity, Workouts' group before, is Body and activity's), and the palette finds them by their words",
-              all(v == ["/sharing.html", "Dashboard", True] for v in olds.values()) and "Body and activity, Profile › Dashboard" in pals["workouts"]
-              and "Labs, Profile › Dashboard" in pals["lab charts"] and "Costs, Profile › Dashboard" in pals["tax year"], [olds, pals])
+              all(v == ["/sharing.html", "Dashboard", True] for v in olds.values()) and "Body and activity, My records' profile › Dashboard" in pals["workouts"]
+              and "Labs, My records' profile › Dashboard" in pals["lab charts"] and "Costs, My records' profile › Dashboard" in pals["tax year"], [olds, pals])   # (#1273: the page by its one name)
         # Costs' tax year, chosen here, saved as it's picked
         open_dash(1400)
         month = 5 if pg.input_value("#sec-costs select") == "4" else 4
@@ -2459,9 +2461,10 @@ def dashboard_edit_check(browser, base, cookies, check):
 
 
 def clear_of_bar(page):
-    """Scroll up just enough that no control lies half under the sticky top bar, before axe looks at a part scrolled
-    into view: axe counts a control the bar half covers as too small a target (2.5.8), so where the scroll happened to
-    stop would decide the check. Returns how far it scrolled."""
+    """Scroll up just enough that no control lies half under the sticky top bar, or behind it cut by the window's top
+    edge (#1316: axe counts what's left of that one in sight), before axe looks at a part scrolled into view: axe
+    counts a control the bar half covers as too small a target (2.5.8), so where the scroll happened to stop would
+    decide the check. Returns how far it scrolled."""
     return page.evaluate(CLEAR_OF_BAR_JS)
 
 
@@ -2537,15 +2540,16 @@ def ax_echoes(page):
 # and no name. ▲ and ▼ stay text, the out-of-range marks (docs/accessibility.md), and so does an arrow inside a sentence.
 # #355: and in any text shown (each text node, and each element's ::before and ::after), no symbol from the blocks icons
 # came from (arrows, technical, geometric shapes, symbols, dingbats, braille, ⋯, pictographs), but the marks that mean
-# something and are said in words beside them: ▲ ▼ (out of range), ◆ ● ■ ○ ◇ (legends and flags; • is punctuation),
+# something and are said in words beside them: ▲ ▼ (out of range; △ ▽ hollow in the featured trend's key), ◆ ● ■ ○ ◇ (legends and flags; • is punctuation),
 # ← → in a sentence and ⌘ in "⌘C". A help text naming "the ◐ button" fails here. ↑ and ↓ before a number are a tile's
-# change ("↓ 5.3 lb this period", #298, #623), text and not an icon; alone, as a sort's arrow, they are still one.
+# change ("↓ 5.3 lb this period", #298, #623; Costs' "↓ $3,473 vs 2025", an amount with its $, #1302, #1316), text and
+# not an icon; alone, as a sort's arrow, they are still one.
 ICON_GLYPHS = "✓✔✕✖×⇔◐✎⋯⚠↗⠿▾✗↑↓⌘"
-TEXT_MARKS = "▲▼◆●■○◇←→⌘"
+TEXT_MARKS = "▲▼△▽◆●■○◇←→⌘"
 ICON_AUDIT = r"""([glyphs, marks]) => {
   const vis = n => n.checkVisibility(), out = {n: 0, glyph: [], text: [], hidden: [], unnamed: [], blank: []};
   const sym = /[\u2190-\u21FF\u22EF\u2300-\u23FF\u25A0-\u27BF\u2800-\u28FF\u2B00-\u2BFF\u{1F300}-\u{1FAFF}]/gu;
-  const chg = t => t.replace(/[↑↓](?= \d)/g, '');   // a change's arrow (#298)
+  const chg = t => t.replace(/[↑↓](?= \$?\d)/g, '');   // a change's arrow (#298), before an amount too (#1302)
   const odd = t => [...new Set(chg(t).match(sym) || [])].filter(c => !marks.includes(c)).join('');
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let t; (t = w.nextNode());) {
@@ -2591,7 +2595,7 @@ def legend_marks_apart(page, sel):
       for (const box of document.querySelectorAll(sel)) {
         if (!box.checkVisibility()) continue;
         const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-        for (let n; (n = w.nextNode());) for (const m of n.textContent.matchAll(/[▲▼◆●■○◇•]\s*(?=\S)/g)) {
+        for (let n; (n = w.nextNode());) for (const m of n.textContent.matchAll(/[▲▼△▽◆●■○◇•]\s*(?=\S)/g)) {
           const a = document.createRange(), b = document.createRange();
           a.setStart(n, m.index); a.setEnd(n, m.index + 1);
           b.setStart(n, m.index + m[0].length); b.setEnd(n, m.index + m[0].length + 1);
@@ -2935,7 +2939,7 @@ CHART_LABELS_JS = r"""sel => {
     const g = svg._geom;
     if (!g || !svg.checkVisibility() || !svg.getBoundingClientRect().width) continue;
     const said = svg.getAttribute('aria-label') || '', name = said.split(/[:,]/)[0], heads = [...svg.querySelectorAll('.evhead')].map(h => h.getBBox());
-    const c = {said, marked: !!svg.querySelector('.msmark'), faint: svg.querySelectorAll('.msmark.faint').length, ms: []}; out.charts.push(c);
+    const c = {said, marked: !!svg.querySelector('.msmark'), faint: svg.querySelectorAll('.msmark.faint').length, dashed: svg.querySelectorAll('.msmark:not(.faint)').length, ms: []}; out.charts.push(c);
     for (const t of svg.querySelectorAll('.mslabel, .evlabel')) {
       const b = t.getBBox(), text = t.firstChild.textContent;
       if (t.classList.contains('mslabel')) c.ms.push([text, t.querySelector('title')?.textContent || '']); else out.ev++;
@@ -2968,10 +2972,10 @@ FORMS298_JS = r"""() => {
     const on = vs.filter(([x, y]) => dots.some(([cx, cy]) => Math.abs(cx - x) < .6 && Math.abs(cy - y) < .6)).length;
     return {dots: dots.length, line: vs.length, on: +(on / vs.length).toFixed(2)};
   });
-  // steps: a pale tint under the ink of its average
+  // steps: a pale tint under the line of its average
   const st = svgOf('#h-activity'), bars = st.querySelector('path[fill="var(--measure)"]'), avg = st.querySelector('path[stroke]');
   out.steps = {tint: bars && +bars.getAttribute('fill-opacity'), avg: avg && avg.getAttribute('stroke'), target: st.querySelectorAll('.tgt-edge').length};
-  // sleep: a weekly line with the stages' strip under the plot over 150 days; bars with 2 px gaps under
+  // sleep: stacked bars in the plot, a week's each over 150 days (#1284) and a night's under, with 2 px gaps
   const sl = svgOf('#h-sleep'), G = g(sl), ps = [...sl.querySelectorAll('path[fill^="var(--seq"]')];
   const all = ps.map(p => rects(p.getAttribute('d')));
   const xs = [...new Set(all.flat().map(r => r[0]))].sort((a, b) => a - b), w = all.flat()[0]?.[2];
@@ -2979,7 +2983,7 @@ FORMS298_JS = r"""() => {
   for (let i = 1; i < xs.length; i++) gaps.push(+(xs[i] - xs[i - 1] - w).toFixed(1));
   // a stack's parts: the second's foot 2 px over the first's top
   const deep = new Map(all[0]?.map(r => [r[0], r[1]]) || []), seg = (all[1] || []).filter(r => deep.has(r[0])).map(r => +(deep.get(r[0]) - (r[1] + r[3])).toFixed(1));
-  out.sleep = {long: hRange()[1] - hRange()[0] > 150 * DAY, line: !!sl.querySelector('path[stroke]:not(.refedge)'), strip: ps.length && all.flat().every(r => r[1] > G.B),
+  out.sleep = {long: hRange()[1] - hRange()[0] > 150 * DAY, line: !!sl.querySelector('path[stroke]:not(.refedge)'), inPlot: ps.length === 3 && all.flat().every(r => r[1] + r[3] <= G.B + .5),
     bars: ps.length, minGap: gaps.length ? Math.min(...gaps) : null, minSeg: seg.length ? Math.min(...seg) : null};
   // the tiles' changes: ↑ / ↓ or "no change", never ▲ / ▼ or a sign
   out.tiles = [...document.querySelectorAll('#view-health .tile .delta')].map(d => d.textContent).filter(t => / (this|previous) period/.test(t));
@@ -3139,12 +3143,12 @@ def steps913(page, where, sel, n=0, tip=True):
     return out
 
 # Labs' event track (#294, event-track.js): {items: the events it marks, named: its names, folded: how many a "+N" counts,
-# marks, rows: rows of names, layers: rows under them, stuck: under the top bar, inCharts: any event, name or layer's mark
-# drawn in a chart, problems: a name past the plot, on another or with a leader through it, an event neither named nor
-# counted, a mark too many or too few, a chart whose aria-label doesn't name the milestones}
+# marks, rows: rows of names, layers: rows under them, stuck: under the top bar, inCharts: any event, its name or a layer's
+# mark drawn in a chart (a milestone's name is, over the first, #1299), problems: a name past the plot, on another or with
+# a leader through it, an event neither named nor counted, a mark too many or too few, a chart whose aria-label doesn't name the milestones}
 TRACK_JS = r"""() => {
   const out = {items: 0, named: 0, folded: 0, marks: 0, rows: 0, layers: 0, stuck: null, problems: [],
-    inCharts: document.querySelectorAll('#charts .chart svg :is(.evhead, .evlabel, .mslabel, .medbar, .medfill, .jmark, .jmood, .cymark, .dosemark)').length};
+    inCharts: document.querySelectorAll('#charts .chart svg :is(.evhead, .evlabel, .medbar, .medfill, .jmark, .jmood, .cymark, .dosemark)').length};   // (the first chart names the milestones too, #1299)
   const card = document.getElementById('evTrack'), svg = card && card.querySelector('svg.ev-svg');
   if (!svg) return out;
   const g = svg._geom, items = trackItems();
@@ -3268,16 +3272,23 @@ def said_keys(d):
 
 # the sparklines under root (#299), each as chartkit.js ckSpark draws it: how many points its line has (0: none), its
 # marks, its band's tallest step in the plot's 100 (the band is the middle 60% at most: the scale is set by it), its
-# first mark's width over its height (1 for a dot not stretched); and how many other pictures are in its place (old)
+# first mark's width over its height (1 for a dot not stretched); and how many other pictures are in its place (old;
+# not a result's place in its range beside it, ckPosStrip, #1313). The Overview's Key labs mark each earlier result
+# outside its range on the line too (#1316, ckSpark flags: a smaller ▲/▼/◆, .spark-was): was, how many, each a path
+# not stretched and smaller than the latest's mark (wasOk), and not counted in marks
 SPARK299_JS = r"""root => ({sparks: [...document.querySelectorAll(root + ' svg.spark')].map(s => {
   const plot = s.querySelector(':scope > svg[preserveAspectRatio=none]'), line = plot?.querySelector('path:not([class])');
-  const marks = [...s.querySelectorAll(':scope > circle, :scope > svg:not([viewBox]) > path')], m = marks[0]?.getBoundingClientRect();
-  return {pts: line ? line.getAttribute('d').split('L').length : 0, marks: marks.length,
+  const marks = [...s.querySelectorAll(':scope > circle, :scope > svg:not([viewBox]) > path:not(.spark-was)')], m = marks[0]?.getBoundingClientRect();
+  const was = [...s.querySelectorAll(':scope > svg:not([viewBox]) > path.spark-was')].map(w => w.getBoundingClientRect());
+  return {pts: line ? line.getAttribute('d').split('L').length : 0, marks: marks.length, was: was.length,
+    wasOk: was.every(w => w.height > 0 && w.width / w.height > .8 && w.width / w.height < 1.25 && (!m || w.width < m.width)),
     band: Math.max(0, ...[...(plot?.querySelectorAll('.refband') || [])].map(r => +r.getAttribute('height'))), round: m ? m.width / m.height : null};
-}), old: document.querySelectorAll(`${root} :is(td, .tile) > svg:not(.spark, .icon)`).length})"""
-# … and whether they're all right: a line of three points or more with its latest's mark, or no line and that mark alone
+}), old: document.querySelectorAll(`${root} :is(td, .tile) > svg:not(.spark, .icon, .ck-pos)`).length})"""
+# … and whether they're all right: a line of three points or more with its latest's mark (and an earlier result's flag
+# on fewer than all the rest of its points), or no line and that mark alone
 spark299_ok = lambda v: v["sparks"] and not v["old"] and all(
-    (s["pts"] >= 3 and s["marks"] == 1 or s["pts"] == 0 and s["marks"] <= 1) and s["band"] <= 60.01 and (s["round"] is None or .8 < s["round"] < 1.25)
+    (s["pts"] >= 3 and s["marks"] == 1 and s["was"] < s["pts"] or s["pts"] == 0 and s["marks"] <= 1 and not s["was"]) and s["wasOk"]
+    and s["band"] <= 60.01 and (s["round"] is None or .8 < s["round"] < 1.25)
     for s in v["sparks"])
 
 
@@ -3383,12 +3394,13 @@ TILE_FIT_JS = r"""() => {
 # every word of every tile shown in a page's grids (#722; the figures' .stats too, #753): its label, value, unit, change
 # line and dates, each line of text as drawn (not its box, which a grid or flex item keeps inside) within its tile's
 # edges, the "?" beside a key lab's with it; and each tile within its grid's edges, but in a row that scrolls sideways
-# (#753: a grid's columns no wider than it). {n: tiles, past: each text or tile past its box, and by how much}
+# (#753: a grid's columns no wider than it). The Overview's insurance costs card, no tiles since #1279, has its figure
+# and its ledger rows measured as tiles. {n: tiles, past: each text or tile past its box, and by how much}
 TILE_TEXT722_JS = r"""() => { const out = {n: 0, past: []};
-  for (const t of document.querySelectorAll('main :is(.tiles, .stats) > :is(.tile, .tile-tq)')) {
+  for (const t of document.querySelectorAll('main :is(.tiles, .stats) > :is(.tile, .tile-tq), #ovCosts :is(.ov-cost-fig, .ov-row)')) {
     if (!t.checkVisibility()) continue;
     out.n++;
-    const T = t.getBoundingClientRect(), name = (t.querySelector('.lbl')?.textContent || '').trim().slice(0, 30), w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    const T = t.getBoundingClientRect(), name = (t.querySelector('.lbl, .n')?.textContent || '').trim().slice(0, 30), w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
     const G = t.parentElement.getBoundingClientRect(), g = Math.max(G.left - T.left, T.right - G.right);
     if (g > 1 && !/auto|scroll/.test(getComputedStyle(t.parentElement).overflowX)) out.past.push(`${name}: its tile ${Math.round(g)} px past its grid`);
     for (let n; (n = w.nextNode());) {
@@ -3450,7 +3462,9 @@ LATEST993_JS = r"""async () => {
   const latest = [...document.querySelectorAll('#ltRows .lt-row')].map(a => [a.dataset.lab, a.dataset.unit,
     [...a.querySelectorAll('.lt-v')].map(v => [[...v.childNodes].filter(n => !n.matches?.('.st, .vh')).map(n => n.textContent).join('').trim(),
       (v.querySelector('.st')?.textContent || '').replace(/[▲▼◆]/g, '').trim()]),
-    a.querySelector('.s').textContent, (c => c && [...c.childNodes].filter(n => !n.matches?.('.vh')).map(n => n.textContent).join(''))(a.querySelector('.c'))]);
+    // its range under its name (its unit after it, #1297) and its day and age under its change, said as one line as they were
+    a.querySelector('.r').textContent.replaceAll(' ' + a.dataset.unit, '') + ' · ' + a.querySelector('.c .s').textContent,
+    (c => c && [...c.childNodes].filter(n => !n.matches?.('.vh, .s')).map(n => n.textContent).join(''))(a.querySelector('.c'))]);
   state.sel = new Set(SERIES.filter(s => !s.watch).map(s => s.name)); state.tables = new Set(state.sel); switchTab('labs', 'chart'); await frame();
   const charts = [...document.querySelectorAll('#charts .chart')].map(c => [c.dataset.lab, c._s ? c._s.unit : c.querySelector('.hd-sub .unit')?.textContent.split(' ')[0],
     [...c.querySelectorAll('table.data tbody tr')].map(r => [...r.cells].map(x => x.textContent))]);
@@ -3596,15 +3610,14 @@ TITLES_JS = r"""() => { const out = [], words = s => ((s || '').toLowerCase().ma
   }
   return out; }"""
 SWAP_FONTS_JS = "() => [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family).filter((f, i, a) => a.indexOf(f) === i).sort()"
-# the fonts the page has fetched (#253, #328), read once the Overview's tiles are drawn (their values are its first text in
-# Source Serif) and Source Serif has been fetched, or 10 s after: on a slow runner the records load well before the
-# tiles ask for it (#380). Polled from here, as the CSP refuses wait_for_function's string
+# the fonts the page has fetched (#253, #328), read once the Overview's tiles are drawn and the fonts are ready, or 10 s
+# after: on a slow runner the records load well before the tiles are drawn (#380). Polled from here, as the CSP refuses
+# wait_for_function's string
 FONTS_FETCHED_JS = r"""async () => {
   const wait = async (ok, ms) => { for (const end = Date.now() + ms; !ok() && Date.now() < end;) await new Promise(r => setTimeout(r, 50)); };
   const fonts = () => performance.getEntriesByType('resource').map(e => new URL(e.name).pathname).filter(p => p.startsWith('/fonts/'));
   await wait(() => document.querySelector('#view-overview .tile .val')?.checkVisibility(), 10000);
   await document.fonts.ready;
-  await wait(() => fonts().some(p => p.startsWith('/fonts/source-serif-')), 10000);
   return fonts().sort();
 }"""
 
@@ -3627,14 +3640,9 @@ def font_swap(browser, state, url, width):
     before, fonts_before = pg.evaluate(SWAP_BOXES_JS), pg.evaluate(SWAP_FONTS_JS)
     pg.evaluate("""() => { window.__swapShift = 0; new PerformanceObserver(l => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__swapShift += e.value; })
       .observe({type: 'layout-shift'}); }""")
-    # Source Serif first and drawn alone for a moment, then Inter: either may arrive first, and a row that fits in
-    # both fonts and in neither may not fit in the serif beside Inter's fallback (#426: a heading pushed its Chart |
-    # Table under it for that frame). Without the order the check caught that only now and then
-    for r in sorted(held, key=lambda r: "/fonts/source-serif-" not in r.request.url):
+    # Inter is the one family since the serif went, so there's no order between two fonts to hold to (#426)
+    for r in held:
         r.continue_()
-        if "/fonts/source-serif-" in r.request.url:
-            pg.evaluate("""async () => { for (let i = 0; i < 100 && ![...document.fonts].some(f => f.family === 'Source Serif 4' && f.status === 'loaded'); i++)
-              await new Promise(r => setTimeout(r, 20)); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }""")
     ctx.unroute("**/fonts/**")
     pg.evaluate("document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))")
     pg.wait_for_timeout(500)
@@ -3653,19 +3661,19 @@ def font_swap(browser, state, url, width):
 SEEN476 = """() => { const a = document.activeElement, r = a.getBoundingClientRect(), hit = document.elementFromPoint(Math.min(innerWidth - 2, r.left + 4), r.top + Math.min(r.height / 2, 8));
     return [a.matches('#paidTable tbody .cell-btn'), a.textContent.trim(), Math.round(r.top), !!hit && (hit === a || a.contains(hit))]; }"""
 ROW473 = """b => { const r = b.closest('tr').getBoundingClientRect(), th = b.closest('table').tHead?.rows[0].cells[0],
-    top = Math.max(0, document.querySelector('header.topbar').getBoundingClientRect().bottom, th?.checkVisibility() ? th.getBoundingClientRect().bottom : 0);
+    hb = document.querySelector('header.topbar').getBoundingClientRect(), top = Math.max(0, hb.height >= innerHeight - 1 ? 0 : hb.bottom, th?.checkVisibility() ? th.getBoundingClientRect().bottom : 0);   /* (the sidebar, 1100 px and wider: over none of it) */
     return [Math.round(r.top - top), Math.round(innerHeight - r.bottom), !!b.closest('table.fold'), document.documentElement.classList.contains('sg-docked')]; }"""
 INK975 = r"""() => { const probe = c => { const s = document.createElement('span'); s.style.forcedColorAdjust = 'none'; s.style.color = c; document.body.append(s);
     const v = getComputedStyle(s).color; s.remove(); return v; };
   const rgb = c => /^color\(srgb /.test(c) ? c.slice(11).split(/[\s/)]+/).slice(0, 3).map(v => Math.round(v * 255)).join() : (c.match(/[\d.]+/g) || []).slice(0, 3).join();
   const clear = c => !c || c === 'none' || /(, 0| \/ 0)\)$/.test(c), sys = new Set(['Canvas', 'CanvasText', 'Highlight', 'HighlightText', 'GrayText'].map(c => rgb(probe(c))));
-  const ink = new Map(['--ink', '--ink2', '--muted', '--surface'].map(n => [rgb(probe(`var(${n})`)), n]).filter(([c]) => !sys.has(c)));   // the app's, as the page has them
+  const ink = new Map(['--ink', '--ink2', '--muted', '--surface', '--other', '--other-mark', '--series-2'].map(n => [rgb(probe(`var(${n})`)), n]).filter(([c]) => !sys.has(c)));   // the app's, as the page has them
   const out = {n: 0, bad: []}, name = m => `${m.closest('[id^=h-]')?.id || ''} ${m.tagName.toLowerCase()}${[...m.classList].map(c => '.' + c).join('')}`;
   const look = (m, props) => { const c = getComputedStyle(m); out.n++;
     for (const p of props) if (!clear(c[p]) && ink.has(rgb(c[p])) && !(p.startsWith('border') && c.borderTopStyle === 'none')) out.bad.push(`${name(m)}: ${p} ${ink.get(rgb(c[p]))} ${c[p]}`); };
   for (const m of document.querySelectorAll('#view-health svg:not(.icon) :is(path, line, polyline, polygon, circle, ellipse, rect)'))
     if (m.checkVisibility() && !m.closest('defs, clipPath, mask')) look(m, ['fill', 'stroke']);
-  for (const m of document.querySelectorAll('#view-health :is(.legend i, .glu-bar span, .glu-tir li i)')) if (m.checkVisibility()) look(m, ['backgroundColor', 'borderTopColor', 'borderBottomColor']);
+  for (const m of document.querySelectorAll('#view-health :is(.legend i, .g-bar i)')) if (m.checkVisibility()) look(m, ['backgroundColor', 'borderTopColor', 'borderBottomColor']);
   out.bad = [...new Set(out.bad)].slice(0, 12); return out; }"""
 BIG622 = ":root{--fs-1:23px;--fs-2:25px;--fs-3:28px;--fs-4:31px;--fs-5:36px;--fs-6:44px;--fs-7:56px} html{font-size:200%}"
 L633 = r"""sel => { const r = e => e.getBoundingClientRect(), out = [];
@@ -5422,7 +5430,7 @@ def main():
         # the fonts (#253): Inter loads from www/fonts/ under the real CSP (default-src 'self' covers font-src; a
         # violation would be in csp_problems), and the page's text is in it, in light and dark. No font is preloaded
         # (#328: on a slow connection a preload took bandwidth from the stylesheets and held up the first paint), and
-        # Source Serif is the weight-only file, the one the Overview's titles and values ask for, read once they've asked (#380)
+        # Inter's Latin file is the only one fetched: titles and values are in Inter too, as the serif went
         fetched = strict.evaluate(FONTS_FETCHED_JS)
         fonts, theme_before = {}, strict.evaluate("document.documentElement.dataset.theme || null")
         for theme in ("light", "dark"):
@@ -5431,9 +5439,9 @@ def main():
               document.fonts.check('14px Inter'), getComputedStyle(document.body).fontFamily.split(',')[0].trim(),
               getComputedStyle(document.documentElement).colorScheme])""")
         preload = strict.evaluate("[...document.querySelectorAll('link[rel=preload]')].map(l => new URL(l.href).pathname)")
-        check("fonts (#253, #328): Inter and Source Serif load from the app itself under the CSP, nothing is preloaded, and the page's text is in Inter, in light and dark",
+        check("fonts (#253, #328): Inter loads from the app itself under the CSP, nothing is preloaded, and the page's text is in Inter, in light and dark",
               all(f == [True, True, "Inter", theme] for theme, f in fonts.items()) and preload == []
-              and fetched == ["/fonts/inter-v4.001-latin.woff2", "/fonts/source-serif-4-v4.004-wght-latin.woff2"], (fonts, preload, fetched))
+              and fetched == ["/fonts/inter-v4.001-latin.woff2"], (fonts, preload, fetched))
         # the swap barely moves anything (#329): each page drawn with the fonts held back is drawn in the fallbacks
         # (base.css), and when the fonts arrive the layout shift is under 0.015 (Web Vitals call under 0.1 good). Tiles and
         # stats, laid out at exact sizes (#338), don't change height at 1400 px or by more than a line at 375 px; cards and
@@ -5446,7 +5454,7 @@ def main():
             for width in swap_widths.get(path, (1400, 375)):
                 changed, boxes, shift, fonts_before, fonts_after = font_swap(browser, state, base + path, width)
                 drawn = (boxes > (1 if path == "/#timeline" else 3) and "Inter fallback" in fonts_before   # the Timeline's two cards at 375 px (#277) and "Inter" not in fonts_before
-                         and "Source Serif 4" not in fonts_before and {"Inter", "Source Serif 4"} <= set(fonts_after))
+                         and "Inter" in fonts_after)
                 # the Timeline's Events card at 375 px: hundreds of rows of free text, mostly below the screen, whose lines
                 # change with the font; what's on screen is the layout shift (#277)
                 worst = max((abs(b - a) for k, (a, b) in changed.items() if not (width < 640 and path == "/#timeline" and " Events (" in k)), default=0)
@@ -5491,9 +5499,9 @@ def main():
         strict.wait_for_selector("#importer", state="visible", timeout=10000)
         check("under the CSP: the Sources page's scripts run, import.html opening Upload files",
               strict.evaluate("document.querySelectorAll('#profile option').length") == 2 and strict.evaluate(
-                  "[...document.querySelectorAll('#srcNav a')].map(a => a.textContent)") == ["Overview", "Portals and health plans", "Phone and watch",
+                  "[...document.querySelectorAll('#srcNav a')].map(a => a.textContent)") == ["All sources", "Portals and health plans", "Phone and watch",
                   "Upload files", "Type records in", "Paste a Health Link", "Import history"])
-        for sel in ("#srcList h3", "#historyList li", "#watch .w-addr", "#connList p"):
+        for sel in ("#srcList .src-in", "#historyList li", "#watch .w-addr", "#connList p"):
             strict.wait_for_selector(sel, state="attached", timeout=10000)
         check("…every section drawn, only the group's shown", strict.evaluate(
               "['importer', 'typeIn', 'healthLink', 'mine', 'watch', 'history', 'srcOverview'].filter(id => getComputedStyle(document.getElementById(id)).display !== 'none')") == ["importer"])
@@ -5940,7 +5948,7 @@ def main():
             strict.wait_for_selector("main > nav.set-nav a[aria-current=page]", timeout=10000)
             strict.wait_for_timeout(600)
             v = strict.evaluate(side_js)
-            page_name, find_in = {"sources": ("Sources", "Sources"), "sharing": ("Profile", "this profile"), "settings": ("Settings", "Settings")}[path.split(".")[0]]
+            page_name, find_in = {"sources": ("Sources", "Sources"), "sharing": ("My records' profile", "this profile"), "settings": ("Settings", "Settings")}[path.split(".")[0]]
             if not (v["find"] == find and v["ph"] == f"Find in {find_in}" and v["labels"] == labels and v["h1"] == v["cur"] and v["title"] == f"{page_name}: {v['cur']} · Sanguity" and v["shell"] == "1280px"
                     and v["titles"] and (v["titles"] == [False] if alone else all(v["titles"]) and len(v["titles"]) > 1)):
                 side_bad.append((path, v))
@@ -6178,7 +6186,7 @@ def main():
               found[0] == "Find in Settings" and "backups" in found[1] and "users" not in found[1] and found[2] and not found[3]
               and empty == ["Nothing in Settings matches “no such thing zq”.", "Search everywhere for “no such thing zq”", "Clear the search"] and back == ["setFind", "", "Backups", True], (found, empty, back))
         # ---- help text (#280, after #176's "More about this"): under a heading, one line of hint at most before what its
-        # card holds (as laid out at 1400 px: the lines its words take, as the tile checks measure them; a disclosure
+        # card holds (as laid out at 1400 px, the sidebar beside it: the lines its words take, as the tile checks measure them; a disclosure
         # counts its summary's line). The rest of a card's background is behind an ⓘ beside its heading, named "About"
         # and the heading (its tip the same), which opens under it from the keyboard and closes with Escape, focus kept on
         # it and put back on it; a card alone in its group has it beside the h1. No disclosure is labelled "More about
@@ -6237,6 +6245,7 @@ def main():
                 shut = strict.evaluate(INFO_KEYS, i["id"])
                 if opened != [True, "true", True] or shut != [False, "false", True]:
                     help_keys.append((where, i["name"], opened, shut))
+        strict.set_viewport_size({"width": 1400 + 248, "height": 900})   # 1400 px of page beside the sidebar (app.css --side-w, 1100 px and wider)
         strict.goto(base + "/")
         for _ in range(100):   # (under the CSP: no wait_for_function, whose string is eval'd)
             if strict.evaluate("typeof booted !== 'undefined' && booted"):
@@ -6259,8 +6268,9 @@ def main():
                 help_here(f"{page_} {g}")
         strict.goto(base + "/guide.html?profile=1")
         help_here("guide")
+        strict.set_viewport_size({"width": 1400, "height": 900})
         check("help text (#280): no disclosure is labelled “More about this”, on any group of any page, any records tab or the guide", help_more == 0, help_more)
-        check("…and no heading has more than one line of hint before its card's content, at 1400 px", help_seen and not help_over, help_over)
+        check("…and no heading has more than one line of hint before its card's content, at 1400 px (beside the sidebar)", help_seen and not help_over, help_over)
         check("…the rest behind an ⓘ beside the heading, named “About” and the heading (or the name it’s given, #460), its tip the same (a card alone: beside the h1)", not help_names, help_names)
         n_info = sum(len(v) for v in help_seen.values())
         check(f"…each ⓘ ({n_info}) opens under it by Enter, focus kept on it, and Escape closes it, focus on it still", n_info >= 30 and not help_keys, help_keys)
@@ -6438,10 +6448,10 @@ def main():
           document.activeElement && document.activeElement.blur(); const hidden = box(); a.focus(); const shown = box(); a.blur(); document.adoptedStyleSheets = [];
           return {hidden, shown, ok: hidden[1] <= 0 && shown[0] >= 0 && shown[2] >= 0 && shown[1] <= innerHeight && shown[3] <= innerWidth}; }"""
         skips, titles, skip1036 = {}, {}, {}
-        for path, ready, title, width in (("", "#view-overview .card", None, 1400), ("sources.html?profile=1", "#srcList h3", "Sources: Overview", 375),
-                                          ("sharing.html?profile=1#people", "#memberList tbody tr", "Profile: People", 375),
+        for path, ready, title, width in (("", "#view-overview .card", None, 1400), ("sources.html?profile=1", "#srcList .src-in", "Sources: All sources", 375),
+                                          ("sharing.html?profile=1#people", "#memberList tbody tr", "My records' profile: People", 375),
                                           ("settings.html?profile=1#security", "#setNav a", "Settings: Sign-in and security", 1400),   # Account's and Admin's (#991)
-                                          ("sharing.html?profile=1#dashboard", "#sec-overview .set-labs li", "Profile: Dashboard", 1400),   # (#1166: Settings' before)
+                                          ("sharing.html?profile=1#dashboard", "#sec-overview .set-labs li", "My records' profile: Dashboard", 1400),   # (#1166: Settings' before)
                                           ("guide.html?profile=1#name", "#step-name:not([hidden])", "Getting started: Whose records", 375),
                                           # (after another page: from Sign-in and security it'd be the same page, only its # changed)
                                           ("settings.html?profile=1#accounts", "#userList table", "Settings: Accounts and sign-in", 375)):   # #199 (a named profile opens at its first step not done, #290: this one asked for)
@@ -6478,12 +6488,12 @@ def main():
             shadows[theme] = [hidden, strict.evaluate(skip_look)]
         check("…hidden, it casts no shadow on the page's top-left, and focused it has one, in light and dark (#247)",
               all(h[1] == "none" and h[2] <= 0 and not h[0] and f[0] and f[1] != "none" for h, f in shadows.values()), shadows)
-        check("…and the browser tab's title names what's shown: “Labs · My records · Sanguity”, “Profile: Dashboard · Sanguity”",
+        check("…and the browser tab's title names what's shown: “Labs · My records · Sanguity”, “My records' profile: Dashboard · Sanguity”",
               all(a == b for a, b in titles.values()), titles)
         check("…every page has the one shared status line: role=status, and role=alert for errors", strict.evaluate(
               "[...document.querySelectorAll('.sg-live')].map(x => [x.id, x.getAttribute('role')])") == [["sgStatus", "status"], ["sgAlert", "alert"]])
         group_said = {}
-        for path, ready, link, want in (("sharing.html?profile=1", "#memberList tbody tr", "#setNav a[data-group=links]", "Profile: Share links"),
+        for path, ready, link, want in (("sharing.html?profile=1", "#memberList tbody tr", "#setNav a[data-group=links]", "My records' profile: Share links"),
                                         ("settings.html?profile=1", "#sec-units .set", "#setNav a[data-group=display]", "Settings: Display")):
             strict.goto(base + "/" + path)
             strict.wait_for_selector(ready, state="attached", timeout=10000)
@@ -6577,10 +6587,12 @@ def main():
         check("share links: the form says plainly what a holder of the link can see",
               all(w in sees for w in ("Anyone who has this link", "My records", "Visits and hospital stays", f"only {lab}", "of any date",
                                       "no documents", "nothing can be changed", "logged")) and "Medications" not in sees, sees[:400])
-        # #288: what a holder will see beside the choices at 1200 px and wider, with Make the link under it; one under the
-        # other, fitting, on a phone; an option changed changes it
+        # #288: what a holder will see beside the choices where there's room, with Make the link under it; one under the
+        # other, fitting, narrower and on a phone; an option changed changes it. #1275: by the panel's own width (810 px,
+        # about 1400 px beside the sidebar), measured well clear of the switch so a pixel more or less of the shell
+        # doesn't break it: beside at 1440 px, under at 1340
         side288 = {}
-        for w in (1400, 1200, 375, 320):
+        for w in (1440, 1340, 375, 320):
             strict.set_viewport_size({"width": w, "height": 900})
             strict.wait_for_timeout(150)
             side288[w] = strict.evaluate("""w => { scrollTo(0, 0);   // (the side is sticky: at the top, level with the choices)
@@ -6593,8 +6605,8 @@ def main():
         form.locator("input[value=journal]").check()
         sees288 = form.locator(".share-sees").inner_text()
         form.locator("input[value=journal]").uncheck()
-        check("share links: what a holder will see is beside the choices at 1400 and 1200 px, under them and fitting at 375 and 320 px, "
-              "and follows a section ticked (#288)", side288 == {1400: [True, False, True, True], 1200: [True, False, True, True],
+        check("share links: what a holder will see is beside the choices at 1440 px, under them at 1340, and fitting at 375 and "
+              "320 px, and follows a section ticked (#288, #1275)", side288 == {1440: [True, False, True, True], 1340: [False, True, True, True],
                                                                  375: [False, True, True, True], 320: [False, True, True, True]}
               and "Journal" in sees288 and "Journal" not in form.locator(".share-sees").inner_text(), [side288, sees288[:200]])
         # #492: what a holder will see isn't a live region (drawn again at each key typed in Name, it was all read out
@@ -6644,7 +6656,7 @@ def main():
               s.closest('figure').querySelector('figcaption').textContent]; }""")
         check("share links: the new link has a QR code under it that reads back to the link, named, dark on white in light and dark (#284)",
               qr284 and qr284[:2] == ["img", "The share link, as a QR code"] and read_qr(path_modules(qr284[3], qr284[2])).decode() == share_url
-              and qr284[4] == [["rgb(255, 255, 255)", "rgb(26, 25, 21)"]] * 2 and "scan it" in qr284[5], qr284 and qr284[:3] + qr284[4:])
+              and qr284[4] == [["rgb(255, 255, 255)", "rgb(21, 18, 19)"]] * 2 and "scan it" in qr284[5], qr284 and qr284[:3] + qr284[4:])
         rows352 = {}   # #352: Copy beside the link, the field's height, at 1400 and 320 px
         for w in (1400, 320):
             strict.set_viewport_size({"width": w, "height": 900 if w > 400 else 640})
@@ -6751,8 +6763,10 @@ def main():
         check("share links: …at 1400 and 375 px each table's wrapper is a named region in the Tab order while it scrolls, and neither "
               "while it doesn't (#340)", sh_wraps and not scroll_table_faults(sh_wraps), scroll_table_faults(sh_wraps)[:6] or sh_wraps)
         cl_tables, cl_bad = cell_labels(hp, "share.html")   # #320: each table's values under their columns' names
-        check("share links: …each table's cells labelled with their columns' names, its headings hidden (#320)",
-              not cl_bad and any(t[1] and t[3] for t in cl_tables), cl_bad[:6] or cl_tables)
+        # (#1314: on a phone the tables are the Overview's ledger rows, their columns' names kept as visually hidden headings
+        # a screen reader reads, so a table's cells need labels only where its headings are hidden from it too)
+        check("share links: …each table's columns named to a screen reader on a phone, by its hidden headings or each cell's label (#320, #1314)",
+              not cl_bad and cl_tables and all(t[3] or not t[1] for t in cl_tables), cl_bad[:6] or cl_tables)
         shared_bad = phone_fits(hp, "light")   # #61: and no control cut off or overlapping, in light and dark
         shared_axe = axe_check(hp, "share.html, light")   # #202: and axe-core's WCAG A and AA rules, under the real CSP
         hp.emulate_media(color_scheme="dark")
@@ -6769,7 +6783,7 @@ def main():
         # Latest results table, a row per test by the profile's name for it (Settings → Names: the demo's "Neutrophils
         # (absolute)"), under its panel, flagged in words, whose name opens its history under it (a row per result, the
         # report's name above them); Open every history opens them all. The sections' bar sticks under the header, its
-        # chips scrolling to a section, focus on its heading, and marking it (underlined, which forced colours keep), the
+        # chips scrolling to a section, focus on its heading, and marking it (pressed, in Highlight in forced colours: #1277), the
         # token untouched. Printed, it's light whatever the theme, without the bar or the buttons. With every history
         # open: axe at 1400, 375 and 320 px in light and dark, fitting 375 and 320 px and WCAG's text spacing, and the
         # keyboard's stops each shown and clear of the two sticky bars, at 1400 and 375 px
@@ -6784,10 +6798,10 @@ def main():
           return {tables: t.length, h3: document.querySelectorAll('#share-results h3').length, tests: tests.map(r => r.querySelector('.share-open').textContent),
             panels: rows.filter(r => r.classList.contains('share-panel')).map(r => r.textContent), cols: [...t[0].tHead.rows[0].cells].map(c => c.textContent),
             hists: rows.filter(r => r.classList.contains('share-hist')).length, open: rows.filter(r => r.classList.contains('share-hist') && !r.hidden).length,
-            flags: tests.map(r => r.cells[3].textContent).filter(Boolean), sparks: t[0].querySelectorAll('svg.share-spark').length}; }""")
-        check("share links (#289): Lab results is one Latest results table (test, latest, range, flag, trend, results), a row per test by the "
+            flags: tests.map(r => r.querySelector('.share-flag')?.textContent || '').filter(Boolean), sparks: t[0].querySelectorAll('svg.share-spark').length}; }""")
+        check("share links (#289): Lab results is one Latest results table (test with its range, latest with its flag, its place in its range, trend, results: #1314), a row per test by the "
               "profile's name for it, not the report's, under its panel, flagged in words, its history closed",
-              l289["tables"] == 1 and l289["h3"] == 0 and l289["cols"] == ["Test", "Latest", "Range", "Flag", "Trend", "Results"]
+              l289["tables"] == 1 and l289["h3"] == 0 and l289["cols"] == ["Test", "Latest", "Within its range", "Trend", "Results"]
               and "Neutrophils (absolute)" in l289["tests"] and "Automated Abs Neutrophil Cnt" not in l289["tests"] and len(l289["panels"]) >= 2
               and l289["hists"] == len(l289["tests"]) and l289["open"] == 0 and l289["sparks"] > 0
               and all(f[0] in "▲▼◆" and f[2:] for f in l289["flags"]), l289)
@@ -6824,7 +6838,7 @@ def main():
         all_open = hp.evaluate("[...document.querySelectorAll('#share-results .share-hist')].every(h => !h.hidden) && [...document.querySelectorAll('#share-results .share-open')].every(b => b.getAttribute('aria-expanded') === 'true')")
         check("…a test's name opens its history under it, a row per result as many as its count, the report's name above them; again "
               "closes it; Open every history opens every one",
-              opened["expanded"] == "true" and opened["shown"] and opened["next"] and opened["rows"] == int(opened["count"]) > 1
+              opened["expanded"] == "true" and opened["shown"] and opened["next"] and opened["rows"] == int(re.match(r"\d+", opened["count"]).group()) > 1
               and "“Automated Abs Neutrophil Cnt”" in opened["named"] and closed["expanded"] == "false" and not closed["shown"]
               and all_open and every.get_attribute("aria-pressed") == "true", [opened, closed, all_open])
         # #491: Open every history follows the histories: one closed by hand and it's no longer pressed, so the next press
@@ -6847,20 +6861,20 @@ def main():
           return {chips: [...b.querySelectorAll('.chip')].map(c => c.textContent), sticky: getComputedStyle(b).position, top: parseFloat(getComputedStyle(b).top),
             head: document.querySelector('body>header').offsetHeight, current: b.querySelector('[aria-current=true]')?.textContent || '',
             focus: h.tagName + ' ' + h.textContent, in: h.closest('section')?.id || '', bottom: b.getBoundingClientRect().bottom,
-            h2: document.querySelector('#share-results h2').getBoundingClientRect().top, hash: location.hash.length, line: getComputedStyle(b.querySelector('[aria-current]')).textDecorationLine}; }"""
+            h2: document.querySelector('#share-results h2').getBoundingClientRect().top, hash: location.hash.length, marked: getComputedStyle(b.querySelector('[aria-current]')).backgroundColor !== getComputedStyle(b.querySelector('.chip:not([aria-current])')).backgroundColor}; }"""
         bar_at = hp.evaluate(BAR289)
         hp.locator("#shareBar .chip", has_text="Lab results").click()
         hp.wait_for_timeout(1200)
         bar_went = hp.evaluate(BAR289)
         hp.emulate_media(forced_colors="active")
-        bar_forced = hp.evaluate(BAR289)["line"]
+        bar_forced = hp.evaluate(BAR289)["marked"]
         hp.emulate_media(forced_colors="none")
         check("…the sections' bar: a chip each, sticky under the header, the first marked; Lab results scrolls there, its heading "
-              "just under the bar with focus, marked (underlined, in forced colours too), the token kept",
+              "just under the bar with focus, marked (pressed, in forced colours too), the token kept",
               bar_at["chips"] == ["Visits and hospital stays", "Lab results", "Medications"] and bar_at["sticky"] == "sticky"
               and abs(bar_at["top"] - bar_at["head"]) < 1 and bar_at["current"] == "Visits and hospital stays"
               and bar_went["focus"] == "H2 Lab results" and bar_went["in"] == "share-results" and bar_went["bottom"] <= bar_went["h2"] < bar_went["bottom"] + 60
-              and bar_went["current"] == "Lab results" and bar_went["hash"] == bar_at["hash"] == 44 and bar_forced == "underline", [bar_at, bar_went, bar_forced])
+              and bar_went["current"] == "Lab results" and bar_went["hash"] == bar_at["hash"] == 44 and bar_went["marked"] and bar_forced is True, [bar_at, bar_went, bar_forced])
         hp.set_viewport_size({"width": 760, "height": 1000})   # about a letter page's width
         hp.emulate_media(media="print", color_scheme="dark")
         printed = hp.evaluate("""() => ({gone: ['#shareBar', '#theme', '#shareHead .btn', '#share-results .share-tools .btn', '#share-results .share-open .icon']
@@ -6872,7 +6886,7 @@ def main():
         hp.emulate_media(media="screen", color_scheme=None)
         check("…printed (in a dark theme too): light ink, the header not sticky, no bar or buttons, the open histories printed with their charts "
               "(#302, the line the light theme's blue), nothing wider than the page",
-              printed["gone"] == ["none"] * 5 and printed["header"] == "static" and printed["ink"] == "rgb(26, 25, 21)" and printed["fits"] and printed["hist"]
+              printed["gone"] == ["none"] * 5 and printed["header"] == "static" and printed["ink"] == "rgb(21, 18, 19)" and printed["fits"] and printed["hist"]
               and printed["line"] == "rgb(42, 120, 214)" and printed["charts"] >= len(l289["tests"]) - 2, printed)
         a289, f289 = [], []
         for width in (1400, 375, 320):
@@ -6931,7 +6945,7 @@ def main():
                        "until": "first and last days", "nights": "how many nights", "admit": "reason for admission"},
             "procedures": {"Date": "the date", "Kind": "the kind", "Title": "the title"},
             "medications": {"Medication": "the name", "Instructions": "the instructions", "From": "started", "Until": "stopped", "status": "status"},
-            "results": {"Test": "each test", "Latest": "value", "Range": "reference range", "Flag": "flag", "Trend": "a trend line",
+            "results": {"Test": "each test", "Latest": "value", "Within its range": "reference range", "Range": "reference range", "Flag": "flag", "Trend": "a trend line",
                         "Results": "how many there are", "Date": "date", "Result": "value", "Reference range": "reference range",
                         "panel": "under its panel", "named": "its reports' name", "unit": "unit"},
             "appointments": {"When": "the date and time", "What": "the title", "With": "with whom", "Where": "where"},
@@ -6973,7 +6987,7 @@ def main():
           }
           if (s.id === 'share-about') s.querySelectorAll('dt').forEach(d => got.add(d.textContent.trim()));
           if (s.id === 'share-medications') add('status', 'tbody td:first-child', /\\)$/);
-          if (s.id === 'share-results') { add('panel', '.share-panel'); add('named', '.share-hist .hint', /^Named /); add('unit', '.share-unit'); }
+          if (s.id === 'share-results') { add('panel', '.share-panel'); add('named', '.share-hist .hint', /^Named /); add('unit', '.share-v small'); }
           if (s.id === 'share-journal') {
             add('kind', '.share-entry b'); add('when', '.share-entry > div:first-child > .muted'); add('note', '.share-note');
             add('severity', '.share-entry .tag', /^severity/); add('mood', '.share-entry .tag', /mood|energy/); add('med', '.share-med');
@@ -7349,8 +7363,9 @@ def main():
               "header and the bar scroll away, a chip's section coming in at the top (#491, #498: not sticky under 700 px tall)",
               len(reach491) >= 8 and all(r[1] for r in reach491) and side491["sticky"] == "static" and side491["head"] != "sticky"
               and 0 <= side491["h2"] < 60 and not f491, [reach491, side491, f491[:4]])
-        check("…its title in the pages' title style, as Sharing's: the serif at 22 px, semibold (#491)",
-              h1_491[0] == h1_491[1] and "Serif" in h1_491[0][0] and h1_491[0][1:3] == ["22px", "600"], h1_491)
+        # (#1316: the pages' titles semibold, as the approved design's headline is)
+        check("…its title in the pages' title style, as Sharing's: the display face (Inter) at 26 px, semibold (#491, #1270)",
+              h1_491[0] == h1_491[1] and "Inter" in h1_491[0][0] and h1_491[0][1:3] == ["26px", "600"], h1_491)
         check("…scrolled down the page, the bar never marks a section all out of sight (#491)", not spy491, spy491[:6])
         n491 = int(re.sub(r"\D", "", costs491[2] or "") or 0)
         check("…Costs' claims (more than 40): the latest 20, saying so, and Show all asks for the rest and lists them, the first of them focused (#491, #498)",
@@ -7424,7 +7439,7 @@ def main():
         six514 = [[ln.strip() for ln in p_.extract_text().splitlines()] for p_ in PdfReader(io.BytesIO(hp.pdf(format="Letter"))).pages]
         hp.emulate_media(media="screen")
         apart514s["six months"] = apart514(six514, renamed514["six months"])
-        heads514 = [pg.count("Test Latest Range Flag Trend Results") for pg in six514]
+        heads514 = [pg.count("Test Latest Within its range Trend Results") for pg in six514]
         strict.evaluate("id => fetch('api/profiles/1/links/' + id, {method: 'DELETE', headers: {'X-Sanguity': '1'}})", made514["link"]["id"])
         check("…a six-month link to lab results, printed with every history open: Latest results' column names at most once a page, on "
               "page 1 (#514: above each test's row after a history, 3 or 4 a page)",
@@ -7448,8 +7463,11 @@ def main():
             ys = []
             lines = [ln.strip() for ln in p_.extract_text(visitor_text=lambda t, cm, tm, fd, fs: ys.append(tm[5] * cm[3] + cm[5]) if t.strip() else None).splitlines()]
             lines514.append(lines)
+            # (a row's lines after the section's heading where the page has it: the page's headline over it can name a
+            # flagged test, "Magnesium ▲ High on …", #1314; as test_performance.py's)
+            sec505 = lines.index("Lab results") if "Lab results" in lines else -1
             pages505.append([[i for i, ln in enumerate(lines) if ln == head505][:1], round(min(ys)) if ys else 792,
-                             [i for i, ln in enumerate(lines) if any(ln.startswith(t) for t in tests509) and not ln.endswith(": every result")][:1]])
+                             [i for i, ln in enumerate(lines) if i > sec505 and any(ln.startswith(t) for t in tests509) and not ln.endswith(": every result")][:1]])
         hp.emulate_media(media="screen")
         apart514s["ten years"] = apart514(lines514, renamed514["ten years"])
         check("…printed with every history open, a year's, six months' and ten years' link: no test its lab names otherwise has its row on "
@@ -7460,7 +7478,7 @@ def main():
         check("…a ten-year link to lab results, printed with every history open: Latest results' column names above its first row on each page "
               "with its rows, on none holding only a history, no page before the last more than a quarter empty, its histories back after "
               "(#505: on page 1 only; #509: over a history alone)",
-              head505 == "Test Latest Range Flag Trend Results" and len(pages505) > 3 and back509 == [True, 1]
+              head505 == "Test Latest Within its range Trend Results" and len(pages505) > 3 and back509 == [True, 1]
               and all(bool(h) == bool(rs) and (not rs or h[0] < rs[0]) for h, _, rs in pages505)
               and max(p[1] for p in pages505[:-1]) <= 792 / 4, [head505, back509, pages505])
         strict.evaluate("id => fetch('api/profiles/1/links/' + id, {method: 'DELETE', headers: {'X-Sanguity': '1'}})", made289["link"]["id"])
@@ -7673,7 +7691,7 @@ def main():
             # ---- next to out-of-range highlighting (#57): a caption on each tab that colours it, in light and dark, at 375 px
             flagged = {   # the tab's out-of-range highlighting, and its caption (Labs has one for both its views)
                 "overview": "#view-overview .tile .st.hi, #view-overview .tile .st.lo",
-                "heatmap": "#hm rect.cell[style*='--div-hi'], #hm rect.cell[style*='--div-lo']",
+                "heatmap": "#hm rect.cell:not([data-lv='0']):not([data-lv=''])",
                 "labs": "#charts .pt.abn",
             }
             theme_before = js("document.documentElement.dataset.theme || null")
@@ -7711,8 +7729,9 @@ def main():
                     check(f"{tab} ({width} px, #330, #374, #379): no tile's change line ends in a short fragment, breaks a date, has only the change on its first line or starts a line with its \"·\""
                           + (", and a row's sparklines line up" if tab == "overview" else ""),
                           got["n"] > 0 and not got["bad"] and not got["uneven"], got)
-            # #389: with a lab dated today (a draw later than each key lab's latest value, so each one says "as of"), no
-            # key lab's change line starts a line with "·", ends in a short fragment or breaks a date, at 1400, 375 and 320 px.
+            # #389: with a lab dated today (a draw later than each key lab's latest value, so each one says "as of", under
+            # its value now), no key lab's change line starts a line with "·", ends in a short fragment or breaks a date, at
+            # 1400, 375 and 320 px.
             # The day's draw is the latest lab's event again, today, for the Overview only; put back after
             js("switchTab('overview')")
             js("() => { window._was389 = EV.length; EV.push({...EV.filter(e => e.k === 'lab').at(-1), ts: Date.now()}); renderOverview(); }")
@@ -7721,19 +7740,26 @@ def main():
                 page.set_viewport_size({"width": width, "height": 900 if width > 400 else 800})
                 settle(300)
                 got = js(TILE_LINES_JS)
-                asof389[width] = [js("[...document.querySelectorAll('#view-overview .tile .delta')].filter(e => / as of /.test(e.textContent)).length"), got["bad"], got["uneven"]]
+                asof389[width] = [js("[...document.querySelectorAll('#view-overview .lab-row .asof')].filter(e => /^as of /.test(e.textContent)).length"), got["bad"], got["uneven"]]
             js("() => { EV.length = window._was389; renderOverview(); }")
             check("…and with a lab dated today, each key lab saying “as of”, none starts a line with “·” at 1400, 375 or 320 px (#389)",
                   all(r[0] > 5 and not r[1] and not r[2] for r in asof389.values()), asof389)
-            # ---- the Overview grouped by question (#274): Today (today's doses, what's coming up, the watch's last sync),
-            # Key labs, Readings, the Health record and Recent, in that order at every width; today's doses and the next
-            # appointment on the first screen at 1400 and 390 px (under the top bar, above a phone's tab bar)
+            # ---- the Overview as cards, each titled inside itself (#274, #1316): today's doses, the featured trend, Key
+            # labs, Body and activity, Up next and Recent activity, in that order in a phone's page (beside the sidebar today's
+            # doses after Up next, as drawn); today's doses on the
+            # first screen at 1400 and 390 px (under the top bar, above a phone's tab bar). The page header's lead (#1270,
+            # overview.js ovHeadline) names the next appointment ("Next up: …"): on a phone that is the first screen's next
+            # appointment, Up next's card coming after the labs there; beside the sidebar, Up next's heading and first row
+            # at the top of the right-hand column
             OV274 = r"""() => { scrollTo(0, 0); const v = document.getElementById('view-overview'), tabs = document.querySelector('nav.tabs')?.getBoundingClientRect();
-              const low = tabs && tabs.top > innerHeight / 2 ? tabs.top : innerHeight, top = document.querySelector('header.topbar').getBoundingClientRect().bottom;
-              const seen = s => { const e = v.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return b.top >= top - 1 && b.bottom <= low + 1; };
+              const hb = document.querySelector('header.topbar').getBoundingClientRect(), low = tabs && tabs.top > innerHeight / 2 ? tabs.top : innerHeight, top = hb.height >= innerHeight - 1 ? 0 : hb.bottom;   /* (the sidebar: over none of it) */
+              const box = e => { if (!e) return null; const b = e.getBoundingClientRect(); return b.height > 0 && b.top >= top - 1 && b.bottom <= low + 1; }, seen = s => box(v.querySelector(s));
               const ahead = (DATA.upcoming || []).some(u => u && typeof u.t === 'string' && u.t.slice(0, 10) >= zToday());
-              return {h2: [...v.querySelectorAll('.ov-h h2')].map(h => h.textContent), doses: seen('#ovDoses h3'), dosesRow: seen('#ovDoses .dose-today'),
-                ahead, up: seen('#ovUpcoming h3'), next: seen('#ovUpcoming .ov-row'), fits: document.documentElement.scrollWidth <= innerWidth}; }"""
+              const nx = upFrom(zToday())[0], lead = document.getElementById('tabLead');
+              return {h2: [...v.querySelectorAll('.card h2')].map(h => h.textContent), doses: seen('#ovDoses h2'), dosesRow: seen('#ovDoses .dose-today'),
+                ahead, up: seen('#ovUpcoming h2'), next: seen('#ovUpcoming .ov-row'),
+                headNext: !!nx && !lead.hidden && lead.textContent.startsWith('Next up: ') && lead.textContent.includes(nx.title || 'Appointment') && box(lead),
+                fits: document.documentElement.scrollWidth <= innerWidth}; }"""
             got274 = {}
             for width, height in ((1400, 860), (390, 844), (320, 640)):
                 page.set_viewport_size({"width": width, "height": height})
@@ -7742,14 +7768,18 @@ def main():
                 got274[width] = js(OV274)
                 if width == 320:
                     got274["fits320"] = phone_fits(page, "overview at 320 px (#274)")
-            order = ["Today", "Key labs", "Readings", "Health record", "Recent"]
-            check("Overview (#274): grouped by question, in order at 1400, 390 and 320 px: Today, Key labs, Readings, Health record, Recent",
-                  all([h for h in got274[w]["h2"] if h in order] == order for w in (1400, 390, 320)) and not got274["fits320"], got274)
-            check("…today's doses and the next appointment on the first screen at 1400 and 390 px",
-                  all(got274[w]["doses"] and got274[w]["dosesRow"] and (got274[w]["up"] and got274[w]["next"] or not got274[w]["ahead"]) for w in (1400, 390)), got274)
+            order = ["Today's medication doses", "Featured trend", "Key labs", "Body and activity", "Up next", "Recent activity"]
+            wide = ["Featured trend", "Key labs", "Body and activity", "Up next", "Today's medication doses", "Recent activity"]
+            check("Overview (#274): its cards in order, at 390 and 320 px today's doses, the featured trend, Key labs, Body and activity, Up next, Recent activity; "
+                  "at 1400 px the screen's order, today's doses after Up next",
+                  all([h for h in got274[w]["h2"] if h in order] == (wide if w == 1400 else order) for w in (1400, 390, 320)) and not got274["fits320"], got274)
+            check("…today's doses and the next appointment on the first screen at 1400 and 390 px (on a phone, named in the page header's lead, #1270)",
+                  all(got274[w]["doses"] and got274[w]["dosesRow"] and (((got274[w]["up"] and got274[w]["next"]) if w == 1400 else got274[w]["headNext"]) or not got274[w]["ahead"])
+                      for w in (1400, 390)), got274)
             # #440: with reminders at 8:00 AM and 8:00 PM every day on each current medication (six rows today), the
             # Overview shows the next three, each on one line (Taken, with Taken late and Skipped under its ⋯), then
-            # "3 more on Medications": Upcoming's first row is still on a phone's first screen at 390 px. Removed after
+            # "3 more on Medications", the card on a phone's first screen at 390 px, the next appointment named in the
+            # page header's lead (#1270; Up next's card comes after the labs on a phone, #1316). Removed after
             rem440 = js("""async () => { const ids = []; for (const m of MEDS.filter(mrCurrent)) {
                 const r = await api(`profiles/${PROFILE.id}/medications/reminders`, {method: 'POST', body: JSON.stringify({med: m.key, times: ['08:00', '20:00'],
                   days: ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'], start: '2026-01-01', until: null})});
@@ -7766,10 +7796,10 @@ def main():
             js("""async ids => { for (const id of ids) { const r = await api(`profiles/${PROFILE.id}/medications/reminders/${id}`, {method: 'DELETE'});
                 storePut('reminders', await r.json()); } }""", rem440)
             check("…with twice-daily reminders on every current medication (#440): at 390 px the next three doses, one line each with Taken and its ⋯, "
-                  "“N more on Medications”, and Upcoming's first row on the first screen",
+                  "“N more on Medications” and the header's next appointment on the first screen",
                   rows440["n"] == 3 and rows440["all"] >= 6 and rows440["more"] == str(rows440["all"] - 3) and rows440["link"] == f"{rows440['all'] - 3} more on Medications"
                   and rows440["one"] and all(b == ["Taken", "Taken late or skipped"] for b in rows440["btns"])
-                  and first440["doses"] and (first440["next"] or not first440["ahead"]), [rows440, first440])
+                  and first440["doses"] and (first440["headNext"] or not first440["ahead"]), [rows440, first440])
             page.set_viewport_size({"width": 1400, "height": 900})
             js("switchTab('overview')")
             settle(200)
@@ -7782,8 +7812,12 @@ def main():
             # #468: with one, two and six doses logged today on an "Any time" row (on the page only, removed after), the
             # logged doses wrap under the medication's name, as on the Medications tab: its box at least its longest word
             # wide (it was squeezed to nothing, a word a line, under them) and none of them over it, at 1400, 1100, 844×390,
-            # 390 and 320 px; a row with nothing logged still one line
-            key468 = js("(r => r && r.dataset.doseRow.endsWith(' ') && r.dataset.doseRow.trim())(document.querySelector('#ovDoses .dose-today'))")
+            # 390 and 320 px; a row with nothing logged still one line. The Overview shows the three doses from now (#440),
+            # an "Any time" or "As needed" row last: before the day's last reminder the row wasn't there, and the check ran
+            # on nothing (#1315). So the page's clock reads 11 PM today while it runs (Date.now, put back after)
+            js("""() => { window.sgNow468 = Date.now; const [h, m] = doseHM({ts: Date.now()}).split(':').map(Number), by = Math.max(0, 23 * 60 - h * 60 - m) * 60000;
+                Date.now = () => window.sgNow468() + by; renderOverview(); }""")
+            key468 = js("(r => r && r.dataset.doseRow.trim())([...document.querySelectorAll('#ovDoses .dose-today')].find(r => r.dataset.doseRow.endsWith(' ')))")
             NAME468 = r"""k => { const r = document.querySelector(`#ovDoses .dose-today[data-dose-row="${k} "]`), n = r.querySelector('.dose-med'), t = n.firstChild, b = n.getBoundingClientRect();
                 const word = Math.max(...[...t.data.matchAll(/\S+/g)].map(m => { const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length); return g.getBoundingClientRect().width; }));
                 const right = b.left + Math.max(b.width, n.scrollWidth);   // its words, where they spill past it
@@ -7802,6 +7836,7 @@ def main():
                     settle(250)
                     rows468[f"{n468} at {w468}"] = js(NAME468, key468)
             js("ids => storePut('doses', {removed: ids})", ids468)
+            js("() => { Date.now = window.sgNow468; renderOverview(); }")
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(200)
             check("…with one, two and six doses logged on an “Any time” row, at 1400, 1100, 844×390, 390 and 320 px, they wrap under the medication's name: "
@@ -7822,6 +7857,7 @@ def main():
             # person's order, by panel when labGroups (#279) groups them
             labs274 = js(r"""() => { const v = document.getElementById('view-overview'), hint = v.querySelector('.ov-h:has(+ #ovOut) .hint').textContent;
               const since = (hint.match(/changes since (.+?)(?: ·|$)/) || [])[1] || null;
+              const seriesBy = n => SERIES.find(s => s.name === n);   // (overview.js's was removed, #1269)
               const keys = keyLabTiles(CFG.overview.keyLabs, SERIES, JSON.stringify(CFG.overview.keyLabs) === JSON.stringify(DEFAULT_SETTINGS.overview.keyLabs)).filter(n => seriesBy(n)?.pts.length);
               const lastDraw = Math.max(...EV.filter(e => e.k === 'lab').map(e => e.ts));
               const flagged = keys.filter(n => seriesBy(n).pts.at(-1)[4]).map(n => [nice(n), seriesBy(n).pts.at(-1).ts < lastDraw - 2 * DAY]);
@@ -7834,7 +7870,9 @@ def main():
                 sinceOnTiles: since ? [...v.querySelectorAll('.tiles:not(.ov-read) .tile .delta')].filter(d => d.textContent.includes('since ' + since)).length : -1}; }""")
             check("…Key labs: no “In range” on the tiles, the changes' date said once in the header and not again on a tile",
                   labs274["ok"] == 0 and labs274["inRange"] == 0 and labs274["since"] and labs274["sinceOnTiles"] == 0, labs274)
-            # #460: one line of hint under Key labs at 390 px, its dates; the rest behind its ⓘ, with no "click"
+            # #460: one line of hint under Key labs at 390 px, its dates; the rest behind its ⓘ, with no "click". Its tiles are
+            # the ledger's rows now (lab-ledger.js, #1268): the ⓘ says what a row shows, its trend over the period shown (the Overview's
+            # page-wide period, #1316) where it said the sparklines' (#1315)
             page.set_viewport_size({"width": 390, "height": 844})
             settle(300)
             kl460 = js(r"""() => { const h = document.querySelector('#view-overview .ov-h:has(+ #ovOut)'), p = h.querySelector('.hint'), tops = [];
@@ -7842,7 +7880,7 @@ def main():
               for (let n; (n = w.nextNode());) for (const m of n.data.matchAll(/\S+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
                 for (const x of r.getClientRects()) if (x.width > 0 && !tops.some(t => Math.abs(t - x.top) < 4)) tops.push(x.top); }
               const b = h.querySelector('.info > button'), words = b && document.getElementById(b.getAttribute('aria-controls')).textContent;
-              return [tops.length, p.textContent, b?.getAttribute('aria-label'), !!words && /Sparklines/.test(words) && !/click/i.test(words + p.textContent)]; }""")
+              return [tops.length, p.textContent, b?.getAttribute('aria-label'), !!words && /^Each row: .*its trend over the period shown \(/.test(words) && !/click/i.test(words + p.textContent)]; }""")
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(200)
             check("…Key labs has one line of hint at 390 px, its latest draw and the changes' date, the rest behind its ⓘ (#460)",
@@ -7852,12 +7890,15 @@ def main():
                   and (labs274["rows"] and labs274["say"].endswith(f"({len(labs274['rows'])}):") if labs274["rows"] else labs274["say"].startswith("Nothing outside")), labs274)
             check("…the tiles in the person's own order, grouped by panel when labGroups groups them",
                   labs274["tiles"] == labs274["want"] and labs274["panels"] == labs274["wantPanels"], labs274)
-            # Readings in one row at 1400 px; Recent: clinical records only, the workouts in one line
+            # Readings in one row at 1400 px (of page, beside the sidebar); Recent: clinical records only, the workouts in one line
+            page.set_viewport_size({"width": 1400 + 248, "height": 900})   # (app.css --side-w)
+            settle(200)
             rest274 = js(r"""() => { const v = document.getElementById('view-overview'), read = [...v.querySelectorAll('.ov-read > *')];
               const kinds = [...v.querySelectorAll('#ovRecent .ov-row[data-id]')].map(r => byId.get(+r.dataset.id)?.k);
               const works = EV.filter(e => e.k === 'exercise' && !e.hidden && e.ts <= Date.now()), end = works.length ? Math.max(...works.map(e => e.ts)) : 0;
               return {rows: new Set(read.map(t => Math.round(t.getBoundingClientRect().top))).size, n: read.length, kinds,
                 line: document.getElementById('ovWorkouts')?.textContent || null, want: works.filter(e => e.ts > end - 30 * DAY).length}; }""")
+            page.set_viewport_size({"width": 1400, "height": 900})
             check("…Readings in one row at 1400 px; Recent lists clinical records only, the watch's workouts summed in one line",
                   rest274["n"] > 0 and rest274["rows"] == 1 and rest274["kinds"]
                   and not set(rest274["kinds"]) & {"exercise", "ecg", "rhythm", "journal", "mood", "cycle", "auto_msg", "claim", None}
@@ -7875,21 +7916,25 @@ def main():
                 page.keyboard.press("Escape")
                 settle(300)
                 back = js("document.activeElement.matches('#ovUpcoming .ov-row')")
-                check("…Upcoming: each row says when (“in 8 days · Nov 27, 2026”), opens its details by keyboard, focus back on it; "
+                check("…Upcoming: each row says when (“In 8 days · Nov 27, 2026”), opens its details by keyboard, focus back on it; "
                       "“Prepare a visit summary” in both",
-                      up274 and all(re.match(r"(today|tomorrow|in \d+ (days|weeks|months)) · ", r) for r in up274)
+                      up274 and all(re.match(r"(Today|Tomorrow|In \d+ (days|weeks|months)) · ", r) for r in up274)
                       and d274["title"] == d274["first"] and d274["sub"].startswith("Upcoming · ") and back
                       and d274["link"] == d274["card"] and re.fullmatch(r"sharing\.html\?profile=\d+#summary", d274["card"] or ""), [up274, d274, back])
-            # ---- one tile for every tab (#260): the Overview's key labs, Readings and insurance figures,
+            # ---- one tile for every tab (#260): the Overview's key labs and Readings,
             # Body and activity's and Costs' figures are all .tile (the Timeline's counts are a line now, #277), with nothing else drawn as a
             # tile (no .stat or .ov-mini left); its parts look the same on every tab (label, value, change line), a tile
-            # in a card is tinted with no edge and one on the page has the card's edge and surface
+            # in a card is tinted with no edge and one on the page has the card's edge and surface. Two looks of their own
+            # in the approved design (#1316), each alike within itself: the Overview's Body and activity tiles, their shape
+            # and change line the others', their label muted and value a size down, outlined in the card's edge on the card
+            # (not tinted); and Key labs' rows, a ledger (a .tile laid out as a row)
             look260 = r"""() => { const s = (e, ...ps) => e ? ps.map(p => getComputedStyle(e)[p]).join(' ') : null, out = [];
               for (const t of document.querySelectorAll('main .tile')) { if (!t.checkVisibility() || t.closest('.tile-tq, .sets')) continue;
                 const inCard = !!t.parentElement.closest('.card');
                 out.push([inCard, s(t, 'borderTopLeftRadius', 'paddingTop', 'paddingLeft', 'textRendering'),   // a grid's tiles lay their parts out in its rows (#351)
                   s(t, 'backgroundColor', 'borderTopColor'), s(t.querySelector('.lbl'), 'fontSize', 'color', 'fontWeight'),
-                  s(t.querySelector('.val'), 'fontSize', 'fontFamily', 'fontWeight', 'fontVariantNumeric'), s(t.querySelector('.delta'), 'fontSize', 'color', 'textWrap')]); }
+                  s(t.querySelector('.val'), 'fontSize', 'fontFamily', 'fontWeight', 'fontVariantNumeric'), s(t.querySelector('.delta'), 'fontSize', 'color', 'textWrap'),
+                  t.closest('.lab-list') ? 'ledger ' : t.closest('#ovReadings') ? 'ov ' : '']); }
               return {tiles: out, others: document.querySelectorAll('.stat, .ov-mini, .ov-mini-v').length}; }"""
             seen260, odd260 = {}, []
             page.set_viewport_size({"width": 1400, "height": 900})
@@ -7901,17 +7946,21 @@ def main():
                 seen260[tab] = len(got260["tiles"])
                 if got260["others"]:
                     odd260.append(f"{tab}: {got260['others']} tiles of another kind")
-                for in_card, box, paint, lbl, val, delta in got260["tiles"]:
+                for in_card, box, paint, lbl, val, delta, own in got260["tiles"]:
                     for k, v in (("box", box), ("lbl", lbl), ("val", val), ("delta", delta), ("card" if in_card else "page", paint)):
+                        k = (own if own == "ledger " or k in ("lbl", "val", "card") else "") + k   # (the Overview's Body tiles: their shape and change line everyone's)
                         if v is not None and seen260.setdefault("look " + k, v) != v:
                             odd260.append(f"{tab}: {k} {v} ≠ {seen260['look ' + k]}")
+            edge260 = re.findall(r"rgba?\([^)]*\)", seen260.get("look page", ""))[-1:]   # the card's edge, as a tile on the page has it
             check("one tile on every tab (#260): the Overview's, Body and activity's and Costs' figures are one "
-                  "component, alike in shape, label, value and change line; tinted in a card, the card's edge on the page",
+                  "component, alike in shape, label, value and change line; tinted in a card, the card's edge on the page "
+                  "(the Overview's Body and activity tiles outlined in it on their card, #1316)",
                   all(seen260.get(t, 0) > 0 for t in ("overview", "health", "costs")) and not odd260
-                  and "rgba(0, 0, 0, 0)" in seen260.get("look card", "") and seen260.get("look card") != seen260.get("look page"),
+                  and "rgba(0, 0, 0, 0)" in seen260.get("look card", "") and seen260.get("look card") != seen260.get("look page")
+                  and edge260 and seen260.get("look ov card") == "rgba(0, 0, 0, 0) " + edge260[0],
                   odd260[:8] or seen260)
-            # #351: at 1400, 375 and 320 px no tile's value or label runs past its tile (the Overview's insurance figures
-            # wrap to another row instead), no tile overlaps another, and the values in each row of tiles share one
+            # #351: at 1400, 375 and 320 px no tile's value or label runs past its tile (a grid's tiles wrap to another
+            # row instead), no tile overlaps another, and the values in each row of tiles share one
             # baseline, however many lines their labels take (Costs' "Claim shares with no payment" and "Discounts & not
             # covered", the key labs' names beside their state)
             fit351, rows351 = [], {}
@@ -7929,8 +7978,8 @@ def main():
                   and rows351["costs-summary 320"][0] == 4, fit351[:8] or rows351)   # (#1163: the Summary's four tiles one under another at 320 px, no row to line up)
             # #722, #753: with text at 200%, at 320 to 1400 px and on a phone held sideways (TILE_SIZES753), every word of
             # every tile and figure on the records tabs inside its tile (TILE_TEXT722_JS), and none overlapping another
-            # (TILE_FIT_JS): the Overview's key labs, Readings and insurance figures, Body and activity's, and Costs' with
-            # their More figures. A value and its unit had no break between them, so the tile's column took their width
+            # (TILE_FIT_JS): the Overview's key labs and Readings (and its insurance costs card's figure and rows, #1279),
+            # Body and activity's, and Costs' with their More figures. A value and its unit had no break between them, so the tile's column took their width
             # ("126/77 mmHg" 59 px past its tile at 360 px), and two tiles a row left a date kept whole no room (#722); a
             # grid's columns had a floor in px, so "$85,758" ran 18 px under Costs' Claims at 360 px, "126/77" under Body's
             # Glucose at 768 to 1100 px and "$4,681" past What you paid's at 700 to 900 px and sideways (#753). The unit
@@ -8167,28 +8216,31 @@ def main():
                   and all(len(ax291[f"all {w}"]["rows"][0][1]) >= 2 and all(re.match(r"^20\d\d$", y) for y in ax291[f"all {w}"]["rows"][0][1]) for w in (1400, 320))
                   and all(re.match(r"^[A-Z][a-z]{2} 20\d\d$", m) for w in (1400, 320) for m in ax291[f"30d {w}"]["rows"][0][1])
                   and all(re.match(r"^\d{1,2}$", d) for d in ax291["30d 1400"]["rows"][0][0]), ax291)
-            # #293: the reference band is neutral, ink at about 6% with solid hairline edges, never a status colour, on
-            # every Labs chart, the lab panel's strip and the Overview's sparklines; its numbers at the right of the plot
+            # #293: the reference band is the --range wash (Redesign 8, #1315: the owner's choice over ink at 6%), the
+            # legend's key in the same, with solid hairline edges in --field-line, never a status colour, on every Labs chart, the lab panel's strip and the Overview's sparklines; its numbers at the right of the plot
             # and inside it ("13.5–17.5 on report"); the unit the value axis's title; each chart 200–220 px tall; one time
             # axis under the stack, the kit's, on every chart's scale and lined up with them, and no labels under a
             # chart; the crosshair still at one date on every chart. In light and dark, at 1400 and 320 px
             BANDS293_JS = r"""() => {
               const probe = c => { const i = document.createElement('i'); i.style.color = c; document.body.append(i); const v = getComputedStyle(i).color; i.remove(); return v; };
-              const status = ['--good', '--good-text', '--crit', '--crit-fill', '--accent'].map(t => probe(`var(${t})`)), ink = probe('var(--ink)');
+              const status = ['--good', '--good-text', '--crit', '--crit-fill', '--accent'].map(t => probe(`var(${t})`)), range = probe('var(--range)'), line = probe('var(--field-line)');
               const ax = document.querySelector('#charts .ck-axis'), ar = ax?.getBoundingClientRect(), bad = [];
               const charts = [...document.querySelectorAll('#charts .chart svg.ck')].map(s => {   // not the event track over them (#294)
                 const g = s._geom, r = s.getBoundingClientRect(), name = s.getAttribute('aria-label').split(':')[0], ref = s.querySelector('.ck-ref');
                 if (ref) { const b = ref.getBBox(); if (b.x < g.L || b.x + b.width > g.R || b.y < g.T - 1 || b.y + b.height > g.B + 1) bad.push(`${name}: its range's numbers outside the plot`); }
                 if ([...s.querySelectorAll('text')].some(t => +t.getAttribute('y') > g.B)) bad.push(`${name}: a label under its plot`);
                 if (!ax || Math.abs(r.left - ar.left) > .5 || Math.abs(r.width - ar.width) > .5 || g.L !== ax._geom.L || g.R !== ax._geom.R || g.w !== ax._geom.w) bad.push(`${name}: not lined up with the axis`);
-                return [name, +s.getAttribute('height'), s.querySelector('.ck-unit')?.textContent === s._s.unit, ref?.textContent || null];
+                return [name, +s.getAttribute('height') - (g.T0 || 0), !s.querySelector('.ck-unit') && s.closest('.chart').querySelector('.hd .unit').textContent.startsWith(s._s.unit), ref?.textContent || null];   // its unit in its header only (#675); the first's milestones' names over its plot (#1299)
               });
               let n = 0;
+              const key = document.querySelector('.legend i.refband'), wash = +(range.match(/[\d.]+/g)[3] ?? 1);
+              if (!key || getComputedStyle(key).backgroundColor !== range) bad.push(`the legend's key not the band's wash: ${key && getComputedStyle(key).backgroundColor}`);
+              if (!(wash > 0 && wash <= .2)) bad.push(`--range not a wash: ${range}`);
               for (const m of document.querySelectorAll('#charts :is(.refband, .refedge), .lab-strip :is(.refband, .refedge), #view-overview .spark :is(.refband, .refedge)')) {
                 const c = getComputedStyle(m), col = m.matches('.refedge') ? c.stroke : c.fill; n++;
                 if (status.includes(col)) bad.push(`${m.getAttribute('class')} in a status colour`);
-                if (m.matches('.refedge') && c.strokeDasharray !== 'none') bad.push('a dashed edge');
-                if (m.matches('.refband') && (col !== ink || +c.fillOpacity > .08 || +c.opacity !== 1)) bad.push(`a band not ink at about 6%: ${col} ${c.fillOpacity} ${c.opacity}`);
+                if (m.matches('.refedge') && (c.strokeDasharray !== 'none' || col !== line)) bad.push(`an edge dashed or not --field-line: ${col} ${c.strokeDasharray}`);
+                if (m.matches('.refband') && (col !== range || +c.fillOpacity !== 1 || +c.opacity !== 1)) bad.push(`a band not the --range wash: ${col} ${c.fillOpacity} ${c.opacity}`);
               }
               return {charts, marks: n, axes: document.querySelectorAll('#charts .ck-axis').length, axisLabels: ax ? ax.querySelectorAll('text').length : 0, bad};
             }"""
@@ -8215,8 +8267,8 @@ def main():
             js("(w => { state.sel = w[0]; if (w[1]) document.documentElement.dataset.theme = w[1]; else delete document.documentElement.dataset.theme; renderLabs(); })(window._was293)")
             settle(300)
             ref293 = re.compile(r"^(-?[\d.]+–-?[\d.]+|[≤≥] -?[\d.]+) (on report|from settings)$")
-            check("Labs (#293): the reference band is ink at about 6% with solid edges, never a status colour, on the charts, the lab panel's strip "
-                  "and the Overview's sparklines; its numbers inside the plot; the unit the value axis's title; each chart 200–220 px tall; "
+            check("Labs (#293): the reference band is the --range wash (#1315), as its legend's key, with solid --field-line edges, never a status colour, on the charts, the lab panel's strip "
+                  "and the Overview's sparklines; its numbers inside the plot; the unit in the chart's header, not over its numbers too (#675); each chart 200–220 px tall; "
                   "one time axis under the stack, lined up with every chart and none under each; in light and dark, at 1400 and 320 px",
                   all(not v["bad"] and v["marks"] > 0 for v in got293.values())
                   and all(v["axes"] == 1 and v["axisLabels"] > 0 and len(v["charts"]) == 4
@@ -8368,7 +8420,7 @@ def main():
                 page.focus("#dbody svg.lab-strip")
                 page.keyboard.press("End")
                 settle(150)
-                keys755, at755 = js(PAINT755), js("(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('#dbody svg.lab-strip circle[fill=none]').getBoundingClientRect())")
+                keys755, at755 = js(PAINT755), js("(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('#dbody svg.lab-strip circle.ck-ring').getBoundingClientRect())")   # the ring's fill in app.css now (.ck-ring, #1266)
                 page.keyboard.press("Escape")
                 page.mouse.move(at755[0] - 3, at755[1])
                 page.mouse.move(*at755)
@@ -8500,9 +8552,9 @@ def main():
             # the heatmap: a mark on every out-of-range cell, and a table with a header per lab and per draw day
             js("state.tables.clear(); switchTab('labs', 'heatmap')")
             settle(400)
-            cells = js("[document.querySelectorAll('#hm rect.cell[style*=\"--div-hi\"], #hm rect.cell[style*=\"--div-lo\"]').length, document.querySelectorAll('#hm .hm-mark').length]")
+            cells = js("[document.querySelectorAll('#hm rect.cell:not([data-lv=\"0\"]):not([data-lv=\"\"])').length, document.querySelectorAll('#hm .hm-mark').length]")
             check("heatmap (#60): every out-of-range cell is marked ▲ or ▼ as well as coloured, and the legend says so",
-                  cells[0] > 0 and cells[0] == cells[1] and "▲ above the range" in page.inner_text("#hmLegend"), cells)
+                  cells[0] > 0 and cells[0] == cells[1] and "▲ above, ▼ below" in page.inner_text("#hmLegend"), cells)
             nrows, ncols = js("document.querySelectorAll('#hm text.row').length"), js("new Set([...document.querySelectorAll('#hm rect.cell')].map(c => c.dataset.k)).size")
             page.click("#hmHd .view-seg button:text-is('Table')")
             settle(300)
@@ -8846,61 +8898,65 @@ def main():
             check("…and a phone turned, 412×900 to 900×412 and back, keeps what has focus in sight, wholly where it fits: a Timeline row far down the list, "
                   "a chart on Labs, a button on the Overview (#738: left out of sight, a row about 10,000 px away)", not turn738, turn738)
             # #300: the heatmap on the kit. Each row's count of results outside their range, at its end, is its ▲s and ▼s
-            # and the table's; a panel with one row is in Other; the hint says the columns are draw days, not even time
+            # and the table's; a panel with one row is in Other; the ⓘ says the columns are draw days, not even time (#1316:
+            # those words moved from the hint to its ⓘ with #1298, the hint under the heading its finding's sentence)
             hm300 = js("""(() => { const t = document.querySelector('#hmTable table'), rows = [...t.querySelectorAll('tbody tr:not(.grp)')];
                 const table = rows.map(r => [+r.children[1].textContent, r.querySelectorAll('.abn .vh:not(.hm-ref)').length]);
                 const groups = [...t.querySelectorAll('tbody')].map(b => [b.querySelector('th[scope=rowgroup]').textContent, b.querySelectorAll('th[scope=row]').length]);
                 state.tables.delete('#hm'); renderHeatmap();
                 const svg = document.getElementById('hm'), ends = [...svg.querySelectorAll('text')].filter(x => +x.getAttribute('x') === svg._geom.w - 4).map(x => x.firstChild.textContent);
-                return {table, groups, ends, hint: document.querySelector('#labsHeatmap > .hint').textContent}; })()""")
+                return {table, groups, ends, hint: document.querySelector('#labsHeatmap .about-words').textContent}; })()""")
             check("heatmap (#300): each row's count of results outside their range, under “Outside” at its end, is its ▲s and ▼s, and the table's",
                   hm300["ends"][0] == "Outside" and hm300["ends"][1:] == [str(a) for a, _ in hm300["table"]] and all(a == b for a, b in hm300["table"])
                   and sum(a for a, _ in hm300["table"]) == cells[0], hm300)
             check("…a panel with one row on it is in Other, the table's too; and its hint says the columns are draw days side by side, not even time",
                   hm300["groups"] and all(n > 1 or g == "Other" for g, n in hm300["groups"]) and "however far apart in time" in hm300["hint"], [hm300["groups"], hm300["hint"]])
-            # "in range" a grey that reads as a result on the card (it was #f0efec, as the card nearly), in light and dark;
-            # the legend's in-range key is it
-            HM300C = r"""() => { const lum = c => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map(v => +v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
-                const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
-                const card = getComputedStyle(document.getElementById('labsHeatmap')).backgroundColor, key = getComputedStyle(document.querySelectorAll('#hmLegend i')[4]).backgroundColor;
-                const mid = getComputedStyle([...document.querySelectorAll('#hm rect.cell')].find(c => /--div-mid/.test(c.style.fill))).fill;
-                return {mid: Math.round(cr(mid, card) * 100) / 100, key: key === mid}; }"""
+            # "in range" the reference band's wash, --range (#1300; from #300 a grey that read as a result, it was #f0efec,
+            # as the card nearly), in light and dark; the legend's in-range key is it
+            HM300C = r"""() => { const p = document.createElement('i'); p.style.color = 'var(--range)'; document.getElementById('labsHeatmap').append(p);
+                const range = getComputedStyle(p).color; p.remove();
+                const key = getComputedStyle(document.querySelectorAll('#hmLegend i')[0]).backgroundColor;
+                const mid = getComputedStyle(document.querySelector('#hm rect.cell[data-lv="0"]')).fill;
+                return {mid, range, key: key === mid}; }"""
             theme300, c300 = js("document.documentElement.dataset.theme || null"), {}
             for t in ("light", "dark"):
                 js("t => { document.documentElement.dataset.theme = t; renderHeatmap(); }", t)
                 c300[t] = js(HM300C)
             js("t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; renderHeatmap(); }", theme300)
-            check("…“in range” a grey that reads as a result against the card, 1.5:1 at least, the legend's key the same, in light and dark (#300)",
-                  all(v["mid"] >= 1.5 and v["key"] for v in c300.values()), c300)
+            check("…“in range” the reference band's wash, the legend's key the same, in light and dark (#1300)",
+                  all(v["mid"] == v["range"] and v["key"] for v in c300.values()) and c300["light"]["mid"] != c300["dark"]["mid"], c300)
             # Body and activity: each card's charts, or one table; a chart steps from the keyboard
             js("state.tables.clear(); switchTab('health')")
             settle(500)
             check("Body and activity (#60): every card with charts has Chart | Table",
                   js("[...document.querySelectorAll('#view-health .view-seg')].map(s => s.dataset.key)") == ["#h-body", "#h-heart", "#h-bp", "#h-glucose", "#h-temp", "#h-oxygen", "#h-resp", "#h-sleep", "#h-activity", "#h-vo2"])
-            # four sections (#276), each an h2 with its own tiles, which jump to their cards (h3s), and its cards; a bar
+            # four sections (#276), each an h2 and its cards, their tiles one strip above them all (#1282), which jump to their cards (h3s); a bar
             # above jumps to each, its heading taking focus. Labs' header (#442): Hospital stays under "Show on charts", then a
             # Legend and an ⓘ; the sync under it, outside the chart options' group (#444)
             sx = js("""(() => { const secs = [...document.querySelectorAll('#view-health .h-sec')];
-                const t = document.querySelector('#view-health .chart-bar .overlays'), sync = document.querySelector('#view-health .h-sync');   // (in Show's box, #615)
+                const t = document.querySelector('#view-health .chart-bar .overlays'), sync = document.getElementById('tabLead');   // (in Show's box, #615; the sync in the page header, #1281)
                 const aids = v => [...document.querySelectorAll(v + ' .chart-bar .chart-aids > .menu > button')].map(b => b.getAttribute('aria-label') || b.textContent.trim());
                 return {secs: secs.map(s => [s.querySelector(':scope > h2').textContent, s.getAttribute('aria-labelledby') === s.querySelector(':scope > h2').id,
                     [...s.querySelectorAll('.card')].map(c => c.id), [...s.querySelectorAll('.tile .lbl')].map(l => l.textContent)]),
-                  tilesHome: [...document.querySelectorAll('#view-health .tile')].every(x => document.querySelector(x.dataset.card)?.closest('.h-sec') === x.closest('.h-sec')),
+                  tilesHome: [...document.querySelectorAll('#view-health .tile')].every(x => document.querySelector(x.dataset.card)?.closest('.h-sec') && x.parentNode.matches('.h-tiles') && !x.closest('.h-sec')),
+                  strip: [...document.querySelectorAll('#view-health .h-tiles > .tile')].map(x => [x.querySelector('.lbl').textContent, !!x.querySelector('svg.spark .spark-trend'), x.querySelector('.delta').textContent.trim() !== '']),
                   titles: [...document.querySelectorAll('#view-health .card .list-hd')].every(h => h.querySelector('h3') && !h.querySelector('h2')),
                   bar: [...document.querySelectorAll('#view-health .h-secbar button')].map(b => b.textContent),
                   shows: t && [t.getAttribute('role'), t.innerText.replace(/\\s+/g, ' ').trim(), [...t.children].every(c => c.matches('.lbl, label.toggle'))],
                   aids: [aids('#view-health'), aids('#view-labs')],
-                  sync: sync && [!sync.closest('[role=group]'), sync.previousElementSibling === t.closest('.chart-bar'), sync.textContent.startsWith('Watch and smart scale')]}; })()""")
+                  sync: sync && [!sync.hidden, !document.getElementById('tabHead').hidden && document.getElementById('tabHead').textContent.endsWith('.'), sync.textContent.startsWith('Watch and smart scale')]}; })()""")
             want = [["Body", True, ["h-body"]], ["Vitals", True, ["h-heart", "h-bp", "h-glucose", "h-temp", "h-oxygen", "h-resp"]],
                     ["Sleep", True, ["h-sleep"]], ["Activity and fitness", True, ["h-activity", "h-zones", "h-vo2"]]]
             check("Body and activity in four sections (#276): Body, Vitals, Sleep, Activity and fitness, each its cards' heading over them",
                   [x[:3] for x in sx["secs"]] == want and sx["titles"], sx)
-            check("…each opening with its own tiles, which jump to cards in the same section",
-                  sx["tilesHome"] and [x[3][:1] for x in sx["secs"]] == [["Weight"], ["Resting heart rate"], ["Sleep"], ["Steps"]]
-                  and {"Blood pressure", "Glucose"} <= set(sx["secs"][1][3]) and "Workouts" in sx["secs"][3][3], sx["secs"])
+            lb = [x[0] for x in sx["strip"]]
+            check("…their tiles one strip above them (#1282), in the sections' order, each with a sparkline and a change line, and jumping to its card",
+                  sx["tilesHome"] and all(not x[3] for x in sx["secs"]) and lb[:1] == ["Weight"] and {"Resting heart rate", "Blood pressure", "Glucose", "Sleep", "Steps", "Workouts"} <= set(lb)
+                  and lb.index("Resting heart rate") < lb.index("Blood pressure") < lb.index("Glucose") < lb.index("Sleep") < lb.index("Steps") < lb.index("Workouts")
+                  and all(x[1] and x[2] for x in sx["strip"]), sx["strip"])
             check("…Labs' header (#442): Hospital stays under Show on charts, a group of chart options alone, then a Legend and an ⓘ, as Labs has",
                   sx["shows"] == ["group", "Show on charts: Hospital stays", True] and sx["aids"] == [["Legend", "About the charts"]] * 2, [sx["shows"], sx["aids"]])
-            check("…the sync status under it, outside the chart options' group (#444)", sx["sync"] == [True, True, True], sx["sync"])
+            check("…the sync status in the page header, under the period's headline (#444, #1281)", sx["sync"] == [True, True, True], sx["sync"])
             page.click("#hLegendBtn")
             settle(200)
             hleg = js("(l => [l.matches(':popover-open'), l.textContent, document.getElementById('hLegendBtn').getAttribute('aria-expanded')])(document.getElementById('hLegendList'))")
@@ -8952,8 +9008,13 @@ def main():
                   len(fc450) == 4 and all(f == "none" and seen for _, f, seen in fc450)
                   and sorted(n for n, _, _ in fc450) == ["Hospital stay", "Hospital stay", "Reference range", "Value"], fc450)
             page.click("#view-health .h-secbar button:text-is('Sleep')")
-            settle(800)
-            jump = js("[document.activeElement.id, (r => r.top >= 0 && r.top < innerHeight / 2)(document.getElementById('hs-sleep').getBoundingClientRect())]")
+            # (the jump scrolls smoothly: waited for till it ends, up to 3 s, not a fixed 800 ms, which a busy runner could
+            # outlast, #1316; what's asked of where it ends is the same)
+            for _ in range(30):
+                settle(100)
+                jump = js("[document.activeElement.id, (r => r.top >= 0 && r.top < innerHeight / 2)(document.getElementById('hs-sleep').getBoundingClientRect())]")
+                if jump[1]:
+                    break
             check("…and a bar of them that jumps to each, its heading taking focus", sx["bar"] == [w[0] for w in want] and jump == ["hs-sleep-h", True], [sx["bar"], jump])
             # #455: a tile's jump puts focus on its card's heading as the bar does, not left on the tile far above
             js("scrollTo(0, 0)")
@@ -9040,7 +9101,7 @@ def main():
             settle(200)
             left291 = js("[...document.querySelectorAll('#view-health svg.ck .cross')].filter(c => c.getAttribute('visibility') === 'visible').length")
             keys291 = js("[...document.querySelectorAll('#h-body .legend i, #h-heart .legend i')].map(i => [i.parentElement.textContent, i.className])")
-            cal561 = js("[...document.querySelectorAll('#h-activity svg:not(.ck):not(.icon) text')].map(t => t.textContent).filter(t => /\\d/.test(t))")   # the workouts' calendar, 87 weeks
+            cal561 = js("[...document.querySelectorAll('#h-activity svg.ck-cal text')].map(t => t.textContent).filter(t => /\\d/.test(t))")   # the workouts' calendar, 87 weeks
             js("[state.preset, state.from, state.to] = window._was291; renderAll()")
             settle(300)
             check("Body and activity (#291): on All its time axes are months over their years, more than one year named, none overlapping, "
@@ -9090,9 +9151,10 @@ def main():
                   cal561 and all(re.match(r"^[A-Z][a-z]{2} ’\d\d$", t) for t in cal561), cal561)
             # #298: each chart in its form, on All (the demo's 20 months: over 150 days) and on 90 days. Resting heart rate
             # on its own scale, without the day's low–high, which a toggle adds and remembers; body fat and lean mass as
-            # dots under a 14-day average, not joined into a sawtooth; steps a pale tint under the ink of its average, with
-            # a target of the person's own as a line (#234); sleep over 150 days a weekly line with the stages as a strip
-            # under the plot, shorter periods stacked bars with 2 px between bars and between a stack's parts; the tiles'
+            # dots under a 14-day average, not joined into a sawtooth; steps a pale tint under the line of its average, with
+            # a target of the person's own as a line (#234) (#1316: that line in --measure, data's colour, not --ink, #1265,
+            # and the tint .22 so it keeps 3:1 over it, #1264); sleep stacked bars in the plot, a week's each over 150 days
+            # (#1284) and a night's under, with 2 px between bars and between a stack's parts; the tiles'
             # changes ↑ or ↓, or "no change"; no BMI heading over nothing
             js("""window._was298 = CFG.person; CFG.person = {...(CFG.person || {}), targets: {...targetsOf(), steps: {low: 8000, high: null, by: "", on: ""}}}""")
             forms298 = {}
@@ -9112,14 +9174,14 @@ def main():
             settle(300)
             f298a, f298b = forms298["all"], forms298["90d"]
             check("Body and activity's charts in their forms (#298): resting heart rate on its own scale, the day's low–high a toggle away and remembered; "
-                  "body composition as dots under a 14-day average; steps a pale tint under an ink average, with a target's line",
+                  "body composition as dots under a 14-day average; steps a pale tint under its average's line, with a target's line",
                   all(f["hr"]["band"] == 0 and f["hr"]["top"] < 100 and f["hr"]["toggle"] for f in forms298.values())
                   and on298[0] == 1 and on298[1] >= 100 and on298[2] is True and on298[3] == "hrDay" and off298 == [False, 0]
                   and all(len(f["comp"]) == 2 and all(c["dots"] > 10 and c["on"] < .5 for c in f["comp"]) for f in forms298.values())
-                  and all(f["steps"] == {"tint": .3, "avg": "var(--ink)", "target": 1} for f in forms298.values()), [forms298, on298, off298])
-            check("…sleep over 150 days a weekly line with the stages as a strip under the plot, under it bars with 2 px between them and between a stack's parts",
-                  f298a["sleep"]["long"] and f298a["sleep"]["line"] and f298a["sleep"]["strip"]
-                  and not f298b["sleep"]["long"] and not f298b["sleep"]["line"] and f298b["sleep"]["bars"] >= 3 and f298b["sleep"]["minGap"] >= 1.8 and f298b["sleep"]["minSeg"] >= 1.8,
+                  and all(f["steps"] == {"tint": .22, "avg": "var(--measure)", "target": 1} for f in forms298.values()), [forms298, on298, off298])
+            check("…sleep as stacked bars, a week's each over 150 days (#1284) and a night's under, with 2 px between bars and between a stack's parts",
+                  f298a["sleep"]["long"] and not f298a["sleep"]["line"] and f298a["sleep"]["inPlot"]
+                  and not f298b["sleep"]["long"] and not f298b["sleep"]["line"] and f298b["sleep"]["inPlot"] and f298b["sleep"]["bars"] >= 3 and f298b["sleep"]["minGap"] >= 1.8 and f298b["sleep"]["minSeg"] >= 1.8,
                   [f298a["sleep"], f298b["sleep"]])
             check("…the tiles say a change with ↑ or ↓, or “no change”, never ▲ / ▼ or a sign; no BMI heading without a BMI",
                   all(f["tiles"] and all(re.match(r"^(↑ \d|↓ \d|no change )", t) for t in f["tiles"]) for f in forms298.values())
@@ -9213,7 +9275,7 @@ def main():
                 js("t => { document.documentElement.dataset.theme = t; }", theme)
                 settle(150)
                 ends += js("""t => { const tok = v => { const s = document.createElement('span'); s.style.color = `var(${v})`; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
-                  const ink = [tok('--ink'), tok('--ink2')], keys = [tok('--measure'), tok('--ink2')];   // money's colours (#301)
+                  const ink = [tok('--ink'), tok('--ink2')], keys = [tok('--measure'), tok('--series-2')];   // money's colours (#301, #1265)
                   return [...document.querySelectorAll('#view-costs svg text.cum-end')].map((e, i) => { const k = e.previousElementSibling;
                     return [t, e.textContent, getComputedStyle(e).fill, ink.includes(getComputedStyle(e).fill), getComputedStyle(e.closest('.card')).backgroundColor,
                       !!k && k.matches('line.cum-key') && getComputedStyle(k).stroke === keys[i]]; }); }""", theme)
@@ -9246,8 +9308,8 @@ def main():
               const bars = [...svg.querySelectorAll('rect[rx]')], mid = +svg.querySelectorAll('text.ck-unit')[1].getAttribute('y');   // the second plot's title
               return {units: [...svg.querySelectorAll('text.ck-unit')].map(t => t.textContent), yr: svg.querySelectorAll('text.ck-yr').length,
                 share: bars.filter(b => getComputedStyle(b).fill === tok('--measure')).every(b => +b.getAttribute('y') + +b.getAttribute('height') < mid),
-                paid: bars.filter(b => getComputedStyle(b).fill === tok('--muted')).every(b => +b.getAttribute('y') > mid),
-                n: [tok('--measure'), tok('--muted')].map(c => bars.filter(b => getComputedStyle(b).fill === c).length),
+                paid: bars.filter(b => getComputedStyle(b).fill === tok('--other')).every(b => +b.getAttribute('y') > mid),
+                n: [tok('--measure'), tok('--other')].map(c => bars.filter(b => getComputedStyle(b).fill === c).length),
                 want: [...costBuckets(costRows(), costState.by || 'month').values()].reduce((a, m) => [a[0] + (m.owe > 0), a[1] + (m.paid > 0)], [0, 0]),
                 legend: [...svg.parentElement.querySelectorAll('.legend > span')].map(s => s.textContent),
                 notes: [...document.querySelectorAll('#view-costs .cost-bar-note')].every(n => getComputedStyle(n).color === tok('--ink2')) && !!document.querySelector('#view-costs .cost-bar-note')}; }"""
@@ -9275,30 +9337,40 @@ def main():
             check("…the running totals on the kit's time axis, stepped through from the keyboard to the last date, its legend's keys lines",
                   "Your share so far $" in p300[0] and "Bills paid so far $" in p300[0] and p300[1] > 0 and p300[2] == ["line", "line"], p300)
             # ---- Costs (#278): Claims | What you paid, a pick-one pair, each view with three figures to read first and the
-            # rest under More figures, open or shut as left; at 1400 px the claims' chart on the first screen; money
+            # rest under More figures, open or shut as left; at 1400 px the claims' share plot on the first screen (#1303); money
             # right-aligned in tabular figures, a status only when it isn't the usual "processed"; at 375 px each claim a
             # stacked row, the claims scrolling sideways nowhere, each one's Your share in sight, in light and dark
             page.set_viewport_size({"width": 1400, "height": 900})
             js("state.tables.clear(); costState.more = false; renderCosts()")
             page.click("#costView button:text-is('Claims')")
             settle(300)
-            figs = "[...document.querySelectorAll('#view-costs > .cost-figs > .stats .tile .lbl')].map(l => l.textContent)"
-            more = "(d => d && [d.open, d.querySelectorAll('.tile').length, d.querySelector('summary').textContent])(document.querySelector('#view-costs > .cost-figs > details.cost-more'))"
+            figs = "[...document.querySelectorAll('#view-costs .cost-figs > .stats .tile .lbl')].map(l => l.textContent)"
+            more = "(d => d && [d.open, d.querySelectorAll('.tile').length, d.querySelector('summary').textContent])(document.querySelector('#view-costs .cost-figs > details.cost-more'))"
             seg278 = js("(s => s && [s.getAttribute('role'), [...s.children].map(b => [b.textContent, b.getAttribute('aria-pressed')])])(document.getElementById('costView'))")
             claims278 = [seg278, js(figs), js(more), js("document.activeElement.textContent")]
             js("window.scrollTo(0, 0)")
-            chart278 = js("""(() => { const s = document.getElementById('costChart'), r = s && s.getBoundingClientRect();
-                return r && [Math.round(r.top), Math.round(r.bottom), innerHeight]; })()""")
+            # (#1303) with the finding over it and the milestones named, the share plot is what's on the first screen: under the
+            # page-wide top bar and the headline (#1301) and the figures' tiles with their sparklines (#1302), the chart starts on
+            # it with its finding, which says the share's peak, and the share plot all on it, the key under the plots as the
+            # featured trend's (#1316): [the chart's top, the finding's foot, the share plot's top, its foot, the window's height]
+            chart278 = js("""(() => { const s = document.getElementById('costChart'), r = s && s.getBoundingClientRect(), k = r && r.height / s.viewBox.baseVal.height;
+                const f = s?.closest('.card').querySelector('.ov-feat-find')?.getBoundingClientRect();
+                return r && [Math.round(r.top), f ? Math.round(f.bottom) : null, Math.round(r.top + s._geom.T * k), Math.round(r.top + s._geom.B1 * k), innerHeight]; })()""")
+            js("costState.limit = 1e9; renderCosts()")   # every claim listed, not the first 25 (#1304): the denied ones may be further down
+            settle(200)
             money278 = js("""(() => { const t = document.querySelector('#costTable table'), money = [...t.querySelectorAll('th.num, td.num')];
                 return [[...t.tHead.rows[0].cells].filter(c => c.classList.contains('num')).map(c => c.textContent.trim()), money.length,
                   money.every(c => getComputedStyle(c).textAlign === 'right' && getComputedStyle(c).fontVariantNumeric.includes('tabular-nums'))]; })()""")
             status278 = js("""(() => { const rows = [...document.querySelectorAll('#costTable tbody tr')], shown = rows.map(r => r.cells[7].textContent);
                 return [rows.length, shown.filter(s => /^(processed|paid)$/i.test(s)).length, shown.filter(Boolean)]; })()""")
             want_denied = js("costRows().filter(r => !/^(processed|paid)?$/i.test(r.status || '')).length")
+            js("costState.limit = COST_FIRST; renderCosts()")
+            settle(200)
             check("Costs (#278, #1163): Summary | Claims | Payments and bills, pick one, on Claims, focus on it; three figures, your share, paid by insurance and billed, the rest under More figures, shut",
                   claims278 == [["group", [["Summary", "false"], ["Claims", "true"], ["Payments and bills", "false"]]], ["Your share", "Paid by insurance", "Billed by providers"], [False, 3, "More figures"], "Claims"],
                   claims278)
-            check("…at 1400 px the claims' chart is on the first screen", chart278 and chart278[0] > 0 and chart278[1] <= chart278[2], chart278)
+            check("…at 1400 px the claims' chart starts on the first screen, its finding over it and its share plot all on it",
+                  chart278 and 0 < chart278[0] < chart278[2] and chart278[1] is not None and chart278[1] <= chart278[2] < chart278[3] <= chart278[4], chart278)
             check("…money right-aligned in tabular figures, billed, insurance paid and your share",
                   money278[0] == ["Billed", "Ins. paid", "Your share"] and money278[1] == 3 * (status278[0] + 1) and money278[2], money278)
             check("…a status only when it isn't processed: no row says processed, the denied ones say so",
@@ -9306,7 +9378,7 @@ def main():
             page.click("#costView button:text-is('Payments and bills')")
             settle(300)
             paid278 = [js(figs), js(more), js("document.activeElement.textContent"), js("[!!document.getElementById('paidCard'), !!document.getElementById('costTable')]")]
-            page.click("#view-costs > .cost-figs > details.cost-more summary")
+            page.click("#view-costs .cost-figs > details.cost-more summary")
             page.click("#costView button:text-is('Claims')")
             settle(200)
             page.click("#costView button:text-is('Payments and bills')")
@@ -9321,7 +9393,8 @@ def main():
             # period): its four figures the server's sums for that year (premiums apart, on a line of their own, never in
             # what you paid for care), four in a row at 1400 px, two by two at 412, one under another at 320 and at 200%
             # text; another year picked, its figures, focus kept on the picker; the figures and the plan card's heading on
-            # a phone's first screen; and no Costs text, in any view, its ⓘs, a payment's editor and More figures open,
+            # a phone's first screen (#1316: its heading, as the page-wide headline and the tiles' sparklines, #1301/#1302,
+            # put the year's first meter a scroll under it); and no Costs text, in any view, its ⓘs, a payment's editor and More figures open,
             # says "account", "bank" or "export", but the empty page's line that nothing connects to a bank
             SUM1163 = """() => { const ts = [...document.querySelectorAll('#sumCard .stats.four .tile')], top = t => Math.round(t.getBoundingClientRect().top),
                 low = innerHeight - parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom || 0);   // (over a phone's bottom bar, #1163)
@@ -9329,7 +9402,7 @@ def main():
                   [...document.querySelectorAll('#sumLines .ov-row')].map(r => [r.querySelector('.n').textContent, r.querySelector('.v').textContent]),
                   document.querySelector('label[for=sumYear] span')?.textContent, document.getElementById('sumYear')?.selectedOptions[0]?.value,
                   (r => r && Math.round(r.bottom) <= low)(document.querySelector('#sumCard .stats.four')?.getBoundingClientRect()),
-                  (r => r && Math.round(r.bottom) <= low)(document.querySelector('#planCard h3.sub')?.nextElementSibling?.getBoundingClientRect()), document.documentElement.scrollWidth]; }"""
+                  (r => r && Math.round(r.bottom) <= low)(document.querySelector('#planCard h3')?.getBoundingClientRect()), document.documentElement.scrollWidth]; }"""
             js("applyPreset('30d'); summaryState.year = null; costState.view = 'summary'; renderCosts(); scrollTo(0, 0)")   # (a short period: the Summary's year isn't it)
             sum1163 = {}
             for w, h in ((1400, 900), (412, 915), (320, 800)):
@@ -9354,7 +9427,7 @@ def main():
                   and y1163["premiums"] > 0 and abs(y1163["outOfPocket"] - y1163["unpaidShares"] - y1163["paid"]) < 0.01
                   and [sum1163[1400][1], sum1163[412][1], sum1163[320][1], big1163[412][1]] == [1, 2, 4, 4] and big1163[1400][1] in (1, 2)
                   and all(v[7] <= w for w, v in big1163.items()), [sum1163, big1163, y1163])
-            check("…on a phone (412×915) its figures and the year's first meter (or its line) on the first screen, clear of the bottom bar", sum1163[412][5] and sum1163[412][6], sum1163[412])
+            check("…on a phone (412×915) its figures and the plan card's heading (Deductible and out-of-pocket max) on the first screen, clear of the bottom bar", sum1163[412][5] and sum1163[412][6], sum1163[412])
             other1163 = js("() => { const ys = DATA.oop.years, y = ys.find(x => x.start !== summaryYears()[1].start && x.claimCount); return y && y.start; }")
             page.focus("#sumYear")
             page.select_option("#sumYear", other1163)
@@ -9381,19 +9454,19 @@ def main():
             check("…no Costs text says “account”, “bank” or “export”, in any view (its ⓘs, More figures and a payment's editor open), but the empty page's "
                   "“Sanguity doesn't connect to banks, cards or HSA accounts” (#1163)",
                   all(not words1163[v] for v in ("summary", "claims", "paid")) and words1163["empty"] == [True, []], words1163)
-            # #442: the Overview's insurance costs and Costs' figures in one order and one look: figures to read (not
-            # buttons), tinted in a card, where the tiles that open something are bordered
+            # #442: Costs' figures to read (not buttons), tinted in a card, where the tiles that open something are
+            # bordered; the Overview's insurance card (#1279: a figure and two ledger rows) in the same order
             fig_look = """sel => [...document.querySelectorAll(sel)].map(t => { const c = getComputedStyle(t);
                 return [t.querySelector('.lbl').textContent, t.tagName, !!t.closest('.card'), c.backgroundColor, c.borderTopColor]; })"""
-            costs442 = js(fig_look, "#view-costs > .cost-figs > .stats .tile")
+            costs442 = js(fig_look, "#view-costs .cost-figs > .stats .tile")
             js("switchTab('overview')")
             settle(300)
-            ov442 = js(fig_look, "#view-overview .stats.three .tile")
+            ov442 = js("[...document.querySelectorAll('#ovCosts :is(.ov-cost-fig .lbl, .ov-row .n)')].map(x => x.textContent)")
             js("switchTab('costs')")
             settle(300)
-            check("the Overview's cost figures and Costs' are in one order, your share first, and one look: tinted figures in a card, not buttons (#442)",
-                  [x[0] for x in ov442] == [x[0] for x in costs442] == ["Your share", "Paid by insurance", "Billed by providers"]
-                  and all(x[1:] == costs442[0][1:] for x in ov442 + costs442) and costs442[0][1:3] == ["DIV", True] and costs442[0][4] == "rgba(0, 0, 0, 0)",
+            check("the Overview's cost figures and Costs' are in one order, your share first; Costs' one look: tinted figures in a card, not buttons (#442, #1279)",
+                  ov442 == [x[0] for x in costs442] == ["Your share", "Paid by insurance", "Billed by providers"]
+                  and all(x[1:] == costs442[0][1:] for x in costs442) and costs442[0][1:3] == ["DIV", True] and costs442[0][4] == "rgba(0, 0, 0, 0)",
                   [ov442, costs442])
             theme_before = js("document.documentElement.dataset.theme || null")
             page.set_viewport_size({"width": 375, "height": 800})
@@ -9440,16 +9513,16 @@ def main():
                   "the claims stacked where they don't fit their box (#465), the others under 560, each cell named by its column; the page fits, axe finds nothing (#443)",
                   not sides443 and not axe443 and n443 == {"costTable:Date", "view-costs:Drug", "view-costs:Month", "paidTable:Date", "oopTax:Year", "paidRun:Month", "planCard:Date"} and stacked443 == 3,   # (the plan years' calendar, #1127)
                   [sides443[:6], axe443[:4], sorted(n443), stacked443])
-            # #443: Show 200 more (here, with the claims shown 20 at a time) leaves focus on the first claim it adds, not <body>
+            # #443: Show all (#1304; here, with the claims shown 20 at a time) leaves focus on the first claim it adds, not <body>
             js("costState.limit = 20; renderCosts()")
             settle(200)
-            more443 = js("(b => b && [b.textContent, b.type])([...document.querySelectorAll('#costTable > button')].find(b => /^Show \\d+ more$/.test(b.textContent)))")
-            page.locator("#costTable > button", has_text=re.compile(r"^Show \d+ more$")).click()
+            more443 = js("(b => b && [b.textContent, b.type])([...document.querySelectorAll('#costTable > button')].find(b => /^Show all \\d+$/.test(b.textContent)))")
+            page.locator("#costTable > button", has_text=re.compile(r"^Show all \d+$")).click()
             settle(300)
             after443 = js("""(f => [f.tagName, !!f.closest('#costTable tbody'), f.closest('tr') ? [...f.closest('tbody').rows].indexOf(f.closest('tr')) : null,
                 document.querySelectorAll('#costTable tbody tr').length])(document.activeElement)""")
-            js("costState.limit = 200; renderCosts()")
-            check("…Show more on the claims, a button of type button, leaves focus on the first claim added (#443)",
+            js("costState.limit = 25; renderCosts()")
+            check("…Show all on the claims, a button of type button, leaves focus on the first claim added (#443)",
                   more443 and more443[1] == "button" and after443[:3] == ["BUTTON", True, 20] and after443[3] > 20, [more443, after443])
             # #467: …and where the claims are stacked (measured as they're drawn, not a frame late), that claim is in sight:
             # at 390×844, 568×320 and 320×640, Show more by Enter from 50 claims shown
@@ -9461,11 +9534,11 @@ def main():
                 page.set_viewport_size({"width": w467, "height": h467})
                 js("costState.limit = 50; renderCosts()")
                 settle(250)
-                js("(b => { b.scrollIntoView({block: 'center'}); b.focus(); })([...document.querySelectorAll('#costTable > button')].find(b => /^Show \\d+ more$/.test(b.textContent)))")
+                js("(b => { b.scrollIntoView({block: 'center'}); b.focus(); })([...document.querySelectorAll('#costTable > button')].find(b => /^Show all \\d+$/.test(b.textContent)))")
                 page.keyboard.press("Enter")
                 settle(400)
                 more467[f"{w467}×{h467}"] = js(SIGHT467)
-            js("costState.limit = 200; renderCosts()")
+            js("costState.limit = 25; renderCosts()")
             page.set_viewport_size({"width": 1400, "height": 900})
             check("…and with the claims stacked, at 390×844, 568×320 and 320×640, that claim is in sight, not pushed off by the rows stacking a frame late (#467)",
                   all(v[:3] == ["BUTTON", 50, True] and v[3] >= 0 and v[4] <= v[5] and v[6] for v in more467.values()), more467)
@@ -9532,9 +9605,9 @@ def main():
             # list and gives focus to what that brings into sight: the claims' heading, or the amounts' first control (HSA
             # only); not left on the row, above the screen. At 1400×900 and 390×844, by Enter, the row scrolled to mid-screen
             picks462 = [
-                ("claims", "a type of care", "document.querySelector('#view-costs .ov-cols > .card .ov-row')", "#costTable > h2", "cat"),
-                ("claims", "a provider", "document.querySelectorAll('#view-costs .ov-cols > .card')[1].querySelector('.ov-row')", "#costTable > h2", "q"),
-                ("claims", "a drug", "[...document.querySelectorAll('#view-costs .card')].find(c => /^Prescriptions/.test(c.querySelector('h2')?.textContent)).querySelector('tbody .cell-btn')", "#costTable > h2", "q"),
+                ("claims", "a type of care", "document.querySelector('#view-costs .ov-cols > .card .ov-row')", "#costTable h3", "cat"),
+                ("claims", "a provider", "document.querySelectorAll('#view-costs .ov-cols > .card')[1].querySelector('.ov-row')", "#costTable h3", "q"),
+                ("claims", "a drug", "[...document.querySelectorAll('#view-costs .card')].find(c => /^Prescriptions/.test(c.querySelector('h3')?.textContent)).querySelector('tbody .cell-btn')", "#costTable h3", "q"),
                 ("paid", "what it was for", "document.querySelector('#paidCard .ov-cols .ov-row')", "#paidTable .toggle", "paid"),
                 ("paid", "who was paid", "document.querySelectorAll('#paidCard .ov-cols > div')[1].querySelector('.ov-row')", "#paidTable .toggle", "paid"),
             ]
@@ -9639,10 +9712,10 @@ def main():
                   walk476_ok(*walk476en), walk476en)
             check("…and a claim opened at 1300 and 1400 px from the window's bottom has its whole row in sight once the drawer has docked (#473)",
                   len(dock473) == 4 and all(v[0] >= 0 and v[1] >= 0 and v[3] for v in dock473.values()), dock473)
-            check("…the headings in order in both views, More figures open: What you paid's HSA and FSA by year an h3 under its h2",
-                  all(in_order(h) for h in heads448.values()) and any(h.startswith("H3 HSA and FSA, by year") for h in heads448["paid"]), heads448)
-            # #448: the three claims figures laid out alike on the Overview and Costs at 320, 375, 390 and 1400 px: three in
-            # a row, or one under another, never two and one
+            check("…the headings in order in both views, More figures open: What you paid's HSA and FSA by year an h4 under its card's h3 (#1301)",
+                  all(in_order(h) for h in heads448.values()) and any(h.startswith("H4 HSA and FSA, by year") for h in heads448["paid"]), heads448)
+            # #448: Costs' three claims figures at 320, 375, 390 and 1400 px: three in a row, or one under another, never
+            # two and one (the Overview's are a figure and two rows since #1279)
             LAYOUT448 = """sel => { const ts = [...document.querySelectorAll(sel)], r = ts.map(t => t.getBoundingClientRect());
                 return [ts.map(t => t.querySelector('.lbl').textContent).join(', '), new Set(r.map(x => Math.round(x.top))).size, new Set(r.map(x => Math.round(x.left))).size,
                   new Set(r.map(x => Math.round(x.width))).size]; }"""
@@ -9650,17 +9723,11 @@ def main():
             for w448 in (320, 375, 390, 1400):
                 page.set_viewport_size({"width": w448, "height": 900})
                 settle(250)
-                got = [js(LAYOUT448, "#view-costs > .cost-figs > .stats .tile")]
-                js("switchTab('overview')")
-                settle(300)
-                got.append(js(LAYOUT448, "#view-overview .stats.three .tile"))
-                js("switchTab('costs')")
-                settle(300)
-                figs448[w448] = got
+                figs448[w448] = [js(LAYOUT448, "#view-costs .cost-figs > .stats .tile")]
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(250)
-            check("…the claims' three figures laid out alike on the Overview and Costs at 320, 375, 390 and 1400 px: in one row, or one under another, each as wide",
-                  all(c[0] == o[0] == "Your share, Paid by insurance, Billed by providers" and c[1:] == o[1:] and c[1:] in ([1, 3, 1], [3, 1, 1]) for c, o in figs448.values())
+            check("…Costs' three claims figures at 320, 375, 390 and 1400 px: in one row, or one under another, each as wide",
+                  all(c[0] == "Your share, Paid by insurance, Billed by providers" and c[1:] in ([1, 3, 1], [3, 1, 1]) for c, in figs448.values())
                   and figs448[1400][0][1:] == [1, 3, 1] and figs448[320][0][1:] == [3, 1, 1], figs448)
             # #456: no box on Costs scrolls inside the page at 390×844 or 568×320 (Prescriptions was a 360 px box, the HSA
             # and FSA by year and the charts' tables 320 px ones), both views, every claim on file, the charts as tables and
@@ -9674,7 +9741,7 @@ def main():
                 for view in ("claims", "paid"):
                     js("v => { costState.view = v; renderCosts(); }", view)
                     settle(250)
-                    n456.update(js("[...document.querySelectorAll('#view-costs .tablewrap')].map(w => w.closest('.card').querySelector('h2')?.textContent.split(' ')[0])"))
+                    n456.update(js("[...document.querySelectorAll('#view-costs .tablewrap')].map(w => w.closest('.card').querySelector('h3')?.textContent.split(' ')[0])"))
                     box456 += [f"{w456}×{h456}, {view}: {b}" for b in js(BOXES456)]
             js("state.tables.clear(); costState.more = false; renderCosts()")
             check("Costs (#456): no box scrolls inside the page at 390×844 or 568×320, both views, every claim on file, the charts as tables and More figures open",
@@ -9683,7 +9750,7 @@ def main():
             # stuck in), every amount out of pocket and the claims, at 1400×900 and at 844×390, where the bar scrolls away
             # and they stick at the top
             STICK456 = """sel => { const t = document.querySelector(sel), r = t.getBoundingClientRect(); scrollTo({top: scrollY + r.top + r.height / 2, behavior: 'instant'}); }"""
-            SEEN456 = """sel => { const th = document.querySelector(sel).tHead.rows[0].cells[1], b = th.getBoundingClientRect(), bar = Math.max(0, document.querySelector('header.topbar').getBoundingClientRect().bottom),
+            SEEN456 = """sel => { const th = document.querySelector(sel).tHead.rows[0].cells[1], b = th.getBoundingClientRect(), hb = document.querySelector('header.topbar').getBoundingClientRect(), bar = hb.height >= innerHeight - 1 ? 0 : Math.max(0, hb.bottom),   /* (the sidebar, 1100 px and wider: over none of it) */
                 at = document.elementFromPoint(b.left + 4, (b.top + b.bottom) / 2); return [Math.round(b.top - bar), !!at && th.contains(at)]; }"""
             stick456 = {}
             for w456, h456 in ((1400, 900), (844, 390)):
@@ -9733,7 +9800,7 @@ def main():
                   "listed under Events, below" in js("document.getElementById('tl').getAttribute('aria-label')") and js("document.querySelectorAll('#list .tl-row').length") > 0)
             # #247: scrolled into the list, the month heading sticks just under the top bar, on top and readable, in both themes
             # (it stuck at the page's top, behind the bar, never seen)
-            stuck_month = """(() => { const bar = document.querySelector('header.topbar').getBoundingClientRect().bottom;
+            stuck_month = """(() => { const hb = document.querySelector('header.topbar').getBoundingClientRect(), bar = hb.height >= innerHeight - 1 ? 0 : hb.bottom;   /* (the sidebar: at the top) */
               const m = [...document.querySelectorAll('#list .month')].filter(m => Math.abs(m.getBoundingClientRect().top - bar) < 1.5).at(-1);
               if (!m) return null;
               const r = m.getBoundingClientRect(), cs = getComputedStyle(m);
@@ -9830,7 +9897,7 @@ def main():
                 return {days: days.length, badges: tri.length, shapes: tri.every(p => (p.getAttribute('d').match(/L/g) || []).length === 2 && getComputedStyle(p).pointerEvents === 'none'),
                   above: days.every(m => tri.some(p => { const a = m.getBBox(), b = p.getBBox(); return Math.abs(b.x + b.width / 2 - (a.x + a.width / 2)) < .5 && b.y + b.height <= a.y; })),
                   dots: document.querySelectorAll('#tl circle[fill="var(--crit)"]').length,
-                  said: [...document.querySelectorAll('#list .badge.abn')].every(b => / out of range$/.test(b.textContent)) && !!document.querySelector('#list .badge.abn')}; })()""")
+                  said: [...document.querySelectorAll('#list .tl-abn')].every(b => / out of range$/.test(b.textContent)) && !!document.querySelector('#list .tl-abn')}; })()""")
             check("Timeline (#250): a lab day with a result out of range has a ▲ over it (not a red dot), a merged mark's when any of its days has (#300), and the list says out of range in words",
                   tl_abn["days"] > 0 and tl_abn["badges"] == tl_abn["days"] and tl_abn["shapes"] and tl_abn["above"] and not tl_abn["dots"] and tl_abn["said"], tl_abn)
             # ---- the Timeline on the chart kit (#300): the kit's time axis (months over their year) with a hairline at each
@@ -9928,7 +9995,7 @@ def main():
                 oneDay: (k => days.every(d => k(d).size === 1) && new Set(days.map(d => [...k(d)][0])).size === days.length)
                   (d => new Set([...d.querySelectorAll('.tl-row')].map(r => r.dataset.day || isoDay(ev(r).ts)))),   // a folded row: its day's
                 whole: rows.every(r => r.querySelector('.d').textContent === fmtD(ev(r).ts) && r.querySelector('.d').classList.contains('vh')),
-                kinds: rows.every(r => { const k = r.querySelector('.t + .k'); const a = k?.getBoundingClientRect(), t = r.querySelector('.t').getBoundingClientRect(); return k && k.textContent.startsWith(KIND_LABEL[ev(r).k]) && a.top < t.bottom && a.bottom > t.top && a.left >= t.left; }),
+                kinds: rows.every(r => { const k = r.querySelector('.t + .k > .kl'); const a = k?.getBoundingClientRect(), t = r.querySelector('.t').getBoundingClientRect(); return k && k.textContent.startsWith(KIND_LABEL[ev(r).k]) && a.top < t.bottom && a.bottom > t.top && a.left >= t.left; }),
                 work: rows.filter(r => ev(r).k === 'exercise').length, lane: [...document.querySelectorAll('#tl circle.ev')].filter(c => byId.get(+c.dataset.id)?.k === 'exercise').length,
                 sum: document.getElementById('tlSum').textContent, title: document.getElementById('listTitle').textContent, listed: tlListed().length,
                 fold: (f => f && [f.querySelector('.t').textContent, f.getAttribute('aria-expanded'), f.getAttribute('role')])(document.querySelector(`#list .tl-fold[data-day="${window._fold277}"]`)),
@@ -9984,7 +10051,7 @@ def main():
             # only, none on the 16 draws that have other tests out of range
             tl464_q = r"""(q => { const ss = SERIES.filter(s => !s.watch && s.panel !== 'Vitals' && [s.name, nice(s.name), s.panel || ''].some(t => t.toLowerCase().includes(q)));
                 const want = new Map(); for (const s of ss) for (const p of s.pts) if (p[4]) want.set(isoDay(p.ts), (want.get(isoDay(p.ts)) || 0) + 1);
-                const rows = [...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [byId.get(+r.dataset.id), r.querySelector('.badge.abn')?.textContent || null]).filter(([e]) => e.k === 'lab');
+                const rows = [...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [byId.get(+r.dataset.id), r.querySelector('.tl-abn')?.textContent || null]).filter(([e]) => e.k === 'lab');
                 const draws = EV.filter(visible).filter(e => e.k === 'lab'), n = e => want.get(isoDay(e.ts)) || 0;
                 return {rows: rows.length, badges: rows.filter(([, b]) => b).length, bad: rows.filter(([e, b]) => b !== (n(e) ? `${n(e)} out of range` : null)).map(([e, b]) => [e.id, b, n(e)]),
                   marks: document.querySelectorAll('#tl path.tl-abn').length, want: draws.filter(n).length, others: draws.filter(e => e.abn && !n(e)).length,
@@ -10022,7 +10089,7 @@ def main():
             reload470 = "api('profiles/1/data').then(r => r.json()).then(d => { storeRecords(d); return true; })"
             js("window._was470 = [state.preset, state.from, state.to]; setPeriod('all'); renderAll()")
             tl470_q = r"""([d, imp]) => ({day: [...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [byId.get(+r.dataset.id), r]).filter(([e]) => e.k === 'lab' && isoDay(e.ts) === d)
-                .map(([e, r]) => [e.imp === imp ? 'outside' : 'clinic', r.querySelector('.badge.abn')?.textContent || null]).sort(),
+                .map(([e, r]) => [e.imp === imp ? 'outside' : 'clinic', r.querySelector('.tl-abn')?.textContent || null]).sort(),
               marks: document.querySelectorAll('#tl path.tl-abn').length,
               want: EV.filter(visible).filter(e => e.k === 'lab' && e.res.some(([s, p]) => s.name === 'Creatinine' && p[4])).length})"""
             tl470 = {}
@@ -10062,7 +10129,7 @@ def main():
             # 1.6's mark or the hint shows, the hint not where every part is wide enough
             SPLIT476 = r"""([d, cw]) => { const w = document.getElementById('hmWrap'), n = new Set([...document.querySelectorAll('#hm rect.cell')].map(c => c.dataset.k)).size;
                 const x = 128 + cw * n; w.style.width = (x < 600 ? x : 198 + cw * n) + 'px'; renderHeatmap();
-                const cells = [...document.querySelectorAll(`#hm rect.cell[data-s='Creatinine'][data-k='${d}']`)], hi = cells.find(c => /--div-hi/.test(c.style.fill))?.getBoundingClientRect();
+                const cells = [...document.querySelectorAll(`#hm rect.cell[data-s='Creatinine'][data-k='${d}']`)], hi = cells.find(c => +c.dataset.lv > 0)?.getBoundingClientRect();
                 const marked = !!hi && [...document.querySelectorAll('#hm .hm-mark')].some(m => (r => r.x >= hi.x - .5 && r.right <= hi.right + .5 && r.y >= hi.y - 1 && r.bottom <= hi.bottom + 1)(m.getBoundingClientRect()));
                 const out = {cell: Math.round(+document.querySelector('#hm rect.cell').getAttribute('width') * 100) / 100, parts: cells.map(c => Math.round(c.width.baseVal.value * 100) / 100),
                   marked, hint: document.getElementById('hmLegend').innerText.includes('zoom in')};
@@ -10093,8 +10160,8 @@ def main():
             sub300 = js("""(() => { const w = document.getElementById('hmWrap'); w.style.width = '100px'; renderHeatmap();
                 const svg = document.getElementById('hm'), runs = [...svg.querySelectorAll('path.cell-run')], out = {cw: (svg._geom.R - svg._geom.L) / new Set(Object.keys(Object.fromEntries(
                   hmLabs().flatMap(s => s.pts).filter(p => p.ts >= state.from && p.ts <= state.to).map(p => [isoDay(p.ts), 1])))).size,
-                  rects: svg.querySelectorAll('rect.cell').length, names: svg.querySelectorAll('text.row').length, runs: runs.length, rows: new Set(runs.map(r => r.dataset.run)).size, hi: runs.filter(r => /--div-hi/.test(r.getAttribute('fill'))).length};
-                const r = runs.find(r => /--div-hi/.test(r.getAttribute('fill'))), m = r && r.getAttribute('d').match(/^M([\\d.]+),([\\d.]+)/), b = svg.getBoundingClientRect(), k = b.width / svg._geom.w;
+                  rects: svg.querySelectorAll('rect.cell').length, names: svg.querySelectorAll('text.row').length, runs: runs.length, rows: new Set(runs.map(r => r.dataset.run)).size, hi: runs.filter(r => +r.dataset.lv > 0).length};
+                const r = runs.find(r => +r.dataset.lv > 0), m = r && r.getAttribute('d').match(/^M([\\d.]+),([\\d.]+)/), b = svg.getBoundingClientRect(), k = b.width / svg._geom.w;
                 if (m) { svg.scrollIntoView({block: 'center'}); const b2 = svg.getBoundingClientRect(), x = b2.left + (+m[1] + .5) * k, y = b2.top + (+m[2] + 2) * k, hit = document.elementFromPoint(x, y);
                   hit.dispatchEvent(new PointerEvent('pointermove', {bubbles: true, clientX: x, clientY: y})); out.tip = document.getElementById('tip').innerText; hideTip();
                   state.selEv = null; hit.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: x, clientY: y})); out.opened = byId.get(state.selEv)?.k; out.hit = hit === r; }
@@ -10288,7 +10355,7 @@ def main():
             check("…opening a lab day shows it at once, saying its details are loading, then its results, asked for in one request",
                   first[0] and first[1] and first[2] and n == 1 and js("id => DATA.details[id].ids.every(i => detailsHave(i))", day), (first, asked))
             check("…and opened again they're kept for the page: no new request", len(asked) == 1 and js("document.querySelectorAll('#dbody details.res').length") > 1, asked)
-            res451 = js("""[...document.querySelectorAll('#dbody details.res summary > span:first-child')].map(s => s.textContent)""")
+            res451 = js("""[...document.querySelectorAll('#dbody details.res summary > h4')].map(s => s.textContent)""")
             check("…each of its results titled by its panel as Labs names it (#451)", res451
                   and all(x == js("x => panelName(x)", x) and not re.fullmatch(r"[A-Z ]{6,}", x) for x in res451), res451)
             # #458: its title counts what its Results fact counts, the values (the server's title counted reports, "2 lab
@@ -10368,13 +10435,13 @@ def main():
                   dots: c.querySelectorAll('svg circle').length, want: G.meter.filter(p => p[0] >= a && p[0] <= b).length,
                   pts: WATCH.metrics.filter(m => m.key.startsWith('glucose_') && m.key !== 'glucose_hourly').reduce((n, m) => n + m.pts.length, 0),
                   hourly: (WATCH.metrics.find(m => m.key === 'glucose_hourly')?.pts || []).map(p => p[1].length),
-                  sec: [c.closest('.h-sec')?.id, tile?.closest('.h-sec')?.id], before: [...c.closest('.h-sec').querySelectorAll('.card')].map(x => x.id).slice(0, [...c.closest('.h-sec').querySelectorAll('.card')].indexOf(c))}; })()""")
-            check("glucose (#181): a Blood glucose card in Vitals after heart rate (and blood pressure, #276), and a Glucose tile there with the period's CGM average and its share in 70–180",
-                  gl and gl["sec"] == ["hs-vitals", "hs-vitals"] and gl["before"] in (["h-heart"], ["h-heart", "h-bp"]) and gl["tile"] and re.match(r"Glucose \d+ ?mg/dL avg \d+% of CGM readings in 70–180$", gl["tile"]), gl)
+                  sec: [c.closest('.h-sec')?.id, !!tile?.closest('.h-tiles')], before: [...c.closest('.h-sec').querySelectorAll('.card')].map(x => x.id).slice(0, [...c.closest('.h-sec').querySelectorAll('.card')].indexOf(c))}; })()""")
+            check("glucose (#181): a Blood glucose card in Vitals after heart rate (and blood pressure, #276), and a Glucose tile in the strip (#1282) with the period's CGM average and its share in 70–180",
+                  gl and gl["sec"] == ["hs-vitals", True] and gl["before"] in (["h-heart"], ["h-heart", "h-bp"]) and gl["tile"] and re.match(r"Glucose \d+ ?mg/dL avg \d+% of CGM readings in 70–180$", gl["tile"]), gl)
             pcts = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)%", gl["tir"] if gl else "")]
             check("…time in ranges for the period's CGM days, below 54 and below 70 apart, adding up, labelled the standard published ranges and not advice",
                   gl and gl["tir"].startswith("Time in ranges · 14 CGM days in this period") and all(w in gl["tir"] for w in (
-                      "Below 54 mg/dL:", "Below 70 (with below 54):", "70–180:", "Above 180:", "standard published ranges", "not advice"))
+                      "Below 54 mg/dL ", "Below 70 (with below 54) ", "70–180 ", "Above 180 ", "standard published ranges", "not advice"))
                   and len(pcts) >= 4 and abs(pcts[-3] + pcts[-2] + pcts[-1] - 100) < 1.5, gl and gl["tir"])
             check("…meter readings as points, every one in the period", gl and gl["dots"] == gl["want"] > 20, gl)
             check("…and none of the CGM's 4,000 five-minute readings in the page's data, only its days (and each day's hours, #303: a count and five "
@@ -10404,7 +10471,7 @@ def main():
             settle(300)
             si = js("[[...document.querySelectorAll('#view-health .tile')].find(t => t.querySelector('.lbl').textContent === 'Glucose').innerText.replace(/\\s+/g, ' '), document.querySelector('#h-glucose .glu-tir').innerText.replace(/\\s+/g, ' ')]")
             check("…in mmol/L with the SI choice (#41), the standard ranges written in mmol/L too", re.match(r"Glucose \d+\.\d ?mmol/L avg .* in 3\.9–10\.0$", si[0])
-                  and "Below 3.0 mmol/L:" in si[1] and "Below 3.9 (with below 3.0):" in si[1], si)
+                  and "Below 3.0 mmol/L " in si[1] and "Below 3.9 (with below 3.0) " in si[1], si)
             js("CFG.units = window._u181; G = undefined; renderHealth()")
             settle(200)
             check("…no lab glucose to show alongside in the demo: no option for it", js("!document.querySelector('#h-glucose input[type=checkbox]')"))
@@ -10450,8 +10517,8 @@ def main():
                   G = undefined; state.from = dayTs('2025-03-01'); state.to = dayTs('2025-04-01'); state.preset = 'custom'; renderHealth()""")
             settle(300)
             none = js("[document.getElementById('h-glucose').innerText, [...document.querySelectorAll('#view-health .tile')].find(t => t.querySelector('.lbl').textContent === 'Glucose').innerText.replace(/\\s+/g, ' ')]")
-            check("…a period without glucose says so, with the last reading's date", "No glucose readings in this period (the last on Nov 14, 2026)." in none[0]
-                  and re.match(r"Glucose – ?mg/dL last Nov 14, 2026", none[1]) and "Time in ranges" not in none[0], none)
+            check("…a period without glucose says so, and its tile with the latest reading's date (#1282)", "No glucose readings from Mar 1, 2025 to Apr 1, 2025; the latest on Nov 14, 2026." in none[0]
+                  and re.match(r"Glucose – ?mg/dL no readings this period · latest Nov 14, 2026$", none[1]) and "Time in ranges" not in none[0], none)
             js("[state.preset, state.from, state.to] = window._was181; renderHealth()")
 
             # ---- the 24-hour profile (#303): the fortnight's CGM readings by hour of the day on the glucose card, under time
@@ -10580,7 +10647,7 @@ def main():
                   flagged: s.querySelectorAll('path.pt.abn').length, hollow: s.querySelectorAll('circle[fill="var(--surface)"]').length,
                   also: H.vit.bp.home.filter(h => h.also).map(h => [isoDay(h.t), h.also]),
                   inPeriod: [...H.vit.bp.home, ...H.vit.bp.clinic].filter(r => r.t >= state.from && r.t <= state.to).length,
-                  list: [...c.querySelectorAll('.vital-list li')].map(l => l.textContent), tile: [...document.querySelectorAll('#view-health .tile')].find(t => t.textContent.startsWith('Blood pressure'))?.textContent}; })()""")
+                  list: [...c.querySelectorAll('.h-reads .ov-row')].map(l => [...l.children].map(e => e.textContent).join(' · ')), tile: [...document.querySelectorAll('#view-health .tile')].find(t => t.textContent.startsWith('Blood pressure'))?.textContent}; })()""")
             check("blood pressure (#180): every home reading from both phone apps once, though uploads overlapped and came twice",
                   bp and bp["readings"] == want_home == bp["home"] and bp["apps"] == ["Apple Health", "Health Connect"], bp and [bp["readings"], want_home, bp["apps"]])
             check("…and the receiver's daily summary: readings, average and highest each day",
@@ -10731,7 +10798,7 @@ def main():
             tc = js("""(() => { const c = document.getElementById('h-temp'), o = document.getElementById('h-oxygen'), day = k => (WATCH.metrics.find(m => m.key === k) || {pts: []}).pts;
                 return c && o && {readings: (WATCH.temp_readings || []).length, apps: [...new Set(WATCH.temp_readings.map(r => r[3]))].sort(), days: day('body_temp').length,
                   max: day('body_temp_max').length, unit: H.vit.temp.unit, home: H.vit.temp.home.length, clinic: H.vit.temp.clinic.length, hint: c.querySelector('.hint').textContent,
-                  label: c.querySelector('svg').getAttribute('aria-label'), legend: c.querySelector('.legend').textContent, list: [...c.querySelectorAll('.vital-list li')].map(l => l.textContent),
+                  label: c.querySelector('svg').getAttribute('aria-label'), legend: c.querySelector('.legend').textContent, list: [...c.querySelectorAll('.h-reads .ov-row')].map(l => [...l.children].map(e => e.textContent).join(' · ')),
                   first: H.vit.temp.home[0].v[0], o2days: day('spo2_avg').length, o2low: day('spo2_min').length, o2home: H.vit.spo2.home.length, o2clinic: H.vit.spo2.clinic.length,
                   o2label: o.querySelector('svg').getAttribute('aria-label'), o2band: o.querySelectorAll('svg path[opacity="0.16"]').length,
                   o2hollow: o.querySelectorAll('svg circle[fill="var(--surface)"]').length, o2legend: o.querySelector('.legend').textContent}; })()""")
@@ -10830,7 +10897,7 @@ def main():
                   rhint: r.querySelector('.hint').textContent, vhint: v.querySelector('.hint').textContent, vtext: v.innerText,
                   marks: [r.querySelectorAll('svg circle[fill="var(--surface)"]').length, r.querySelectorAll('svg path.pt.abn').length],
                   order: [...[...document.querySelectorAll('#hs-vitals .card')].map(c => c.id).slice(-2), v.closest('.h-sec').id],   // #276: VO2 max under Activity and fitness
-                  list: [...r.querySelectorAll('.vital-list li')].map(l => l.textContent)}; })()""")
+                  list: [...r.querySelectorAll('.h-reads .ov-row')].map(l => [...l.children].map(e => e.textContent).join(' · '))}; })()""")
             r_days, v_days = len({t[:10] for t, _ in want_r}), len({t[:10] for t, _ in want_v})
             check("respiratory rate and VO2 max (#226): read from both phone apps, a day each whichever app sent it",
                   fc and fc["rdays"] == fc["rhome"] == r_days and fc["vdays"] == fc["vhome"] == v_days and fc["first"] == [["2026-08-01", 14], ["2026-08-02", 39.8]],
@@ -10844,7 +10911,7 @@ def main():
                   and re.match(r"Cardio fitness \(VO2 max\): \d+ days from", fc["vlabel"] or "")
                   and not re.search(r"(?i)\b(poor|fair|good|excellent|superior|elite|normal|low|high|below|above|target|goal)\b", fc["vtext"]),
                   fc and {k: fc[k] for k in ("vunit", "vhint", "vlabel")})
-            check("…its latest listed with the day and where it came from", fc and len(fc["list"]) == 3 and all("breaths/min" in l and "phone, the day's average" in l for l in fc["list"]),
+            check("…its latest listed with the day and where it came from", fc and len(fc["list"]) == 3 and all("breaths/min" in l and l.startswith("Phone · ") and "The day's average" in l for l in fc["list"]),
                   fc and fc["list"])
             page.focus("#h-resp svg")
             page.keyboard.press("Home")
@@ -10931,7 +10998,7 @@ def main():
                   hrs == [["2026-09-08", 185, 35, "age", [0, 300, 600, 600, 300, 0], False], ["2026-09-12", 184, 36, "age", None, False],
                           ["2026-10-20", 184, 36, "age", [0, 900, 1800, 0, 0, 0], False], ["2026-11-10", 184, 36, "age", [0, 0, 0, 0, 1500, 300], False]], hrs)
             zc = js("""(() => { const c = document.getElementById('h-zones'); return c && {hint: c.querySelector('.hint').textContent + ' ' + (c.querySelector('.about-words')?.textContent || ''), label: c.querySelector('svg:not(.icon)')?.getAttribute('aria-label'),
-                legend: [...c.querySelectorAll('.legend span')].map(s => s.textContent), list: [...c.querySelectorAll('.zones-list li')].map(l => l.textContent),
+                legend: [...c.querySelectorAll('.legend span')].map(s => s.textContent), list: [...c.querySelectorAll('#h-zones .h-reads .ov-row')].map(l => [...l.children].map(e => e.textContent).join(' · ')),
                 order: [...document.querySelectorAll('#view-health .card')].map(c => c.id).filter(Boolean)}; })()""")
             check("…a card after Activity: minutes a week in each zone, the zones said to be from the common formula, 220 minus age, and not advice",
                   zc and zc["order"][zc["order"].index("h-activity") + 1] == "h-zones" and "220 minus age (the common formula)" in zc["hint"]
@@ -10956,7 +11023,7 @@ def main():
                   and [r[1:] for r in zt[1]] == [["0", "0", "0", "25", "5", "0", "1"], ["15", "30", "0", "0", "0", "0", "1"], ["5", "10", "10", "5", "0", "0", "1"]], zt)
             js("state.tables.clear(); renderHealth()")
             settle(300)
-            page.click("#h-zones .zones-list li:last-child .zone-open")   # the run on 8 September: its details
+            page.click("#h-zones .h-reads > .ov-row:last-child")   # the run on 8 September: its details
             page.wait_for_selector("#drawer.open .zones-tbl", timeout=5000)
             rows_ = js("[...document.querySelectorAll('#dbody .zones-tbl tbody tr')].map(r => [...r.cells].map(c => c.textContent))")
             dz = page.inner_text("#dbody")
@@ -11250,6 +11317,7 @@ def main():
                     js("t => { document.documentElement.dataset.theme = t; }", theme)
                     settle(300)
                     js("document.querySelector('#h-body .h-wout')?.scrollIntoView({block: 'center'})")
+                    clear_of_bar(page)   # the card's Chart | Table can stop behind the bar, cut by the window's edge (#1316)
                     if width == 320:
                         bad += phone_fits(page, f"weights left out ({theme})")
                     axe754 += axe_check(page, f"weights left out, {width} px, {theme}")[0]
@@ -11802,7 +11870,7 @@ def main():
             al = js("[...document.querySelectorAll('#ovAllergies .ov-row')].map(r => [r.querySelector('.n').textContent, r.querySelector('.s').textContent])")
             check("immunizations (#179): the Overview lists allergies with their reactions, severity and criticality as recorded, not the resolved one",
                   al == [["Penicillin G", "Reaction: Hives · Severity: Moderate · Criticality: High"], ["Peanuts", "Reaction: Anaphylaxis, Rash · Severity: Severe"]], al)
-            check("…and not again in the problem list", not js("[...document.querySelectorAll('#view-overview .card')].some(c => /Active problem list/.test(c.textContent) && /Penicillin/.test(c.textContent))"))
+            check("…and not again in the problem list", not js("[...document.querySelectorAll('#view-overview .card')].some(c => c.id === 'ovProblems' && /Penicillin/.test(c.textContent))"))
             im = js("[...document.querySelectorAll('#ovImmunizations .ov-row')].map(r => [r.querySelector('.n').textContent, r.querySelector('.r').textContent, r.querySelector('.s').textContent])")
             check("…and the immunizations, newest first, with the dose and where", [[n, s] for n, _, s in im] ==
                   [["Influenza vaccine", "Dose 1 · Fictional Clinic"], ["COVID-19 vaccine", "Fictional County Health Department"],
@@ -12283,7 +12351,7 @@ def main():
             page.keyboard.press("Enter")
             page.wait_for_function("n => CFG.labNicknames[n] === 'Hgb (renamed)' && !document.querySelector('.rename-box')", arg=lab, timeout=10000)
             settle(300)
-            hd = js("n => { const b = document.querySelector(`#charts .chart .hd [data-key='${n}']`), h = b && b.parentElement; return h && [h.querySelector('.name').textContent, h.querySelector('.unit').textContent]; }", lab)
+            hd = js("n => { const b = document.querySelector(`#charts .chart .hd [data-key='${n}']`), h = b && b.closest('.hd'); return h && [h.querySelector('.name').textContent, h.querySelector('.unit').textContent]; }", lab)
             check("…the chart is called by the new name, the name in the records beside its unit, on the screen (#358)", hd and hd[0] == "Hgb (renamed)" and f"in the records: {lab}" in hd[1], hd)
             check("…and so is the list of labs", "Hgb (renamed)" in js("[...document.querySelectorAll('#series .nm')].map(x => x.textContent)"))
             check("…focus goes back to its ✎", js("document.activeElement && document.activeElement.dataset.rename") == "lab")
@@ -13667,18 +13735,18 @@ def main():
                 settle(200)
                 body = page.inner_text("#dbody")
                 check("clicking a span opens the medication's history: its listings, the change and the fills",
-                      js("document.getElementById('dtitle').textContent").startswith("Examplocin") and page.locator("#dbody table.medspans tbody tr").count() == 2
-                      and page.locator("#dbody .medchanges li").count() == 1 and page.locator("#dbody table.medfills tbody tr").count() == 3
+                      js("document.getElementById('dtitle').textContent").startswith("Examplocin") and page.locator("#dbody ul.medspans > li").count() == 2
+                      and page.locator("#dbody .medchanges li").count() == 1 and page.locator("#dbody ul.medfills > li").count() == 3
                       and "Discontinued" in body and "9990001" in body and js("fmtD(dayTs('2025-09-30'))") in body, body[:400])
                 facts406 = js("""(() => { const b = document.getElementById('dbody'), head = document.getElementById('dsub').textContent.toLowerCase();
                     return {kv: !!b.querySelector(':scope > dl.kv'), facts: [...b.querySelectorAll(':scope > dl.facts > div')].map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent]),
                             said: [...b.querySelectorAll(':scope > dl.facts dd')].some(d => head.split(' · ').flatMap(x => x.split(' – ')).includes(d.textContent.toLowerCase()))}; })()""")
-                check("…its key facts in boxes, as every record's (#406): not its start, nor that it has no end, which the head says",
+                check("…its key facts as ledger rows, as every record's (#406, #1296): not its start, nor that it has no end, which the head says",
                       not facts406["kv"] and 0 < len(facts406["facts"]) <= 4 and not facts406["said"]
                       and not {"Started", "Still listed"} & {k for k, _ in facts406["facts"]}, facts406)
                 check("…saying what the records say, not advice", "This isn't medical advice" in body
                       and not re.search(r"\b(should|recommend|missed|too (high|low))\b", body, re.I), body[-300:])
-                page.click("#dbody table.medfills tbody tr >> nth=0")
+                page.click("#dbody ul.medfills > li >> nth=0")
                 settle(200)
                 check("a fill in the history opens the fill, which leads back to the history",
                       js("byId.get(state.selEv)?.k") == "rx" and page.locator("#dbody button:text-is('Medication history')").count() == 1)
@@ -13739,6 +13807,16 @@ def main():
             cur = js("(() => { const m = MEDS.find(m => m.spans.length && m.spans.at(-1).open); return m && {key: m.key, name: m.name}; })()")
             check("the demo has a current medication to set a reminder for", bool(cur), cur)
             if cur:
+                # #1286 (#1315): the demo now has a schedule on each current medication (Acyclovir's 8:00 and 20:00), so its
+                # drawer lists that line and offers Add another line. This walk starts from a medication with none, as it was
+                # written for (it reads DATA.reminders[0] as its own): the demo's lines, this run's own, are removed first
+                js("k => openMedication(MEDS.find(m => m.key === k))", cur["key"])
+                settle(200)
+                demo1286 = js("""[document.querySelectorAll('#dbody .mr-item').length, [...document.querySelectorAll('#dbody button')].filter(b => /^Add (a schedule|another line)$/.test(b.textContent)).map(b => b.textContent),
+                    document.getElementById('dbody').innerText.includes('Sharing → Calendar feed')]""")
+                check("…with the demo's schedule line, its drawer lists it, offers Add another line, and says the calendar feed brings it (#1286)",
+                      demo1286[0] >= 1 and demo1286[1] == ["Add another line"] and demo1286[2], demo1286)
+                js("""async () => { for (const r of [...(DATA.reminders || [])]) storePut('reminders', await (await api(`profiles/${PROFILE.id}/medications/reminders/${r.id}`, {method: 'DELETE'})).json()); }""")
                 js("k => openMedication(MEDS.find(m => m.key === k))", cur["key"])
                 settle(200)
                 check("…its drawer offers to add a reminder, and says the calendar feed brings it",
@@ -13952,14 +14030,14 @@ def main():
                       and p1094["btn"] == "Resume" and p1094["label"].startswith("Resume the schedule line") and p1094["focus"]
                       and "Paused:" in p1094["live"], p1094)
                 TODAY1094 = """k => [[...document.querySelectorAll('#medToday [data-dose-row]')].filter(r => r.dataset.doseRow.startsWith(k + ' ') && r.dataset.doseRow.length > k.length + 1).length,
-                  document.querySelector(`#view-medications .med-row[data-med-key="${k}"]`)?.lastElementChild.textContent]"""
+                  document.querySelector(`#medScheds [data-sched-key="${k}"] .s`)?.textContent]"""   # (#1287: Schedules, beside Today)
                 if js("state.tab") == "medications":   # (Today and Current drawn again in place)
                     try:
                         page.wait_for_function(f"k => ({TODAY1094})(k)[0] === 0", arg=cur["key"], timeout=5000)
                     except Exception:
                         pass
                     t1094 = js(TODAY1094, cur["key"])
-                    check("…Today, drawn again, has no row at its times; Current's Schedule says it's paused", t1094[0] == 0 and "(paused)" in (t1094[1] or ""), t1094)
+                    check("…Today, drawn again, has no row at its times; its line in Schedules says it's paused", t1094[0] == 0 and "(paused)" in (t1094[1] or ""), t1094)
                 page.focus("#dbody .mr-item [data-id^=pause-]")
                 page.keyboard.press("Enter")
                 page.wait_for_function("typeof MEDS !== 'undefined' && document.querySelector('#dbody .mr-item.remind')", timeout=20000)
@@ -14104,7 +14182,7 @@ def main():
                 today235 = js("""(() => { const c = todayDoses({id: 'all235'}); if (!c) return null;
                     const k = MR_DAYS[(zdate(Date.now()).getDay() + 6) % 7][0];
                     return {rows: [...c.querySelectorAll('.dose-today')].map(r => [r.querySelector('.dose-slot').textContent, r.querySelector('.dose-med').textContent,
-                              r.querySelectorAll('.dose-quick button').length, r.querySelector('.dose-got')?.textContent || '']),
+                              r.querySelectorAll('.dose-quick > button:not(.dose-more)').length, r.querySelector('.dose-got')?.textContent || '']),
                             weekday: ['mo', 'tu', 'we', 'th', 'fr'].includes(k), cur: MEDS.filter(mrCurrent).length,
                             ov: [...document.querySelectorAll('#ovDoses .dose-slot')].map(s => s.textContent),
                             week: c.querySelector('.dose-week').textContent, text: c.textContent}; })()""")
@@ -14148,11 +14226,15 @@ def main():
                 settle(200)
                 # (once the drawer is open: docked at 1400 px, the page is laid out for the room it leaves, #395)
                 at271 = js("({y: scrollY, week: document.querySelector('#ovDoses .dose-week').textContent})")
-                n271 = page.locator("#dbody .dose-item").count()
+                # (the log's length: its 10 newest are listed and "Show all N" says the rest, #1290, so a long log's
+                # rows alone don't change when one is logged; the demo's doses make it long, #1316)
+                logged271 = """() => { const b = document.querySelector('#dbody .doselist + [data-whole]');
+                    return b && !b.hidden && b.dataset.whole !== '1' ? +b.textContent.match(/\\d+/)[0] : document.querySelectorAll('#dbody .dose-item').length; }"""
+                n271 = js(logged271)
                 page.click("#dbody button:text-is('Log a dose')")
                 settle(200)
                 page.click("#dbody button:text-is('Log dose')")
-                page.wait_for_function("n => document.querySelectorAll('#dbody .dose-item').length === n + 1", arg=n271, timeout=20000)
+                page.wait_for_function(f"n => ({logged271})() === n + 1", arg=n271, timeout=20000)
                 got271 = js("""({same: window.sg271 === 1, open: drawer.classList.contains('open'), title: document.getElementById('dtitle').textContent,
                     y: scrollY, week: document.querySelector('#ovDoses .dose-week')?.textContent, tab: state.tab})""")
                 check("a dose logged in the drawer: no reload, the drawer still open on the medication, the Overview's count changed and its scroll kept (#271)",
@@ -14160,7 +14242,7 @@ def main():
                       and got271["week"] != at271["week"] and abs(got271["y"] - at271["y"]) <= 2, [at271, got271])
                 page.locator("#dbody .dose-item button:text-is('Remove')").first.click()
                 answer_ask(page)
-                page.wait_for_function("n => document.querySelectorAll('#dbody .dose-item').length === n", arg=n271, timeout=20000)
+                page.wait_for_function(f"n => ({logged271})() === n", arg=n271, timeout=20000)
                 check("…removed the same way: no reload, the drawer open, the Overview's count back",
                       js("w => window.sg271 === 1 && drawer.classList.contains('open') && document.querySelector('#ovDoses .dose-week').textContent === w", at271["week"]))
                 page.keyboard.press("Escape")
@@ -14196,7 +14278,7 @@ def main():
                 js("ids => storePut('doses', {removed: ids})", fake404)
                 # #417: a listing opened from the medication's history (the listing's title is the medication's name too),
                 # then a dose logged from the Overview beside it: the drawer still shows the listing, not the history
-                page.locator("#dbody table.medspans button.cell-btn").first.click()
+                page.locator("#dbody ul.medspans button.cell-btn").first.click()
                 settle(300)
                 head417 = "[document.getElementById('dtitle').textContent, document.getElementById('dsub').textContent]"
                 was417, ids417 = js(head417), js("(DATA.doses || []).map(d => d.id)")
@@ -14244,10 +14326,18 @@ def main():
                 # the Timeline: marks on the span, by shape, with a tooltip
                 js("setRange(Date.now() - 20 * DAY, Date.now() + 5 * DAY); switchTab('timeline')")
                 settle(400)
-                marks = js("""k => { const m = MEDS.find(m => m.key === k);
-                    return [...document.querySelectorAll(`#tl .dosemark[data-med="${m.i}"]`)].map(n => n.getAttribute('class')); }""", cur["key"])
-                check("Timeline: each dose a mark on the medication's span (● taken, ○ skipped)", sorted(marks) == ["dosemark skipped", "dosemark taken"], marks)
-                page.locator("#tl .dosemark").last.hover()   # the last drawn: two logged a moment apart overlap
+                # (#1316: the demo has four weeks of doses on its medications now (#1286), ending before today, one or two
+                # of them at the window's left edge by the time of day: only the marks of this walk's doses, today's, are
+                # read, each run's doses (ckDoseRuns, #1289) by its data-doses; each of them on a mark of its own kind)
+                marks = js("""k => { const m = MEDS.find(m => m.key === k), ns = [...document.querySelectorAll(`#tl .dosemark[data-med="${m.i}"]`)];
+                    const ds = n => (n.dataset.doses || n.dataset.dose || '').split(',').filter(Boolean).map(j => DOSES[+j]).filter(Boolean);
+                    const ours = DOSES.filter(d => d.key === k && doseDay(d) === zToday());
+                    const at = ns.map((n, i) => [i, n.getAttribute('class'), ds(n)]).filter(([, , d]) => d.some(d => ours.includes(d)));
+                    return {cls: at.map(a => a[1]), ours: ours.length, kept: ours.filter(d => at.some(([, c, ds]) => ds.includes(d) && c === 'dosemark ' + d.status)).length,
+                        last: at.length ? at.at(-1)[0] : -1}; }""", cur["key"])
+                check("Timeline: each dose a mark on the medication's span (● taken, ○ skipped)",
+                      sorted(set(marks["cls"])) == ["dosemark skipped", "dosemark taken"] and marks["ours"] >= 2 and marks["kept"] == marks["ours"], marks)
+                page.locator(f"#tl .dosemark[data-med=\"{js('k => MEDS.find(m => m.key === k).i', cur['key'])}\"]").nth(max(marks["last"], 0)).hover()   # the last drawn of this walk's: two logged a moment apart overlap
                 settle(150)
                 check("…hovering one says what happened and when", re.match(r"(Taken|Skipped)", page.inner_text("#tip")) and cur["name"] in page.inner_text("#tip"), page.inner_text("#tip"))
                 # Labs: a row of doses under each chart when ticked
@@ -14307,20 +14397,23 @@ def main():
                 tab_click(page, "#tab-medications")
                 settle(300)
                 med275 = js("""(() => { const v = document.getElementById('view-medications'), rows = s => [...v.querySelectorAll(s + ' li.med-row')];
-                    const facts = r => [...r.children].map(c => c.textContent), span = [Math.min(...MEDS.map(medFrom)), Math.max(...MEDS.map(medTo))];
+                    const facts = r => ['.n', '.s', '.r', '.med-sched'].map(c => r.querySelector(c)?.textContent ?? '');
                     return {h2: [...v.querySelectorAll('h2')].map(h => h.textContent), cur: rows('div.card').map(facts), past: rows('.med-past').map(facts),
                       open: v.querySelector('.med-past')?.open, today: [...v.querySelectorAll('#medToday .dose-today .dose-med')].map(b => b.textContent),
-                      lane: v.querySelectorAll('svg.med-lane text.medname').length, text: v.innerText,
-                      want: [MEDS.filter(mrCurrent).length, MEDS.filter(m => !mrCurrent(m)).length, medsShown(...periodWindow(span), '').length]}; })()""")
+                      lane: v.querySelectorAll('svg.med-lane text.medname').length, text: v.innerText + ' ' + document.getElementById('tabHead').textContent + ' ' + document.getElementById('tabLead').textContent,
+                      sched: Object.fromEntries([...v.querySelectorAll('#medScheds li[data-sched-key]')].map(r => [r.dataset.schedKey, r.querySelector('.s').textContent])),
+                      want: [MEDS.filter(mrCurrent).length, MEDS.filter(m => !mrCurrent(m)).length, (w => medsShown(w.a, w.b, '').length)(medLaneWindow())]}; })()""")   # (#1289: the lane's own period)
                 row275 = next((r for r in med275["cur"] if r[0] == cur["name"]), [])
                 check("Medications tab (#275): Today, Current and Past (closed) and the medications over the period; a row for each medication "
                       "the records list as current, the rest under Past, a row each in the lane",
-                      med275["h2"] == ["Today", f"Current ({med275['want'][0]})", f"Past ({med275['want'][1]})", "All the records"]
+                      med275["h2"] == ["Today", f"Current ({med275['want'][0]})", f"Past ({med275['want'][1]})", "Over time", "Schedules"]   # (#1287: Schedules beside Today, after the lists in the page's order)
                       and len(med275["cur"]) == med275["want"][0] and len(med275["past"]) == med275["want"][1] >= 1 and med275["open"] is False
                       and med275["lane"] == med275["want"][2] >= len(med275["cur"]) and cur["name"] in med275["today"], {k: v for k, v in med275.items() if k != "text"})
-                check("…the current medication with a reminder: since when, as listed, its last fill and the reminder's times, each fact named",
-                      len(row275) == 5 and row275[1].startswith("Since ") and row275[2].startswith("As listed ") and row275[3].startswith("Last fill ")
-                      and row275[4].startswith("Schedule 8:00\xa0AM and 8:00\xa0PM on weekdays"), row275)   # (#517: each time with its AM or PM)
+                check("…the current medication with a reminder, a ledger row (#1288): as listed, since when and its last fill, each fact named, its schedule at its end; "
+                      "its schedule's times in Schedules (#1287)",
+                      len(row275) == 4 and row275[1].startswith("As listed: ") and row275[2].startswith("Since ") and re.search(r" · (last fill|no fill)", row275[2])
+                      and row275[3].startswith("Schedule: 8:00\xa0AM and 8:00\xa0PM on weekdays")
+                      and med275["sched"].get(cur["key"], "").startswith("8:00\xa0AM and 8:00\xa0PM on weekdays"), [row275, med275["sched"]])   # (#517: each time with its AM or PM)
                 check("…never saying a dose was due or a medication should be taken", not re.search(r"(?i)\b(due|should|missed|overdue|adherence)\b", med275["text"]),
                       med275["text"][:300])
                 # a row opens the medication's drawer; Escape takes focus back to it
@@ -14403,9 +14496,8 @@ def main():
                 js("t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }", theme275)
                 check("…the tab fits 375 px and passes axe-core's WCAG A and AA rules at 1400 and 375 px, in light and dark", not bad275 and not axe275, (bad275 + axe275)[:6])
                 # #439: Past keeps its open state as the tab is drawn again: after the resizes above, and after a dose
-                # logged from Today. That dose, logged today (after the records' last day, where the presets end), shows
-                # in the lane at 30 days; and the lane's heading says the period as a heading: "Since diagnosis (Apr 14,
-                # 2025)", "The last 30 days" (not "Over since…"). The dose is removed after
+                # logged from Today. That dose, logged today (after the records' last day), shows in the lane; and the
+                # lane says its period (#1289: its own, in its sentence). The dose is removed after
                 open439 = [js("document.querySelector('#view-medications .med-past').open")]
                 ids439 = js("(DATA.doses || []).map(d => d.id)")
                 page.locator("#medToday .dose-today", has=page.locator(".dose-quick")).filter(has_text=cur["name"]).last.locator(".dose-quick button:text-is('Taken')").click()
@@ -14413,17 +14505,21 @@ def main():
                 settle(300)
                 open439.append(js("document.querySelector('#view-medications .med-past').open"))
                 check("…Past stays open as the tab is drawn again: after a resize, and after a dose is logged (#439)", open439 == [True, True], open439)
-                js("setPeriod('30d'); renderAll()")
+                # (#1289) the lane has a period of its own: at 6 months, a dose logged today shows; its sentence says
+                # the period ("… listed over the last 6 months; …"), and Since <the first milestone> says that one
+                page.locator("#medLane .ov-feat-span button:text-is('6 months')").click()
                 settle(300)
                 lane439 = js("""k => { const m = MEDS.find(m => m.key === k), d = DOSES.at(-1);
-                    return {after: d.ts > state.to, today: doseDay(d) === zToday(), marks: document.querySelectorAll(`#view-medications svg.med-lane .dosemark[data-med="${m.i}"]`).length}; }""", cur["key"])
-                check("…a dose logged today, after the records' last day, shows in the lane at 30 days (#439)", lane439["today"] and lane439["marks"] >= 1, lane439)
-                head439 = [js("[...document.querySelectorAll('#view-medications h2')].at(-1).textContent")]
-                js("setPeriod(msKey(primaryMs())); renderAll()")
-                settle(300)
-                head439 += js("[[...document.querySelectorAll('#view-medications h2')].at(-1).textContent, `Since ${lcLabel(primaryMs().label)} (${fmtD(dayTs(primaryMs().date))})`]")
-                check("…the lane's heading says the period: “The last 30 days”, “Since diagnosis (Apr 14, 2025)” (#439)",
-                      head439[0] == "The last 30 days" and head439[1] == head439[2], head439)
+                    return {today: doseDay(d) === zToday(), marks: document.querySelectorAll(`#view-medications svg.med-lane .dosemark[data-med="${m.i}"]`).length}; }""", cur["key"])
+                check("…a dose logged today shows in the lane at 6 months (#439, #1289)", lane439["today"] and lane439["marks"] >= 1, lane439)
+                head439 = [js("document.querySelector('#medLane .ov-feat-find').textContent")]
+                if js("!!primaryMs()"):
+                    page.locator("#medLane .ov-feat-span button").last.click()
+                    settle(300)
+                    head439 += js("[document.querySelector('#medLane .ov-feat-find').textContent, 'since ' + lcLabel(primaryMs().label)]")
+                check("…the lane's sentence says its period: “… over the last 6 months”, “… since diagnosis” (#439, #1289)",
+                      "over the last 6 months" in head439[0] and (len(head439) == 1 or head439[2] in head439[1]), head439)
+                js("medLaneSpan = '2y'; renderAll()")
                 js("""async ids => { for (const d of DATA.doses.filter(d => !ids.includes(d.id))) {
                     const r = await api(`profiles/${PROFILE.id}/medications/doses/${d.id}`, {method: 'DELETE'}); storePut('doses', await r.json()); } }""", ids439)
                 js("setPeriod('all'); renderAll()")
@@ -14521,7 +14617,7 @@ def main():
                     js("switchTab('medications')")
                     settle(400)
                     ROWS1095 = """k => [...document.querySelectorAll('#medToday .dose-today')].filter(r => r.dataset.doseRow.startsWith(k + ' ')).map(r =>
-                        [r.dataset.doseRow, r.querySelector('.dose-slot').innerText.replace(/\\s+/g, ' '), r.querySelectorAll('.dose-quick button').length,
+                        [r.dataset.doseRow, r.querySelector('.dose-slot').innerText.replace(/\\s+/g, ' '), r.querySelectorAll('.dose-quick > button:not(.dose-more)').length,
                          r.querySelector('.dose-got')?.innerText.replace(/\\s+/g, ' ') || ''])"""
                     rows1095 = js(ROWS1095, med1095["key"])
                     k1095 = med1095["key"]
@@ -14535,19 +14631,23 @@ def main():
                     page.wait_for_function("k => document.querySelector(`#medToday .dose-today[data-dose-row=\"${k} 08:00\"]`)?.classList.contains('logged')", arg=k1095, timeout=20000)
                     settle(300)
                     one1095 = [js(ROWS1095, k1095), js("document.activeElement.closest('.dose-today')?.dataset.doseRow + ' ' + document.activeElement.className"),
-                               js("document.getElementById('sgStatus').textContent"), js("[DATA.doses.at(-1).slot, DATA.doses.at(-1).amount, DATA.doses.at(-1).unit]")]
+                               js("[...document.querySelectorAll('#sgToasts .sg-toast')].at(-1)?.querySelector('.sg-toast-text').textContent || ''"),
+                               js("[DATA.doses.at(-1).slot, DATA.doses.at(-1).amount, DATA.doses.at(-1).unit]")]
                     second1095 = page.locator(f"#medToday .dose-today[data-dose-row='{k1095} 08:00 2'] .dose-quick button:text-is('Taken')")
                     label1095b = second1095.get_attribute("aria-label")
                     second1095.click()
                     page.wait_for_function("k => document.querySelector(`#medToday .dose-today[data-dose-row=\"${k} 08:00 2\"]`)?.classList.contains('logged')", arg=k1095, timeout=20000)
                     settle(300)
-                    two1095 = [js(ROWS1095, k1095), js("[DATA.doses.at(-1).slot, DATA.doses.at(-1).amount, DATA.doses.at(-1).unit]")]
+                    two1095 = [js(ROWS1095, k1095), js("[DATA.doses.at(-1).slot, DATA.doses.at(-1).amount, DATA.doses.at(-1).unit]"),
+                               js("[...document.querySelectorAll('#sgToasts .sg-toast-text')].filter(t => t.textContent.startsWith('Logged. ')).map(t => t.textContent)"),
+                               js("document.getElementById('sgStatus').textContent")]
                     check("…two at one time logged one by one: Taken on the first logs it alone (the second keeps its buttons), focus on its "
-                          "medication, said with what and how much; then the second, each with its amount, each named first or second of 2",
+                          "medication, said with what and how much in a toast with Undo (#1291), which the next dose's replaces, nothing left saying “Saving…”; then the second, each with its amount, each named first or second of 2",
                           label1095 == f"Taken: {med1095['name']}, 1 tablet at 8:00\xa0AM, first of 2" and one1095[0][0][2] == 0 and "Taken · " in one1095[0][0][3]
                           and "1 tablet" in one1095[0][0][3] and one1095[0][1][2] == 3 and one1095[1].startswith(f"{k1095} 08:00 ") and "dose-med" in one1095[1]
                           and f"Logged. Taken: {med1095['name']}, 1 tablet at 8:00\xa0AM, first of 2." in one1095[2] and one1095[3] == ["08:00", 1, "tablet"]
                           and two1095[0][1][2] == 0 and "5 ml" in two1095[0][1][3] and two1095[1] == ["08:00", 5, "ml"]
+                          and two1095[2] == [f"Logged. Taken: {med1095['name']}, 5 ml at 8:00\xa0AM, second of 2."] and "Saving" not in two1095[3]
                           and label1095b == f"Taken: {med1095['name']}, 5 ml at 8:00\xa0AM, second of 2", [label1095, label1095b, one1095, two1095])
                     page.locator(f"#medToday .dose-today[data-dose-row='{k1095} '] button:text-is('Log a dose')").click()
                     settle(300)
@@ -15071,6 +15171,11 @@ def main():
             tab_click(page, "#tab-labs")
             js("applyPreset('1y')")
             settle()
+            # the first chart scrolled to the window's middle, as a person would bring it in to drag it: Labs' headline
+            # and finding hints (#1298, #1299) push it down, its middle under the stack's pinned time axis in a 900 px
+            # window with this run's labs, where a press drags and ctrl+wheel zooms nothing (#1315)
+            js("() => { const r = document.querySelector('#charts .chart svg.ck').getBoundingClientRect(); scrollBy(0, r.top + r.height / 2 - innerHeight / 2); }")
+            settle(300)
             box = page.locator("#charts .chart svg:not(.icon)").first.bounding_box()
             before = js("[state.from, state.to]")
             page.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + box["height"] * 0.5)   # back in time: the last year ends at the
@@ -15108,8 +15213,22 @@ def main():
                 if at895 == "track":
                     js("() => { const r = document.querySelector('#evTrack').getBoundingClientRect(); scrollBy(0, r.top + r.height / 2 - 80); }")
                     settle(300)
+                    # (and on, if need be, till the plot's top is 48 px over the stack's pinned time axis: with Labs' head
+                    # (#1270, #1298) and the chart cards' finding (#1299) taller, the track at the window's top left the
+                    # first plot under the axis at 360 px, and the drag pressed on the axis, not the plot, #1315)
+                    js("() => { const s = document.querySelector('#charts .chart svg.ck').getBoundingClientRect(), f = document.querySelector('#charts > .ck-foot').getBoundingClientRect(); scrollBy(0, Math.max(0, s.top - f.top + 48)); }")
+                    settle(300)
                 was895 = js(ABOVE895)
-                x895, y895 = js("() => { const r = document.querySelector('#charts .chart svg.ck').getBoundingClientRect(); return [r.left + r.width / 2, Math.min(innerHeight - 40, r.top + r.height / 2)]; }")
+                # pressed in the middle of what shows of the plot over the stack's pinned time axis (#1315: with Labs'
+                # headline, #1298, the first plot's middle is under the axis at 900 px with 150% text, and 40 px over
+                # the window's foot was the axis, 60 px tall there, where a press drags nothing), and on the plot
+                x895, y895, on895 = js("() => { const s = document.querySelector('#charts .chart svg.ck'), r = s.getBoundingClientRect(), f = document.querySelector('#charts > .ck-foot').getBoundingClientRect(),"
+                                       " x = r.left + r.width / 2, y = (Math.max(r.top, 0) + Math.min(r.bottom, f.top, innerHeight)) / 2;"
+                                       " return [x, y, document.elementFromPoint(x, y)?.closest('svg.ck') === s]; }")
+                if not on895:
+                    bad895.append(f"{w895} px, text at {k895:.0%}: the first plot isn't in view over the time axis to be pressed")
+                    continue
+                from895 = js("state.from")
                 page.mouse.move(x895, y895)
                 page.mouse.down()
                 for i895 in range(1, 11):
@@ -15121,6 +15240,8 @@ def main():
                         bad895.append(f"{w895} px, text at {k895:.0%}, frame {i895} of the drag: the plot at {now895[0] - was895[0]:+.0f} px, the bar, Labs' head and "
                                       f"the event track {was895[1:]} → {now895[1:]}")
                         break
+                if js("state.from") == from895:   # (the drag panned, past the records' end till it's let go: a press that missed the plot moves nothing, #1315)
+                    bad895.append(f"{w895} px, text at {k895:.0%}: the drag didn't move the period")
                 page.mouse.up()
                 settle(800)
                 end895 = js(ABOVE895)
@@ -15401,13 +15522,15 @@ def main():
                 if (m.classList.contains('pt')) { out.pt++; if (!sys.has(rgb(c.stroke))) out.bad.push(`${m.tagName.toLowerCase()}.${[...m.classList].join('.')}: rim ${c.stroke}`); }
                 for (const p of ['fill', 'stroke']) if (c[p] !== 'none' && rgb(c[p]) === surface && !sys.has(surface)) out.bad.push(`${m.tagName.toLowerCase()}.${[...m.classList].join('.')}: ${p} --surface ${c[p]}`); }
               out.bad = [...new Set(out.bad)].slice(0, 8); return out; }"""
-            # (#1035: …and the charts' hover ring, drawn in the app's ink, a system colour too: by computed style, shown or not)
+            # (#1035: …and the charts' hover ring, drawn in the app's ink (--mark-sel since #1266), a system colour too: by computed style, shown or not)
             RING1035 = r"""sel => { const probe = c => { const s = document.createElement('span'); s.style.forcedColorAdjust = 'none'; s.style.color = c; document.body.append(s);
                 const v = getComputedStyle(s).color; s.remove(); return v; };
               const sys = new Set(['Canvas', 'CanvasText', 'Highlight', 'HighlightText', 'GrayText'].map(probe)), out = {n: 0, bad: []};
               for (const m of document.querySelectorAll(sel)) { out.n++; const c = getComputedStyle(m).stroke; if (!sys.has(c)) out.bad.push(c); }
               out.bad = [...new Set(out.bad)]; return out; }"""
-            RINGS1035, ring1035 = 'svg circle[fill="none"][stroke="var(--ink)"]', {}
+            # (#1315: the ring is chartkit.js ckRing's circle.ck-ring now, in --mark-sel from app.css, no fill or stroke of
+            # its own to find it by (#1266): found by its class, the same rings on the same three charts)
+            RINGS1035, ring1035 = 'svg circle.ck-ring', {}
             # (#1038: …and every other kind of mark drawn in the app's ink outside Body, on the system's background: the
             # events', journal's, mood's and cycle's rings, a medication's span, its ring, change, stop, open end, fills and
             # supply, the doses, the body map's regions' outlines and an ECG's trace. Each drawn by its own classes, in its
@@ -15418,8 +15541,8 @@ def main():
               const kinds = {"an event's ring": mk('ev sel', 'fill="var(--c-lab)"'), "a journal mark's ring": mk('ev jmark sel', 'fill="var(--c-journal)"'),
                 "a journal mark's ring on Labs' charts, focused": mk('jmark', 'tabindex="0" fill="var(--c-journal)"'), "a cycle mark's ring": mk('ev cymark sel', 'fill="var(--c-cycle)"'),
                 "a mood's ring": `<svg width="20" height="20"><g class="ev jmood sel"><rect ${r} fill="transparent"/></g></svg>`,
-                "a medication's span": mk('medbar ev', 'fill="var(--muted)" fill-opacity=".55"'), "a medication's span's ring": mk('medbar ev sel', 'fill="var(--muted)"'),
-                "its open end": mk('medopen', 'fill="var(--muted)" fill-opacity=".6"'), "a dose change's line": mk('medchange', '', 'line', ln), "a stop's line": mk('medstop', '', 'line', ln),
+                "a medication's span": mk('medbar ev alt'), "a medication's span's ring": mk('medbar ev sel'),
+                "its open end": mk('medopen'), "a dose change's line": mk('medchange', '', 'line', ln), "a stop's line": mk('medstop', '', 'line', ln),
                 "a fill's supply line": mk('medsupply', '', 'line', ln), "a pharmacy fill": mk('medfill ev'), "a pharmacy fill, chosen": mk('medfill ev sel'),
                 "a dose taken": mk('dosemark taken'), "a dose taken late": mk('dosemark late'), "a dose skipped's ring": mk('dosemark skipped'),
                 "a body map region's outline, focused": mk('jreg', 'tabindex="0"', 'path', 'd="M2,2h16v16h-16z"'), "a body map region's outline, picked": mk('jreg on', '', 'path', 'd="M2,2h16v16h-16z"'),
@@ -15437,7 +15560,7 @@ def main():
               return out; }"""
             mark1038 = {}
             # (#1053: …and the marks JS colours in the app's neutral inks, as drawn: the Timeline's dots of the kinds in
-            # --ink2 or --muted (chart activity, letters, the watch...) and its steps, Costs' "Paid by insurance" bars and
+            # --other, once --ink2 or --muted (chart activity, letters, the watch...: #1265) and its steps, Costs' "Paid by insurance" bars and
             # their key, Compare's second lab (its line, medians and keys), each at its opacity over Canvas, 3:1 or more. (#hm's hover ring keeps the app's ink: it's on cells
             # in the app's colours, where the system's text would be fainter)
             SEEN1053 = r"""what => { const cv = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
@@ -15448,7 +15571,7 @@ def main():
               const bg = rgb(probe('Canvas')), out = {};
               const look = (k, m, p, under = bg) => { if (!m.checkVisibility()) return; const c = getComputedStyle(m), a = p === 'fill' || p === 'stroke' ? +c[p + 'Opacity'] * +c.opacity : 1;
                 const v = cr(rgb(c[p]).map((x, i) => a * x + (1 - a) * under[i]), under); out[k] = Math.min(out[k] ?? 99, +v.toFixed(2)); };
-              const neutral = c => /--fc-ink|--ink2|--muted/.test(c);
+              const neutral = c => /--fc-ink|--ink2|--muted|--other|--series-[23]/.test(c);
               if (what === 'timeline') { const byId = new Map(EV.map(e => [e.id, e]));
                 for (const m of document.querySelectorAll('#tl circle.ev[data-id]')) { const c = CAT_OF[byId.get(+m.dataset.id)?.k]; if (c && neutral(c.color)) look(`a dot, ${c.label}`, m, m.getAttribute('fill') === 'var(--surface)' ? 'stroke' : 'fill'); }   // a ring's (hollow: an ECG's notification), its edge
                 for (const m of document.querySelectorAll('#tl .tl-steps')) look("the watch's steps", m, 'fill'); }
@@ -15508,9 +15631,9 @@ def main():
                   "of chart activity, letters and the watch 1.8:1, its steps 1.5:1, Costs' insurance bars 2.8:1, Compare's second lab 1.8:1): the "
                   "dots, the steps, the bars and their key, and Compare's second lab's line, medians and keys",
                   all(len(v) >= 12 and sum(k.startswith("Compare") for k in v) >= 6 and all(r >= 3 for r in v.values()) for v in mark1053.values()), mark1053)
-            # ---- #1081: …and Compare's third lab, its dotted line in --field-line (CK_SERIES[2]), which forced colours leave
-            # as it is: measured on the system's background, the system dark or light and the app either theme, 3:1 or more
-            # (3.6:1 to 5.8:1 when measured: so it keeps its colour, not the system's)
+            # ---- #1081: …and Compare's third lab, its dotted line (CK_SERIES[2]): in --series-3 since #1265, the system's
+            # text in forced colours (--fc-ink, as the second's), its dots and rings telling it apart: measured on the
+            # system's background, the system dark or light and the app either theme, 3:1 or more
             LINE1081 = r"""() => { const probe = c => { const s = document.createElement('span'); s.style.forcedColorAdjust = 'none'; s.style.color = c; document.body.append(s);
                 const v = getComputedStyle(s).color; s.remove(); return v; };
               const rgb = c => /^color\(srgb /.test(c) ? c.slice(11).split(/[\s/)]+/).slice(0, 3).map(v => Math.round(v * 255)) : (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
@@ -15531,11 +15654,11 @@ def main():
               state.sel = new Set(sel); applyPreset(preset); switchTab(tab, tab === 'labs' ? view : undefined); }""", was1081)
             settle(300)
             check("…and Compare's third lab's dotted line 3:1 or more on the system's background in forced colours, the system dark or light, the app "
-                  "either theme (#1081)", all(v and v[0] == "var(--field-line)" and v[1] >= 3 for v in got1081.values()), got1081)
+                  "either theme (#1081)", all(v and v[0] == "var(--fc-ink,var(--series-3))" and v[1] >= 3 for v in got1081.values()), got1081)
             # ---- #984: …and Body and activity's coloured steps, either theme: the steps' bars (the measure's teal at 30%) were
             # about 1.5:1 on the system's black, sleep's deep stage (--seq1) 2.5:1 on it and the dark theme's 1.8:1 on white.
             # In forced colours, the system dark and light, the app light and dark, in 90 days (a bar a night, a bar a day) and
-            # All (the stages' strip, a bar a week): every steps bar, sleep stage and workout calendar day (a --seq* fill) and
+            # All (a stacked bar a week, #1284): every steps bar, sleep stage and workout calendar day (a --seq* fill) and
             # its legend key, as it shows over the system's background (its alpha, fill-opacity and opacity), 3:1 or more on it
             SEQ984 = r"""() => { const probe = c => { const s = document.createElement('span'); s.style.forcedColorAdjust = 'none'; s.style.color = c; document.body.append(s);
                 const v = getComputedStyle(s).color; s.remove(); return v; };
@@ -15546,7 +15669,7 @@ def main():
                 const cr = (Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05); out.n++;
                 if (cr < 3) out.bad.push(`${m.closest('[id^=h-]')?.id} ${m.tagName.toLowerCase()} ${m.getAttribute('fill') || m.getAttribute('style') || ''}: ${cr.toFixed(2)}:1`); };
               for (const m of document.querySelectorAll('#view-health svg [fill^="var(--seq"], #h-activity svg.ck path[fill-opacity]')) if (m.checkVisibility()) { const c = getComputedStyle(m); look(m, c.fill, +c.fillOpacity * +c.opacity); }
-              for (const m of document.querySelectorAll('#view-health .legend i[style*="--seq"], #h-activity > .legend > span:first-child > i')) if (m.checkVisibility()) { const c = getComputedStyle(m); look(m, c.backgroundColor, +c.opacity); }
+              for (const m of document.querySelectorAll('#view-health .legend i[style*="--seq"], #h-activity > .legend > span:first-child > i, #h-activity .ov-cal-key i:is(.l1,.l2,.l3)')) if (m.checkVisibility()) { const c = getComputedStyle(m); look(m, c.backgroundColor, +c.opacity); }
               out.bad = [...new Set(out.bad)].slice(0, 10); return out; }"""
             was984, seq984 = js("[document.documentElement.dataset.theme || null, matchMedia('(prefers-color-scheme: dark)').matches, state.tab, state.preset, state.labsView]"), {}
             for system984 in ("dark", "light"):
@@ -15655,9 +15778,9 @@ def main():
                   {k: v for k, v in ink975.items() if not v["n"] or v["bad"]})
             # ---- #1014: …and glucose's "Below 54" and "Above 180" shares, near the system's text both (--seq1 and --ink2
             # since #975 and #984), told apart by more than their colour: in forced colours, the system dark and light and
-            # the app light and dark, the bar's over-180 share and its key hatched and the under-54's not; out of forced
-            # colours, no share or key patterned (as before)
-            GLU1014 = r"""() => Object.fromEntries(['g-lt54', 'g-gt180'].map(k => [k, [...document.querySelectorAll(`#h-glucose :is(.glu-bar span, .glu-tir li i).${k}`)]
+            # the app light and dark, the over-180 row's bar hatched and the under-54's not (the below-70 row's bar has an
+            # under-54 part too, #1285: two plain, one hatched); out of forced colours, none patterned (as before)
+            GLU1014 = r"""() => Object.fromEntries(['g-lt54', 'g-gt180'].map(k => [k, [...document.querySelectorAll(`#h-glucose .glu-tir:not(.glu-own) .g-bar i.${k}`)]
               .filter(e => e.checkVisibility()).map(e => (b => b === 'none' ? 'plain' : /gradient/.test(b) ? 'hatched' : b)(getComputedStyle(e).backgroundImage))]))"""
             was1014, glu1014 = js("[document.documentElement.dataset.theme || null, matchMedia('(prefers-color-scheme: dark)').matches, state.tab, state.preset]"), {}
             for system1014 in ("dark", "light"):
@@ -15673,7 +15796,7 @@ def main():
             settle(300)
             check("…and glucose's under-54 and over-180 shares told apart by more than their colour in forced colours (#1014: both near the system's text): "
                   "the over-180 share and its key hatched, the under-54's plain, any theme; out of forced colours neither patterned",
-                  all(v == ({"g-lt54": ["plain"] * 2, "g-gt180": ["hatched"] * 2} if "forced" in k else {"g-lt54": ["plain"] * 2, "g-gt180": ["plain"] * 2})
+                  all(v == ({"g-lt54": ["plain"] * 2, "g-gt180": ["hatched"]} if "forced" in k else {"g-lt54": ["plain"] * 2, "g-gt180": ["plain"]})
                       for k, v in glu1014.items()), glu1014)
             # their labels (#312): at 1400, 375 and 320 px each one on the Timeline and Body and activity is inside its plot
             # with no mark on it; one shortened to fit ends in "…" and keeps the full names in its title; a Body and
@@ -15696,8 +15819,10 @@ def main():
                         wrong += [f"named {titled}, not {names}"] if titled != names else []
                         wrong += [f"{c['said'][:30]}: \"{t}\" isn't the start of {title.split(' · ')[0]}" for c in got["charts"] for t, title in c["ms"]
                                   if t != title.split(" · ")[0] and not (t.endswith("…") and title.startswith(t[:-1].rstrip()))]
-                        wrong += [f"{c['said'][:30]}: no faint line at each milestone, or not named in its aria-label" for c in got["charts"]
-                                  if c["faint"] != len(names) or not all(n in c["said"] for n in names)]
+                        # Body's a faint line at each; the Timeline's dashed, as the Overview's featured chart (#1293)
+                        line = "dashed" if tab == "timeline" else "faint"
+                        wrong += [f"{c['said'][:30]}: no {line} line at each milestone, or not named in its aria-label" for c in got["charts"]
+                                  if c[line] != len(names) or not all(n in c["said"] for n in names)]
                     for c in (c for c in got["charts"] if c["marked"] and tab not in ("health", "timeline")):
                         full = [" · ".join(n.rsplit(" · ", 1)[0] for n in title.split("\n")) for _, title in c["ms"]]
                         wrong += [f"{c['said'][:30]}: \"{t}\" is neither \"{f}\" nor its start" for (t, _), f in zip(c["ms"], full)
@@ -15707,7 +15832,7 @@ def main():
                         if tab != "timeline" and not all(n in c["said"] for n in names):
                             wrong.append(f"{c['said'][:30]}: its aria-label doesn't name every milestone")
                     check(f"{tab} ({width} px, #312{', #298' if tab == 'health' else ''}): milestone labels inside every chart, no mark on them, their full names kept"
-                          + (", named once over the first chart, a faint line at each in every chart" if tab != "labs" else ""),
+                          + (f", named once over the first chart, a {'dashed' if tab == 'timeline' else 'faint'} line at each in every chart" if tab != "labs" else ""),
                           bool(names) and any(c["marked"] for c in got["charts"]) and not wrong, wrong or got)
             js("switchTab('labs', 'chart')")   # still 320 px, marks on: an event under a "+N" on the event track (#294) still opens its drawer
             settle(500)
@@ -15728,7 +15853,11 @@ def main():
             settle()
             js("scrollTo(0, window._was312[1])")   # where it was before the click scrolled the chart into view
             settle(200)
-            # hovering a point shows where it came from (#100)
+            # hovering a point shows where it came from (#100), the chart brought into view first (#1316: under Labs'
+            # headline, #1298, the first chart starts at the window's foot, its middle under the axis kept there), and
+            # the page put back after
+            js("document.querySelector('#charts .chart svg:not(.icon)').scrollIntoView({block: 'center'})")
+            settle(200)
             box = page.locator("#charts .chart svg:not(.icon)").first.bounding_box()
             tipped = ""
             for f in (0.5, 0.6, 0.4, 0.7, 0.3, 0.8, 0.2, 0.9):
@@ -15739,6 +15868,7 @@ def main():
                     break
             check("hovering a Trends point shows its source and import date", "From Setup build, imported" in tipped, tipped[:200])
             page.mouse.move(0, 0)
+            js("scrollTo(0, window._was312[1])")
 
         except Skip:   # #1029: a part this run leaves out
             pass
@@ -16034,7 +16164,9 @@ def main():
                   all(len(h1) == 1 and h1[0] == name and not bad for _, h1, name, bad in outline), outline)
             # #442: one heading scheme on the records tabs, each view of them too: every h2 in one style (a section's
             # above its cards, or a card's own title on a tab of one card per question), and a card's title one level
-            # under the heading it sits under (the tab's h1, or its section's h2), the h3s a step smaller
+            # under the heading it sits under (the tab's h1, or its section's h2), the h3s a step smaller. The Overview
+            # (#1316, as the approved design draws it) is cards each titled inside itself: every card's title an h2 under
+            # the tab's h1, all in one style, a card title's look (the h3 card titles' font, size and weight elsewhere)
             scheme = []
             for t, view in (("overview", None), ("health", None), ("medications", None), ("timeline", "timeline"), ("timeline", "journal"),
                             ("labs", "chart"), ("labs", "heatmap"), ("costs", "claims"), ("costs", "paid")):
@@ -16045,15 +16177,20 @@ def main():
                     const hs = [...v.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(seen);
                     const cards = [...v.querySelectorAll('.card')].filter(c => seen(c) && !c.parentElement.closest('.card'));
                     return {h2: [...new Set(hs.filter(h => h.tagName === 'H2').map(st))], cards: cards.map(c => {
-                      const h = c.querySelector(':scope > :is(h2, h3), :scope > :is(.set-hd, .list-hd, summary) > :is(h2, h3)');
+                      const h = c.querySelector(':scope > :is(h2, h3), :scope > :is(.set-hd, .list-hd, summary) > :is(h2, h3), :scope:is(#view-costs *, #view-overview *) > :is(.ov-card-h, .ov-h) :is(h2, h3)');   // Costs' card heads (#1301), the Overview's (#1316)
                       if (!h) return null;
                       const over = hs.filter(x => !x.closest('.card') && x.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
                       return [h.textContent.trim().slice(0, 32), over ? +over.tagName[1] : 1, +h.tagName[1], st(h)]; }).filter(Boolean)}; })()""")])
-            h2_styles = {s for _, _, o in scheme for s in o["h2"]}
-            h3_styles = {c[3] for _, _, o in scheme for c in o["cards"] if c[2] == 3}
-            check("the records tabs' headings are one scheme (#442): every h2 in one style on all six tabs and their views, a card's title one level under its section's heading, the h3s smaller",
-                  len(h2_styles) == 1 and len(h3_styles) == 1 and all(c[2] == c[1] + 1 for _, _, o in scheme for c in o["cards"])
-                  and {c[2] for _, _, o in scheme for c in o["cards"]} == {2, 3} and float(next(iter(h3_styles)).split(" | ")[1][:-2]) < float(next(iter(h2_styles)).split(" | ")[1][:-2]),
+            ov442, rest442 = scheme[0][2], scheme[1:]
+            h2_styles = {s for _, _, o in rest442 for s in o["h2"]}
+            h3_styles = {c[3] for _, _, o in rest442 for c in o["cards"] if c[2] == 3}
+            look442 = lambda st: st.rsplit(" | ", 1)[0]   # (font, size and weight: a card title's look, its line height its own)
+            check("the records tabs' headings are one scheme (#442): every h2 in one style on the five tabs after the Overview and their views, a card's title one level under "
+                  "its section's heading, the h3s smaller; on the Overview every card titled inside itself, an h2 in a card title's look (#1316)",
+                  len(h2_styles) == 1 and len(h3_styles) == 1 and all(c[2] == c[1] + 1 for _, _, o in rest442 for c in o["cards"])
+                  and {c[2] for _, _, o in rest442 for c in o["cards"]} == {2, 3} and float(next(iter(h3_styles)).split(" | ")[1][:-2]) < float(next(iter(h2_styles)).split(" | ")[1][:-2])
+                  and len(ov442["h2"]) == 1 and {look442(s) for s in ov442["h2"]} == {look442(s) for s in h3_styles} and len(ov442["cards"]) >= 6
+                  and all(c[1:3] == [1, 2] and c[3] in ov442["h2"] for c in ov442["cards"]),
                   [h2_styles, h3_styles, scheme])
             js("costState.view = 'claims'; state.tlView = 'timeline'; switchTab('labs', 'chart')")   # the views as the checks after expect them
             js("switchTab('labs')")
@@ -16375,7 +16512,7 @@ def main():
                 page.mouse.click(*inside725)   # inside it: stays open
                 settle(200)
                 still725 = js("document.getElementById('drawer').classList.contains('open')")
-                page.mouse.click(20, 400)
+                page.mouse.click(20 + js("(h => h.height >= innerHeight - 1 ? h.right : 0)(document.querySelector('header.topbar').getBoundingClientRect())"), 400)   # (the page, past the sidebar at 1400 px)
                 settle(400)
                 click725[w725] = [still725, js("document.getElementById('drawer').classList.contains('open')"), js("document.activeElement.matches('#list .tl-row')")]
                 if click725[w725][1]:
@@ -16609,17 +16746,29 @@ def main():
             # ---- Body and activity: drag changes the records bar's period (#171)
             tab_click(page, "#tab-health")
             settle()
+            # the first chart scrolled to the window's middle, as a person would bring it in to drag it: Body's headline and
+            # its cards' findings (#1281) put its middle at the 900 px window's foot or under it, where a press drags
+            # nothing; the press checked to be on its plot; and in the last year, with the phone's records before it to pan
+            # back to (#382: a window already past the records' start springs back) (#1316)
+            js("applyPreset('1y')")
+            settle(300)
+            js("() => { const r = document.querySelector('#view-health svg.pz').getBoundingClientRect(); scrollBy(0, r.top + r.height / 2 - innerHeight / 2); }")
+            settle(300)
             hbox = page.locator("#view-health svg.pz").first.bounding_box()
             hbefore = js("hRange()")
-            page.mouse.move(hbox["x"] + hbox["width"] * 0.4, hbox["y"] + hbox["height"] * 0.5)
+            hx, hy = hbox["x"] + hbox["width"] * 0.4, hbox["y"] + hbox["height"] * 0.5
+            hon = js("([x, y]) => document.elementFromPoint(x, y)?.closest('svg.pz') === document.querySelector('#view-health svg.pz')", [hx, hy])
+            page.mouse.move(hx, hy)
             page.mouse.down()
-            page.mouse.move(hbox["x"] + hbox["width"] * 0.7, hbox["y"] + hbox["height"] * 0.5, steps=8)
+            page.mouse.move(hbox["x"] + hbox["width"] * 0.7, hy, steps=8)
             page.mouse.up()
             settle()
-            check("Body and activity drag pans", js("hRange()[0]") < hbefore[0] and js("state.preset") == "custom")
+            check("Body and activity drag pans", hon and js("hRange()[0]") < hbefore[0] and js("state.preset") == "custom",
+                  [hon, hbefore, js("hRange()"), js("state.preset")])
             check("…its own range: the date boxes show it, and More… says Custom dates (#191)",
                   js("[!document.getElementById('dates').hidden, document.getElementById('from').value === isoDay(state.from), document.getElementById('periodMoreBtn').textContent]")
                   == [True, True, "Custom dates"], js("[document.getElementById('dates').hidden, document.getElementById('periodMoreBtn').textContent]"))
+            js("scrollTo(0, 0)")   # (back to the page's top, as the checks after it had it)
 
             # ---- one period for every tab with time (#171): picked on one tab, the same dates on the others (Labs in
             # both its views, #172); a calendar year, a milestone or dates typed in; kept on a reload; Costs by month or
@@ -16641,7 +16790,7 @@ def main():
             settle(300)
             check("…Costs counts the claims in them, and says so",
                   js("costRows().length > 0 && costRows().every(r => r.d >= isoDay(state.from) && r.d <= isoDay(state.to))")
-                  and "the last year" in page.inner_text("#view-costs .card h2"), page.inner_text("#view-costs .card h2"))   # the claims chart's heading (#278)
+                  and "the last year" in page.inner_text("#tabLead").lower(), page.inner_text("#tabLead"))   # the headline's lead (#278, #1301: was the claims chart's heading)
             open_tab("overview")
             check("…the Overview has no records bar", js("getComputedStyle(document.querySelector('.filters')).display") == "none")
             year = js("periodYears().find(y => (DATA.costs || []).some(r => r.d.startsWith(y)))")
@@ -16661,7 +16810,7 @@ def main():
             js("applyPreset('all')")
             page.click("#costBy button:text-is('By year')")
             settle(300)
-            labels = js("[...document.querySelectorAll('#costChart[aria-label^=\"Yearly insurance costs\"] text:not(.ck-unit)')].map(t => t.textContent).filter(t => !t.startsWith('$'))")
+            labels = js("[...document.querySelectorAll('#costChart[aria-label^=\"Yearly insurance costs\"] text:not(.ck-unit):not(.mslabel)')].map(t => t.textContent).filter(t => !t.startsWith('$'))")
             check("…and groups them by year when asked", labels and all(re.fullmatch(r"\d{4}", x) for x in labels)
                   and "Insurance claims by year" in page.inner_text("#view-costs"), labels)
             page.click("#costBy button:text-is('By month')")
@@ -16716,7 +16865,7 @@ def main():
               }
               for (const v of Object.values(out)) { if (v.e) { openEvent(v.e); v.drawer = col(document.getElementById('dkey')); closeDrawer(); } delete v.e; }   // (it draws the page again)
               const tok = v => { const s = document.createElement('span'); s.style.color = `var(${v})`; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
-              return {kinds: out, ink2: tok('--ink2'), colours: [...new Set(CATS.map(c => c.color).filter(c => /--c-/.test(c)))].length};
+              return {kinds: out, other: tok('--other'), colours: [...new Set(CATS.map(c => c.color).filter(c => /--c-/.test(c)))].length};
             }"""
             theme_before, got301 = js("document.documentElement.dataset.theme || null"), {}
             for theme in ("light", "dark"):
@@ -16729,9 +16878,9 @@ def main():
             wrong301 = [f"{t} {k}: {v}" for t, g in got301.items() for k, v in g["kinds"].items()
                         if not v["row"] or v["lane"] != [v["chip"]] or v["row"] != v["chip"] or v["drawer"] != v["chip"]]
             neutral301 = [f"{t} {k}" for t, g in got301.items() for k in ("contact", "immunization", "letter", "ecg")
-                          if k in g["kinds"] and g["kinds"][k]["chip"] != g["ink2"]]
+                          if k in g["kinds"] and g["kinds"][k]["chip"] != g["other"]]
             check("Timeline (#301): each kind's chip, its lane's marks, its rows' icons and the drawer's key are one colour, in light and dark; "
-                  "eight colours at most, chart activity, immunizations, letters and ECGs in neutral ink",
+                  "eight colours at most, chart activity, immunizations, letters and ECGs in the data's neutral grey (--other, #1265)",
                   all(len(g["kinds"]) >= 6 for g in got301.values()) and not wrong301 and not neutral301
                   and all(g["colours"] <= 8 for g in got301.values()), wrong301 or neutral301 or got301)
             # Insurance claims (#612, hidden at first): their marks 3:1 or more on the card, in light, dark and forced
@@ -16965,15 +17114,17 @@ def main():
             page.mouse.up()
             settle(300)
             edge = js(STRIP)
-            page.mouse.click(g["left"] + 20, g["y"])   # beside the window, near the strip's start
+            # pressed where the strip is now: custom dates show the date boxes, on a row of their own in the records bar
+            # beside the sidebar (#1271), the strip under it lower by as much (#1316)
+            page.mouse.click(edge["left"] + 20, edge["y"])   # beside the window, near the strip's start
             settle(300)
             beside = js(STRIP)
             ms = js("(() => { const m = MILESTONES.find(m => { const t = dayTs(m.date); return t > stripAt.a && t < stripAt.b; }); return m && msKey(m); })()")
-            page.mouse.click(js("k => { const s = document.querySelector('#strip svg').getBoundingClientRect(); return s.left + stripAt.x(dayTs(msOf(k).date)) * s.width / stripAt.w; }", ms), g["y"] - 14)
+            page.mouse.click(js("k => { const s = document.querySelector('#strip svg').getBoundingClientRect(); return s.left + stripAt.x(dayTs(msOf(k).date)) * s.width / stripAt.w; }", ms), beside["y"] - 14)
             settle(300)
             check("…dragged by its edge, only that edge moves; a press beside it brings it there; a milestone's flag picks “Since” it (#295)",
                   edge["win"][0] < g["win"][0] - 20 * 864e5 and abs(edge["win"][1] - g["win"][1]) < 1000 and beside["win"][0] < edge["win"][0]
-                  and beside["xa"] <= g["left"] + 21 and js("state.preset") == ms, [g["win"], edge["win"], beside["win"], ms, js("state.preset")])
+                  and beside["xa"] <= edge["left"] + 21 and js("state.preset") == ms, [g["win"], edge["win"], beside["win"], ms, js("state.preset")])
             js("applyPreset('1y')")
             settle(300)
             page.focus("#strip input:first-of-type")
@@ -17021,9 +17172,9 @@ def main():
                     phone295[f"{t} {w}"] = {"in": g["in"], "shown": g["shown"], "shares": shares, "fits": phone_fits(page, f"{t} at {w} px")}
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(300)
-            check("…on a phone it's in the charts' header (Labs, Body), the Timeline's in its bar, sharing a row wherever one has room for it, nothing "
-                  "sticking out at 412, 375, 360 and 320 px (#295)",
-                  all(v["shown"] and not v["fits"] and v["in"] == ("filters" if k.startswith("timeline") else "toolbar chart-bar") and v["shares"] for k, v in phone295.items()), phone295)
+            check("…on a phone it's in the charts' header (Labs, Body; the Timeline's: its Timeline | Journal row in the page header, #1292), sharing a "
+                  "row wherever one has room for it, nothing sticking out at 412, 375, 360 and 320 px (#295)",
+                  all(v["shown"] and not v["fits"] and v["in"] == ("toolbar chart-bar tl-head" if k.startswith("timeline") else "toolbar chart-bar") and v["shares"] for k, v in phone295.items()), phone295)
             # ---- #656: on a phone's touch screen (412 px), a finger's scroll that starts on the strip beside its window scrolls
             # the page and leaves the period as it was (the window went there as the finger landed, and stayed when the
             # browser took the scroll); a tap there still brings the window there. On Labs, Body and activity and the Timeline
@@ -17079,7 +17230,7 @@ def main():
                                  ":root{--fs-1:23px;--fs-2:25px;--fs-3:28px;--fs-4:31px;--fs-5:36px;--fs-6:44px;--fs-7:56px} html{font-size:200%}" if big726 else "")
                     for tab726, view726 in (("labs", "chart"), ("health", None), ("timeline", "timeline")):
                         for at726 in (0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, "flag"):
-                            ppg.evaluate("""([t, v]) => { switchTab(t, v); applyPreset('90d'); scrollTo(0, 0);
+                            ppg.evaluate("""([t, v]) => { switchTab(t, v); applyPreset('90d'); scrollTo(0, 0); document.querySelector('#strip svg').scrollIntoView({block: 'center', behavior: 'instant'});   // (#1316: under Body's headline, the hero, at 200% the strip starts under a phone's tab bar)
                               for (const b of document.querySelectorAll('.show-btn, #labsPick')) if (b.getAttribute('aria-expanded') === 'true') b.click(); CL726.length = 0; }""", [tab726, view726])
                             ppg.wait_for_timeout(250)
                             g726, name726 = ppg.evaluate(GEO726), f"{tab726} {w726}{' 200%' if big726 else ''} {at726}"
@@ -17250,8 +17401,9 @@ def main():
                   beside and js("state.preset") == "6m" and js("document.activeElement.id") == "periodPill" and page.is_hidden("#periodReset"), [beside, js(pill)])
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(300)   # the bar moves its parts back on the media query's change, after the resize
+            # (the search in its box with its icon since #1267, #qBox: the box after the kinds, the search in it, #1316)
             check("…and wider than a phone the presets, More… and the date boxes are back in the records bar, the search after the kinds (#277), the pill gone",
-                  js("[document.getElementById('periodPill').checkVisibility(), document.getElementById('presets').checkVisibility(), !!document.getElementById('dates').closest('.filters'), document.getElementById('q').previousElementSibling?.id === 'chips', document.getElementById('periodPillList').popover]")
+                  js("[document.getElementById('periodPill').checkVisibility(), document.getElementById('presets').checkVisibility(), !!document.getElementById('dates').closest('.filters'), document.getElementById('qBox').previousElementSibling?.id === 'chips' && document.getElementById('q').parentElement.id === 'qBox', document.getElementById('periodPillList').popover]")
                   == [False, True, True, True, "auto"])
             # #357: on a phone on its side (740×360) and at 800×450, the menu (60% of the screen tall) fitted neither under
             # More… nor over it, and the browser kept it under, its left edge on the button's, running off the right. It's
@@ -17472,8 +17624,8 @@ def main():
               const s = [...document.querySelectorAll('#sortSeg button')], sel = s.find(b => b.getAttribute('aria-pressed') === 'true'), un = s.find(b => b !== sel);
               const t = b => ({bg: cs(b).backgroundColor, color: cs(b).color, border: cs(b).borderColor + ' ' + cs(b).borderStyle, mark: cs(b, '::before').content === 'none' ? 'none' : cs(b, '::before').maskImage.includes('svg+xml') ? '✓' : cs(b, '::before').content,   // the ✓ is a mask (#257)
                                key: cs(b.querySelector('.key')).color, opacity: +cs(b).opacity});
-              return {shown: t(vis), hidden: t(lab), sel: [cs(sel).backgroundColor, cs(sel).boxShadow, cs(sel).fontWeight, +cs(sel).opacity],
-                      un: [cs(un).backgroundColor, cs(un).boxShadow, cs(un).fontWeight, +cs(un).opacity]};
+              return {shown: t(vis), hidden: t(lab), sel: [cs(sel).backgroundColor, cs(sel).boxShadow, cs(sel).fontWeight, +cs(sel).opacity, cs(sel).color],
+                      un: [cs(un).backgroundColor, cs(un).boxShadow, cs(un).fontWeight, +cs(un).opacity, cs(un).color]};
             })()"""
             theme_before = js("document.documentElement.dataset.theme || null")
             js("state.cats.delete('lab'); state.cats.add('visit'); renderAll()")
@@ -17489,9 +17641,11 @@ def main():
                       sh["bg"] != hd["bg"] and (mode == "forced colors" or hd["bg"] == "rgba(0, 0, 0, 0)")
                       and "✓" in sh["mark"] and hd["mark"] in ("none", "normal") and sh["key"] != hd["key"] and sh["border"] != hd["border"]
                       and sh["opacity"] == hd["opacity"] == 1, lk)
-                check(f"pick one ({mode}): the selected choice has its own fill, and a bar or the system highlight; not by opacity",
+                # (#1316: the pressed pill filled in ink, its words in --on-accent, the others on none, in place of a tint
+                # with an inset bar and heavier words)
+                check(f"pick one ({mode}): the selected choice has its own solid fill, its words their own colour, or the system highlight; not by opacity",
                       lk["sel"][0] != lk["un"][0] and lk["sel"][3] == lk["un"][3] == 1
-                      and (mode == "forced colors" or ("inset" in lk["sel"][1] and lk["un"][1] == "none" and int(lk["sel"][2]) > int(lk["un"][2]))), lk)
+                      and (mode == "forced colors" or (lk["un"][0] == "rgba(0, 0, 0, 0)" and lk["sel"][0].startswith("rgb(") and lk["sel"][4] != lk["un"][4])), lk)
             page.emulate_media(forced_colors="none")
             js("t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }", theme_before)
             js("state.cats.add('lab'); renderAll()")
@@ -18188,7 +18342,10 @@ def main():
             # switch, no row of them with one control alone pushed right; the first chart within the first screen (its
             # card's top with larger text); Body's sections one row, the source line under them; Labs' list folded under
             # Choose labs, the charts first; no card's title wrapping beside its Chart | Table; a chart as wide as its card
-            # less its 8 px padding; tiles' changes without ▲ / ▼. Show opens and closes its box, which fits (with text at 200% too, #647), and keeps focus
+            # less its 8 px padding; tiles' changes without ▲ / ▼. Show opens and closes its box, which fits (with text at 200% too, #647), and keeps focus.
+            # #1316: Body's first chart is its strip of tiles' first sparkline (#1282: the strip over its charts), its tile's
+            # top with larger text; and with larger text the tab's headline (#1281, #1298), the page's first words by design,
+            # a screen of its own at 200%, is left out of the first screen's room
             TOP615 = r"""(big) => { const r = e => e.getBoundingClientRect(), v = document.querySelector('main > section:not([hidden])');
               const tabs = document.querySelector('.tabs'), bottom = tabs && r(tabs).top > innerHeight / 2 ? r(tabs).top : innerHeight;
               const bar = v.querySelector('.chart-bar'), ctl = [...bar.querySelectorAll(':scope > :is(.period-pick, .seg, .show-btn)')].filter(e => e.checkVisibility());
@@ -18196,14 +18353,16 @@ def main():
               const alone = Object.values(rows).filter(cs => cs.length === 1 && r(cs[0]).left > r(bar).left + 2).map(cs => cs[0].className);
               const svg = [...v.querySelectorAll('svg.ck, .chart svg:not(.icon)')].find(s => s.checkVisibility() && r(s).height > 40), card = svg.closest('.card');
               const pad = parseFloat(getComputedStyle(card).paddingLeft) + parseFloat(getComputedStyle(card).paddingRight) + 2 * parseFloat(getComputedStyle(card).borderLeftWidth);
-              const squeezed = [...v.querySelectorAll('.card > .list-hd, .chart > .hd')].filter(h => h.checkVisibility()).filter(h => {
-                const t = h.querySelector(':scope > :is(h3, .name)'), s = h.querySelector(':scope > .view-seg'); if (!t || !s) return false;
+              const squeezed = [...v.querySelectorAll('.card > .list-hd, .chart > .hd')].filter(h => (h.matches('.chart > .hd') ? h.parentElement : h).checkVisibility()).filter(h => {   // (a narrow chart's header display:contents, #1299)
+                const t = h.querySelector(':scope > :is(h3, h4, .name)'), s = h.querySelector(':scope > .view-seg'); if (!t || !s) return false;
                 return r(t).height > 1.6 * parseFloat(getComputedStyle(t).lineHeight) && r(s).top < r(t).bottom - 2; }).map(h => h.textContent.slice(0, 30));
               const narrow = [...v.querySelectorAll('svg.ck, .chart svg:not(.icon)')].filter(s => s.checkVisibility() && r(s).height > 40 && s.closest('.card'))
                 .filter(s => r(s).width < r(s.closest('.card')).width - pad - 1).length;
-              const h = v.id === 'view-health', secs = v.querySelector('.h-secbar'), sync = v.querySelector('.h-sync');
-              return {top: Math.round(r(big ? card : svg).top) < bottom, pill: bar.contains(document.getElementById('periodPill')) && !document.querySelector('.filters').checkVisibility(), alone, squeezed, narrow,
-                secs: !h || new Set([...secs.children].map(c => Math.round(r(c).top))).size === 1 && secs.nextElementSibling === sync,
+              const h = v.id === 'view-health', secs = v.querySelector('.h-secbar');
+              const spark = v.querySelector('.h-tiles > .tile svg.spark'), first = spark?.checkVisibility() ? (big ? spark.closest('.tile') : spark) : big ? card : svg;
+              const head = document.getElementById('tabHead'), lift = big && head.checkVisibility() ? r(head).height : 0;
+              return {top: Math.round(r(first).top - lift) < bottom, pill: bar.contains(document.getElementById('periodPill')) && !document.querySelector('.filters').checkVisibility(), alone, squeezed, narrow,
+                secs: !h || new Set([...secs.children].map(c => Math.round(r(c).top))).size === 1,
                 pick: h || document.getElementById('labsPick').checkVisibility() && !document.getElementById('series').checkVisibility() && r(document.getElementById('labsPick')).bottom <= r(card).top,
                 arrows: [...v.querySelectorAll('.tile .delta')].filter(d => /[▲▼]/.test(d.textContent)).length,
                 showShut: !v.querySelector('.show-box').checkVisibility()}; }"""
@@ -18272,31 +18431,38 @@ def main():
               switchTab(w[3], w[4]); renderAll(); }""", was658)
             check("With a 60-character milestone chosen, at 320, 360 and 412 px, as usual and with text at 200%, on Labs, Body and activity and the "
                   "Timeline (#658): the page no wider than the screen, the period's pill's caret on it, the pill named by the whole period", not bad658, bad658)
-            # …and the Overview's tiles (#623): a key lab's change since the result before, the weight's since the first
-            # milestone, the watch's against the 4 weeks before, as ↑ or ↓ and its size, or "no change"; none ▲ / ▼ or a sign
+            # …and the Overview's tiles (#623): the weight's change since the first milestone, the watch's against the 4
+            # weeks before, as ↑ or ↓ and its size, or "no change"; none ▲ / ▼ or a sign. Key labs' rows say theirs as the
+            # ledger's Change column does, a signed figure ("+0.4", "−15", "±0"), in words for a screen reader (↑ / ↓ or
+            # "no change"); never ▲ / ▼, a result's own flags
             open_tab("overview")
             settle(300)
-            ov623 = js("[...document.querySelectorAll('#view-overview .tile .delta')].map(d => d.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean)")
+            ov623 = js("[...document.querySelectorAll('#view-overview .tile:not(.lab-row) .delta')].map(d => d.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean)")
+            lab623 = js("[...document.querySelectorAll('#view-overview .lab-row .delta')].filter(d => d.querySelector('.sgn')).map(d => [d.querySelector('.sgn').textContent, d.querySelector('.vh').textContent])")
             check("…and the Overview's tiles say a change with ↑ or ↓, or “no change”, never ▲ / ▼, a result's own flags (#623)",
                   any(re.match(r"^(↑ \d|↓ \d|no change)", t) for t in ov623) and not any(re.search(r"[▲▼±]|^[+−-]", t) for t in ov623), ov623)
+            check("…and Key labs' rows a signed figure, said as ↑ or ↓ or “no change” in words, never ▲ / ▼ (#623)",
+                  bool(lab623) and all(re.fullmatch(r"[+−]\d[\d.,]*|±0", g) and re.fullmatch(r"[↑↓] \d[\d.,]*|no change", w)
+                                       and (g == "±0") == (w == "no change") and (g[0] == "+") == (w[:1] == "↑") for g, w in lab623), lab623)
             # ---- #621: a lab chart's header on a phone, at 360 and 412 px, light and dark, every lab of the demo charted:
             # Chart | Table and ✕ together at the end of the name's line (or, a name too long to share it, together under it,
             # the name one line, #615); the unit, counts and a 24 px "?" in one muted line under it; Latest last, one line;
-            # nothing overlapping, nothing outside the header. A lab not renamed, with a short name, is three lines in all
+            # nothing overlapping, nothing outside its card (#1299: Latest under the finding). A lab not renamed, with a short name, is three lines in all.
+            # #1316: "together" by their middles, the switch in the approved design's padded frame 6 px taller than the ✕
             HD621 = r"""() => { const r = e => e.getBoundingClientRect(), fs = e => parseFloat(getComputedStyle(e).fontSize), out = {};
               for (const h of document.querySelectorAll('#charts .chart > .hd')) {
                 const q = s => h.querySelector(s), name = q('.name'), seg = q(':scope > .view-seg'), x = q(':scope > [aria-label^=Remove]'), sub = q(':scope > .hd-sub'), tp = q('.test-page'), read = q('.read'), u = q('.unit');
-                const boxes = [name, q(':scope > .rename-btn'), seg, x, tp, read].filter(e => e && e.checkVisibility()).map(e => [e, r(e)]).concat([...u.getClientRects()].map(b => [u, b]));
-                const over = [], rows = [], H = r(h);
+                const boxes = [name, q('.rename-btn'), seg, x, tp, read].filter(e => e && e.checkVisibility()).map(e => [e, r(e)]).concat([...u.getClientRects()].map(b => [u, b]));
+                const over = [], rows = [], H = r(getComputedStyle(h).display === 'contents' ? h.parentElement : h);   // (a narrow card's header is its parts in the card's row, #1299)
                 for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
                   const [e, a] = boxes[i], [f, b] = boxes[j];
                   if (e !== f && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) over.push(e.className + ' / ' + f.className); }
                 for (const [, b] of [...boxes].sort((a, c) => a[1].top - c[1].top)) { const l = rows[rows.length - 1]; if (l && b.top < l.bottom - 2) l.bottom = Math.max(l.bottom, b.bottom); else rows.push({bottom: b.bottom}); }
                 out[h.parentElement.dataset.lab] = {lines: rows.length, over, nice: nice(h.parentElement.dataset.lab) === h.parentElement.dataset.lab,
-                  together: Math.abs(r(seg).top - r(x).top) < 2 && r(x).left >= r(seg).right - 1,
+                  together: Math.abs(r(seg).top + r(seg).bottom - r(x).top - r(x).bottom) < 4 && r(x).left >= r(seg).right - 1,
                   onName: r(seg).top < r(name).bottom && r(seg).bottom > r(name).top, nameOne: r(name).height < 2.4 * fs(name),
                   under: r(seg).top >= r(name).bottom - 1 || r(seg).top < r(name).bottom && r(seg).bottom > r(name).top,
-                  sub: getComputedStyle(sub).display === 'block' && r(sub).top >= Math.max(r(name).bottom, r(seg).bottom) - 1 && (!tp || tp.querySelector('.i-circle-question-mark').checkVisibility() && r(tp).width <= 30 && r(tp).top >= r(sub).top - 6 && r(tp).bottom <= r(sub).bottom + 6),
+                  sub: getComputedStyle(sub).display !== 'contents' && r(sub).top >= Math.max(r(name).bottom, r(seg).bottom) - 1 && (!tp || tp.querySelector('.i-circle-question-mark').checkVisibility() && r(tp).width <= 30 && r(tp).top >= r(sub).top - 6 && r(tp).bottom <= r(sub).bottom + 6),
                   read: r(read).top >= r(sub).bottom - 1 && r(read).height < 2 * fs(read),
                   inside: boxes.every(([, b]) => b.left >= H.left - 1 && b.right <= H.right + 1)}; }
               return out; }"""
@@ -18323,7 +18489,7 @@ def main():
                   "nothing overlapping", not bad621, bad621)
             # ---- #634: and Tab follows those lines as shown: on a phone the name, ✎, Chart | Table and ✕ on its line, then the
             # "?" on the line under it, then the chart (the "?" came before Chart | Table, the page keeping the desktop's
-            # order); wider, the header's one line in its order, the "?" after ✎ as before. Every lab with a test page
+            # order); wider, the same (#1299: the "?" in the hint under the first line). Every lab with a test page
             # charted, at 360 and 412 px and at 1400, each header walked by Tab from its name
             TAB634 = r"""() => { const a = document.activeElement, h = a.closest?.('#charts .chart > .hd');
               const what = a.matches('.lab-open') ? 'name' : a.matches('.rename-btn') ? '✎' : a.matches('.test-page') ? '?' : a.matches('[aria-label^=Remove]') ? '✕'
@@ -18334,7 +18500,7 @@ def main():
             for w634 in (360, 412, 1400):
                 page.set_viewport_size({"width": w634, "height": 800 if w634 < 700 else 900})
                 settle(500)
-                want634 = ["name", "✎", "Chart", "Table", "✕", "?", "chart"] if w634 < 700 else ["name", "✎", "?", "Chart", "Table", "✕", "chart"]
+                want634 = ["name", "✎", "Chart", "Table", "✕", "?", "chart"]   # at 1400 too: the "?" is in the hint under the first line (#1299)
                 for lab634 in js("[...document.querySelectorAll('#charts .chart')].map(c => c.dataset.lab)"):
                     js("l => [...document.querySelectorAll('#charts .chart')].find(c => c.dataset.lab === l).querySelector('.hd .lab-open').focus()", lab634)
                     got634 = [js(TAB634)]
@@ -18348,7 +18514,7 @@ def main():
             js("s => { state.sel = new Set(s); renderLabs(); }", sel634)
             settle(300)
             check("…and on a phone Tab follows its lines as shown (#634): the name, ✎, Chart | Table and ✕, then the “?” under them, then the chart, for "
-                  "every lab with a test page at 360 and 412 px; at 1400 px its one line in order, the “?” after ✎ as before", not bad634 and n634 >= 15, bad634 or n634)
+                  "every lab with a test page at 360 and 412 px; at 1400 px the same, the “?” in the hint under them (#1299)", not bad634 and n634 >= 15, bad634 or n634)
             # ---- #622: text at 200% (the font tokens doubled, as #615's) at 360 and 412 px, light and dark (1.4.4): each tab
             # of the phone's tab bar inside its place, its icon alone where its name doesn't fit, the bar as tall as the
             # room the page leaves it (--tabbar), every tab still named; the profile's name whole (on a row of its own at
@@ -18438,7 +18604,7 @@ def main():
             js("closeDrawer(); openEvent(EV.filter(e => e.k === 'lab' && !e.hidden && (e.res || []).some(([s, p]) => p[4])).at(-1))")
             page.wait_for_selector("#dbody .tablewrap table.data", timeout=10000)
             theme829, bad829 = js("document.documentElement.dataset.theme || null"), {}
-            for w, big, cols in ((360, True, False), (320, False, False), (360, False, True), (412, False, True), (1400, False, True)):
+            for w, big, cols in ((360, True, False), (320, False, False), (360, False, False), (412, False, False), (1400, False, True)):   # (#1295: a ledger row's a line from about 448 px)
                 page.set_viewport_size({"width": w, "height": 800})
                 for mode in ("light", "dark") if not cols else ("light",):
                     js("([t, css]) => { document.documentElement.dataset.theme = t; const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = css ? [s] : []; }",
@@ -18450,8 +18616,8 @@ def main():
             js("t => { closeDrawer(); document.adoptedStyleSheets = []; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }", theme829)
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(300)
-            check("…and the drawer's results where four columns don't fit (360 px with text at 200%, 320 px), light and dark: each result's flag beside "
-                  "its value, nothing off to the right; four columns at 360, 412 and 1400 px as usual (#829)", not bad829, bad829)
+            check("…and the drawer's results where a row doesn't fit (320 to 412 px, 360 px with text at 200%), light and dark: each result's flag beside "
+                  "its value, nothing off to the right; a row a line at 1400 px as usual (#829, #1295)", not bad829, bad829)
             # #988: …and each of those rows still four cells to a screen reader, its empty flag or range one too: the empty
             # Flag cell was display: none, so an unflagged row was 3 cells and a flagged one 4. Chromium's accessibility tree,
             # at 320 px as usual and 360 px with text at 200% (stacked), and at 412 px (four columns), on a lab day with
@@ -18483,7 +18649,7 @@ def main():
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(300)
             check("…and each of those rows four cells to a screen reader, an empty flag or range one too, stacked at 320 px and at 360 px with text at "
-                  "200%, and in four columns at 412 px (#988: an unflagged row was 3 cells, its empty flag display: none)", not bad988, bad988)
+                  "200%, and at 412 px (#988: an unflagged row was 3 cells, its empty flag display: none)", not bad988, bad988)
             # ---- #797: a date or time field never narrower than its date or time ("04/14/20", "03/14/2"): each one shown, as
             # wide as the same field laid out on its own (its own width, a copy beside it), on Settings → Milestones above 700
             # px and on a phone on its side with text at 150% and 200%, the period's sheet's custom dates on a phone at 200%,
@@ -18627,27 +18793,36 @@ def main():
             check("…and every switch under 700 px wraps, its options then their words (#1074, #800, #806: options cut, or scrolled with no sign): at 320, 360 "
                   "and 412 px with text at 200%, on the records tabs, Settings' Display, Accounts and sign-in and Backups, and the profile's About, every option whole inside its switch, "
                   "none scrolling; as usual at 360 and 412 px each one line", not bad1074s and n1074s >= 300, bad1074s or n1074s)
-            # ---- #785: #622's check above 700 px, where the tabs are in the top bar, all under More where they don't fit: at
-            # 701, 768, 900, 1024 and 1100 px and on a phone on its side (844×390, 915×412, a touch screen), with text as
-            # usual and at 130%, 150% and 200%, on the records page (Body and activity, the longest tab's name) and every
-            # page with the bar: the profile's name at its floor (6 em, or whole if shorter), on the bar's row or one of its
-            # own, the bar no wider than the window, and nothing on it over anything else or outside it. More saying "More"
-            # for the tab shown still has the tab in its name. (Each page in a context of its own, so the records page
-            # here is left as it is)
+            # ---- #785: #622's check above 700 px, now the bar's column (#1272: before it a top bar, its tabs under More where
+            # they didn't fit): the rail from 701 to 1099 px, the sidebar from 1100. At 701, 768, 900, 1024 and 1100 px and
+            # on a phone on its side (844×390, 915×412, a touch screen), with text as usual and at 130%, 150% and 200%, on
+            # the records page (Body and activity, the longest tab's name) and every page with the bar: the column no wider
+            # than itself, nothing in it over anything else or outside it, and the page you're on in sight in it. A short
+            # window scrolls the column, Add and your menu stuck at its foot: what's scrolled under them, or above its top,
+            # is counted only for what of it is in sight (on the records page Add is in the page's top bar, #pageAdd, #1316,
+            # so only what's in the column is counted). The profile's name, where it's shown (the sidebar's; the rail
+            # shows its initial), at its floor (6 em, or whole if shorter). (Each page in a context of its own, so the
+            # records page here is left as it is)
             T785 = r"""() => { const r = e => e.getBoundingClientRect(), hd = document.querySelector('header.topbar'), H = r(hd), bad = [];
+              const col = getComputedStyle(hd).flexDirection === 'column', foot = hd.querySelector('.bar-menus'), F = col && getComputedStyle(foot).position === 'sticky' ? r(foot).top : H.bottom;   // (the column's foot, Add and your menu)
               const shown = e => !!e && e.checkVisibility() && getComputedStyle(e).clipPath === 'none' && !e.closest('.vh');
               const name = document.querySelector('#profileMenuBtn .profile-name'), floor = Math.min(name.scrollWidth, 6 * parseFloat(getComputedStyle(name).fontSize));
-              if (floor < name.scrollWidth ? name.clientWidth + 1 < floor : name.scrollWidth > name.clientWidth) bad.push(`its name ${name.clientWidth} px of ${Math.round(floor)}`);
+              if (shown(name) && (floor < name.scrollWidth ? name.clientWidth + 1 < floor : name.scrollWidth > name.clientWidth)) bad.push(`its name ${name.clientWidth} px of ${Math.round(floor)}`);   // (#1272: the rail shows its initial)
               if (hd.scrollWidth > hd.clientWidth + 1) bad.push(`the bar ${hd.scrollWidth} px in ${hd.clientWidth}`);
               const parts = [['brand', document.querySelector('header .brand-name svg.brand')], ['brand word', document.querySelector('header .brand-word')], ['name', name],
                 ['role', document.querySelector('#profileMenuBtn .profile-role')], ['caret', document.querySelector('#profileMenuBtn .menu-caret')],
                 ...[...document.querySelectorAll('header .tabs > a, #tabMoreBtn')].map(a => [a.id, a]), ...['barSearch', 'addMenuBtn', 'userMenuBtn', 'installBtn'].map(id => [id, document.getElementById(id)])]
-                .filter(([, e]) => shown(e)).map(([k, e]) => [k, k === 'name' ? (b => ({left: b.left, right: b.left + name.clientWidth, top: b.top, bottom: b.bottom}))(r(e)) : r(e)]);
+                .filter(([, e]) => shown(e) && hd.contains(e)).map(([k, e]) => [k, e, k === 'name' ? (b => ({left: b.left, right: b.left + name.clientWidth, top: b.top, bottom: b.bottom}))(r(e)) : r(e)])
+                .map(([k, e, b]) => [k, !col || e.closest('.bar-menus') ? b : {left: b.left, right: b.right, top: Math.max(b.top, H.top), bottom: Math.min(b.bottom, H.bottom, F)}])   // (#1272: what's in sight of it)
+                .filter(([, b]) => b.bottom - b.top > 1);
+              const here = col && [...hd.querySelectorAll(':is(.tabs, .side-manage) > [aria-current=page]')].find(shown);
+              if (here && (r(here).top < H.top - 1 || r(here).bottom > F + 1)) bad.push(`the page you're on, ${here.id || here.textContent}, out of sight`);
               for (const [k, b] of parts) if (b.left < H.left - 1 || b.right > Math.min(H.right, innerWidth) + 1) bad.push(k + ' outside the bar');
               parts.forEach(([k, a], i) => parts.slice(i + 1).forEach(([m, b]) => {
                 if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1 && !(k === 'name' && ['role', 'caret'].includes(m))) bad.push(k + ' over ' + m); }));
               const more = document.getElementById('tabMoreBtn'), cur = document.querySelector('a[id^=tab-][aria-current=page]');
-              if (more.classList.contains('tab-cur') && !(more.getAttribute('aria-label') || '').startsWith(cur.textContent)) bad.push('More not named for ' + cur.textContent);
+              if (more.classList.contains('tab-cur') && (cur ? !(more.getAttribute('aria-label') || '').startsWith(cur.textContent) : !document.querySelector('#tabMoreList [role=group] [aria-current=page]')))   // (#1273: or for the Manage page you're on)
+                bad.push('More not named for ' + (cur ? cur.textContent : 'the page you are on'));
               return bad; }"""
             big785 = lambda f: "" if f == 1 else BIG622 if f == 2 else ":root{%s} html{font-size:%d%%}" % (
                 ";".join(f"--fs-{i}:{round(v * f, 2)}px" for i, v in enumerate((11.5, 12.5, 14, 15.5, 18, 22, 28), 1)), round(f * 100))
@@ -18670,9 +18845,9 @@ def main():
                             if (got785 := p785.evaluate(T785)):
                                 bad785[f"{path785.split('?')[0] or 'records'} {w785}×{h785}{' touch' if touch785 else ''} {round(f785 * 100)}%"] = got785
                 c785.close()
-            check("Above 700 px (#785, #622, 1.4.4): at 701 to 1100 px and on a phone on its side (844×390, 915×412), text at 100–200%, on every page with "
-                  "the top bar, the profile's name at its floor (6 em, or whole), on the bar's row or its own; nothing on the bar over anything else or "
-                  "outside it", n785 == 168 and not bad785, [n785, dict(list(bad785.items())[:12]), len(bad785)])
+            check("Above 700 px (#785, #622, #1272, 1.4.4): at 701 to 1100 px and on a phone on its side (844×390, 915×412), text at 100–200%, on every page with "
+                  "the bar, in the rail and the sidebar nothing in sight in the column over anything else or outside it, the page you're on in sight in it, "
+                  "and the sidebar's profile name at its floor (6 em, or whole)", n785 == 168 and not bad785, [n785, dict(list(bad785.items())[:12]), len(bad785)])
             # ---- #1012: #622's over every page at 320 px, a phone's, with text at 150% and 200% (big785): every records tab
             # and view, every group of Sources, Sharing, Settings, Account and Admin, and the guide, the visit summary,
             # providers, import, setup and connect pages, each no wider than the screen (1.4.10). The Overview's next
@@ -19015,9 +19190,9 @@ def main():
             # ---- #655: #622's check for the workouts' calendar on Steps and workouts, at 360 and 412 px, light and dark, with
             # text at 200% and as usual, in 90 days and All: its months' and days' names inside it, none over another, a month
             # named at least, and every day's square inside it too (All's 87 weeks ran past its right edge on a phone)
-            CAL655 = r"""() => { const s = document.querySelector('#h-activity svg:not(.ck):not(.icon)'), out = [];
+            CAL655 = r"""() => { const s = document.querySelector('#h-activity svg.ck-cal'), out = [];
               if (!s?.checkVisibility()) return ['no calendar'];
-              const R = s.getBoundingClientRect(), days = [...s.querySelectorAll('rect')], months = [...s.querySelectorAll('text')].filter(t => !/^(Mon|Wed|Fri)$/.test(t.textContent));
+              const R = s.getBoundingClientRect(), days = [...s.querySelectorAll('rect, path')], months = [...s.querySelectorAll('text')].filter(t => !/^(Mon|Wed|Fri)$/.test(t.textContent));
               const past = days.filter(d => { const b = d.getBoundingClientRect(); return b.left < R.left - .5 || b.right > R.right + .5 || b.top < R.top - .5 || b.bottom > R.bottom + .5; }).length;
               if (past) out.push(`${past} of ${days.length} days outside it`);
               if (!months.length) out.push('no month named');
@@ -19033,11 +19208,11 @@ def main():
                             js("([t, css, p]) => { document.documentElement.dataset.theme = t; const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = css ? [s] : []; applyPreset(p); }",
                                [mode, BIG622 if big else "", per])
                             settle(400)
-                            got = js(L633, "#h-activity svg:not(.ck):not(.icon)") + js(CAL655)
+                            got = js(L633, "#h-activity svg.ck-cal") + js(CAL655)
                             if got:
                                 bad655[f"{w} {mode} {per}{' 200%' if big else ''}"] = got[:8]
                             if big and per == "all" and os.environ.get("SANGUITY_SHOTS"):
-                                page.locator("#h-activity svg:not(.ck):not(.icon)").screenshot(path=os.path.join(os.environ["SANGUITY_SHOTS"], f"655-workouts-{w}-{mode}-200.png"))
+                                page.locator("#h-activity svg.ck-cal").screenshot(path=os.path.join(os.environ["SANGUITY_SHOTS"], f"655-workouts-{w}-{mode}-200.png"))
             js("w => { document.adoptedStyleSheets = []; [state.preset, state.from, state.to] = w; if (w[3]) document.documentElement.dataset.theme = w[3]; else delete document.documentElement.dataset.theme; renderHealth(); }", was655)
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(300)
@@ -19092,16 +19267,24 @@ def main():
                   and [n for n, _ in ov279] == js("labGroups(keyLabTiles(CFG.overview.keyLabs, SERIES, JSON.stringify(CFG.overview.keyLabs) === JSON.stringify(DEFAULT_SETTINGS.overview.keyLabs))).flatMap(g => g.labs)"), ov279)
             # ---- one way to name a panel (#441): in readable case, as a heading, the same words on the Overview, Labs (its
             # list and charts) and the heatmap (its grid and table; Settings: with #36's checks); a key lab's change line
-            # keeps two lines' height under its panel's name (#338); Labs' chart view has headings (the list's and the
-            # charts' h2, their panels h3s), its charts in the list's order; the heatmap's names stay out of its grid
+            # keeps its row's height (#338: a tile's two lines' height kept, so the fonts arriving moved nothing; #1316, a
+            # ledger row now, its change in a column of its own: two lines at most, "+0.4" over "since Sep 10", never
+            # taller than the row's name or its value, so the change never sets the row's height); Labs' chart view has
+            # headings (the list's and the charts' h2, their panels h3s), its charts in the list's order; the heatmap's
+            # names stay out of its grid
             ov441 = js("""[[...document.querySelectorAll('#view-overview .ov-panel')].map(h => [h.tagName, h.innerText]),
               (s => [s.fontSize, s.fontWeight, s.color])(getComputedStyle(document.querySelector('#view-overview .ov-panel'))),
-              [...document.querySelectorAll('#view-overview :is(.ov-panel, .ov-out) + .tiles .tile > .delta')].map(d => parseFloat(getComputedStyle(d).minHeight) / parseFloat(getComputedStyle(d).lineHeight)),
+              [...document.querySelectorAll('#view-overview .lab-list .lab-row > .delta')].map(d => { const t = d.parentElement, h = e => e ? e.getBoundingClientRect().height : 0;
+                const tops = [], w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT);   /* its lines: its words' tops */
+                for (let n; (n = w.nextNode());) if (n.data.trim() && !n.parentElement.closest('.vh')) { const r = document.createRange(); r.selectNodeContents(n);
+                  for (const x of r.getClientRects()) if (x.width && !tops.some(y => Math.abs(y - x.top) < 4)) tops.push(x.top); }
+                return [t.querySelector('.lbl > span').textContent, tops.length,
+                  Math.round(h(d) - Math.max(h(t.querySelector(':scope > .lbl')), h(t.querySelector(':scope > .val')) + h(t.querySelector(':scope > .orig'))))]; }),
               document.querySelectorAll('#view-overview .tiles:not(.ov-read) .tile > .delta').length]""")
             check("Panels (#441): the Overview names the key labs' panels in readable case, as h3s",
                   ov441[0] == [["H3", n] for n in want441], ov441[0])
-            check("…each key lab's change line keeps two lines' height under its panel's name (#338)",
-                  ov441[3] and len(ov441[2]) == ov441[3] and all(abs(r - 2) < .01 for r in ov441[2]), ov441[2:])
+            check("…each key lab's change in its row's height under its panel's name: two lines at most, no taller than the row's name or value (#338, #1316)",
+                  ov441[3] and len(ov441[2]) == ov441[3] and all(n <= 2 and over <= 0 for _, n, over in ov441[2]), ov441[2:])
             # #451: a name in capitals keeps its abbreviations (a short word, one with a digit, a hyphened one's parts),
             # its common words in sentence case
             names451 = {"IRON AND TIBC": "Iron and TIBC", "SED RATE (ESR)": "Sed rate (ESR)", "UA WITH MICROSCOPIC": "UA with microscopic",
@@ -19147,24 +19330,38 @@ def main():
             open_tab("labs")
             settle(300)
             labs441 = js("""(() => { const out = {heads: [...document.querySelectorAll('#labsChart :is(h1, h2, h3, h4, h5, h6)')].map(h => h.tagName + ' ' + (h.matches('.vh') ? h.textContent : h.innerText)),
-                list: [...document.querySelectorAll('#seriesRows .srow input:checked')].map(i => i.dataset.lab), charts: [], track: !!document.getElementById('evTrack')};
+                list: [...document.querySelectorAll('#seriesRows .srow input:checked')].map(i => i.dataset.lab), charts: [], nice: {}, track: !!document.getElementById('evTrack')};
               let g = null;
-              for (const x of document.getElementById('charts').children) if (x.matches('h3')) g = x.innerText; else if (x.dataset.lab) out.charts.push([x.dataset.lab, g]);
+              for (const x of document.getElementById('charts').children) if (x.matches('h3')) g = x.innerText; else if (x.dataset.lab) { out.charts.push([x.dataset.lab, g]); out.nice[x.dataset.lab] = nice(x.dataset.lab); }
               return out; })()""")
             chart_panels = list(dict.fromkeys(g for _, g in labs441["charts"]))
+            # (#1316: each chart's name an h4 under its panel's h3, as #1299 titles a chart card inside itself)
+            chart_heads = [h for i, (n, g) in enumerate(labs441["charts"]) for h in ((["H3 " + g] if not i or labs441["charts"][i - 1][1] != g else []) + ["H4 " + labs441["nice"][n]])]
             check("…Labs' chart view has headings: the list's h2, its panels as h3s in the same words, then the charts' h2, the event track's (#294) and their panels'",
-                  labs441["heads"] == ["H2 Lab list", *("H3 " + g for g in dict.fromkeys(g for _, g, _ in list279)), "H2 Charts", *(["H3 Events"] if labs441["track"] else []), *("H3 " + g for g in chart_panels)]
+                  labs441["heads"] == ["H2 Lab list", *("H3 " + g for g in dict.fromkeys(g for _, g, _ in list279)), "H2 Charts", *(["H3 Events"] if labs441["track"] else []), *chart_heads]
                   and labs441["track"]
                   and set(want441) <= {g for _, g, _ in list279} and len(chart_panels) > 1 and set(chart_panels) <= set(want441), labs441["heads"])
             check("…its charts follow the list's order, each under its panel's name",
                   [n for n, _ in labs441["charts"]] == labs441["list"] and all(want279.get(n) == g for n, g in labs441["charts"]), labs441)
+            # a long lab list (a profile with a few hundred tests) scrolls in its own box, and the page still ends at its
+            # footer: a row's hidden words (.vh, absolute) were placed by the page, not the list, and stretched the page a
+            # window past the footer per screenful of rows (the owner's report, 2026-12-04); the rows put back after
+            long_list = page.evaluate("""(() => { const w = document.getElementById('seriesRows'), rows = [...w.children], add = [];
+              for (let i = 0; i < 25; i++) for (const r of rows) add.push(w.appendChild(r.cloneNode(true)));
+              const f = document.querySelector('footer').getBoundingClientRect().bottom + scrollY, h = document.documentElement.scrollHeight;
+              add.forEach(e => e.remove());
+              return [Math.round(f + parseFloat(getComputedStyle(document.body).paddingBottom)), h, add.length]; })()""")   # (the footer and a phone's tab bar's room)
+            check("…with a few hundred labs in its list, the list scrolls in its box and the page still ends at its footer",
+                  long_list[2] > 100 and long_list[1] <= long_list[0] + 2, long_list)
             page.click("#labsView button[data-view=heatmap]")
             for w in (1400, 375):
                 page.set_viewport_size({"width": w, "height": 900})
                 settle(400)
-                hm441 = js("""(() => { const svg = document.getElementById('hm'), L = svg._geom.L;
+                # (#1316: a lab's name kept to the names' column; a panel's, on its own line with no cells, over the grid
+                # since #1300, kept short of the grid's right edge)
+                hm441 = js("""(() => { const svg = document.getElementById('hm'), {L, R} = svg._geom;
                   return {names: [...svg.querySelectorAll('text.grp')].map(t => [t.firstChild.textContent, t.querySelector('title')?.textContent || null]),
-                    over: [...svg.querySelectorAll('text.grp, text.row')].map(t => { const b = t.getBBox(); return [t.firstChild.textContent, Math.round(b.x), Math.round(b.x + b.width), L]; })
+                    over: [...svg.querySelectorAll('text.grp, text.row')].map(t => { const b = t.getBBox(); return [t.firstChild.textContent, Math.round(b.x), Math.round(b.x + b.width), t.matches('.grp') ? R : L]; })
                       .filter(([, a, b, L]) => a < 0 || b > L)}; })()""")
                 whole = [t or n for n, t in hm441["names"]]
                 check(f"…the heatmap's panels named the same at {w} px, none of its names running into the grid: one too long cut short, whole in its tip",
@@ -19301,7 +19498,7 @@ def main():
                 return rs; };
               const hits = (x, y, e) => { const h = document.elementFromPoint(x, y); return !!h && (h === e || e.contains(h)); };
               const out = {icons: [], cells: []};
-              for (const t of document.querySelectorAll('#dbody table.data tbody tr > td:first-child > :is(.test-page.tq, .rename-btn), #charts .chart .hd > .rename-btn')) {
+              for (const t of document.querySelectorAll('#dbody table.data tbody tr > td:first-child > :is(.test-page.tq, .rename-btn), #charts .chart .hd > .lab-name > .rename-btn')) {
                 if (!t.checkVisibility()) continue;
                 t.scrollIntoView({block: 'center'});
                 const td = t.closest('td'), box = td || t.parentElement, rs = texts(box, td ? null : '.name');
@@ -19586,17 +19783,19 @@ def main():
             check("the upload is stored, unpacked and ready", up and up["state"] == "ready" and
                   sorted(uploads.manifest(db, 2, up["id"])) == ["export/README.txt", "export/summary.xml"])
             card = js(f"{last_card}.innerText")
-            # the review (#282): the format and dates, a tile per kind in the Timeline's colours with a few of each, how
-            # many are new, already here or possibly the same, and a bar at the foot whose button says what it adds
-            rv = js(f"""(c => ({{title: c.querySelector('.imp-title')?.textContent,
+            # the review (#282): a headline of what it brings (#1307), the format and dates under it, a tile per kind in the
+            # Timeline's colours with a few of each, how many are new, already here or possibly the same (the kit's ckStack),
+            # and a bar at the foot whose button says what it adds
+            rv = js(f"""(c => ({{head: c.querySelector('.imp-title')?.textContent, title: c.querySelector('.imp-from')?.textContent,
                 tiles: [...c.querySelectorAll('.imp-tiles .tile')].map(t => [t.querySelector('.lbl').textContent, t.querySelector('.val').textContent,
-                  t.querySelectorAll('ul li:not(.more)').length, getComputedStyle(t.querySelector('.imp-k')).color]),
-                split: [...c.querySelectorAll('.imp-split li')].map(li => li.textContent),
+                  t.querySelectorAll('.imp-rows .ov-row').length, getComputedStyle(t.querySelector('.imp-k')).color]),
+                split: [...c.querySelectorAll('.imp-split .legend > span')].map(li => li.textContent),
                 buttons: [...c.querySelectorAll('.imp-actions button')].map(b => b.textContent),
                 sticky: getComputedStyle(c.querySelector('.imp-actions')).position}}))({last_card})""")
-            check("the import stops at its review (#22, #282): the format and dates, a tile per kind in its colour with a few of each, "
-                  "new / already here / possibly the same, and a sticky bar whose button says what it adds",
-                  card.startswith("Ready to import") and (rv["title"] or "").startswith("C-CDA") and " · " in rv["title"]
+            check("the import stops at its review (#22, #282): a headline of what it brings (#1307), the format and dates, a tile per kind in its colour "
+                  "with a few of each, new / already here / possibly the same, and a sticky bar whose button says what it adds",
+                  card.startswith("Ready to import") and (rv["head"] or "").startswith("19 new records: ") and (rv["head"] or "").endswith("none already in this profile")
+                  and (rv["title"] or "").startswith("C-CDA") and " · " in rv["title"]
                   and {"Visits", "Lab results", "Medications", "Hospital stay"} <= {t[0] for t in rv["tiles"]} and all(t[2] >= 1 for t in rv["tiles"])
                   and len({t[3] for t in rv["tiles"]}) >= 3 and rv["split"] == ["19 new", "0 already here", "0 possibly the same"]
                   and rv["buttons"] == ["Cancel", "Add 19 records"] and rv["sticky"] == "sticky", rv)   # (#1103: 19, its urine colour, a text result, counted)
@@ -19685,7 +19884,7 @@ def main():
                                  files=[os.path.join(ROOT, "tests", "fixtures", "importers", "fhir", "bundle", "patient-everything.json")])
             page.wait_for_function(f"/^(Ready to import|All duplicates|Not imported)/.test({last_card}?.textContent || '') && {last_card}.querySelector('.imp-tiles')", timeout=30000)
             stay1102 = js(f"""(c => [...c.querySelectorAll('.imp-tiles .tile')].filter(t => /stay/i.test(t.querySelector('.lbl').textContent))
-                .map(t => [...t.querySelectorAll('ul li:not(.more)')].map(li => li.textContent)))({last_card})""")
+                .map(t => [...t.querySelectorAll('.imp-rows .ov-row')].map(r => [...r.children].map(s => s.textContent).join(' '))))({last_card})""")
             check("the review says a day in the person's zone, as the Timeline does: a stay from 21:40 in Chicago is Jun 11 in London (#1102)",
                   stay1102 == [["Jun 11, 2025 Hospital stay · Riverside General Hospital"]], stay1102)
             js(f"[...{last_card}.querySelectorAll('.imp-actions button')].find(b => b.textContent === 'Cancel').click()")
@@ -19972,7 +20171,7 @@ def main():
             t530.set_input_files("#pickFiles", files=[{"name": "export.zip", "mimeType": "application/zip", "buffer": buf.getvalue()}])
             t530.wait_for_function(f"/^Ready to import/.test({last_card}?.textContent)", timeout=30000)
             rev530 = f"""(c => [[...c.querySelectorAll('.imp-tiles .tile .lbl')].some(t => /cycle/i.test(t.textContent)),
-                c.querySelector('.imp-split li.new').textContent])({last_card})"""
+                c.querySelector('.imp-split .legend > .new').textContent])({last_card})"""
             seen530 = [t530.evaluate(rev530)]
             t530.locator("a[href='#phone']:visible").first.click()
             t530.click("#cycleOff")
@@ -20069,7 +20268,7 @@ def main():
                                 + hk534("BloodPressureSystolic", "mmHg", "2026-11-09 09:00:00 -0500", 118, "Test Cuff")
                                 + hk534("BloodPressureDiastolic", "mmHg", "2026-11-09 09:00:00 -0500", 76, "Test Cuff") + "</Correlation>\n"
                                 + hk534("BodyTemperature", "degC", "2026-11-10 07:05:00 -0500", "36.8"))
-            new534 = t534.evaluate(f"{last_card}.querySelector('.imp-split li.new').textContent")
+            new534 = t534.evaluate(f"{last_card}.querySelector('.imp-split .legend > .new').textContent")
             saved534 = add534()
             t534.click("#sgToasts .sg-toast:last-child button:text-is('Undo…')")
             undo534 = answer_ask(t534)
@@ -20136,6 +20335,8 @@ def main():
             # records' page (its lab names to match): tabbed through, nothing focused is under its bar, which sits at the
             # dialog's foot (no phone tabs under a dialog), and the dialog's own scroll padding keeps focus clear of it;
             # Cancel each time, focus then on the card's result
+            # (#1316: measured as the bar at its card's foot, nothing under it but the card's padding, and the card at the
+            # dialog's, under it only the sheet's padding: the redesign's card padding, 24 px, put a fixed 40 px past it)
             page.goto(base + "/?profile=1")
             page.wait_for_function("typeof booted !== 'undefined' && booted && PROFILE && PROFILE.id === 1", timeout=20000)
             drop489 = """([name, text]) => { const dt = new DataTransfer(); dt.items.add(new File([text], name, {type: 'text/xml'}));
@@ -20151,7 +20352,9 @@ def main():
                                        "(document.querySelectorAll('dialog.up-dlg[open] .import-job'))", timeout=30000)
                 settle(600)
                 n489, under489 = under_bar(page, "dialog.up-dlg .job:last-child")
-                foot489 = js("Math.round(document.querySelector('dialog.up-dlg').getBoundingClientRect().bottom - document.querySelector('dialog.up-dlg .job:last-child .imp-actions').getBoundingClientRect().bottom)")
+                foot489 = js("""(c => { const s = getComputedStyle(c), b = c.getBoundingClientRect().bottom;
+                    return [Math.round(b - parseFloat(s.paddingBottom) - parseFloat(s.borderBottomWidth) - c.querySelector('.imp-actions').getBoundingClientRect().bottom),
+                      Math.round(document.querySelector('dialog.up-dlg').getBoundingClientRect().bottom - b)]; })(document.querySelector('dialog.up-dlg .job:last-child'))""")
                 js("[...document.querySelectorAll('dialog.up-dlg .job:last-child .imp-actions button')].find(b => b.textContent === 'Cancel').focus()")
                 page.keyboard.press("Enter")
                 page.wait_for_function("document.querySelector('dialog.up-dlg .job:last-child .import-job').textContent.startsWith('Cancelled.')", timeout=10000)
@@ -20161,7 +20364,7 @@ def main():
             page.set_viewport_size({"width": 1400, "height": 900})
             check("…a C-CDA's review in the dialog, tabbed through at 1400 and 375 px: nothing focused under its bar, which sits at the dialog's foot; "
                   "after Cancel, focus on the card's result (#489)",
-                  all(n > 3 and not under and foot < 40 and res for _, n, under, foot, res in dlg489), dlg489)
+                  all(n > 3 and not under and abs(foot[0]) <= 1 and foot[1] < 24 and res for _, n, under, foot, res in dlg489), dlg489)
             # (#497) in a profile of its own with a visit, on index.html?profile=N (the address the page's own links give),
             # at 844 x 390: a CSV with a lab name to match dropped into the dialog (kept a series of its own: nothing
             # remembered); tabbed back from its Add, the table's header covers no focused box; added, its "See them on the
@@ -20633,7 +20836,7 @@ def main():
             pick512("hub-513.csv", "Phosphorus,3.6,mg/dL,2.5 - 4.5")
             js("SgSources.show('overview')")
             page.wait_for_selector("#srcWait button:text-is('Review')", timeout=10000)
-            hub513 = "document.querySelector('[data-way=history] .src-way-st')?.textContent"
+            hub513 = "document.querySelector('[data-way=history] .src-in-st')?.textContent"
             page.wait_for_function(f"!!{hub513}", timeout=10000)
             hubs513 = [js(hub513)]
             page.click("#srcWait li:first-child button:text-is('Review')")
@@ -20738,17 +20941,18 @@ def main():
                 typed517.append([what517, answer_ask(page, yes=False)[1].split(": ", 1)[1].split(".")[0]])
             check("a typed problem, appointment, payment and vitals entry each name what was typed in Import history and their Undo question (#517)",
                   typed517 == [[w, w] for w in ("1 problem or diagnosis", "1 upcoming appointment", "1 payment", "1 vitals entry")], typed517)
-            # (#517) each time on the hub and in Import history kept whole, with its AM or PM, from 320 to 1100 px (fmtDT: a
-            # no-break space before it, at the source); "Last upload Nov 21, 2026, 10:06 / AM" at 320, 568 and 1100
+            # (#517) each time in Import history kept whole, with its AM or PM, from 320 to 1100 px (fmtDT: a no-break
+            # space before it, at the source); "Last upload Nov 21, 2026, 10:06 / AM" at 320, 568 and 1100. All sources
+            # shows no times now (#1306: "3 min ago", a date after a week, the time only in its title)
             ampm517 = {"fmtDT": js("fmtDT(Date.UTC(2026, 10, 21, 15, 6)).includes('\\u00a0') && /\\d\\u00a0[AP]M$/.test(fmtDT(Date.UTC(2026, 10, 21, 15, 6)))")}
-            for sec517, sel517 in (("history", "#historyList"), ("overview", "#srcOverview")):
+            for sec517, sel517 in (("history", "#historyList"),):
                 js(f"SgSources.show('{sec517}')")
                 page.wait_for_function(f"/\\d:\\d\\d\\s?[AP]M/.test(document.querySelector('{sel517}')?.textContent || '')", timeout=10000)
                 for w in (320, 568, 768, 1100):
                     page.set_viewport_size({"width": w, "height": 900})
                     settle(150)
                     ampm517[f"{sec517} {w}"] = js(AMPM509, sel517)
-            check("fmtDT's time has a no-break space before AM or PM, and the hub and Import history keep each time whole at 320–1100 px (#517)",
+            check("fmtDT's time has a no-break space before AM or PM, and Import history keeps each time whole at 320–1100 px (#517)",
                   ampm517["fmtDT"] is True and not any(v for k, v in ampm517.items() if k != "fmtDT"), ampm517)
             # (#522) a review's results possibly the same as another source's: each time in the person's date format (here
             # year-month-day) and zone, through dates.js, its AM or PM kept with it at 375 px (it was the browser's own
@@ -20921,9 +21125,12 @@ def main():
                 settle(200)
                 fit285[w285] = js("""[document.documentElement.scrollWidth, [...document.querySelectorAll('.man-row > *')].filter(e => e.checkVisibility())
                     .every(e => e.getBoundingClientRect().right <= document.getElementById('manLabs').getBoundingClientRect().right + .5),
-                  new Set([...document.querySelectorAll('.man-row:first-child :is(input, select)')].map(i => Math.round(i.getBoundingClientRect().bottom))).size]""")
-            check("the Type them in tab fits 375 px, and its result rows their card at 375 to 1400 px, one line a result at 1400 (#285)",
-                  all(v[0] <= w and v[1] for w, v in fit285.items()) and fit285[1400][2] == 1, fit285)
+                  new Set([...document.querySelectorAll('.man-row:first-child :is(input, select)')].map(i => Math.round(i.getBoundingClientRect().bottom))).size,
+                  new Set(['date', 'time', 'test'].map(f => Math.round(document.querySelector(`.man-row:first-child [data-f=${f}]`).getBoundingClientRect().bottom))).size]""")
+            # (#1310, #1316: at 1400 px Add a record's chips are a column beside the forms, which leaves the results' list under
+            # the 55em of one line a result: two lines a result there, the date, time and test, then the rest)
+            check("the Type them in tab fits 375 px, and its result rows their card at 375 to 1400 px, two lines a result at 1400 beside the chips (#285, #1310)",
+                  all(v[0] <= w and v[1] for w, v in fit285.items()) and fit285[1400][2:] == [2, 1], fit285)
             page.set_viewport_size({"width": 1400, "height": 900})
             page.click("#manSave")
             page.wait_for_function("document.getElementById('manMsg').textContent.startsWith('Saved')", timeout=10000)
@@ -21086,12 +21293,13 @@ def main():
             a432.wait_for_url("**/login.html", timeout=10000)
             ctx432.close()
             check("…and online, Log out asks the other open tabs too, naming the pages with changes not saved (#432); Stay leaves all three as they were, signed in",
-                  asked432 == ["Log out with changes not saved?", "Changes not saved in Profile and Sources (other tabs) will be lost. Stay to save them first."]
+                  # (the profile's page by its one name, from its tab's title, #1273, #1316)
+                  asked432 == ["Log out with changes not saved?", "Changes not saved in My records' profile and Sources (other tabs) will be lost. Stay to save them first."]
                   and stay432 == [["/", "/sharing.html", "/sources.html"], "Typed, not saved", "Hemoglobin", 200, "userMenuBtn"], [asked432, stay432])
             check("…Log out then ends the sign-in on the server and sends the other tabs to the sign-in page; with nothing unsaved elsewhere, nothing more is asked (#432)",
                   out432 == [["/login.html"] * 3, 401] and plain432 == [["/login.html"] * 2, False, 401], [out432, plain432])
             check("…and a tab busy for a moment as it's asked still answers, named among the pages with changes not saved (#436)",
-                  busy436[1].startswith("Changes not saved in Profile (another tab)"), busy436)
+                  busy436[1].startswith("Changes not saved in My records' profile (another tab)"), busy436)
             # #391: Add's items only change the section on Sources (#388); the one shown comes from the top of the page, with
             # its name said and in the tab's title, as the sidebar shows one
             page.set_viewport_size({"width": 375, "height": 760})
@@ -21158,15 +21366,17 @@ def main():
             check("Type records in (#285): the kinds are chips in five groups, each adding its form in the order chosen, every date and time "
                   "a date or time picker", [g[:2] for g in groups285] == [["group", n] for n in ("Results and visits", "Medications", "Home readings", "Money", "Documents")]
                   and sum(g[2] for g in groups285) == len(kinds) + 1 and [f[0] for f in forms285] == kinds and not bad285, [groups285, bad285 or forms285])
-            # #1103: on a phone the open forms come first, then Save, then Add a record's chips (above, about twenty chips
-            # put the form two screens down); wider, the chips above the forms as before
+            # #1103, #1310: on a phone Add a record's chips are folded above the forms and Save (open, about twenty chips
+            # put the form two screens down); wider, the chips open, from 1100 px a column beside the forms
             order1103 = {}
             for w in (375, 1400):
                 page.set_viewport_size({"width": w, "height": 900})
                 settle(150)
-                order1103[w] = js("[...document.querySelector('#panel-manual').children].map(c => c.id || c.className).filter(x => /manKinds|manItems|man-save/.test(x))")
-            check("Type records in on a phone (#1103): the forms first, Save, then the kinds' chips; wider, the chips above the forms",
-                  order1103 == {375: ["manItems", "row man-save", "manKinds"], 1400: ["manKinds", "manItems", "row man-save"]}, order1103)
+                order1103[w] = js("""[[...document.querySelector('#panel-manual .man-cols').children].map(c => c.id || c.className),
+                    !!document.querySelector('details.man-fold:not([open]) #manKinds'),
+                    getComputedStyle(document.querySelector('#panel-manual .man-cols')).display]""")
+            check("Type records in on a phone (#1103, #1310): the kinds' chips folded above the forms and Save; wide, a column beside them",
+                  order1103 == {375: [["more man-fold", "man-main"], True, "block"], 1400: [["manKinds", "man-main"], False, "grid"]}, order1103)
             while js("document.querySelectorAll('.man-item').length"):
                 page.click(".man-item .del")
             add_record("visit")
@@ -21331,7 +21541,7 @@ def main():
             js("paidState.q = ''; applyPreset('all')")
             settle(300)
             page.click("#costView button:text-is('Payments and bills')")   # payments are under What you paid, the HSA's and FSA's
-            page.click("#view-costs > .cost-figs > details.cost-more summary")      # totals under its More figures (#278)
+            page.click("#view-costs .cost-figs > details.cost-more summary")      # totals under its More figures (#278)
             settle(300)
             pay = js("oopRows().filter(r => r.type === 'pay' && r.who === 'Lakeside Clinic (fictional)' && r.amount === 50)"
                      ".map(r => [r.src, r.hsa, r.claim && r.claim.title, r.receipt != null, r.match])")
@@ -21389,7 +21599,7 @@ def main():
             js("applyPreset('all'); planState.edit = null; summaryState.year = DATA.oop.years[0].start; Object.assign(costState, {view: 'summary'}); renderCosts()")
             settle(300)
             y1127 = js("DATA.oop.years[0]")
-            cal1127 = js("[...document.querySelectorAll('#planCard h3.sub')].map(h => h.textContent)")
+            cal1127 = js("[...document.querySelectorAll('#planCard h4.sub')].map(h => h.textContent)")
             # (#1163) this profile's claims (UHC's, BCBS's and the spreadsheet's) say nothing of the deductible: that's said,
             # not "$0 toward the deductible"; with them saying (as the server would count them), the part toward it; and
             # the demo's medical claims (profile 1's) say it, as an EOB file does
@@ -21420,7 +21630,7 @@ def main():
             page.click("#planEdit button:text-is('Save')")
             page.wait_for_function("(DATA.oop.plans || []).length === 1 && !document.getElementById('planEdit')", timeout=10000)
             settle(300)
-            ROWS1127 = "[...document.querySelectorAll('#planCard .ov-row')].map(r => [r.querySelector('.n').textContent, r.querySelector('.v').textContent, r.querySelector('.cost-bar-run')?.getAttribute('aria-hidden') ?? null, r.querySelector('.cost-bar-note')?.textContent ?? ''])"
+            ROWS1127 = "[...document.querySelectorAll('#planCard .ov-row')].map(r => [r.querySelector('.n').firstChild.textContent, r.querySelector('.v').textContent, r.querySelector('svg.ck-meter')?.getAttribute('aria-hidden') ?? null, r.querySelector('.plan-note,.plan-unsaid')?.textContent ?? ''])"   # (#1305: a strip, its note under the name)
             rows1127 = js(ROWS1127)
             yp1127 = js("DATA.oop.years.find(y => y.plan != null)")
             # (#1163) this profile's claims say nothing of the deductible: no meter at $0, that's said; with some saying
@@ -21544,18 +21754,18 @@ def main():
                   "99 payments" not in page.inner_text("#taxSays"), page.inner_text("#taxSays"))
             js("costState.view = 'claims'; renderCosts()")
             # ---- each card in the view it belongs to (#1127, #1128, #1136; #1163: the views replace "Further down"):
-            # the plan years in the Summary, Payments and bills with its bills first, the tax-year report, then every
-            # amount and the running totals last; the command palette finds them by "deductible", "add a bill" and "tax
+            # the plan years in the Summary, Payments and bills with the running totals second, under its figures (#1303),
+            # then its bills, the tax-year report and every amount; the command palette finds them by "deductible", "add a bill" and "tax
             # report"; and the empty Costs page offers Add a bill beside the other ways in
             js("applyPreset('all'); billState.edit = null; costState.view = 'paid'; renderCosts(); scrollTo(0, 0)")
             settle(300)
             cards1146 = {}
             for v in ("summary", "claims", "paid"):
-                cards1146[v] = js("v => { costState.view = v; renderCosts(); return [...document.querySelectorAll('#view-costs > .card[id]')].map(c => c.id); }", v)
+                cards1146[v] = js("v => { costState.view = v; renderCosts(); return [...document.querySelectorAll('#view-costs .card[id]:not(.card .card)')].map(c => c.id); }", v)
             check("Costs' cards are each in their view, nothing saying what's further down (#1163): the plan years in the Summary, "
-                  "Payments and bills its bills, the tax-year report, every amount, then the running totals",
+                  "Payments and bills the running totals (#1303), its bills, the tax-year report, then every amount",
                   cards1146["summary"] == ["sumCard", "planCard", "sumMore"] and "planCard" not in cards1146["claims"] and "billCard" not in cards1146["claims"]
-                  and [c for c in cards1146["paid"] if c in ("billCard", "taxCard", "paidCard", "paidRun")] == ["billCard", "taxCard", "paidCard", "paidRun"]
+                  and [c for c in cards1146["paid"] if c in ("billCard", "taxCard", "paidCard", "paidRun")] == ["paidRun", "billCard", "taxCard", "paidCard"]
                   and js("!document.querySelector('#view-costs nav[aria-label]')"), cards1146)
             pal1146 = {}
             for q, want in (("deductible", "planCard"), ("add a bill", "billCard"), ("tax report", "taxCard")):
@@ -21566,7 +21776,7 @@ def main():
                 settle(400)
                 page.keyboard.press("Enter")
                 settle(600)
-                pal1146[q] = [js("state.tab"), js("document.activeElement.closest('.card')?.id"), js("document.activeElement.tagName")] == ["costs", want, "H2"]
+                pal1146[q] = [js("state.tab"), js("document.activeElement.closest('.card')?.id"), js("document.activeElement.tagName")] == ["costs", want, "H3"]   # its card's h3 (#1301)
             check("…the command palette finds them: “deductible” Plan years, “add a bill” Bills, “tax report” the Tax-year report, each focused on Costs",
                   all(pal1146.values()), pal1146)
             empty1146 = js("""(() => { const had = [DATA.costs, DATA.outOfPocket, DATA.oop]; DATA.costs = []; DATA.outOfPocket = {payments: []}; DATA.oop = {...DATA.oop, bills: [], payments: [], claims: []};
@@ -21676,8 +21886,8 @@ def main():
                   and "from the phone or typed in" in got["gluLegend"], got["glu"])
             js("setRange(dayTs('2026-11-09'), zParse('2026-11-10T06:30'))")   # up to just after them: the latest listed
             settle(300)
-            lists = js("['#h-bp', '#h-temp', '#h-oxygen'].map(k => [...document.querySelectorAll(k + ' .vital-list li')].map(l => l.textContent).find(t => t.includes('Typed in')) || '')")
-            check("…listed with time and source among the latest readings", all("at home · Typed in" in l for l in lists), lists)
+            lists = js("['#h-bp', '#h-temp', '#h-oxygen'].map(k => [...document.querySelectorAll(k + ' .h-reads .ov-row')].map(l => [...l.children].map(e => e.textContent).join(' · ')).find(t => t.includes('Typed in')) || '')")
+            check("…listed with time and source among the latest readings", all(l.startswith("At home · ") and "Typed in" in l for l in lists), lists)
             js("setRange(dayTs('2026-10-20'), dayTs('2026-11-14'))")
             settle(300)
             page.focus("#h-temp svg")
@@ -21811,7 +22021,7 @@ def main():
             check("the review lists the unknown lab name in its table, the profile's Hemoglobin series suggested and typed in, a list of the series to pick from (#23, #282)",
                   labs is not None and "Hemoglobin Lvl" in labs["text"] and labs["value"] == "Hemoglobin"
                   and "same name written another way, same unit" in labs["why"] and labs["options"] > 3, labs)
-            tiles = js(f"[...{last_card}.querySelectorAll('.imp-tiles .tile')].map(t => [t.querySelector('.lbl').textContent, t.querySelector('.val').textContent, t.querySelector('ul li').textContent])")
+            tiles = js(f"[...{last_card}.querySelectorAll('.imp-tiles .tile')].map(t => [t.querySelector('.lbl').textContent, t.querySelector('.val').textContent, t.querySelector('.imp-rows .ov-row').textContent])")
             check("…the CSV's review: a tile of its lab result with the result in it, and a button saying what it adds (#282)",
                   len(tiles) == 1 and tiles[0][:2] == ["Lab result", "1"] and "Hemoglobin Lvl 12.9 g/dL" in tiles[0][2]
                   and js(f"{last_card}.querySelector('.imp-actions .primary').textContent") == "Add 1 lab result", tiles)
@@ -21956,7 +22166,7 @@ def main():
             page.click(f"#srcWait li[data-job='{stale}'] button:text-is('Review')")
             page.wait_for_function(f"/^(Ready to import|All duplicates)/.test(document.querySelector('#srcReview .import-job[data-job=\"{stale}\"]')?.textContent)", timeout=15000)
             r490 = js(f"""(c => [c.closest('.job').querySelector('.job-hd h3').textContent, c.querySelector('.imp-state').textContent,
-                c.querySelector('.imp-split li.here b').textContent, (c.querySelector('.imp-dups summary') || c.querySelector('.imp-split + p.hint'))?.textContent,
+                c.querySelector('.imp-split .legend > .here').textContent.split(' ')[0], (c.querySelector('.imp-dups summary') || c.querySelector('p.imp-dups-line'))?.textContent,
                 c.querySelector('.imp-actions .primary').textContent])(document.querySelector('#srcReview .import-job[data-job="{stale}"]'))""")
             check("a preview left open, the same records saved since: Waiting for you says they're all in the profile already, and its Review, "
                   "titled by its format, shows them as already here, the bar's count and the list's the same (#490)",
@@ -22099,7 +22309,7 @@ def main():
             page.set_input_files("#pickFiles", files=[{"name": "export-again.zip", "mimeType": "application/zip", "buffer": buf497.getvalue()}])
             page.wait_for_function(f"/^(All duplicates|Ready to import)/.test({last_card}.textContent) && {last_card}.closest('.job').querySelector('h3').textContent === 'export-again.zip'", timeout=30000)
             js(f"{last_card}.querySelector('.imp-dups').open = true")
-            dup497 = js(f"""(c => [c.querySelector('.imp-state').textContent, !!c.querySelector('.imp-tiles'), [...c.querySelectorAll('.imp-split li')].map(li => li.textContent),
+            dup497 = js(f"""(c => [c.querySelector('.imp-state').textContent, !!c.querySelector('.imp-tiles'), [...c.querySelectorAll('.imp-split .legend > span')].map(li => li.textContent),
                 c.querySelector('.imp-dups summary').textContent, c.querySelectorAll('.imp-dups li').length, c.querySelectorAll('.imp-dups li input').length,
                 [...c.querySelectorAll('.imp-dups li')].map(li => li.textContent.replace(/^.*?\\d{{4}} /, '')),
                 c.querySelector('.imp-dups ul + p.hint')?.textContent, [c.querySelector('.imp-actions .primary').textContent, c.querySelector('.imp-actions .primary').disabled]])({last_card})""")
@@ -22143,7 +22353,7 @@ def main():
                         z.writestr("apple_health_export/" + os.path.relpath(os.path.join(d, n), ah497).replace(os.sep, "/"), data500)
             page.set_input_files("#pickFiles", files=[{"name": "export-later.zip", "mimeType": "application/zip", "buffer": buf500.getvalue()}])
             page.wait_for_function(f"/^Ready to import/.test({last_card}.textContent) && {last_card}.closest('.job').querySelector('h3').textContent === 'export-later.zip'", timeout=30000)
-            new500 = js(f"(c => [[...c.querySelectorAll('.imp-split li')].map(li => li.textContent), c.querySelector('.imp-title').textContent, c.querySelector('.imp-dups summary')?.textContent])({last_card})")
+            new500 = js(f"(c => [[...c.querySelectorAll('.imp-split .legend > span')].map(li => li.textContent), c.querySelector('.imp-from').textContent, c.querySelector('.imp-dups summary')?.textContent])({last_card})")
             js(f"{last_card}.querySelector('.imp-actions .primary').click()")
             page.wait_for_function(f"/^Imported/.test({last_card}.textContent)", timeout=30000)
             new500.append(js(f"{last_card}.querySelector('p').textContent"))
@@ -22282,15 +22492,15 @@ def main():
             page.set_viewport_size({"width": 375, "height": 800})
             page.click(".src-back")
             page.wait_for_function("document.querySelector('main').dataset.group === 'overview' && document.activeElement.id === 'groupTitle'", timeout=10000)
-            ways = js("[...document.querySelectorAll('#srcList .src-way-t a')].map(a => a.getAttribute('href'))")
+            ways = js("[...document.querySelectorAll('#srcList .src-in-n a')].map(a => a.getAttribute('href'))")
             check("on a phone the Sources sidebar gives way to the Overview's cards, one for each section, the way back to them focusing its title (#283)",
                   not js("document.getElementById('srcNav').checkVisibility()") and ways == ["#portals", "#phone", "#upload", "#manual", "#link", "#history"], ways)
             hub_bad = phone_fits(page, "Sources' Overview, 375 px")
-            page.click("#srcList .src-way[data-way=manual] h3 a")
+            page.click("#srcList .src-in[data-way=manual] .src-in-n a")
             page.wait_for_function("document.querySelector('main').dataset.group === 'manual' && document.querySelector('.src-back').checkVisibility()", timeout=10000)
             check("…a card opening its section, with the way back above it, and the Overview fitting 375 px", not hub_bad, hub_bad)
             back1076 = js("document.querySelector('.src-back').textContent.trim()")
-            check("…the way back says \"Sources overview\", not a second \"Overview\" beside the bottom bar's (#1076)", back1076 == "Sources overview", back1076)
+            check("…the way back says \"All sources\", its group's name, not a second \"Overview\" beside the bottom bar's (#1076, #1273)", back1076 == "All sources", back1076)
             page.set_viewport_size({"width": 1400, "height": 900})
 
             # ---- a SMART Health Link pasted (#94): its host, label and passcode flag are shown and nothing is fetched;
@@ -22361,15 +22571,15 @@ def main():
             page.keyboard.press("Escape")
             seen1122["card"] = page.inner_text("#healthLink > #panel-link > .hint")
             page.goto(base + "/sources.html?profile=2#overview")
-            page.wait_for_selector("#srcList [data-way=link] .src-way-last", timeout=10000)
-            seen1122["way"] = page.inner_text("#srcList [data-way=link] .src-way-last")
+            page.wait_for_selector("#srcList [data-way=link] .src-in-s", state="attached", timeout=10000)
+            seen1122["way"] = page.text_content("#srcList [data-way=link] .src-in-s")   # (said; hidden on a phone, #1306)
             page.goto(base + "/sources.html?profile=2#upload")
             page.wait_for_selector("#importer", state="visible", timeout=10000)
             seen1122["upload"] = js("[...document.querySelectorAll('.about-words')].map(w => w.textContent).join(' ').replace(/\\s+/g, ' ')")   # (behind its ⓘ: util.js aboutWire)
             with open(os.path.join(ROOT, "tests", "fixtures", "importers", "pdf-labs", "quest", "quest-report.pdf"), "rb") as f1122:
                 page.set_input_files("#pickFiles", files=[{"name": "quest-report.pdf", "mimeType": "application/pdf", "buffer": f1122.read()}])
             page.wait_for_function(f"document.querySelectorAll('.import-job').length && /^(Ready to import|All duplicates|Not imported)/.test({last_card}.textContent)", timeout=30000)
-            seen1122["pdf"] = js(f"[{last_card}.querySelector('.imp-title')?.textContent, {last_card}.querySelector('.howto')?.textContent]")
+            seen1122["pdf"] = js(f"[{last_card}.querySelector('.imp-from')?.textContent, {last_card}.querySelector('.howto')?.textContent]")
             js(f"[...{last_card}.querySelectorAll('.imp-actions button')].find(b => b.textContent === 'Cancel').click()")
             page.wait_for_function(f"{last_card}.textContent.startsWith('Cancelled.')", timeout=10000)
             check("PDF lab reports and Health Links say experimental (#1122): Add's Paste a Health Link, Sources' Health Link card, its "
@@ -22881,7 +23091,11 @@ def main():
             # #261: every menu is a popover="auto" (the browser's light dismiss and Escape, no page's own), placed under
             # its button by CSS anchor positioning, fading in (@starting-style), at once with less motion
             menu_geo = """id => { const l = document.getElementById(id), b = document.getElementById(id.replace('List', 'Btn')), r = l.getBoundingClientRect(), a = b.getBoundingClientRect();
-                return {open: l.matches(':popover-open'), below: Math.round(r.top - a.bottom), right: Math.round(r.right - a.right), fade: getComputedStyle(l).transitionDuration}; }"""
+                return {open: l.matches(':popover-open'), left: Math.round(r.left - a.left), whole: r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth,
+                  fade: getComputedStyle(l).transitionDuration}; }"""
+            # (in the rail, 701 to 1099 px, #1272: there's no top bar above a phone's width now; as the sidebar's, it opens
+            # from its button's left edge, over it at the rail's foot)
+            page.set_viewport_size({"width": 1050, "height": 900})
             page.click("#userMenuBtn")
             settle(200)
             geo = js(menu_geo, "userMenuList")
@@ -22891,9 +23105,21 @@ def main():
             calm = js(menu_geo, "addMenuList")
             page.keyboard.press("Escape")
             page.emulate_media(reduced_motion="no-preference")
-            check("menus (#261): each is a popover, Settings' row menus too, under its button, its right edge on the button's, fading in, at once with less motion",
+            page.set_viewport_size({"width": 1400, "height": 900})
+            # the sidebar (1100 px and wider): each of its menus opens whole in the window, beside or over its button, and the
+            # bar is over none of the page (--bar-h 0)
+            side_menus = {}
+            for m in ("profileMenu", "addMenu", "userMenu"):
+                page.click(f"#{m}Btn")
+                settle(200)
+                side_menus[m] = js("""id => { const r = document.getElementById(id).getBoundingClientRect();
+                    return [document.getElementById(id).matches(':popover-open'), r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight]; }""", m + "List")
+                page.keyboard.press("Escape")
+            check("…in the sidebar (1400 px) the profile menu, Add and your menu open whole in the window, the bar over none of the page",
+                  all(v == [True, True] for v in side_menus.values()) and js("getComputedStyle(document.documentElement).getPropertyValue('--bar-h')") == "0px", side_menus)
+            check("menus (#261): each is a popover, Settings' row menus too, placed by its button (in the rail its left edge on the button's, whole in the window), fading in, at once with less motion",
                   js("[...document.querySelectorAll('[role=menu]')].every(m => m.popover === 'auto') && document.querySelectorAll('.set-more [role=menu]').length > 0")
-                  and geo["open"] and 0 <= geo["below"] <= 10 and abs(geo["right"]) <= 1 and geo["fade"] == "0.12s" and calm["open"] and calm["fade"] == "0s"
+                  and geo["open"] and abs(geo["left"]) <= 1 and geo["whole"] and geo["fade"] == "0.12s" and calm["open"] and calm["fade"] == "0s"
                   and js("CSS.supports('anchor-name: --a') && getComputedStyle(document.getElementById('userMenuList')).positionAnchor") == "--menu", [geo, calm])
             page.focus("#addMenuBtn")
             page.keyboard.press("ArrowDown")
@@ -23630,10 +23856,16 @@ def main():
             check("…the address gives an iCalendar feed with the upcoming visit, titles only",
                   ics.startswith("BEGIN:VCALENDAR\r\n") and "SUMMARY:Appointment\r\n" in ics and "Follow-up" not in ics and cache.startswith("private"), ics[:200])
             check("…the owner sees it among the profile's feeds", USER in page.inner_text("#calList"))
-            # medication reminders (#162): the one set on the records page, as a repeating event in its own time zone
+            # medication reminders (#162): the one set on the records page, as a repeating event in its own time zone.
+            # #1316: the demo's own schedule lines (#1286: daily, no zone) can be in the feed too, so the line set earlier is
+            # picked out by its own events, one for each of its times (08:00 and 20:00), each weekly on weekdays from
+            # DTSTART;TZID with an alarm; the feed's medication events are what's printed (its tail showed only the demo's)
+            meds162 = [e for e in re.findall(r"BEGIN:VEVENT\r\n.*?END:VEVENT\r\n", ics, re.S) if "\r\nSUMMARY:Medication\r\n" in e]
+            mine162 = sorted(re.search(r"\r\nDTSTART;TZID=[^:\r]+:\d{8}T(\d{4})00\r\n", e).group(1) for e in meds162
+                             if "\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=" in e and "\r\nBEGIN:VALARM\r\n" in e and "\r\nDTSTART;TZID=" in e)
             check("…with the medication reminder set earlier, repeating on weekdays in its own zone, minimal ('Medication')",
-                  "SUMMARY:Medication\r\n" in ics and "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=" in ics and "BEGIN:VTIMEZONE" in ics
-                  and "DTSTART;TZID=" in ics and "BEGIN:VALARM" in ics and page.is_checked("#calMedsNow") and page.is_checked("#calLabsNow"), ics[-900:])
+                  mine162 == ["0800", "2000"] and "BEGIN:VTIMEZONE" in ics and page.is_checked("#calMedsNow") and page.is_checked("#calLabsNow"),
+                  [mine162, [" ".join(ln for ln in e.split("\r\n") if ln.startswith(("UID:", "DTSTART", "RRULE:"))) for e in meds162]])
             page.set_viewport_size({"width": 375, "height": 800})
             settle(200)
             check("the calendar feed's setup panel fits 375 px", js("document.documentElement.scrollWidth") <= 375, js("document.documentElement.scrollWidth"))
@@ -24158,9 +24390,9 @@ def main():
                   got457 == ["light", "light", "light"], got457)
             js(api_put, ["settings/user/theme", th457[0]])
             js("([t, own]) => { if (own) localStorage.setItem('ht-theme', own); applyTheme(t); }", th457)
-            # #1108: In-range results, Grey (the default) or Green, the person's own: Green shows at once on Settings, then
-            # the heatmap's in-range cells are green in light and dark (from the first frame, theme.js), the grey as before
-            # in forced colours; Grey puts the grey back
+            # #1108: In-range results, Blue (the default, "grey") or Green, the person's own: Green shows at once on Settings,
+            # then the heatmap's in-range cells are green in light and dark (from the first frame, theme.js), the reference
+            # band's wash as before in forced colours (#1300); Blue puts the wash back
             page.goto(base + "/settings.html?profile=1#display")
             page.wait_for_selector("#sec-appearance #inRange-green", timeout=10000)
             ir_was = js(api_get, "settings/user")["inRange"]
@@ -24182,9 +24414,9 @@ def main():
                 page.wait_for_function(ir_cell, timeout=10000)
                 return [first, js(ir_cell)]
             ir_got = {k: ir_heat(*k) for k in (("light", "none"), ("dark", "none"), ("dark", "active"))}
-            check("In-range results Green (#1108): saved as the person's own, shown at once, and the heatmap's in-range cells green in light and dark, grey in forced colours",
+            check("In-range results Green (#1108): saved as the person's own, shown at once, and the heatmap's in-range cells green in light and dark, the band's wash in forced colours",
                   ir_now == "green" and ir_got == {("light", "none"): ["green", "rgb(46, 133, 64)"], ("dark", "none"): ["green", "rgb(118, 194, 140)"],
-                                                   ("dark", "active"): ["green", "rgb(74, 72, 68)"]}, [ir_now, ir_got])
+                                                   ("dark", "active"): ["green", "rgba(57, 135, 229, 0.14)"]}, [ir_now, ir_got])   # (the warm tone's wash at night, the default, #1316)
             page.emulate_media(color_scheme="light", forced_colors="none")
             page.goto(base + "/settings.html?profile=1#display")
             page.wait_for_selector("#sec-appearance #inRange-grey", timeout=10000)
@@ -24197,7 +24429,7 @@ def main():
             ir_off += ir_heat("light")
             page.click(f"#labsView button[data-view={ir_view[0]}]")   # (Labs' view as it was)
             settle(300)
-            check("…Grey (the default, as before): the in-range cells grey again (#1108)", ir_off == [None, None, None, "rgb(207, 204, 196)"], ir_off)
+            check("…Blue (the default, as before): the in-range cells the reference band's wash again (#1108, #1300)", ir_off == [None, None, None, "rgba(42, 120, 214, 0.1)"], ir_off)
             js(api_put, ["settings/user/inRange", ir_was])
             page.emulate_media(color_scheme=None)
             page.goto(base + "/settings.html?profile=1#display")   # (back where the checks after it start)
@@ -24629,42 +24861,44 @@ def main():
             page.reload()
             page.wait_for_function("typeof EV !== 'undefined' && EV.length > 0 && PROFILE.name === 'My records' && booted", timeout=20000)
             js("switchTab('overview')")
-            # ---- #265: the tabs that don't fit go under More, in the profile's order, More ending with Edit tabs…; the tab
-            # shown stays in sight, taking the last place there is; at 1400 px all six fit (all five did at 1100 px before
-            # Medications, #275)
+            # ---- #265: every tab in the bar, in the profile's order, the one shown marked: at 1400 px one under another in the
+            # sidebar, and at 1050 and 900 px in its rail (#1272: before it those that didn't fit the top bar went under More)
             fit_js = """() => { const bar = document.querySelector('header .tabs'), more = document.getElementById('tabMore');
                 return {bar: [...bar.querySelectorAll(':scope > a')].filter(a => a.checkVisibility()).map(a => a.id.slice(4)),
-                  more: more.checkVisibility() ? [...document.querySelectorAll('#tabMoreList [role=menuitem]')].map(a => a.id.replace('tab-', '')) : null,
+                  more: more.checkVisibility() ? [...document.querySelectorAll('#tabMoreList > [role=menuitem]')].map(a => a.id.replace('tab-', '')) : null,
                   current: document.querySelector('.tabs [aria-current=page]').id.slice(4), fits: bar.scrollWidth <= bar.clientWidth && bar.getBoundingClientRect().right <= innerWidth}; }"""
             fitted, six = {}, ["overview", "health", "medications", "timeline", "labs", "costs"]
-            for w in (1400, 1100, 900):
+            for w in (1400, 1050, 900):
                 page.set_viewport_size({"width": w, "height": 900})
                 for t in ("overview", "costs", "timeline"):
                     js(f"switchTab('{t}')")
                     settle(150)
                     f = js(fit_js)
                     every = f["bar"] + [x for x in (f["more"] or []) if x != "editTabs"]
-                    ok = f["fits"] and f["current"] == t and t in f["bar"] and sorted(every) == sorted(six) and [x for x in every if x != t] == [x for x in six if x != t] and (
-                        f["more"] is None and f["bar"] == six if w > 1200 else bool(f["more"]) and f["more"][-1] == "editTabs" and len(f["bar"]) < 6)
+                    ok = f["fits"] and f["current"] == t and f["more"] is None and f["bar"] == six
                     if not ok:
                         fitted[f"{w} px, {t}"] = f
-            check("tabs (#265): at 1400 px all six in the bar; at 1100 and 900 px those that don't fit under More, in order, ending with Edit tabs…, the tab shown always in the bar",
+            check("tabs (#265): every one in the bar, in order, none under More, at 1400 px in the sidebar and at 1050 and 900 px in its rail (#1272)",
                   not fitted, fitted)
+            # More, on a phone the only place it is (#1272): four tabs in the bar, the one shown among them, the rest under More,
+            # its sheet opened from the keyboard on its first tab, Edit tabs… (Settings → Tabs, for this profile) in it, and a
+            # tab picked there opened and put in the bar
+            page.set_viewport_size({"width": 375, "height": 800})
             js("switchTab('costs')")
-            settle(150)
+            settle(300)
             page.focus("#tabMoreBtn")
             page.keyboard.press("Enter")
+            settle(300)
             first = js("document.activeElement.id")
-            page.keyboard.press("End")
-            last = [js("document.activeElement.id"), js("document.getElementById('editTabs').getAttribute('href')")]
-            page.keyboard.press("Home")
+            last = js("document.getElementById('editTabs').getAttribute('href')")
             page.keyboard.press("Enter")
-            page.wait_for_function("state.tab === 'health'", timeout=5000)
-            settle(150)
-            check("…More by keyboard: Enter opens it on its first tab, End reaches Edit tabs… (Settings → Tabs, for this profile), and Enter on a tab opens it, "
-                  "put in the bar with focus on it", first == "tab-health" and last == ["editTabs", "sharing.html?profile=1#sec-tabs"]
-                  and js("[document.activeElement.id, document.getElementById('tab-health').parentElement.matches('nav.tabs'), document.getElementById('tabMoreList').matches(':popover-open')]")
-                  == ["tab-health", True, False], [first, last, js("document.activeElement.id")])
+            page.wait_for_function("state.tab === 'timeline'", timeout=5000)
+            settle(300)
+            check("…More by keyboard on a phone: Enter opens its sheet on its first tab, Edit tabs… in it, and Enter on a tab opens it, put in the bar",
+                  first == "tab-timeline" and last == "sharing.html?profile=1#sec-tabs"
+                  and js("[document.getElementById('tab-timeline').parentElement.matches('nav.tabs'), !!document.querySelector('dialog.sheet[open]')]") == [True, False],
+                  [first, last, js("document.activeElement.id")])
+            page.set_viewport_size({"width": 900, "height": 900})
             # #395: More is always whole. On Labs at 701, 740, 768 (a touch screen), 900, 1100, 1200 and 1280 px, the latter two
             # with the drawer docked too: the tabs never scroll; each tab in the bar and More are wholly in sight, each
             # reached by a pointer at its centre, and every tab is in the bar or under More; where only More fits it names
@@ -24796,22 +25030,22 @@ def main():
             addr415 += [js("PROFILE.id"), js("location.search")]
             check("…a page opened at / says its profile in its address (?profile=1), and keeps it on a reload once another tab has switched to Second person (#415)",
                   addr415 == ["?profile=1", 1, "?profile=1"], addr415)
-            # #415: More naming the tab shown (no room for any tab beside it) is marked as current in forced colours, as a tab
-            # shown is: the system's Highlight, its words HighlightText
+            # #415: the tab shown is marked as current in forced colours, in the rail (740 px, #1272: More named for it there
+            # before) and the sidebar: the system's Highlight, its words HighlightText
             page.set_viewport_size({"width": 740, "height": 900})
             page.emulate_media(forced_colors="active")
             js("switchTab('labs')")
             settle(300)
             hi = "(() => { const d = document.body.appendChild(document.createElement('i')); d.style.cssText = 'background:Highlight;color:HighlightText'; const c = getComputedStyle(d), v = [c.backgroundColor, c.color]; d.remove(); return v; })()"
             cur415 = {}
-            cur415[740] = js("(b => [b.classList.contains('tab-cur'), getComputedStyle(b).backgroundColor, getComputedStyle(b).color])(document.getElementById('tabMoreBtn'))")
+            cur415[740] = js("(b => [b.id, getComputedStyle(b).backgroundColor, getComputedStyle(b).color])(document.querySelector('header .tabs > [aria-current=page]'))")
             page.set_viewport_size({"width": 1400, "height": 900})
             settle(300)
             cur415[1400] = js("(b => [b.id, getComputedStyle(b).backgroundColor, getComputedStyle(b).color])(document.querySelector('header .tabs > [aria-current=page]'))")
             hl = js(hi)
             page.emulate_media(forced_colors="none")
-            check("…in forced colours More naming the tab shown (740 px) and the tab shown (1400 px) are marked in Highlight (#415)",
-                  cur415[740] == [True, *hl] and cur415[1400] == ["tab-labs", *hl], [cur415, hl])
+            check("…in forced colours the tab shown in the rail (740 px) and the sidebar (1400 px) is marked in Highlight (#415, #1272)",
+                  cur415[740] == ["tab-labs", *hl] and cur415[1400] == ["tab-labs", *hl], [cur415, hl])
             page.goto(base + "/")
             page.wait_for_function("typeof booted !== 'undefined' && booted && PROFILE.id === 1", timeout=20000)
             js("switchTab('overview')")
@@ -25173,13 +25407,14 @@ def main():
             page.check("#sec-units input[name=units-weight][value=kg]")
             # ---- pick one on Settings (#193): the theme, In-range results (#1108), each part's units and the sex for reference ranges are segmented
             # controls of radios, each with exactly one checked, and the radio picked (above, through its see-through box)
-            # is the one that looks selected
-            radios = r"""[...document.querySelectorAll('#sections fieldset.set-radios > .seg')].map(g => [g.closest('[id^=sec-]').id + ' ' + (g.parentElement.dataset.part || ''),   // (the sections': Backups' How often is Install's, #991)
+            # is the one that looks selected: the one filled (#1316: the pressed pill filled in ink, not an inset bar; the
+            # Tone a seventh group), read once its fill's transition has run
+            radios = r"""document.getAnimations().forEach(a => a.finish()), [...document.querySelectorAll('#sections fieldset.set-radios > .seg')].map(g => [g.closest('[id^=sec-]').id + ' ' + (g.parentElement.dataset.part || ''),   // (the sections': Backups' How often is Install's, #991)
               g.querySelectorAll(':scope > label > input[type=radio]:checked').length, g.children.length,
-              [...g.children].filter(l => getComputedStyle(l).boxShadow.includes('inset')).map(l => l.querySelector('input').value).join()])"""
+              [...g.children].filter(l => getComputedStyle(l).backgroundColor !== 'rgba(0, 0, 0, 0)').map(l => l.querySelector('input').value).join()])"""
             got = js(radios)
-            check("pick one on Settings: every group of radios is one control with exactly one checked (theme, In-range results, units, sex for ranges)",
-                  len(got) == 6 and all(n == 1 and k > 1 for _, n, k, _ in got), got)
+            check("pick one on Settings: every group of radios is one control with exactly one checked (theme, tone, In-range results, units, sex for ranges)",
+                  len(got) == 7 and all(n == 1 and k > 1 for _, n, k, _ in got), got)
             check("…and the one picked looks selected", [x[3] for x in got if x[0] in ("sec-units lab", "sec-units weight")] == ["si", "kg"], got)
             # each saved as it's picked (#272)
             page.wait_for_function("SET_ITEMS.units.st.value.lab === 'si' && SET_ITEMS.units.st.value.weight === 'kg'", timeout=10000)
@@ -25447,16 +25682,22 @@ def main():
             check("…with the questions and the notice", "Should the next draw be fasting?" in js("document.getElementById('preview').textContent")
                   and "isn't medical advice" in js("document.getElementById('preview').textContent"))
             check("…and Ferritin among the trends", "Ferritin" in js("document.getElementById('preview').textContent"))
-            # #288: the options and a live preview side by side at 1200 px and wider, one under the other below; an option
-            # changed draws the preview again, with no button to press (Preview is gone), busy meanwhile
+            # #288: the options and a live preview side by side where there's room, one under the other narrower; an option
+            # changed draws the preview again, with no button to press (Preview is gone), busy meanwhile. #1275: by the
+            # panes' own width (860 px, about 1400 px beside the sidebar), measured well clear of the switch: side by side
+            # at 1440 px, one under the other at 1340
             panes = lambda: js("""(() => { const b = document.getElementById('build').getBoundingClientRect(),
                 p = document.getElementById('preview').getBoundingClientRect();
                 return {beside: b.right <= p.left && Math.abs(b.top - p.top) < 2, under: p.top >= b.bottom}; })()""")
-            pn = {1400: panes()}
-            page.set_viewport_size({"width": 1200, "height": 900})
+            pn = {}
+            for w in (1440, 1340):
+                page.set_viewport_size({"width": w, "height": 900})
+                settle(200)
+                pn[w] = panes()
+            page.set_viewport_size({"width": 1400, "height": 900})
             settle(200)
-            pn[1200] = panes()
-            check("…the options on the left and the preview beside them at 1400 and 1200 px (#288)", pn[1400]["beside"] and pn[1200]["beside"]
+            check("…the options on the left and the preview beside them at 1440 px, under them at 1340 (#288, #1275)",
+                  pn[1440]["beside"] and pn[1340]["under"]
                   and js("!document.getElementById('previewBtn')") and re.fullmatch(r"[12] pages?", js("document.getElementById('prevMsg').textContent")), [pn, js("document.getElementById('prevMsg').textContent")])   # (one or two: a Then naming its own range, #752, and the notes can take a page's last lines)
             page.uncheck("#sumSections input[value=medications]")
             busy288 = js("document.getElementById('preview').getAttribute('aria-busy')")
@@ -25497,12 +25738,13 @@ def main():
                       .map(t => [t.tHead.rows[0].textContent.slice(0, 30), Math.round(t.getBoundingClientRect().right - pane.right)]); })()""")
             check("…and at 1100, 900 and 768 px, beside the sidebar, no preview table goes past its pane (#523)",
                   not any(past523.values()) and js("document.querySelectorAll('#prevBody table').length") >= 3, past523)
-            # #527: and at 1200-1230 px (the pane 496-510 px), a test's name with a long unbroken word, as a lab feed can
-            # give it, breaks in its cell: Trends went 27 px past the pane, and its last column was cut ("13.5–1…")
+            # #527: and at 1400-1430 px (the preview at its narrowest beside the options, #1275), a test's name with a long
+            # unbroken word, as a lab feed can give it, breaks in its cell: Trends went 27 px past the pane, and its last
+            # column was cut ("13.5–1…")
             long527 = js("""(() => { const t = [...document.querySelectorAll('#prevBody table')].find(t => t.tHead.rows[0].cells.length === 7), c = t?.tBodies[0].rows[0]?.cells[0];
                 if (!c) return null; const was = c.firstChild.textContent; c.firstChild.textContent = 'Cholesterol.in LDL/Cholesterol.in HDL (mass ratio)'; return was; })()""")
             past527 = {}
-            for w in (1200, 1215, 1230):
+            for w in (1400, 1415, 1430):
                 page.set_viewport_size({"width": w, "height": 900})
                 settle(200)
                 past527[w] = js("""(() => { const pane = document.getElementById('prevBody').getBoundingClientRect();
@@ -25510,7 +25752,7 @@ def main():
                       || e.matches('td, th') && e.scrollWidth > e.clientWidth + 1)).map(e => [e.tagName, e.textContent.slice(0, 30)]); })()""")
             if long527 is not None:
                 js("w => { document.querySelector('#prevBody table:has(th:nth-child(7)) tbody td').firstChild.textContent = w; }", long527)
-            check("…and at 1200, 1215 and 1230 px a test's name with a long unbroken word breaks in its cell, nothing past the pane or cut (#527)",
+            check("…and at 1400, 1415 and 1430 px a test's name with a long unbroken word breaks in its cell, nothing past the pane or cut (#527)",
                   long527 is not None and not any(past527.values()), [long527, past527])
             page.set_viewport_size({"width": 1400, "height": 900})
             # #571: Download PDF, pressed from the keyboard, keeps focus on itself while the PDF is made (held here a
@@ -25564,8 +25806,8 @@ def main():
             page.goto(base + "/sharing.html?profile=1#summary")
             page.wait_for_selector("#preview:not([hidden]):not([aria-busy]) h3", timeout=10000)
             fit492 = {}
-            for w in (1400, 1200):
-                page.set_viewport_size({"width": w, "height": 900})
+            for w in (1400, 1200):   # (of page, beside the sidebar: app.css --side-w)
+                page.set_viewport_size({"width": w + 248, "height": 900})
                 settle(200)
                 fit492[w] = js("""(() => { const pv = document.getElementById('preview'), right = pv.getBoundingClientRect().right;
                     const a = document.getElementById('appt'), probe = document.body.appendChild(el('span', {style: {font: getComputedStyle(a).font, whiteSpace: 'pre'}}, a.selectedOptions[0].textContent));
@@ -25971,6 +26213,10 @@ def main():
                         t232_bad += phone_fits(page, f"Overview with a typed glucose tile ({theme})")
                     if shots:
                         page.screenshot(path=os.path.join(shots, f"232-tile-{width}-{theme}.png"))
+                    # axe at the top (#1316): scrolled to the tile, a Key labs row's ? passing under the top bar is
+                    # "partly obscured" (the ledger's rows moved where the scroll leaves them)
+                    js("scrollTo(0, 0)")
+                    settle(100)
                     t232_axe += axe_check(page, f"Overview with a typed glucose tile, {width} px, {theme}")[0]
             js("delete document.documentElement.dataset.theme")
             page.set_viewport_size({"width": 1400, "height": 900})
@@ -26125,7 +26371,7 @@ def main():
               const home = H.vit.bp.home.filter(r => r.t >= a && r.t <= b), above = home.filter(r => r.v[0] > 125 || r.v[1] > 80).length;
               return {line: c.querySelector('.tgt-line').textContent, edges: c.querySelectorAll('svg .tgt-edge').length,
                 labels: [...c.querySelectorAll('svg .tgt-label')].map(t => t.textContent), marks: c.querySelectorAll('svg path.abn').length,
-                above, n: home.length, list: c.querySelector('.vital-list').innerText, legend: c.querySelector('.legend').innerText}; })()""")
+                above, n: home.length, list: c.querySelector('.h-reads').innerText, legend: c.querySelector('.legend').innerText}; })()""")
             check("…Body and activity's blood pressure: the target as a line each, labelled, in the legend, with who set it and when",
                   bp["edges"] == 2 and bp["labels"] == ["Your systolic target", "Your diastolic target"] and "Your target, as your care team gave it" in bp["legend"]
                   and bp["line"].startswith("Your target, as your care team gave it: up to 125/80 mmHg (set by Dr. Rowan Vale (fictional), Jun 2, 2026)."), bp)
@@ -26147,7 +26393,7 @@ def main():
             own = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)%", gl["own"])]
             check("…glucose: CGM time in the person's own range beside the standard published one, each labelled, adding up",
                   "standard published ranges" in gl["std"] and gl["own"].startswith("Time in your own range · 70–140 mg/dL, your target as your care team gave it (set by Fictional diabetes clinic)")
-                  and all(w in gl["own"] for w in ("Below it:", "In it:", "Above it:", "labelled as the publisher's")) and len(own) == 3 and abs(sum(own) - 100) < 1.5, gl)
+                  and all(w in gl["own"] for w in ("Below it ", "In it ", "Above it ", "labelled as the publisher's")) and len(own) == 3 and abs(sum(own) - 100) < 1.5, gl)
             check("…from each day's shares the server worked out: the CGM's counts by mg/dL never reach the page",
                   not gl["dist"] and gl["days"] == [14, 14, 14], gl)
             check("…the meter readings' own target as a band on the chart, readings above it marked", gl["edges"] == 2 and gl["marks"] > 0
@@ -26238,7 +26484,7 @@ def main():
                   and {"Log a dose", "Upload files", "New share link"} <= {t for g, t in empty if g == "Actions"}
                   and bool({"Dark mode", "Light mode"} & {t for g, t in empty if g == "Actions"})
                   and [t for g, t in empty if g == "Records tabs"] == ["Overview", "Body and activity", "Medications", "Timeline", "Labs", "Costs"]
-                  and [t for g, t in empty if g == "Pages"] == ["Sources", "Profile", "Settings", "Getting started"], [js(pal_aria), empty])   # (Account and Admin in Settings, #991; the profile's page, Sharing before, #1166)
+                  and [t for g, t in empty if g == "Pages"] == ["Sources", "My records' profile", "Settings", "Getting started"], [js(pal_aria), empty])   # (Account and Admin in Settings, #991; the profile's page, Sharing before, #1166, by its one name, #1273)
             page.keyboard.press("Escape")
             check("…Escape closes it, focus back where it was", not js("document.querySelector('dialog.palette').open") and js("document.activeElement.id") == "tab-overview")
             pal_theme = {}
@@ -26682,7 +26928,7 @@ def main():
                 adb524.close()
                 cdb528.execute(f"DELETE FROM connections WHERE id IN ({conns528[0]}, {conns528[1]})")
                 cdb528.close()
-            page_of = lambda f: f[0] if f[1] == "Page" else f[1].split(" › ")[0]
+            page_of = lambda f: (lambda t: "Profile" if t.endswith(" profile") else t)(f[0] if f[1] == "Page" else f[1].split(" › ")[0])   # (#1273: the profile's page by its name, "My records' profile")
             bad524, n524 = [], {}
             for role, s in swept524.items():
                 on = {}
@@ -26986,15 +27232,16 @@ def main():
             js("v => v === null ? localStorage.removeItem('ht-profile') : localStorage.setItem('ht-profile', v)", was_profile)
             # ---- the same top bar on every page (#264): the brand, the profile menu (#170: each profile by name and your
             # role, the profile's own pages, New profile), the records tabs as links, Add and your menu. The page follows
-            # the profile picked and keeps its section; the address's ?profile= and this browser follow it
+            # the profile picked and keeps its section; the address's ?profile= and this browser follow it. (On the records page
+            # beside the sidebar or its rail, Add is in the page's top bar, #pageAdd, #1316: counted there, in any order)
             was_profile = js("localStorage.getItem('ht-profile')")
             both = [["My records", "owner"], ["Second person", "owner"]]
             bar_is = """() => ({brand: !!document.querySelector('header.topbar .brand-name'), tabs: [...document.querySelectorAll('header.topbar nav.tabs a[id^=tab-]')].map(a => a.textContent),
-                menus: [...document.querySelectorAll('header.topbar [aria-haspopup=menu]')].filter(b => b.checkVisibility()).map(b => b.id),
+                menus: [...document.querySelectorAll('header.topbar [aria-haspopup=menu], #pageAdd [aria-haspopup=menu]')].filter(b => b.checkVisibility()).map(b => b.id).sort(),
                 profiles: [...document.querySelectorAll('#profileMenuList [role=menuitemradio]')].map(b => [b.childNodes[1].textContent, b.querySelector('.menu-note').textContent]),
                 pages: [...document.querySelectorAll('#profileMenuList a[role=menuitem]')].map(a => a.textContent), one: document.querySelectorAll('#profile').length === 1
                   && !!document.querySelector('header.topbar #profilePick > select#profile[hidden]') && !document.querySelector('main #profile, main label.set-profile')})"""
-            want_bar = {"brand": True, "tabs": ["Overview", "Body and activity", "Medications", "Timeline", "Labs", "Costs"], "menus": ["profileMenuBtn", "addMenuBtn", "userMenuBtn"],
+            want_bar = {"brand": True, "tabs": ["Overview", "Body and activity", "Medications", "Timeline", "Labs", "Costs"], "menus": ["addMenuBtn", "profileMenuBtn", "userMenuBtn"],
                         "profiles": both, "pages": ["My records' profile", "Emergency card", "Sources", "New profile"], "one": True}   # (#1166: the profile's own page, by its name)
             bars = {}
             filled = "!!document.querySelector('#profileMenuList [data-pid]')"
@@ -27012,8 +27259,12 @@ def main():
             page.keyboard.press("Tab")
             first = js("document.activeElement.id")
             page.keyboard.press("Tab")
-            check("…the profile menu reached from the keyboard right after the brand, and then the tabs", [first, js("document.activeElement.id")] == ["profileMenuBtn", "tab-overview"],
-                  [first, js("document.activeElement.id")])
+            second = js("document.activeElement.id")
+            if second == "barSearch" and js("(h => h.height >= innerHeight - 1)(document.querySelector('header.topbar').getBoundingClientRect())"):
+                page.keyboard.press("Tab")   # the sidebar (1100 px and wider): Search where it's seen, after the profile menu
+                second = js("document.activeElement.id")
+            check("…the profile menu reached from the keyboard right after the brand, and then the tabs (Search between them in the sidebar)", [first, second] == ["profileMenuBtn", "tab-overview"],
+                  [first, second])
             page.click("#profileMenuBtn")
             pid = js("document.getElementById('profile').value")
             menu1166 = js("""[...document.querySelectorAll('#profileMenuList [role^=menuitem], #profileMenuList [role=separator]')].filter(x => x.checkVisibility())
@@ -27077,7 +27328,8 @@ def main():
             # wider, #315; cut short only at 320, its whole name still its button's), then Add and your menu as 44 px icons
             # named by their words. The records tabs are a bar fixed at the screen's foot: each tab an icon and a short name
             # (Body and activity is "Body", its whole name still its link's), at least 44 px each way, the tab shown marked;
-            # five places, every tab while five or fewer are shown, else four and More (six since #275, Medications "Meds"); Search 44 px too (#400). Nothing on the page is left under it: scrolled to its
+            # five places, every tab while five or fewer are shown, else four and More (six since #275, Medications "Meds"); on Sources, the profile's page and
+            # Settings More is always one of them, the place you are (#1273), so four tabs at most; Search 44 px too (#400). Nothing on the page is left under it: scrolled to its
             # end the page's last line is above it, and what takes focus at the foot of the page is scrolled clear of it.
             # From the keyboard: the brand, the profile menu, the tabs, then Add and your menu. At 320, 375 and 390 px
             phone_bar = """w => { const r = s => document.querySelector(s).getBoundingClientRect(), bad = [], hd = r('header.topbar'), bar = document.querySelector('header .tabs');
@@ -27091,9 +27343,10 @@ def main():
                 if (document.getElementById('addMenuBtn').textContent.trim() !== 'Add' || !/^demo, your menu$/.test(document.getElementById('userMenuBtn').textContent.trim())) bad.push('the icons unnamed');
                 const b = bar.getBoundingClientRect(), shown = [...bar.querySelectorAll(':scope > a')].filter(a => a.checkVisibility());
                 if (getComputedStyle(bar).position !== 'fixed' || Math.abs(b.bottom - innerHeight) > 1 || b.left !== 0 || Math.abs(b.right - w) > 1) bad.push('the tabs not at the foot: ' + [b.top, b.bottom, b.left, b.right].map(Math.round));
-                const n = [...document.querySelectorAll('a[id^=tab-]')].filter(a => !a.hidden).length, want = n > 5 ? 4 : n, more = document.getElementById('tabMoreBtn');
-                if (shown.length !== want || more.checkVisibility() !== n > 5) bad.push('places: ' + shown.length + ' of ' + want + (more.checkVisibility() ? ' and More' : ''));
-                if (n > 5) { const x = more.getBoundingClientRect(); if (x.width < 44 || x.height < 44 || x.right > w + 0.5 || !more.querySelector('svg.icon')) bad.push('More ' + Math.round(x.width) + '×' + Math.round(x.height)); }
+                const n = [...document.querySelectorAll('a[id^=tab-]')].filter(a => !a.hidden).length, more = document.getElementById('tabMoreBtn');
+                const manage = ['/sources.html', '/sharing.html', '/settings.html'].some(x => location.pathname.endsWith(x)), withMore = manage || n > 5, want = withMore ? Math.min(n, 4) : n;   // (#1273)
+                if (shown.length !== want || more.checkVisibility() !== withMore) bad.push('places: ' + shown.length + ' of ' + want + (more.checkVisibility() ? ' and More' : ''));
+                if (withMore) { const x = more.getBoundingClientRect(); if (x.width < 44 || x.height < 44 || x.right > w + 0.5 || !more.querySelector('svg.icon')) bad.push('More ' + Math.round(x.width) + '×' + Math.round(x.height)); }
                 const meds = document.getElementById('tab-medications');
                 if (meds.dataset.short !== 'Meds' || meds.textContent !== 'Medications') bad.push('Medications: ' + meds.textContent);   // (#275)
                 for (const a of shown) { const x = a.getBoundingClientRect(); if (x.width < 44 || x.height < 44 || x.left < 0 || x.right > w || !a.querySelector('svg.icon')) bad.push(a.id + ' ' + Math.round(x.width) + '×' + Math.round(x.height)); }
@@ -27242,7 +27495,8 @@ def main():
             settle(300)
             got = js("[getComputedStyle(document.querySelector('header.topbar')).position, getComputedStyle(document.querySelector('header .tabs')).position, document.querySelector('header .tabs').getBoundingClientRect().bottom <= document.querySelector('header.topbar').getBoundingClientRect().bottom, getComputedStyle(document.documentElement).getPropertyValue('--tabbar')]")
             check("…and under 500 px tall the tabs are a row in the top bar, which scrolls with the page (#268, #308)", got == ["relative", "static", True, ""], got)
-            # #400: Search is the size of Add and your menu beside it, 44 by 44 on a phone (above) and on a touch screen;
+            # #400: Search is the size of Add and your menu beside it, 44 by 44 on a phone (above) and on a touch screen
+            # (at 1400 px a row of the sidebar, #1271: 44 tall, as its tabs, Add and your menu there, #1316);
             # your menu's name starts with what it shows ("demo, your menu": speech input says what it sees, WCAG 2.5.3);
             # Settings picked from your menu on Settings puts focus on its heading there (You → Sign-in and security, #991;
             # About this person from the profile menu before)
@@ -27265,9 +27519,10 @@ def main():
                   and yours[1] == "demo" and yours[0].startswith(yours[1]) and "your menu" in yours[0] and about == ["Sign-in and security", "#security", "?profile=1"],
                   [touch, yours, about])
             # #396: a long profile name (40 characters; the server allows 80) is cut short inside its slot, its caret kept,
-            # and never covers Search or Add: each is tapped at its centre. On a wide screen it takes the room the bar has
-            # (whole at 1400 px); wherever it's cut, its whole name is still its button's name, and its tip. At 320, 375, 390
-            # and 1400 px
+            # and never covers Search or Add: each is tapped at its centre. On a wide screen it takes the room the bar has:
+            # whole at 1400 px in the old top bar; in the sidebar (1100 px and wider, #1271), a fixed column, its row the
+            # sidebar's width and the name cut only where its role or caret starts (#1316); wherever it's cut, its whole
+            # name is still its button's name, and its tip. At 320, 375, 390 and 1400 px
             long_name = "Samantha Josephine Okonkwo-Fairweather J"
             rename2 = lambda n: js("n => fetch('api/profiles/2', {method: 'PATCH', headers: {'X-Sanguity': '1', 'Content-Type': 'application/json'}, "
                                    "body: JSON.stringify({name: n})}).then(r => r.status)", n)
@@ -27286,7 +27541,10 @@ def main():
                     if (!h || !e.contains(h)) bad.push(id + ' covered at its centre by ' + (h ? h.id || h.className : 'nothing')); }
                   const n = b.querySelector('.profile-name'), cut = n.scrollWidth > n.clientWidth;
                   if (cut && b.dataset.tip !== n.textContent) bad.push('cut, its tip ' + b.dataset.tip);
-                  if (cut && innerWidth >= 1400) bad.push('cut at 1400 px: ' + n.clientWidth + ' of ' + n.scrollWidth);
+                  const row = [n, ...[...b.children].filter(e => n.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING && e.checkVisibility() && r(e).width > 1)],
+                    gap = parseFloat(getComputedStyle(b).columnGap) || 0, slack = row.map((e, i) => (row[i + 1] ? r(row[i + 1]).left : x.right - parseFloat(getComputedStyle(b).paddingRight)) - r(e).right - (row[i + 1] ? gap : 0));
+                  if (cut && innerWidth >= 1100 && (x.width < slot.width - 1 || slack.some(d => d > 1)))
+                    bad.push('cut with room to spare in the sidebar: ' + [x.width, slot.width, ...slack].map(Math.round));
                   return bad; }""")
                 said = ax_said(page, "#profileMenuBtn")[0]
                 if long_name not in said:
@@ -27295,7 +27553,7 @@ def main():
                     name_fit[w] = bad
             rename2("Second person")
             check("a 40-character profile name (#396): its button inside its slot with its caret, Search, Add and your menu tapped at their centres, "
-                  "whole at 1400 px, and where it's cut its whole name its button's name and tip, at 320, 375, 390 and 1400 px", not name_fit, name_fit)
+                  "the room its sidebar row has at 1400 px, and where it's cut its whole name its button's name and tip, at 320, 375, 390 and 1400 px", not name_fit, name_fit)
             page.set_viewport_size({"width": 1400, "height": 900})
             # #399: one icon per place, wherever it's shown, and no icon for two places: the top bar, its menus and a
             # phone's tab bar on the records page and every page with a sidebar, those sidebars, and the command palette's
@@ -27378,10 +27636,20 @@ def main():
                   js("[...document.querySelectorAll('#charts .mslabel')].some(t => t.textContent.includes('Browser check milestone'))"))
             tab_click(page, "#tab-health")
             settle()
-            page.click("#presets button:text-is('Since browser check milestone')")
+            # its Since button, or its item in More… where the row has no room for it (#656; #1316: beside the sidebar,
+            # #1271, the bar at 1400 px holds the demo's three Since buttons, and a fourth goes in More…)
+            # (not named "since": that's main's own, which check() times each check by, #1316)
+            since_btn = "#presets button:text-is('Since browser check milestone')"
+            in_more = page.locator(since_btn).count() == 0
+            if in_more:
+                page.click("#periodMoreBtn")
+                page.click("#periodMoreList [data-period]:has-text('Since browser check milestone')")
+            else:
+                page.click(since_btn)
             settle()
-            check("…and is a “since” period in the records bar, on Body and activity", js("isoDay(hRange()[0])") == "2026-08-01",
-                  js("[state.preset, new Date(hRange()[0]).toISOString()]"))
+            check("…and is a “since” period in the records bar, on Body and activity (its button, or More… naming it)",
+                  js("isoDay(hRange()[0])") == "2026-08-01" and (not in_more or js("document.getElementById('periodMoreBtn').textContent") == "Since browser check milestone"),
+                  js("[state.preset, new Date(hRange()[0]).toISOString(), document.getElementById('periodMoreBtn').textContent]"))
             check("…the primary one, the Overview counts from", js("primaryMs().label") == "Browser check milestone")
             page.click("#presets button:text-is('All')")
             settle()
@@ -27567,7 +27835,7 @@ def main():
             check("…the command palette offers a viewer no Add actions or New share link, none of Sharing's groups for owners or editors, and no Admin (#273)",
                   not any(x.endswith(", Add") or x.startswith("New share link") for x in seen[""] + seen["share"])
                   and not any(x.startswith(("Share links", "Export everything", "Admin", "Accounts")) for v in seen.values() for x in v)
-                  and any(x.startswith("People, Profile") for x in seen["share"]), seen)
+                  and any(x.startswith("People, My records' profile") for x in seen["share"]), seen)   # (#1273: the page by its one name)
             check("…nor Profile › Dashboard › Tabs (Settings' before #1166), whose switches a viewer can't turn (#423)", not any(x.startswith("Tabs,") for x in seen["tabs"]), seen["tabs"])
             # #415: nor Edit tabs…, under More (or in the profile menu, where it was before #991): a viewer can't change the profile's tabs
             edit415 = zb.evaluate("[PROFILE.role, document.getElementById('editTabs').hidden, "
@@ -27751,7 +28019,7 @@ def main():
             za.evaluate("""pid => fetch('api/profiles/' + pid, {method: 'DELETE', headers: {'X-Sanguity': '1', 'Content-Type': 'application/json'},
               body: JSON.stringify({confirm_name: 'Last to leave (fictional)'})})""", lp523)
             check("after leaving its last profile, the profile's page's title and address name no profile (#523: “Sharing: People” and ?profile= stayed; #1166: Profile)",
-                  title523 == ["Profile: People · Sanguity", "Profile · Sanguity", ""], title523)
+                  title523 == ["Last to leave (fictional)'s profile: People · Sanguity", "Profile · Sanguity", ""], title523)
             # #527: and Sources with no profile, from the first load, and import.html and providers.html, which go there
             # (“Sources: Overview”, “Sources: Upload files” and “Sources: Portals and health plans”)
             title527 = {}
@@ -27848,11 +28116,11 @@ def main():
             zb.wait_for_function("location.hash === '#overview' && document.querySelector('#srcNav [aria-current=page]')?.dataset.group === 'overview'", timeout=10000)
             src_groups = zb.evaluate("[...document.querySelectorAll('#srcNav a')].map(a => a.dataset.group)")
             check("Sources, view only: the Overview and the import history only, the old Upload files address showing the Overview (#401)",
-                  src_groups == ["overview", "history"] and "you can view this profile" in zb.inner_text("#introHint")
+                  src_groups == ["overview", "history"] and "you can view this profile" in zb.text_content("#introHint")   # (hidden here: the sentence above says it, #1306)
                   and zb.evaluate("['importer', 'typeIn', 'healthLink', 'watch', 'mine'].every(id => getComputedStyle(document.getElementById(id)).display === 'none')"),
                   [src_groups, zb.inner_text("#introHint")])
-            zb.wait_for_selector("#srcList h3", timeout=10000)
-            ov = zb.inner_text("#srcOverview")
+            zb.wait_for_selector("#srcList .src-in", timeout=10000)
+            ov = zb.inner_text("#srcCols")   # (the setup build's import in Latest imports, #1306)
             check("…the Overview lists what reached the profile, with no phone and nothing to add",
                   "Setup build" in ov and "Phone app" not in ov and "Connect a portal" not in ov, ov[:300])
             zb.click("#srcNav a[data-group=history]")
@@ -27920,7 +28188,7 @@ def main():
                     pg.click("#sharingLink")
                     pg.wait_for_url(re.compile(r"/sharing\.html\?profile=1$"), timeout=10000)
                     pg.wait_for_function("document.getElementById('groupTitle').textContent === 'About this person' && !!document.querySelector('#setNav a[data-group=labs]')", timeout=20000)
-                    nav1166 = pg.get_by_role("navigation", name="Profile sections")
+                    nav1166 = pg.get_by_role("navigation", name="My records' profile sections", exact=True)   # (#1273: named by the page's one name)
                     got["profile parts"] = {n: nav1166.get_by_role("list", name=n, exact=True).get_by_role("link").all_inner_texts() for n in ("About", "Dashboard and labs", "Sharing")}
                     menus991[role] = got
                 # a one-time password to replace first: signed in, Settings → Sign-in and security's Password alone, no
@@ -27971,7 +28239,8 @@ def main():
             for path, ready in (("settings.html?profile=1#watch", "#watch #watchRotate"), ("connect.html", "#noSources:not([hidden])"),
                                 ("providers.html", "#srcNote:not([hidden])")):
                 zb.goto(base + "/" + path)
-                zb.wait_for_selector(ready, timeout=10000)
+                zb.wait_for_selector(ready, state="attached", timeout=10000)
+                zb.evaluate("document.getElementById('watchSetup')?.setAttribute('open', '')")   # (#1309: the phone's setup, put away once it has sent something)
                 said[path] = zb.inner_text("main")
             check("…the everyday pages name no server setting, file or command for them", not any(jargon.search(t) for t in said.values()),
                   {k: jargon.findall(t) for k, t in said.items()})
@@ -28088,7 +28357,13 @@ def main():
             # shown once, then masked: an iPhone | Android switch, a card per step, each value with Copy and its QR code,
             # and a live check that waits for the first upload and turns to Received when it comes
             page.goto(base + "/sources.html?profile=1#phone")
-            page.wait_for_selector("#watch #watchRotate", timeout=10000)
+            page.wait_for_selector("#watch #watchRotate", state="attached", timeout=10000)
+            # (#1309) the phone has sent something: the days with data over the setup, put away behind "Set up again"
+            setup1309 = js("""[document.getElementById('watchSetup').open, document.querySelector('#watchSetup > summary').textContent,
+                !!document.querySelector('#watchDays'), /^The phone sent readings .+; \\d+ days? with data in the last 30\\.$/.test(document.querySelector('.set-found').textContent)]""")
+            check("…once the phone has sent something, Phone and watch says so in a sentence, the days with data drawn over its setup, put away (#1309)",
+                  setup1309 == [False, "Set up again", True, True], setup1309)
+            js("document.getElementById('watchSetup').open = true")
             check("watch card: the server's original secret is still this profile's", "original receiver secret" in page.inner_text("#watch"),
                   page.inner_text("#watch")[:300])
             check("…saying when the phone last sent something (#284: Received, with a ✓)", page.inner_text("#watchLast").startswith("Received ")
@@ -28114,7 +28389,8 @@ def main():
                   phone1103[0] == ["F-Droid", "https://f-droid.org/packages/com.owen282000.lifedashboard/", "_blank"]
                   and "127.0.0.1" in phone1103[1] and "a phone can't reach it" in phone1103[2] and ("General → Host" in phone1103[2] or "Ask your admin" in phone1103[2]), phone1103)
             page.reload()
-            page.wait_for_selector("#watch #watchRotate", timeout=10000)
+            page.wait_for_selector("#watch #watchRotate", state="attached", timeout=10000)
+            js("document.getElementById('watchSetup').open = true")
             check("…the phone chosen is remembered (#284)", js("document.querySelector('#watch .w-os [aria-pressed=true]').dataset.os") == "android")
             page.click("#watchRotate")
             answer_ask(page)
@@ -28169,7 +28445,8 @@ def main():
                   js("document.documentElement.scrollWidth"))
             page.set_viewport_size({"width": 1400, "height": 900})
             page.reload()
-            page.wait_for_selector("#watch .w-secret", timeout=10000)
+            page.wait_for_selector("#watch .w-secret", state="attached", timeout=10000)
+            js("document.getElementById('watchSetup').open = true")
             page.click("#watch .w-os [data-os=iphone]")
             masked = js("document.querySelector('#watch .w-secret').textContent")
             check("…then only its last characters", masked.endswith(made[-4:]) and made not in page.content(), masked)
@@ -28332,7 +28609,7 @@ def main():
                 js("switchTab('labs', 'heatmap')")
                 settle(300)
                 check(f"heatmap ({width} px): the results coloured against the range from settings, and fits",
-                      js("document.querySelectorAll('#hm rect.cell[style*=\"--div-hi\"], #hm rect.cell[style*=\"--div-lo\"]').length") > 0
+                      js("document.querySelectorAll('#hm rect.cell:not([data-lv=\"0\"]):not([data-lv=\"\"])').length") > 0
                       and "range from settings" in page.inner_text("#view-labs .range-note") and js("document.documentElement.scrollWidth") <= width,
                       js("document.documentElement.scrollWidth"))
                 js("switchTab('overview')")
@@ -28487,6 +28764,17 @@ def main():
             words752 = M752.words   # "30–110", "< 5", "≤ 5", "> 60", "≥ 60" (#780)
             FLAG752 = {"H": "▲ High", "L": "▼ Low", "A": "◆ Flagged", "": ""}   # Labs', the drawer's, the Overview's
             SAID752 = FLAG752   # the summary's and a share link's too (summary.out_of_range, M752.SAID: one word for ◆, #819)
+            def find1295(flags, n, bare=0):
+                """a lab day's finding in the drawer (#1295, lab-ledger.js drawFinding), its start and its end (its day between
+                them), for its n results flagged so ("" for none): ▲ and ▼ outside their range, a ◆ flagged on its report;
+                bare of them with no range to be within"""
+                out, dia, res = sum(f in ("H", "L") for f in flags), sum(f == "A" for f in flags), f"result{'' if n == 1 else 's'}"
+                if bare == n and not dia:
+                    return f"{n} {res} from ", ", none with a reference range."
+                return (f"{out} of {n} {res} from " if out else "Nothing from ",
+                        (f" {'is' if out == 1 else 'are'} outside {'its' if out == 1 else 'their'} reference range" if out else " is outside its reference range")
+                        + (f"; {dia} {'is' if dia == 1 else 'are'} flagged on {'its' if dia == 1 else 'their'} report" if dia else "")
+                        + (f"; {bare} of {n} {res} came with no reference range" if bare else "") + ".")
             # a chart's marks in order, each [x, flagged, under a band step], and its band's words (Labs, the share page, the summary)
             CHART752 = r"""s => { const bands = [...s.querySelectorAll('rect.refband')].map(r => [+r.getAttribute('x'), +r.getAttribute('x') + +r.getAttribute('width')]);
               return {marks: [...s.querySelectorAll('circle.pt, path.pt.abn')].map(m => { const x = m.tagName === 'circle' ? +m.getAttribute('cx') : +/^M(-?[\d.]+)/.exec(m.getAttribute('d'))[1];
@@ -28539,8 +28827,10 @@ def main():
                 in1027[mode] = got["past"] + ([] if got["n"] > 10 else [f"{got['n']} rows"])
                 js(ADOPT_CSS_JS, "")
             js("t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }", theme1027)
-            # (#1039's closing check) Latest's rows keep their own grid, not the flex row #1012 gave every .ov-row: four
-            # columns from 701 px, its name and value then its range and change below 701 px, at the usual text size
+            # (#1039's closing check) Latest's rows keep their own grid, not the flex row #1012 gave every .ov-row: Key labs'
+            # five columns in one line at 1400 px, and stacked on a phone (#1297): its name and value, then its strip, its 6
+            # months and its change each the row's whole width (as #1297 made them, so a long day and age never squeeze the
+            # name: this said the strip beside the change, #1316), at the usual text size
             cols1039 = {}
             for w1039 in (360, 1400):
                 page.set_viewport_size({"width": w1039, "height": 900})
@@ -28551,9 +28841,9 @@ def main():
                     if (r.top >= low - 2) { lines++; low = r.bottom; } else low = Math.max(low, r.bottom);
                   return [cs.display, cs.gridTemplateColumns.split(' ').length, lines]; }""")
             page.set_viewport_size({"width": 1400, "height": 900})
-            check("Latest's rows are a grid as they were before #1012's flex rows: four columns, one line, at 1400 px; two columns, two lines, "
-                  "at 360 px (#1039's closing check: the change had fallen to a third line)",
-                  cols1039 == {360: ["grid", 2, 2], 1400: ["grid", 4, 1]}, cols1039)
+            check("Latest's rows are a grid as they were before #1012's flex rows: Key labs' five columns, one line, at 1400 px; two columns, "
+                  "four lines, at 360 px (#1039's closing check; #1297's ledger rows)",
+                  cols1039 == {360: ["grid", 2, 4], 1400: ["grid", 5, 1]}, cols1039)
             check("#1027: Latest at 320 px with text at 200% has every word of the ranges matrix's rows inside its card, light and dark (eGFR's value "
                   "and change ran past it)", not any(in1027.values()), in1027)
             js("labs => { for (const n of labs) state.tables.delete(n); switchTab('labs', 'heatmap'); }", list(M752.CASES))
@@ -28568,10 +28858,10 @@ def main():
             # "flagged" in its table and named in the legend (it was kept with no flag, so shown as any result in range)
             bad782 = []
             hm782 = js("""() => { const cells = [...document.querySelectorAll('#hm rect.cell[data-s="Chloride, Blood"]')].sort((a, b) => a.dataset.k < b.dataset.k ? -1 : 1);
-              return [cells.map(c => { const f = c.style.fill; return f.includes('--div-lo') ? -1 : f.includes('--div-hi') ? 1 : f.includes('--div-mid') ? 0 : null; }),
+              return [cells.map(c => { const lv = c.dataset.lv; return lv === "" || lv == null ? null : Math.sign(+lv); }),
                 document.querySelectorAll('#hm .hm-mark').length, [...document.querySelectorAll('#hm text')].map(t => t.textContent).filter(t => /^\\d+$/.test(t)),
                 [...document.querySelectorAll('#hm .hm-mark')].filter(m => (m.getAttribute('d').match(/L/g) || []).length === 3).length,
-                document.getElementById('hmLegend').textContent.includes('◆ flagged by its report')]; }""")
+                document.getElementById('hmLegend').textContent.includes('◆ flagged')]; }""")
             cl782 = M752.JUDGED["Chloride, Blood"]
             want782 = [[{"H": 1, "L": -1}.get(f, 0) for f, *_ in cl782], sum(1 for f, *_ in cl782 if f), [str(sum(1 for f, *_ in cl782 if f))],
                        sum(1 for f, *_ in cl782 if f == "A"), True]
@@ -28612,13 +28902,13 @@ def main():
                 if (n in ov752[1]) != bool(f) or f and ov752[1][n] != f"ref {words752(lo, hi, M752.edges(n)[-1])}" + (" (range from settings)" if src == "settings" else ""):
                     bad752.append(f"the Overview's out-of-range {n}: {ov752[1].get(n)}")
             # #782: one out-of-range count from the one rule. Each lab day's badge on the Timeline and the line over its list,
-            # under a search naming a test too, and in the drawer each day's Out of range, its result's badge and each row's
+            # under a search naming a test too, and in the drawer each day's finding (#1295: its Out of range fact), its result's badge and each row's
             # flag as Labs shows it, a value flagged against a range from settings naming it (the badge was the importer's
             # stored count, the drawer's the rows' own flags or Labs' by the row's name, leaving out Settings' flags, and a
             # row the report names otherwise, "CHLORIDE" and "CREAT", found no series); each row a link to its series' chart
             out782 = {M752.day(d)[:10]: [(n, j) for n, j in M752.day_results(d) if M752.JUDGED[n][j][0]] for d in M752.draw_days()}
             TL782 = """() => [document.getElementById('tlSum').textContent, Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')]
-              .map(r => [byId.get(+r.dataset.id), r.querySelector('.badge.abn')?.textContent || null]).filter(([e]) => e.k === 'lab').map(([e, b]) => [e.t.slice(0, 10), b]))]"""
+              .map(r => [byId.get(+r.dataset.id), r.querySelector('.tl-abn')?.textContent || null]).filter(([e]) => e.k === 'lab').map(([e, b]) => [e.t.slice(0, 10), b]))]"""
             js("() => { state.q = ''; setPeriod('all'); pickTab('timeline'); }")
             settle(600)
             tl782, n782 = js(TL782), sum(map(len, out782.values()))
@@ -28638,24 +28928,27 @@ def main():
             DRAWER782 = """async () => { const out = {};
               for (const e of DATA.events.filter(e => e.k === 'lab')) {
                 await openEvent(e);
-                const facts = [...document.querySelectorAll('#drawer dl.facts dt')].map(t => [t.textContent, t.nextElementSibling.textContent]), oor = facts.find(([k]) => k.startsWith('Out of range')) || [];
-                out[e.t.slice(0, 10)] = [oor[1], document.querySelector('#drawer details.res .badge.abn')?.firstChild.textContent || null,
+                const find = document.querySelector('#drawer .res-find')?.textContent || null;
+                out[e.t.slice(0, 10)] = [find, document.querySelector('#drawer details.res .badge.abn')?.firstChild.textContent || null,
                   [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[0].firstChild.textContent, r.cells[1].textContent, r.cells[3].textContent,
-                    [...r.cells[1].querySelectorAll('.orig')].map(o => o.textContent).filter(t => t.startsWith('(settings')).join(''), r.classList.contains('link')]),
-                  oor[0], document.querySelector('#drawer details.res .badge.abn .vh')?.textContent || null];   // (its words, #819)
+                    r.cells[2].querySelector('.orig')?.textContent === '(settings range)' ? `(settings range ${r.cells[2].querySelector('.rng-t').textContent})` : '', r.classList.contains('link')]),
+                  document.querySelector('#drawer details.res .badge.abn .vh')?.textContent || null];   // (its words, #819)
               }
               closeDrawer(); return out; }"""
             dr782 = js(DRAWER782)
             for d in M752.draw_days():
                 k, got = M752.day(d)[:10], dr782.get(M752.day(d)[:10])
-                rows = [[M752.ROW_NAMES.get(n, n), FLAG752[f], f"(settings range {words752(lo, hi)})" if f and src == "settings" else "", True]
-                        for n, j in M752.day_results(d) for f, lo, hi, src in [M752.JUDGED[n][j]]]
-                want = [str(len(out782[k])) if out782[k] else "None", str(len(out782[k])) if out782[k] else None, rows]
-                if not got or [got[0], got[1], [[r[0], *r[2:]] for r in got[2]]] != want:
-                    bad782.append(f"the drawer's {k}: {got} not {want}")
-                # #819: its Out of range fact and its result's badge say a ◆ is among them where one is
-                if got and [got[3], got[4]] != [M752.flagged(fl782[k], "short").capitalize(), " " + M752.flagged(fl782[k]) if out782[k] else None]:
-                    bad819.append(f"the drawer's {k}: “{got[3]}”, its badge's “{got[4]}”")
+                # (a range from settings named so in the range's cell, flagged or not: the range its strip is drawn on, #1295)
+                judged = [(n, *M752.JUDGED[n][j]) for n, j in M752.day_results(d)]
+                rows = [[M752.ROW_NAMES.get(n, n), FLAG752[f], f"(settings range {words752(lo, hi)})" if src == "settings" and (lo is not None or hi is not None) else "", True]
+                        for n, f, lo, hi, src in judged]
+                bare = sum(1 for _, f, lo, hi, _ in judged if lo is None and hi is None and not f)
+                want, head, tail = [str(len(out782[k])) if out782[k] else None, rows], *find1295(fl782[k], len(rows), bare)
+                if not got or [got[1], [[r[0], *r[2:]] for r in got[2]]] != want or not (got[0] or "").startswith(head) or not got[0].endswith(tail):
+                    bad782.append(f"the drawer's {k}: {got} not {want}, “{head}…{tail}”")
+                # #819: its finding (above) and its result's badge say a ◆ is among them where one is
+                if got and got[3] != (" " + M752.flagged(fl782[k]) if out782[k] else None):
+                    bad819.append(f"the drawer's {k}: “{got[0]}”, its badge's “{got[3]}”")
             # "Reported … ref" (units.js ucOrig) says its report's range only, as Labs says it: in SI units each converted
             # value's as reported, Labs' words for its report's range ("≤ 1.3", not "–1.3"), none for a range from settings
             # (it said "1.5 mg/dL, ref 0.6–1.2"); the same on Labs' table and the Overview's tile, and the drawer's "CREAT"
@@ -28848,7 +29141,7 @@ def main():
                     where = f"{w849} px{' dark' if dark849 else ''}"
                     js("() => { state.q = ''; setPeriod('all'); state.tables.delete('#hm'); pickTab('timeline'); }")
                     settle(500)
-                    got = js(TEXT_IN849_JS, ["#list .tl-row .badge.abn", ".tl-row"])
+                    got = js(TEXT_IN849_JS, ["#list .tl-row .tl-abn", ".tl-row"])
                     n849[f"badges {where}"] = [got["n"], len([t for t in got["said"] if t.endswith(M752.flagged(["A"], "short"))])]
                     bad849 += [f"the Timeline's badges at {where}: {x}" for x in got["past"]]
                     js("() => switchTab('labs', 'heatmap')")
@@ -28961,7 +29254,7 @@ def main():
             # linked as the same result: once everywhere, the
             # older import's copy kept with the other's range and flag (a range in g/L given in g/dL). A one-sided range's
             # edge goes with its range (#780: a copy's "<5" beside one with none, 5 High; a "<40" ng/L given as "< 0.04"
-            # ng/mL). And each import's lab days (#782): each one's Timeline badge, and in the drawer its Out of range and
+            # ng/mL). And each import's lab days (#782): each one's Timeline badge, and in the drawer its finding (#1295) and
             # each row's flag as Labs shows its result (the kept copy's after Same result, the other's lab day gone). A
             # copy's "A" with no range beside its other copy's range, in each import order (ALT, AST: #825 with #817), is
             # placed by that range (High past it, ◆ inside), said "Flagged" in the summary and share links and "… or
@@ -28978,10 +29271,11 @@ def main():
               return (await r.json()).path.split('#')[1]; }""", [cpid, M752.COPIES_LABS])
             SUM781 = {"Low": "▼ Low", "High": "▲ High", "Flagged": "◆ Flagged"}   # (#819: ALT's and AST's ◆, #825 with #817)
 
-            def views781(when, seen, once, trends, out, days, pid=cpid, tok=tok781, labs=M752.COPIES_LABS, every=M752.COPIES_OUT):
+            def views781(when, seen, once, trends, out, days, pid=cpid, tok=tok781, labs=M752.COPIES_LABS, every=M752.COPIES_OUT, bare=None):
                 """what's wrong in Labs (seen: its results), a share link's page (tok), the summary's preview and its PDF
-                (once), and the Timeline and the drawer (days: each import's lab days, M752.COPIES_DAYS), of profile pid
-                (its key labs labs; every: each out-of-range row any of its views has); each unit as the pages say it (#1103)"""
+                (once), and the Timeline and the drawer (days: each import's lab days, M752.COPIES_DAYS; bare: each one's
+                rows with no range and no flag, M752.COPIES_DAYS_BARE), of profile pid (its key labs labs; every: each
+                out-of-range row any of its views has); each unit as the pages say it (#1103)"""
                 bad = []
                 seen, once, trends, out, every = (said_keys(x) for x in (seen, once, trends, out, every))
                 page.goto(base + f"/?profile={pid}")
@@ -28998,29 +29292,31 @@ def main():
                     bad.append(f"{when}: Labs' tables {got}")
                 bad993m.extend(f"{when}: {x}" for x in latest993(js(LATEST993_JS)))   # (#993, its check after #904's)
                 js("state.tables.clear()")
-                # the Timeline's badge on each import's lab day, and the drawer's Out of range and rows' flags
+                # the Timeline's badge on each import's lab day, and the drawer's finding (#1295) and rows' flags
                 js("() => { state.q = ''; setPeriod('all'); pickTab('timeline'); }")
                 settle(600)
                 got = js("""async () => { const imps = Object.keys(DATA.imports || {}).map(Number).sort((a, b) => a - b), out = {}, day = Date.parse(isoDay(Date.now()) + 'T00:00:00');
-                  const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.badge.abn')?.textContent || null]));
+                  const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.tl-abn')?.textContent || null]));
                   for (const e of DATA.events.filter(e => e.k === 'lab')) {
                     await openEvent(e);
-                    const facts = [...document.querySelectorAll('#drawer dl.facts dt')].map(t => [t.textContent, t.nextElementSibling.textContent]);
                     out[`${imps.indexOf(e.imp) + 1} ${Math.round((day - Date.parse(e.t.slice(0, 10) + 'T00:00:00')) / 864e5)}`] = [badge[e.id] ?? null,
-                      (facts.find(([k]) => k.startsWith('Out of range')) || [])[1],
+                      document.querySelector('#drawer .res-find')?.textContent || null,
                       [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[0].firstChild.textContent, r.cells[3].textContent])];
                   }
                   closeDrawer(); return out; }""")
-                # (a ◆ among a day's flags: its badge "… out of range or flagged", its fact "Out of range or flagged", #819)
-                want = {f"{i} {d}": [f"{k} {M752.flagged([f for _, f in rows], 'short')}" if k else None, str(k) if k else "None", [[n, FLAG752[f]] for n, f in rows]]
+                # (a ◆ among a day's flags: its badge "… out of range or flagged", its finding "…; 1 is flagged on its report", #819, #1295;
+                # a day whose rows have no range to be within, "… none with a reference range", #1316)
+                want = {f"{i} {d}": [f"{k} {M752.flagged([f for _, f in rows], 'short')}" if k else None,
+                                     find1295([f for _, f in rows], len(rows), (bare or {}).get((i, d), 0)), [[n, FLAG752[f]] for n, f in rows]]
                         for (i, d), rows in days.items() for k in [sum(1 for _, f in rows if f)]}
+                got = {k: [v[0], want[k][1] if k in want and (v[1] or "").startswith(want[k][1][0]) and v[1].endswith(want[k][1][1]) else v[1], v[2]] for k, v in got.items()}   # (its day between)
                 if got != want:
                     bad.append(f"{when}: the Timeline's and the drawer's lab days {got} not {want}")
                 page.goto(base + f"/share.html#{tok}")
                 page.wait_for_selector("#share-results .share-latest", timeout=10000)
                 js("[...document.querySelectorAll('#share-results .share-tools button')].find(b => b.textContent.startsWith('Open every')).click()")
                 settle(400)
-                got = {(n, u): r for n, u, r in js("""[...document.querySelectorAll('#share-results .share-open')].map(b => [b.textContent, b.parentElement.querySelector('.share-unit')?.textContent || '',
+                got = {(n, u): r for n, u, r in js("""[...document.querySelectorAll('#share-results .share-open')].map(b => [b.textContent, b.closest('tr').querySelector('.share-v small')?.textContent || '',
                   [...document.getElementById(b.getAttribute('aria-controls')).querySelector('table').tBodies[0].rows]
                     .map(r => [r.cells[1].querySelector('.share-flag')?.textContent || '', r.cells[2].textContent]).reverse()])""")}
                 if got != {(M752.SHOWN.get(n, n), u): [[SAID752[f], words752(lo, hi, *e)] for f, lo, hi, *e in v] for (n, u), v in once.items()}:
@@ -29052,14 +29348,15 @@ def main():
                     bad845.extend(f"{when}: {x}" for x in views845(cpid, seen, *M752.latest_of(M752.COPIES, seen)))   # (#845, its check below)
                 return bad
 
-            bad781 = views781("before", M752.COPIES_SEEN, M752.COPIES_ONCE, M752.COPIES_TRENDS, M752.COPIES_OUT, M752.COPIES_DAYS)
+            bad781 = views781("before", M752.COPIES_SEEN, M752.COPIES_ONCE, M752.COPIES_TRENDS, M752.COPIES_OUT, M752.COPIES_DAYS, bare=M752.COPIES_DAYS_BARE)
             linked781 = js("""async pid => { const h = {'X-Sanguity': '1', 'Content-Type': 'application/json'}, out = [];
               for (const x of (await (await fetch(`api/profiles/${pid}/data`, {headers: h})).json()).possible || [])
                 out.push([x.a.name, (await fetch(`api/profiles/${pid}/same`, {method: 'POST', headers: h, body: JSON.stringify({ref: x.ref})})).status]);
               return out.sort(); }""", cpid)
             if linked781 != [[n, 201] for n in M752.COPIES_LINKED]:
                 bad781.append(f"Same result: {linked781}")
-            bad781 += views781("after Same result", M752.COPIES_SAME, M752.COPIES_SAME, M752.COPIES_TRENDS_SAME, M752.COPIES_OUT_SAME, M752.COPIES_DAYS_SAME)
+            bad781 += views781("after Same result", M752.COPIES_SAME, M752.COPIES_SAME, M752.COPIES_TRENDS_SAME, M752.COPIES_OUT_SAME, M752.COPIES_DAYS_SAME,
+                               bare=M752.COPIES_DAYS_SAME_BARE)
             check("#781: one result twice (a copy with no range beside one with its report's range and Low; a flag in one, the range in the other) "
                   "and a lab in two units: Labs shows each unit, and a result twice once with them (#825); the summary's preview, its PDF and a share "
                   "link every result, a result "
@@ -29097,8 +29394,10 @@ def main():
                 bad825 = []
                 js("() => { setPeriod('all'); pickTab('overview'); }")
                 settle(500)
+                # (its change as the ledger shows it, signed, and as a screen reader hears it, in words: #1316)
                 ov825 = js("""[Object.fromEntries([...document.querySelectorAll('#view-overview .tile:not(.home-tile)')].map(t => [t.querySelector('.lbl > span').textContent,
-                  [t.querySelector('.st')?.textContent || '', t.querySelector('.val').firstChild.textContent, t.querySelector('.delta').textContent]])),
+                  [t.querySelector('.st')?.textContent || '', t.querySelector('.val').firstChild.textContent, t.querySelector('.delta > .sgn[aria-hidden="true"]')?.textContent ?? null,
+                   [...t.querySelector('.delta').childNodes].filter(c => !c.matches?.('[aria-hidden="true"]')).map(c => c.textContent).join('')]])),
                   Object.fromEntries([...document.querySelectorAll('#ovOut .ov-row')].map(r => [r.querySelector('.n').textContent, [r.querySelector('.v').textContent.trim(), r.querySelector('.r').textContent]]))]""")
                 if {k: v for k, v in ov825[0].items() if k in M752.LATEST_TILES} != M752.LATEST_TILES:
                     bad825.append(f"the Overview's tiles {ov825[0]} not {M752.LATEST_TILES}")
@@ -29125,7 +29424,7 @@ def main():
                 js("labs => { for (const n of labs) state.tables.delete(n); switchTab('labs', 'heatmap'); }", M752.LATEST_LABS)
                 settle(400)
                 hm825 = js("""labs => [labs.map(n => [...document.querySelectorAll('#hm rect.cell')].filter(c => c.dataset.s === n).sort((a, b) => a.dataset.k.localeCompare(b.dataset.k) || a.dataset.j - b.dataset.j)
-                    .map(c => { const f = c.style.fill; return f.includes('--div-lo') ? -1 : f.includes('--div-hi') ? 1 : f.includes('--div-mid') ? 0 : null; })),
+                    .map(c => { const lv = c.dataset.lv; return lv === "" || lv == null ? null : Math.sign(+lv); })),
                   [...document.querySelectorAll('#hm text')].map(t => t.textContent).filter(t => /^\\d+$/.test(t))]""", M752.LATEST_LABS)
                 want825 = [[[None if lo is None and hi is None and not f else {"H": 1, "L": -1}.get(f, 0) for f, lo, hi in judged[n]]
                              for n in M752.LATEST_LABS], ["1"] * len(M752.LATEST_LABS)]
@@ -29134,13 +29433,15 @@ def main():
                 js("() => { state.q = ''; pickTab('timeline'); }")
                 settle(600)
                 dr825 = js("""async latest => { const imps = Object.keys(DATA.imports || {}).map(Number).sort((a, b) => a - b), out = {};
-                  const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.badge.abn')?.textContent || null]));
+                  const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.tl-abn')?.textContent || null]));
                   for (const e of DATA.events.filter(e => e.k === 'lab' && e.t.slice(0, 10) === latest.slice(0, 10))) {
                     await openEvent(e);
-                    out[`${imps.indexOf(e.imp) + 1}`] = [badge[e.id] ?? null, [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[0].firstChild.textContent, r.cells[2].textContent, r.cells[3].textContent])];
+                    out[`${imps.indexOf(e.imp) + 1}`] = [badge[e.id] ?? null, [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[0].firstChild.textContent,
+                      [...r.cells[2].querySelectorAll('.rng-t, .orig')].map(x => x.textContent).join(' '), r.cells[3].textContent, r.cells[1].querySelector('.orig')?.textContent || ''])];
                   }
                   closeDrawer(); return out; }""", M752.day(2))
-                want825 = {f"{i}": [f"{sum(1 for _, f in rows if f)} out of range", [[n, r, FLAG752[f]] for (n, f), r in zip(rows, day_ranges[(i, d)])]]
+                # (each row's range in Labs' words, its report's printed one not again under the value: it says the same, #1295)
+                want825 = {f"{i}": [f"{sum(1 for _, f in rows if f)} out of range", [[n, r, FLAG752[f], ""] for (n, f), r in zip(rows, day_ranges[(i, d)])]]
                            for (i, d), rows in days.items()}
                 if dr825 != want825:
                     bad825.append(f"each import's lab day of the latest, its Timeline badge and drawer rows: {dr825} not {want825}")
@@ -29198,7 +29499,7 @@ def main():
                     page.set_input_files("#pickFiles", files=[{"name": name846, "mimeType": "text/xml" if k846 == "ccda" else "text/csv", "buffer": text846.encode()}])
                     page.wait_for_function(f"document.querySelectorAll('.import-job').length && "
                                            f"/^(Ready to import|All duplicates|Not imported)/.test({card846}.textContent)", timeout=30000)
-                    got846 = js(f"""(c => [c.querySelector('.imp-state').textContent, [...c.querySelectorAll('.imp-split li')].map(li => li.textContent),
+                    got846 = js(f"""(c => [c.querySelector('.imp-state').textContent, [...c.querySelectorAll('.imp-split .legend > span')].map(li => li.textContent),
                       c.querySelector('.imp-copies')?.textContent ?? null, c.querySelector('.imp-actions .primary').textContent])({card846})""")
                     (n846, p846), all846 = (M752.UPLOADED_HERE["copies"], M752.UPLOADED_POSSIBLE) if k846 == order846[1] else (0, 0), len(M752.UPLOADED)
                     # (#868: the copies' line says what each brings, its report's range, its flag or only its row in the
@@ -29295,9 +29596,9 @@ def main():
                 page.set_input_files("#pickFiles", files=[{"name": name869, "mimeType": "application/json", "buffer": text869.encode()}])
                 page.wait_for_function(f"document.querySelectorAll('.import-job').length && /^(Ready to import|All duplicates|Not imported)/.test({card846}.textContent)", timeout=30000)
                 if k869:
-                    got869 = js(f"""(c => [c.querySelector('.imp-state').textContent, [...c.querySelectorAll('.imp-split li')].map(li => li.textContent),
+                    got869 = js(f"""(c => [c.querySelector('.imp-state').textContent, [...c.querySelectorAll('.imp-split .legend > span')].map(li => li.textContent),
                       c.querySelector('.imp-copies')?.textContent ?? null, c.querySelector('.imp-updates')?.textContent ?? null,
-                      c.querySelector('.imp-actions .primary').textContent, c.querySelector('.imp-title + .hint').textContent])({card846})""")
+                      c.querySelector('.imp-actions .primary').textContent, c.querySelector('.imp-from + .hint').textContent])({card846})""")
                     n869 = M752.RESENT_HERE["updates"]
                     # (its hint in the button's words: it said "until you add it with the button" beside "Update 4 lab results")
                     want869 = ["Ready to import", ["0 new", f"{n869} already here", "0 possibly the same"], None, M752.RESENT_SAID, f"Update {n869} lab results",
@@ -29320,10 +29621,16 @@ def main():
                                pid=rpid869, tok=tok869, labs=M752.RESENT_LABS, every=M752.RESENT_OUT)
             page.goto(base + f"/?profile={rpid869}")   # the lab day's rows: each its range as printed now
             page.wait_for_function(f"typeof booted !== 'undefined' && booted && PROFILE.id === {rpid869}", timeout=20000)
+            # (#1295: each row's range is its result's in Labs' words, the one its strip is drawn on; the report's as printed
+            # now, RESENT_RANGES, says the same, so no "Reported ref …" under the value, as a row still reading the
+            # first file's range would have)
             got869 = js("""async () => { await openEvent(DATA.events.find(e => e.k === 'lab'));
-              const out = [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => r.cells[2].textContent); closeDrawer(); return out; }""")
-            if got869 != M752.RESENT_RANGES:
-                bad869.append(f"the drawer's ranges {got869} not {M752.RESENT_RANGES}")
+              const out = [...document.querySelectorAll('#drawer table.data tbody tr')].map(r => [r.cells[2].querySelector('.rng-t')?.textContent || '',
+                r.cells[1].querySelector('.orig')?.textContent || '']); closeDrawer(); return out; }""")
+            want869 = [[words752(*next(v for (n, _), v in M752.RESENT_SEEN.items() if n.split(",")[0] == r)[-1][1:]), ""]
+                       for r, _ in M752.RESENT_DAYS[(1, M752.RESENT_BACK)]]
+            if got869 != want869 or len(want869) != len(M752.RESENT_RANGES):
+                bad869.append(f"the drawer's ranges {got869} not {want869}")
             db = dbm.connect()
             prof_r.delete_profile(db, rpid869)
             db.close()
@@ -29354,9 +29661,9 @@ def main():
                 page.set_input_files("#pickFiles", files=[{"name": f"portal-{k920}.json", "mimeType": "application/json", "buffer": body920.encode()}])
                 page.wait_for_function(f"document.querySelectorAll('.import-job').length && /^(Ready to import|All duplicates|Not imported)/.test({card846}.textContent)", timeout=30000)
                 if k920:
-                    got920 = js(f"""(c => [c.querySelector('.imp-state').textContent, [...c.querySelectorAll('.imp-split li')].map(li => li.textContent),
+                    got920 = js(f"""(c => [c.querySelector('.imp-state').textContent, [...c.querySelectorAll('.imp-split .legend > span')].map(li => li.textContent),
                       c.querySelector('.imp-updates')?.textContent ?? null, c.querySelector('.imp-actions .primary').textContent,
-                      c.querySelector('.imp-title + .hint').textContent])({card846})""")
+                      c.querySelector('.imp-from + .hint').textContent])({card846})""")
                     want920 = ["Ready to import", ["0 new", "2 already here", "0 possibly the same"],
                                "1 medication and 1 problem or diagnosis already here from the same source are updated with what this file says of them now, not added again.",
                                "Update 2 records", "Nothing is saved until you update the records with the button at the foot."]
@@ -29908,13 +30215,13 @@ def main():
             for zone995, fmt995 in (("Pacific/Kiritimati", "dmy"), ("Pacific/Pago_Pago", "ymd")):
                 js("([z, f]) => { useDates(z, f); applyPreset('all'); switchTab('labs', 'latest'); }", [zone995, fmt995])
                 settle(300)
-                got995 = {r[0]: r for r in js("[...document.querySelectorAll('#ltRows .lt-row')].map(a => [a.dataset.lab, a.classList.contains('old'), a.querySelector('.s').textContent])")}
+                got995 = {r[0]: r for r in js("[...document.querySelectorAll('#ltRows .lt-row')].map(a => [a.dataset.lab, a.classList.contains('old'), a.querySelector('.c .s').textContent])")}
                 bad995 += [f"{zone995}: {b}" for b in latest993(js(LATEST993_JS))]
                 today995 = now995.astimezone(zi995(zone995)).date()
                 for lab995, key995 in (("Hemoglobin", "recent"), ("Ferritin", "old")):
                     d995 = at995[key995].astimezone(zi995(zone995)).date()
                     day995 = {"dmy": f"{d995.day} {d995:%b %Y}", "ymd": f"{d995:%Y-%m-%d}"}[fmt995]
-                    want995 = [lab995, key995 == "old", f"· {day995} · {ago995(d995, today995)}"]
+                    want995 = [lab995, key995 == "old", f"{day995} · {ago995(d995, today995)}"]
                     if not got995.get(lab995) or got995[lab995][:2] != want995[:2] or not got995[lab995][2].endswith(want995[2]):
                         bad995.append(f"{zone995}, {fmt995}: {got995.get(lab995)} not {want995}")
             js("w => { useDates(...w); switchTab('labs', 'latest'); }", was995)
@@ -29924,7 +30231,7 @@ def main():
                 js("t => { document.documentElement.dataset.theme = t; }", mode)
                 settle(300)
                 for k995, fg995, bg995 in js("""() => { const a = document.querySelector('#ltRows .lt-row.old');
-                    return a ? [...a.querySelectorAll(':scope > :is(.n, .v, .s, .c)')].map(x => [x.className, getComputedStyle(x).color, getComputedStyle(a.closest('.card')).backgroundColor]) : []; }"""):
+                    return a ? [...a.querySelectorAll(':scope :is(.n, .r, .val, .s, .c)')].map(x => [x.className, getComputedStyle(x).color, getComputedStyle(a.closest('.card')).backgroundColor]) : []; }"""):
                     dim995[f"{mode} {k995}"] = contrast(fg995, bg995)
                 seen995 += axe_check(page, f"Labs' Latest with a result years old, {mode}")[0]
             js("t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }", theme995)
@@ -29937,7 +30244,7 @@ def main():
                   "they're printed with); how long ago it was taken by the day in the person's time zone, its day in their date format (UTC+14 and "
                   "UTC−11, dmy and ymd)", not bad995, bad995)
             check("…one taken a year or more ago dimmed and said “last taken 2 years ago”, its words still 4.5:1 in light and dark; axe-core finds nothing",
-                  len(dim995) == 8 and all(v >= 4.5 for v in dim995.values()) and not seen995, [dim995, seen995])
+                  len(dim995) == 10 and all(v >= 4.5 for v in dim995.values()) and not seen995, [dim995, seen995])
             # ---- #1259 (in place of #996's and #1027's marks for this browser): Show, the account's own choice of Everything,
             # New since I last looked and The latest draw day, kept as a user setting; what's new is the server's, per
             # account and profile (latest_seen.py), by when results arrived, seen once Latest is left. A profile of one draw,
@@ -30265,7 +30572,7 @@ def main():
             p1027.wait_for_function(f"typeof booted !== 'undefined' && booted && PROFILE.id === {w1027}", timeout=20000)
             p1027.evaluate("applyPreset('all')")
             p1027.wait_for_timeout(300)
-            words1027 = [p1027.evaluate("[document.querySelectorAll('#ltRows .lt-v').length, document.querySelector('#ltRows .lt-row .s').textContent]")]
+            words1027 = [p1027.evaluate("[document.querySelectorAll('#ltRows .lt-v').length, document.querySelector('#ltRows .lt-row .r').textContent, document.querySelector('#ltRows .lt-row').textContent]")]
             p1027.evaluate("([a, b]) => { state.preset = 'custom'; state.from = zParse(a); state.to = zParse(b); renderLatest(); }", [(now995 - td995(days=400)).strftime("%Y-%m-%dT00:00:00"), (now995 - td995(days=300)).strftime("%Y-%m-%dT00:00:00")])
             words1027.append(p1027.evaluate("[document.getElementById('ltSays').textContent, document.getElementById('ltRows').textContent, `No lab has a result ${ltPeriod()}. A longer period shows the one lab.`]"))
             c1027.close()
@@ -30274,7 +30581,7 @@ def main():
             db.close()
             check("…its words say each thing once: two results at one time with no range, “no range on their reports” once; with none in the period, one "
                   "line saying so and how a longer one shows them, nothing more",
-                  words1027[0][0] == 2 and words1027[0][1].startswith("no range on their reports · ") and words1027[0][1].count("no range") == 1
+                  words1027[0][0] == 2 and words1027[0][1] == "no range on their reports" and words1027[0][2].count("no range") == 1
                   and words1027[1][0] == words1027[1][2] and words1027[1][1] == "", words1027)
             js("p => { labsPicked = p; save(); applyPreset('all'); switchTab('labs', 'chart'); }", pick997)   # (as the checks before these left it)
             settle(300)
@@ -30392,8 +30699,9 @@ def main():
             # ">60", ">=60"). The page's rule and words against the server's over a grid of values, ranges, bounds and
             # edges; then the matrix's one-sided cases through the real CSV importer (ranges_matrix printed(), each range
             # spelled as reports print it, "less than 5", "=>60", "< OR = 5", #850): each result's flag, range and edge on
-            # Labs, its table's words, its lab panel's counts and range, and each lab day's rows in the drawer, the range as
-            # its report printed it beside the same flag ("5" beside "<5" ▲ High)
+            # Labs, its table's words, its lab panel's counts and range, and each lab day's rows in the drawer, the range in
+            # Labs' words with its edge beside the same flag ("5" beside "< 5" ▲ High), its report's own spelling under the
+            # value where it's in words (#1295)
             from server import summary as sum780
             from server.importers import csv_labs as csv780
             grid780 = [[v, lo, hi, c, e] for v in (4, 5, 6) for lo, hi in ((None, 5), (5, None), (3, 5)) for c in ("", "<", "<=", ">", ">=")
@@ -30433,12 +30741,17 @@ def main():
                 js("closeDrawer()")
                 if [panel780.get(k) for k in ("in", "out", "range")] != ["4 of 8 (50%)", out780, f"{range780}: each result's own"]:
                     bad780.append(f"the lab panel's {n780}: {panel780}")
-            for d780 in sorted({r[2][:10] for r in M752.printed()}):   # each lab day's rows in the drawer: [value, range, flag]
+            for d780 in sorted({r[2][:10] for r in M752.printed()}):   # each lab day's rows in the drawer
                 js("d => { closeDrawer(); return openEvent(EV.find(e => e.k === 'lab' && isoDay(e.ts) === d)); }", d780)
                 page.wait_for_function("document.querySelectorAll('#dbody details.res table.data tbody tr').length > 1", timeout=5000)
                 rows780 = sorted([[c.replace(" ", " ") for c in r] for r in js(
-                    "[...document.querySelectorAll('#dbody details.res table.data tbody tr')].map(r => [r.cells[1].textContent, r.cells[2].textContent, r.cells[3].textContent])")])
-                want780 = sorted([f"{v} {unit_said(u)}", r, FLAG752[M752.JUDGED[n][i][0]]] for n, u, at, v, r, i in M752.printed() if at[:10] == d780)
+                    """[...document.querySelectorAll('#dbody details.res table.data tbody tr')].map(r => [[...r.cells[1].childNodes].filter(c => !c.matches?.('.orig')).map(c => c.textContent).join(''),
+                      r.cells[1].querySelector('.orig')?.textContent || '', r.cells[2].querySelector('.rng-t')?.textContent || '', r.cells[3].textContent])""")])
+                # (#1295: [value, its report's range as printed under it, the range in Labs' words, flag]: the printed range
+                # under the value where the page's reader, ranges.js valueRead, doesn't read it as that bound, which is
+                # where it's in words, "less than 5"; "<5", "< OR = 5" and "=>60" are said by the range itself)
+                want780 = sorted([f"{v} {unit_said(u)}", "" if re.search(r"[<>=]", r) else f"Reported ref {r}", words752(*M752.JUDGED[n][i][1:3], M752.edges(n)[i]),
+                                  FLAG752[M752.JUDGED[n][i][0]]] for n, u, at, v, r, i in M752.printed() if at[:10] == d780)
                 if rows780 != want780:
                     bad780.append(f"the drawer's {d780}: {rows780} not {want780}")
             js("closeDrawer()")
@@ -31433,6 +31746,7 @@ def main():
             check("…saved, and the connection then syncs on a schedule", True)
             page.reload()
             page.wait_for_function("document.getElementById('connList').textContent.includes('Attachments left out')", timeout=20000)
+            js("document.querySelectorAll('#connList .conn-more').forEach(d => d.open = true)")   # (#1309: behind its Details)
             chosen = page.inner_text(".conn-chosen")
             check("the connection says what it pulls, without the kind left unticked", "lab results" in chosen
                   and "visits" not in chosen and "only when you ask" not in chosen, chosen)
@@ -31514,6 +31828,7 @@ def main():
                   page.get_by_role("button", name="Remove medications it brought").count() == 1)
             page.locator(".conn-options").get_by_role("button", name="Save").click()
             page.wait_for_function("document.getElementById('connList').textContent.includes('Saved. The next sync')", timeout=10000)
+            js("document.querySelectorAll('#connList .conn-more').forEach(d => d.open = true)")
             check("…saved for the next sync", "medications" not in page.inner_text(".conn-chosen"), page.inner_text(".conn-chosen"))
             # ---- a connection made before #228: its access doesn't cover the new kinds, so they ask for a sign-in (#228)
             conn_id = js(f"fetch('api/profiles/{conn_pid}/connections').then(r => r.json()).then(j => j.connections[0].id)")
@@ -31569,8 +31884,9 @@ def main():
             page.wait_for_selector("#waiting .src-wait-row.bad", timeout=10000)
             ov = page.inner_text("#srcOverview")
             check("the Sources overview says under Waiting for you that the source's access ended, and its card says so with when it last brought records",
-                  "Fake Epic sandbox: access ended" in page.inner_text("#waiting") and "Fake Epic sandbox" in ov and "Last brought records" in ov
-                  and page.locator("#srcList .src-way[data-state=bad]", has_text="Fake Epic sandbox").count() == 1, ov[:500])
+                  "Fake Epic sandbox: access ended" in page.inner_text("#waiting") and "Fake Epic sandbox" in ov and "access ended" in ov
+                  and page.locator("#srcList .src-in[data-state=bad] .src-in-r time").count() == 1   # when it last synced (#1306)
+                  and page.locator("#srcList .src-in[data-state=bad]", has_text="Fake Epic sandbox").count() == 1, ov[:500])
             page.click("#waiting .src-wait-row.bad a:text-is('Sign in again')")
             page.wait_for_function("location.hash.startsWith('#conn-') && getComputedStyle(document.getElementById('mine')).display !== 'none'", timeout=5000)
             check("…its link opens the connection under Portals and health plans",
@@ -31681,7 +31997,7 @@ def main():
             js("() => { setPeriod('all'); pickTab('timeline'); }")
             settle(600)
             got905 = js("""async day => { const out = [], rows = {};
-              const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.badge.abn')?.textContent || null]));
+              const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.tl-abn')?.textContent || null]));
               for (const e of DATA.events.filter(e => e.k === 'lab' && e.t.slice(0, 10) === day)) {
                 await openEvent(e);
                 out.push([parseInt(badge[e.id]) || 0, (e.res || []).map(([s, p]) => [s.name, p[4] || '']).sort(),
@@ -31762,7 +32078,7 @@ def main():
             js("() => { setPeriod('all'); pickTab('timeline'); }")
             settle(600)
             got881 = js("""async day => { const out = [];
-              const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.badge.abn')?.textContent || null]));
+              const badge = Object.fromEntries([...document.querySelectorAll('#list .tl-row[data-id]')].map(r => [r.dataset.id, r.querySelector('.tl-abn')?.textContent || null]));
               for (const e of DATA.events.filter(e => e.k === 'lab' && e.t.slice(0, 10) === day)) {
                 await openEvent(e);
                 const rows = DATA.details[e.id].ids.flatMap(id => (DATA.details[id]?.rows || []).map((row, i) => {
@@ -31867,6 +32183,7 @@ def main():
             page.wait_for_function("!document.getElementById('view-costs').hidden", timeout=5000)
             js("applyPreset('all')")
             settle(200)
+            js("costState.limit = 1e9; renderCosts()")   # every claim listed, not the first 25 (#1304)
             rows = js("[...document.querySelectorAll('#costTable tbody tr')].map(tr => [...tr.cells].map(td => td.textContent))")
             ins = set(js("DATA.costs.map(c => c.ins)"))
             check("the Costs tab shows the claims from the Blue Button export and from the health plan's API",
@@ -32547,6 +32864,17 @@ def main():
                         js("delete document.documentElement.dataset.theme")
                         wraps335 += [[f"{t}, 320 px"] + w for w in js(SCROLL_TABLES_JS)]
                 if not spaced:   # and the drawer's tables: a lab's results, a claim's services, a medication's listings and fills
+                    def heatmap_table_wraps(px):   # (#1316) the heatmap as a table, which scrolls both ways: since a medication's
+                        open_tab("heatmap")        # listings and a lab's results became ledger rows (#1288, #1295), no drawer table does
+                        page.click("#hmHd .view-seg button:text-is('Table')")
+                        settle(300)
+                        out = [[f"heatmap's table, {px} px"] + w for w in js(SCROLL_TABLES_JS)]
+                        page.click("#hmHd .view-seg button:text-is('Grid')")
+                        open_tab("labs")   # (left showing charts, as the tabs' walk leaves it)
+                        settle(150)
+                        return out
+                    wraps335 += heatmap_table_wraps(320)
+
                     def drawer_wraps(px):
                         out = []
                         for k in ("lab", "claim", "med", "history"):   # (history: a medication's, its listings and fills)
@@ -32565,7 +32893,7 @@ def main():
                         open_tab(t)
                         settle(250)
                         wraps335 += [[f"{t}, 1400 px"] + w for w in js(SCROLL_TABLES_JS)]
-                    wraps335 += drawer_wraps(1400)
+                    wraps335 += heatmap_table_wraps(1400) + drawer_wraps(1400)
                     page.set_viewport_size({"width": 320, "height": 640})
                     js("[state.preset, state.from, state.to] = window._was335; save()")
                     check("at 320 px (#335): axe-core finds nothing serious on any records tab, every record shown, in light and dark",
@@ -32573,8 +32901,8 @@ def main():
                     unreached = scroll_table_faults(wraps335)
                     check("…and at 320 and 1400 px every table wrapper that scrolls takes focus and is named, a region, and every "
                           "one that doesn't is neither (the tabs and the drawer, #340)",
-                          # one that scrolls at 320 px: a medication's listings in the drawer (Costs' tables stack instead, #443,
-                          # and a lab's results, #829)
+                          # one that scrolls at 320 px: the heatmap's table (Costs' tables stack instead, #443, and the
+                          # drawer's are ledger rows that fold, #829, #1288, #1295)
                           any(w[0].endswith("320 px") and w[1] for w in wraps335) and any(w[0].endswith("1400 px") and not w[1] for w in wraps335)
                           and not unreached, unreached[:8] or wraps335)
                 for path in (f"sources.html?profile={conn_pid}", "sharing.html?profile=1", "settings.html?profile=1"):   # (its You and Install: Account and Admin before #991)
@@ -32593,7 +32921,8 @@ def main():
                       "nothing scrolling sideways, no control cut off or overlapping (1.4.10, 1.4.12, #202)", not rbad, rbad[:8] or "")
             check("at 320 px every button on every records tab and every page's groups is a 44 px target (#258)", not sizes320, sizes320[:12])
             # a French browser wrote the Overview's insurance figures wider ("4 772 $US", unbreakable): at 375 and 320 px
-            # they fit, wrapping to a second line if need be (#342). Money is written one way now, "$4,772" (#543), so these
+            # they fit, wrapping to a second line if need be (#342); since #1279 they're the costs card's figure and ledger
+            # rows (#ovCosts), each within the card. Money is written one way now, "$4,772" (#543), so these
             # layout checks get their wide figures from the amounts, a hundred times #456's below (the Overview's billed
             # "$120,000,000" as wide as French's "1 200 000 $US", a claim's "$288,425" as its "2 884 $US"), in a French
             # browser still
@@ -32601,35 +32930,45 @@ def main():
             fr_ctx.add_cookies([{k: c[k] for k in ("name", "value", "domain", "path", "httpOnly", "sameSite")} for c in page.context.cookies() if c["name"] == "sg_session"])
             frp = fr_ctx.new_page()
             frp.goto(base + "/?profile=1#overview")
-            frp.wait_for_function("typeof EV !== 'undefined' && EV.length > 0 && typeof booted !== 'undefined' && booted && document.querySelector('#view-overview .stats.three')", timeout=20000)
+            frp.wait_for_function("typeof EV !== 'undefined' && EV.length > 0 && typeof booted !== 'undefined' && booted && document.querySelector('#ovCosts')", timeout=20000)
             frp.evaluate("""(() => { const pm = primaryMs(), ov = (pm ? DATA.costs.filter(r => r.d >= pm.date) : DATA.costs).reduce((a, r) => a + (r.billed || 0), 0), k = 1.2e8 / ov;
                 for (const c of DATA.costs) for (const f of ['billed', 'paid', 'owe']) c[f] = (c[f] || 0) * k; setPeriod('all'); renderAll(); })()""")
             fr_bad, fr_seen = [], []
             for w in (375, 320):
                 frp.set_viewport_size({"width": w, "height": 800})
                 frp.wait_for_timeout(250)
-                fr_seen += frp.evaluate("[...document.querySelectorAll('#view-overview .stats.three .val')].map(v => v.textContent)")
+                fr_seen += frp.evaluate("[...document.querySelectorAll('#ovCosts :is(.ov-cost-fig .val, .ov-row .v)')].map(v => v.textContent)")
                 fr_bad += phone_fits(frp, f"Overview, fr-FR, {w} px") + [f"{w} px: “{t}” ends at {r} px, past its card's {c}" for t, r, c in frp.evaluate(
-                    "[...document.querySelectorAll('#view-overview .stats.three .val')].map(v => [v.textContent, Math.round(v.getBoundingClientRect().right), Math.round(v.closest('.card').getBoundingClientRect().right)])") if r > c]
+                    "[...document.querySelectorAll('#ovCosts :is(.ov-cost-fig .val, .ov-row .v)')].map(v => [v.textContent, Math.round(v.getBoundingClientRect().right), Math.round(v.closest('.card').getBoundingClientRect().right)])") if r > c]
             # …and (#456) with amounts five times the ten-year fixture's (in French the Overview's billed past a million, "1 002
             # 666 $US", was 17 px past its 164 px tile at 1280 px; the amounts above, as wide), at 1280, 1024 and 568 px no
-            # figure overflows its tile on the Overview or Costs: the three go one under another where one doesn't fit its third
+            # figure overflows its tile on the Overview or Costs: the three go one under another where one doesn't fit its third.
+            # The Overview's three are the costs card's figure and rows since #1279, each measured against the card's edge
             fr456, seen456 = [], []
             for w in (1280, 1024, 568):
                 frp.set_viewport_size({"width": w, "height": 900})
                 for tab in ("overview", "costs"):
                     frp.evaluate("t => switchTab(t, t === 'costs' ? 'claims' : undefined)", tab)
                     frp.wait_for_timeout(250)
-                    got = frp.evaluate("""sel => [...document.querySelectorAll(sel + ' .stats.three > .tile')].map(t => [t.querySelector('.val').textContent, t.scrollWidth - t.clientWidth,
-                        Math.round(t.querySelector('.val').getBoundingClientRect().right - t.getBoundingClientRect().right)])""", "#view-" + tab)
+                    got = frp.evaluate("""tab => tab === 'overview'
+                        ? [...document.querySelectorAll('#ovCosts :is(.ov-cost-fig .val, .ov-row .v)')].map(v => [v.textContent, 0,
+                            Math.round(v.getBoundingClientRect().right - v.closest('.card').getBoundingClientRect().right)])
+                        : [...document.querySelectorAll('#view-costs .stats.three > .tile')].map(t => [t.querySelector('.val').textContent, t.scrollWidth - t.clientWidth,
+                            Math.round(t.querySelector('.val').getBoundingClientRect().right - t.getBoundingClientRect().right)])""", tab)
                     seen456 += [g[0] for g in got]
                     fr456 += [f"{w} px, {tab}: “{v}” past its tile by {max(o, r)} px" for v, o, r in got if o > 1 or r > 1]
             # #465: with those amounts the claims need about 720 px in French, and stacked only under 680 px of box: from 700
             # to 800 px, every 4 px, the claims' table runs past neither its box nor its card, stacked where it doesn't fit,
             # and the page doesn't scroll sideways
+            # (#1316) since the cards' 24 px padding (#1301) the box is 50 px narrower at a width, so it stops being stacked
+            # past 800 px: the 100 px swept start 48 px under the window it would fit at, measured at 800 px (700 if it fits there)
             frp.evaluate("switchTab('costs', 'claims')")
+            frp.set_viewport_size({"width": 800, "height": 900})
+            frp.wait_for_timeout(250)
+            need465 = frp.evaluate("(w => [w.firstElementChild.sgNeed || 0, innerWidth - w.getBoundingClientRect().width])(document.querySelector('#costTable .tablewrap'))")
+            from465 = max(700, round((need465[0] + need465[1]) / 4) * 4 - 48) if need465[0] else 700
             fr465, fold465 = [], set()
-            for w in range(700, 801, 4):
+            for w in range(from465, from465 + 101, 4):
                 frp.set_viewport_size({"width": w, "height": 900})
                 frp.wait_for_timeout(120)
                 got = frp.evaluate("""(w => (t => [Math.round(t.getBoundingClientRect().width - w.clientWidth), Math.round(t.getBoundingClientRect().right - w.closest('.card').getBoundingClientRect().right),
@@ -32645,7 +32984,7 @@ def main():
             dock467, fold467 = {}, set()
             for w in (1300, 1400):
                 frp.set_viewport_size({"width": w, "height": 900})
-                frp.evaluate("switchTab('costs', 'claims')")
+                frp.evaluate("switchTab('costs', 'claims'); costState.limit = 1e9; renderCosts()")   # claim 60 listed, past the first 25 (#1304)
                 frp.wait_for_timeout(250)
                 for i in (20, 60):
                     for how in ("Escape", "✕"):
@@ -32679,12 +33018,12 @@ def main():
                     frp.wait_for_timeout(500)
             walk476fr = walk476(frp)   # #476: What you paid's dates at 667×375, in French too
             fr_ctx.close()
-            check("the Overview's insurance figures in a French browser fit 375 and 320 px (#342)",
+            check("the Overview's insurance costs card's figure and rows in a French browser fit 375 and 320 px (#342, #1279)",
                   not fr_bad and fr_seen and all(t.startswith("$") for t in fr_seen) and any(len(re.sub(r"\D", "", t)) >= 9 for t in fr_seen), fr_bad[:6] or fr_seen)
-            check("…and with five times the ten-year fixture's amounts no figure overflows its tile at 1280, 1024 and 568 px, on the Overview or Costs (#456)",
+            check("…and with five times the ten-year fixture's amounts no figure overflows its tile or card at 1280, 1024 and 568 px, on the Overview's costs card or Costs (#456)",
                   not fr456 and len(seen456) == 18 and all(v.startswith("$") for v in seen456) and any(len(re.sub(r"\D", "", v)) >= 9 for v in seen456), fr456[:6] or seen456)
-            check("…and from 700 to 800 px, every 4, the claims' table runs past neither its box nor its card, stacked where it doesn't fit, the page not scrolling sideways (#465)",
-                  not fr465 and fold465 == {True, False}, fr465[:6] or fold465)
+            check("…and across 100 px around the width where it fits (from 700 px at least), every 4, the claims' table runs past neither its box nor its card, stacked where it doesn't fit, the page not scrolling sideways (#465)",
+                  not fr465 and fold465 == {True, False}, fr465[:6] or [from465, need465, fold465])
             check("…and at 1300 and 1400 px a claim opened is in sight once the drawer has docked (at 1300 the claims stacked), and closed by Escape or ✕ "
                   "the row given focus is in sight once the page is wider again (#467)", not dock467 and (1300, True) in fold467, dock467 or sorted(fold467))
             check("…and a claim opened from the window's bottom at 1300 (stacked) and 1400 px has its whole row in sight once the drawer has docked (#473)",
@@ -32821,6 +33160,8 @@ def main():
             db_493.close()
             page.reload()
             page.wait_for_function("document.querySelectorAll('#sessList tbody button').length >= 2", timeout=10000)
+            if js("!!document.querySelector('#sessList .sess-more button')"):   # (the run's other sign-ins: more than the latest 10, #1312)
+                page.click("#sessList .sess-more button")
             # #1078: with how many calendar feeds you have, as Change password's line counts them (#962), and nothing of them
             # with none: the count as asked (GET /api/me), here as if two, then none
             sess590 = []
@@ -32862,6 +33203,37 @@ def main():
                   and "Sign out Firefox at 192.0.2.1, last active " in " | ".join(names1198)
                   and all(re.search(r"Signed out \S.*\.", x) for x in said1198) and "Signed out Firefox at 192.0.2.1." in " ".join(said1198),
                   [names1198, said1198])
+            # #1312: a couple of hundred sign-ins made the card 8,800 px tall: this device and the latest 10 others, how many
+            # there are said, and Show all, described by it, which puts the rest in and gives the first of them focus; a
+            # Sign out among them still puts focus on the next device's (#493). Fifteen more devices for it
+            db_1312 = dbm_493.connect()
+            for n in range(15):
+                db_1312.execute("INSERT INTO sessions(token_hash, user_id, created, last_seen, expires, ip, agent, verified_at) VALUES(?,?,?,?,?,?,?,?)",
+                                (f"browser-check-1312-{n}", me_493, dbm_493.now(), dbm_493.now() - n, dbm_493.now() + 3600, f"192.0.2.{20 + n}", "Mozilla/5.0 Firefox/120.0", 0))
+            db_1312.close()
+            page.reload()
+            page.wait_for_selector("#sessList .sess-more button", timeout=10000)
+            rows1312 = "document.querySelectorAll('#sessList tbody tr').length"
+            cut1312 = [js(rows1312), js("document.querySelector('#sessList tbody tr .tag')?.textContent"), js("document.getElementById('sessMore').textContent"),
+                       js("(b => [b.textContent, b.getAttribute('aria-describedby')])(document.querySelector('#sessList .sess-more button'))")]
+            page.focus("#sessList .sess-more button")
+            page.keyboard.press("Enter")
+            page.wait_for_function(f"{rows1312} === 16", timeout=10000)
+            all1312 = [js("[...document.querySelectorAll('#sessList tbody tr')].indexOf(document.activeElement)"), js("!document.querySelector('#sessList .sess-more')")]
+            page.focus("#sessList tbody tr:nth-child(12) button")
+            page.keyboard.press("Enter")
+            page.wait_for_function(f"{rows1312} === 15", timeout=10000)
+            settle(200)
+            all1312.append(js("[document.activeElement.textContent, [...document.querySelectorAll('#sessList tbody tr')].indexOf(document.activeElement.closest('tr'))]"))
+            check("Where you're signed in with many devices shows this device and the latest 10, says how many there are, and Show all puts in the rest, "
+                  "focus on the first of them; a Sign out among them puts focus on the next device's (#1312)",
+                  cut1312 == [11, "this device", "The latest 10 of 15 other devices.", ["Show all 15", "sessMore"]]
+                  and all1312 == [11, True, ["Sign out", 11]], [cut1312, all1312])
+            db_1312 = dbm_493.connect()
+            db_1312.execute("DELETE FROM sessions WHERE token_hash LIKE 'browser-check-1312-%'")
+            db_1312.close()
+            page.reload()
+            page.wait_for_selector("#sessList tbody tr", timeout=10000)
             # #492: every password field has Show (pwField, util.js), named for what it holds: Account's password change and
             # turning off two-factor sign-in (its form drawn as if it were on; adding a passkey's, which can't be made at
             # 127.0.0.1 (#527), is at localhost, below), Admin's check of who you are and a source's client secret, a
@@ -33019,6 +33391,8 @@ def main():
                 tables, bad = cell_labels(page, path)
                 cl_seen[path] = [t for t in tables if t[1] and t[3]]
                 cl_bad += bad
+                js("scrollTo(0, 0)")   # axe at the top (#1316): scrolled to the group, an ⓘ passing under the top bar is "partly obscured"
+                settle(100)
                 for theme in ("light", "dark"):
                     page.emulate_media(color_scheme=theme)
                     cl_axe += axe_check(page, f"{path} at 375 px, {theme}")[0]
@@ -33089,7 +33463,7 @@ def main():
                 page.wait_for_url(re.compile(r"/sharing\.html(\?[^#]*)?#labmatches$"), timeout=10000)
                 page.wait_for_function("document.getElementById('lmEvery')?.textContent.includes('Glucose 528')", timeout=10000)
                 check("…the palette's “lab name matches” finds the profile's card alone, and Enter opens it (#1114)",
-                      pal1114 == ["Lab name matches, Profile › Labs and ranges"], pal1114)
+                      pal1114 == ["Lab name matches, My records' profile › Labs and ranges"], pal1114)
                 # Change (no results moved: whose would they be), Undo; Remove, Undo: each put back as it was
                 vp528, had528 = page.viewport_size, len(problems)
                 lmrow528("Iron 528").get_by_role("button", name="Change the match").click()
@@ -35165,7 +35539,7 @@ def main():
             shell = kept.get(shell_name, [])
             check("PWA: the app's pages, scripts, fonts and icons are kept",
                   any(u.endswith("/js/app.js") for u in shell) and any(u.endswith("/icons/icon-192.png") for u in shell)
-                  and sum("/fonts/" in u and u.endswith(".woff2") for u in shell) == 4, len(shell))
+                  and sum("/fonts/" in u and u.endswith(".woff2") for u in shell) == 2, len(shell))
             check("PWA: nothing from /api/ is kept, and no records until they're turned on",
                   not any("/api/" in u for u in shell) and "sanguity-offline" not in kept, list(kept))
             # #453: the API goes around the worker (its static route): a request the worker would only pass on doesn't wait
@@ -35505,7 +35879,7 @@ def main():
             ph.wait_for_timeout(300)
             off_note = "Pages and settings aren't listed: they need the server, and you're offline."
             check("offline (#403, #412): the command palette lists nothing that needs the server (New profile too) nor Add's disabled Log a dose, and says so; a lab still opens, on this page",
-                  all(off_note in n for _, n in pal403.values()) and not ({"Sources", "Profile", "Sharing", "Settings", "Account", "Getting started", "Upload files", "New share link"} & set(pal403[""][0]))
+                  all(off_note in n for _, n in pal403.values()) and not ({"Sources", "Profile", "My records' profile", "Sharing", "Settings", "Account", "Getting started", "Upload files", "New share link"} & set(pal403[""][0]))
                   and pal403["password"][0] == pal403["upload"][0] == pal403["getting started"][0] == [] and "New share link" not in pal403["share"][0]
                   and not ({"New profile", "Log a dose"} & set(pal403[""][0] + pal403["new profile"][0] + pal403["log a dose"][0]))   # (#412: another page; Add shows it disabled)
                   and "Hemoglobin" in pal403["hemoglobin"][0] and ph.evaluate("[location.pathname, state.tab]") == ["/", "labs"], [pal403, ph.evaluate("location.href")])
@@ -35614,7 +35988,7 @@ def main():
                       and g["link"] == "/" and g["shown"] and not g["main"] and g["links"] and g["stayed"]
                       and g["theme"] == back
                       and all(off_note in n for _, n in g["palette"].values())
-                      and not ({"Sources", "Profile", "Sharing", "Settings", "Account", "Getting started", "Upload files", "New share link", "New profile"} & set(g["palette"][""][0]))   # New profile: #412
+                      and not ({"Sources", "Profile", "My records' profile", "Sharing", "Settings", "Account", "Getting started", "Upload files", "New share link", "New profile"} & set(g["palette"][""][0]))   # New profile: #412
                       and all(not g["palette"][q][0] for q in ("password", "upload", "getting started", "units")) and "New share link" not in g["palette"]["share"][0]
                       for k, g in off413.items()), off413)
             ph.click("#offlineBanner a")
@@ -35817,7 +36191,8 @@ def main():
             stay432 = [[p.evaluate("location.pathname") for p in (ph, p429, p432)], p429.input_value("[data-key=labNicknames] .set-line:last-child input[data-k=to]"),
                        p432.input_value(".man-row [data-f=test]"), ph.evaluate("[localStorage.getItem('sg-logout-later'), localStorage.getItem('sg-theme-later') !== null]"), alive422(token422)]
             check("Log out offline asks the other open tabs too, naming the pages with changes not saved (#432); Stay leaves all three as they were, still signed in on the server",
-                  asked432 == ["Log out with changes not saved?", "Changes not saved in Profile and Sources (other tabs) will be lost. Stay to save them first."]
+                  # (the profile's page by its one name, from its tab's title, #1273, #1316)
+                  asked432 == ["Log out with changes not saved?", "Changes not saved in My records' profile and Sources (other tabs) will be lost. Stay to save them first."]
                   and stay432 == [["/", "/sharing.html", "/sources.html"], "Typed, not saved", "Hemoglobin", [None, True], True], [asked432, stay432])
             menu_click(ph, "#logout")
             ph.click("dialog.sg-ask[open] .sg-ask-acts button:last-child")   # (the page goes as it closes: no wait for it)
@@ -36244,10 +36619,10 @@ def main():
             tab_click(fp, "#tab-overview")
             groups440 = fp.evaluate("""() => { const out = {};
                 for (const h of document.querySelectorAll('#view-overview .ov-h')) { let n = h.nextElementSibling; while (n && n.matches('.about-words')) n = n.nextElementSibling;
-                  out[h.querySelector('h2').textContent] = !n ? null : n.matches('.empty-state') ? 'empty' : n.id || n.className; }
+                  out[h.querySelector('h2').textContent] = !n ? null : n.matches('.empty-state') ? 'empty' : h.closest('.card')?.id || n.id || n.className; }
                 return out; }""")
-            check("…on the Overview, Today, Key labs, Readings and the Health record each say what would be there, and Recent lists the visit (#440)",
-                  groups440 == {"Today": "empty", "Key labs": "empty", "Readings": "empty", "Health record": "empty", "Recent": "ovRecent"}, groups440)
+            check("…on the Overview, Up next, Key labs, Readings and the Health record each say what would be there, and Recent activity lists the visit (#440)",
+                  groups440 == {"Up next": "empty", "Key labs": "empty", "Body and activity": "empty", "Health record": "empty", "Recent activity": "ovRecent"}, groups440)
             tab_click(fp, "#tab-timeline")
             fp.click("#list .empty-next")
             f_until("document.querySelectorAll('#list .tl-row').length === 1 && state.q === '' && state.preset === 'all'", 5000)

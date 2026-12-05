@@ -375,6 +375,57 @@ class Calendar(unittest.TestCase):
         finally:
             db.close()
 
+    def test_an_appointments_day_is_the_persons(self):   # #1280
+        """A time with Z or an offset is an instant, its day the one it falls on in the person's own zone (the pages'
+        "dates.timeZone"), not the date as written: 19:00 in a UTC-6 zone is 01:00 UTC the next day, and 01:00 in a
+        UTC+10 zone is 15:00 UTC the day before."""
+        try:
+            from zoneinfo import ZoneInfo
+            ZoneInfo("America/Chicago"), ZoneInfo("Australia/Brisbane")
+        except Exception:
+            self.skipTest("no tz database here")
+        db = dbm.connect()
+        pid = prof.create_profile(db, "Zones (fictional)", owner_id=self.uid["robin"])
+        day = TODAY + timedelta(days=10)
+        prev, nxt = (day - timedelta(days=1)).isoformat(), (day + timedelta(days=1)).isoformat()
+        evening = {"t": nxt + "T01:00:00Z", "title": "Evening visit (fictional)", "who": "", "where": "", "dx": "", "procs": []}
+        early = {"t": prev + "T15:00:00Z", "title": "Early visit (fictional)", "who": "", "where": "", "dx": "", "procs": []}
+        offset = {"t": day.isoformat() + "T19:00:00-06:00", "title": "Offset visit (fictional)", "who": "", "where": "", "dx": "", "procs": []}
+        wall = {"t": day.isoformat() + "T23:30:00", "title": "Wall-clock visit (fictional)", "who": "", "where": "", "dx": "", "procs": []}
+        with dbm.transaction(db):
+            records.store(db, pid, {**DATA, "upcoming": [evening, early, offset, wall]}, "dataset")
+        feed = {"profile_id": pid, "profile_name": "x", "details": "full", "labs": 0, "tz": "UTC", "user_id": self.uid["robin"]}
+        days = lambda zone: {a["title"]: a["day"].isoformat() for a in calendar.appointments(db, pid, TODAY, ZoneInfo(zone))}
+        try:
+            self.assertEqual(days("America/Chicago"), {"Evening visit (fictional)": day.isoformat(), "Early visit (fictional)": prev,
+                                                        "Offset visit (fictional)": day.isoformat(), "Wall-clock visit (fictional)": day.isoformat()})
+            self.assertEqual(days("Australia/Brisbane"), {"Evening visit (fictional)": nxt, "Early visit (fictional)": day.isoformat(),
+                                                           "Offset visit (fictional)": nxt, "Wall-clock visit (fictional)": day.isoformat()})
+            self.assertEqual(calendar._day(prev + "T15:00:00Z"), date.fromisoformat(prev), "no zone: the date as written")
+            self.assertEqual(calendar._day(day.isoformat()), day, "a date alone is that day")
+            two = day.isoformat() + "T23:00:00+00"   # a 2-digit offset isn't one the pages take: a wall time, day and all
+            self.assertEqual(calendar._when(two, ZoneInfo("Australia/Brisbane")), (day, datetime(day.year, day.month, day.day, 23)))
+            # an instant with the feed's zone unknown here: still that instant, in UTC, not a floating time
+            unknown = calendar.build(db, {**feed, "tz": "Nowhere/Fictional", "user_id": None}, "http://testserver")
+            self.assertIn("DTSTART:" + nxt.replace("-", "") + "T010000Z", unknown)
+            # one that's today in the person's zone and was yesterday in UTC's stays in the feed, not left out as past
+            soon = datetime(TODAY.year, TODAY.month, TODAY.day, 23, 30, tzinfo=ZoneInfo("Australia/Brisbane")) + timedelta(days=1)
+            with dbm.transaction(db):
+                records.store(db, pid, {**DATA, "upcoming": [{**early, "title": "Late visit (fictional)", "t": soon.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}]}, "dataset")
+            r = self.c["robin"].put("/api/settings/user/dates.timeZone", json={"value": "Australia/Brisbane"}, headers=H)
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(calendar.day_zone(db, feed, timezone.utc).key, "Australia/Brisbane")
+            now = soon.astimezone(timezone.utc) - timedelta(hours=1)   # late tomorrow in Brisbane, the day before in UTC
+            cal = parse(calendar.build(db, feed, "http://testserver", now=now))
+            ev = [e for e in cal["events"] if unescape(e["SUMMARY"][1]) == "Late visit (fictional)"]
+            self.assertEqual(len(ev), 1, "today in the person's zone: listed")
+            self.assertEqual(ev[0]["DTSTART"][1], soon.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), "that instant")
+            self.assertEqual(calendar.day_zone(db, {**feed, "user_id": None}, timezone.utc), timezone.utc, "no person: the feed's own")
+        finally:
+            self.c["robin"].delete("/api/settings/user/dates.timeZone", headers=H)
+            db.execute("DELETE FROM profiles WHERE id=?", (pid,))
+            db.close()
+
     # ---------------------------------------------------------------- tokens
 
     def test_only_the_hash_is_stored(self):

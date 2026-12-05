@@ -103,8 +103,8 @@ function renderCharts() {
   // in the list's order, under its panels' names (#441)
   const groups = labGroups(byFrequency(sel));
   for (const {panel, labs} of groups) {
-    if (groups.length > 1) box.append(el("h3", {class: "lab-panel", text: panel}));
-    for (const s of labs) box.append(chartCard(s));
+    if (groups.length > 1) box.append(el("h3", {class: "ov-panel lab-panel", text: panel}));   // at Key labs' size (#1299)
+    for (const s of labs) box.append(chartCard(s, groups.length > 1 ? "h4" : "h3"));
   }
   const track = trackCard(); if (track) box.prepend(track);   // what happened in the period, over them, once (#294)
   if (box.querySelector("svg.ck")) labAxis(box);   // a chart drawn, not only tables: the stack's time axis under it
@@ -191,7 +191,7 @@ function rangeNote(s, pts, table) {
   return d ? el("p", {class: "rdiff"}, el("b", {text: RANGE_DIFFERS + ": "}), ...parts, ` ${s.unit}. `,
     table ? "Each row gives its own." : "The shaded band steps with each result's own range.") : null;
 }
-function chartCard(s) {
+function chartCard(s, level = "h3") {   // level: its name's heading, under its panel's h3 an h4 (#1299)
   const card = el("div", {class: "chart card", "data-lab": s.name});   // the card (#353)
   card._s = s;   // (its series: a lab in two units is two cards, charts.js showSeries)
   const pts = s.pts.filter(p => p.ts >= state.from && p.ts <= state.to);
@@ -201,11 +201,15 @@ function chartCard(s) {
   const hasStages = s.kind === "stack" && pts.some(p => p.parts && (p.parts.deep || p.parts.rem || p.parts.light));
   const legend = hasStages ? ckLegend([["var(--seq1)", "Deep"], ["var(--seq2)", "REM"], ["var(--seq3)", "Light"]], "span")
     : s.kind === "band" ? ckLegend([["var(--c-lab)", "Daily average", "line"], ["var(--c-lab)", "Low–high", "band"]], "span") : null;
-  // its name in the records, when renamed, on the screen beside the unit, not in a tip only a mouse finds (#358). On a
-  // phone (#621) three lines: the name with Chart | Table and ✕, then the unit, counts and "?" (.hd-sub), then Latest;
-  // in that order there, so Tab follows the lines (#634: the "?" came before Chart | Table). The header is drawn anew
-  // as the window crosses 700 px (timeline.js: a resize draws the tab again)
-  const sub = el("span", {class: "hd-sub"}, el("span", {class: "unit", text: `${s.unit}${!s.watch && nice(s.name) !== s.name ? " · " + renamedTitle("lab", s.name).replace(/^In/, "in") : ""}${s.uc ? ` (converted from ${s.uc.from})` : ""}${s.watch ? (s.key === "weight" ? " · scale + clinic visits" : s.panel.startsWith("Body") ? " · smart scale" : " · watch, daily") : ""} · ${pts.length} ${s.watch ? "day" : "result"}${pts.length === 1 ? "" : "s"}${nAbn ? ` · ${nAbn} ${flaggedWords(pts.map(p => p[4]))}` : ""}${pts.some(p => p.rs === "settings") ? " · " + RANGE_FROM_SETTINGS + " for results without one" : ""}`}), testLink(s.name));   // "What is this test?" (#163, test-pages.js)
+  // its header in two lines, as an Overview card's (.ov-card-h, #1299): its name and ✎ as a heading, the readout,
+  // Chart | Table and ✕ on the right; then a hint: its unit and counts, its name in the records when renamed (on the
+  // screen, not in a tip only a mouse finds, #358) and What is this test?. The unit is said there only, not over the
+  // plot's numbers too (#675). In a narrow card (#621, app.css) the readout and the name in the records (.rec-line) go
+  // under the finding, out of the header's two lines; in this order for every width, so Tab follows the lines (#634):
+  // those have nothing to focus
+  const rec = !s.watch && nice(s.name) !== s.name ? renamedTitle("lab", s.name) : null;
+  const hint = el("span", {class: "hd-sub hint"}, el("span", {class: "unit"}, s.unit, rec ? el("span", {class: "rec", text: " · " + rec.replace(/^In/, "in")}) : null, `${s.uc ? ` (converted from ${s.uc.from})` : ""}${s.watch ? (s.key === "weight" ? " · scale + clinic visits" : s.panel.startsWith("Body") ? " · smart scale" : " · watch, daily") : ""} · ${pts.length} ${s.watch ? "day" : "result"}${pts.length === 1 ? "" : "s"}${nAbn ? ` · ${nAbn} ${flaggedWords(pts.map(p => p[4]))}` : ""}${pts.some(p => p.rs === "settings") ? " · " + RANGE_FROM_SETTINGS + " for results without one" : ""}`),
+    testLink(s.name), legend);   // "What is this test?" (#163, test-pages.js)
   const acts = [viewSeg(s.name, nice(s.name), renderCharts),   // Chart | Table (#60)
     el("button", {class: "btn quiet small", type: "button", "data-tip": `Remove ${nice(s.name)}`, "aria-label": `Remove ${nice(s.name)}`, onclick: () => {
       // focus to the next chart's ×, else to this lab's box in the list (or Other, closed, it's in), else to the
@@ -214,8 +218,12 @@ function chartCard(s) {
       state.sel.delete(s.name); renderLabs();
       const box = [...$("#seriesRows").querySelectorAll("input[data-lab]")].find(c => c.dataset.lab === s.name);
       ([...$("#charts").querySelectorAll(".chart")].find(c => c.dataset.lab === next)?.querySelector(".hd > [aria-label^=Remove]") || [box, box?.closest("details")?.querySelector("summary"), $("#labQ"), $("#labsPick")].find(x => x?.checkVisibility()))?.focus(); }}, icon("x"))];   // (on a phone, the list folded: Choose labs, #615)
-  card.append(el("div", {class: "hd"}, s.watch ? el("span", {class: "name", text: nice(s.name)}) : labOpener(s, "name"), s.watch ? null : renameButton("lab", s.name),
-    ...(PHONE.matches ? [legend, ...acts, sub, read] : [sub, legend, read, ...acts]), rangeNote(s, pts, showTable)));
+  card.append(el("div", {class: "hd"}, el(level, {class: "lab-name"}, s.watch ? el("span", {class: "name", text: nice(s.name)}) : labOpener(s, "name"), s.watch ? null : renameButton("lab", s.name)),
+    read, ...acts, hint, rangeNote(s, pts, showTable), rec ? el("span", {class: "rec-line", text: rec}) : null));
+  // what its results in the period say, as the featured trend says it for the same lab and period (lab-ledger.js
+  // labFinding, #1299): its latest is the latest up to the period's end
+  const shown = pts.filter(p => Number.isFinite(p[1]));
+  if (!s.watch && shown.length) card.append(el("p", {class: "ov-feat-find chart-find", text: labFinding({...s, pts: s.pts.filter(p => p.ts <= state.to && Number.isFinite(p[1]))}, shown) + "."}));
   { const v = vitalLink(s); if (v) card.append(v); }   // a vital's readings at home, on Body and activity (#180, health.js)
   if (showTable) {
     card.append(scrollBox({class: "tablewrap", "aria-label": `${nice(s.name)}, as a table`}, el("table", {class: "data"}, el("thead", {}, el("tr", {}, ["Date", "Value", s.watch ? "Detail" : "Ref range"].map(h => el("th", {scope: "col", text: h})), el("th", {scope: "col"}, el("span", {class: "vh", text: "Flag"})))),
@@ -241,12 +249,16 @@ function labSays(s, pts) {
 }
 function drawChart(svg, s, pts, read, live) {   // live: a frame of a drag, at the width it had (#292)
   if (!svg.isConnected) return;
-  // one chart of the stack (#293): 200–220 px tall, its unit over its numbers, and no time axis of its own: the
-  // stack's one is under it (labAxis), each chart on the same time scale (the kit's, chartkit.js). Events are on the
-  // track over the stack (#294): only a faint line at each milestone here
+  // one chart of the stack (#293): 200–220 px tall (and the first, the milestones' names over that), and no time axis
+  // of its own: the stack's one is under it (labAxis), each chart on the same time scale (the kit's, chartkit.js).
+  // Events are on the track over the stack (#294). Milestones as on the Overview's featured trend (#1299): a dashed line at each, named
+  // with flags (ckFlagNames) over the first chart only, since the track names them already and stays over the charts
+  // as they scroll; the plot moves down by the names' rows there
   const w = live && svg._geom ? svg._geom.w : labW(svg.parentElement), [L, R] = labLR(w), x = ckScale(state.from, state.to, L, R);
-  const k = ckK(), T = 22 * k, B = T + 184, h = B + 6 * k;
-  svg.setAttribute("viewBox", `0 0 ${w} ${h}`); svg.setAttribute("height", h); svg._geom = {L, R, T, B, w};
+  const k = ckK(), ms = MILESTONES.map(m => [dayTs(m.date), m.label]).filter(([t]) => t >= state.from && t <= state.to), g = [];
+  const T0 = ms.length && svg === chartsBox.querySelector(".chart svg.ck") ? ckFlagNames(g, ms.map(([t, n]) => ({x: x(t), text: n, title: `${n} · ${fmtD(t)}`})), L, R, 2 * k) + 4 * k : 0;
+  const T = T0 + 8 * k, B = T + 198, h = B + 6 * k;   // (no unit over the numbers: the header says it, #675)
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`); svg.setAttribute("height", h); svg._geom = {L, R, T, B, w, T0};
   const smoothOn = state.smooth && s.watch && pts.length > 3;
   const vals = pts.map(p => p[1]).concat(s.kind === "band" ? pts.flatMap(p => [p.lo, p.hi]).filter(v => v != null) : []);
   // the reference band: each result's own range, as steps when they differ (#58, ranges.js), never one range for all
@@ -263,17 +275,14 @@ function drawChart(svg, s, pts, read, live) {   // live: a frame of a drag, at t
     const pad = (hi - lo) * .08; lo -= pad; hi += pad; if (lo < 0 && Math.min(...vals) >= 0) lo = Math.max(lo, 0 - pad * .5);
   }
   const y = ckScale(lo, hi, B, T);
-  const g = [];
   for (const st of STAYS) { if (st.te < state.from || st.ts > state.to) continue; const a = Math.max(L, x(st.ts)), b = Math.min(R, x(st.te)); g.push(el("svg:rect", {class: "stayband", x: a, y: T, width: Math.max(2, b - a), height: B - T})); }
   ckGrid(g, y, niceTicks(lo, hi, 5), L, R, v => s.kind === "bars" && v >= 1000 ? ckNum(v / 1000) + "k" : ckNum(v));   // "137.5", not "138" (#654)
-  ckUnit(g, s.unit, T - 10 * k);
   ckBand(g, steps, x, y, L, R, T, B);
   // each step's numbers as printed, with its source, the end's at the right (#293, #752)
   ckBandLabels(g, steps, x, y, L, R, T, B, pts.map(p => [x(p.ts), y(p[1])]));
-  // a faint line at each milestone, named once on the event track over the charts (#294), and in the chart's words;
+  // a dashed line at each milestone, from its flag where it's named (#1299), and in the chart's words (labSays);
   // procedures and imaging, the medications and the rest are on the track only
-  const msAt = g.length; msMarks(g, x, state.from, state.to, T, B, R, null);
-  for (const m of g.slice(msAt)) m.classList.add("faint");
+  for (const [t] of ms) g.push(el("svg:line", {class: "msmark", x1: x(t), x2: x(t), y1: T0 ? T0 - 2 * k : T, y2: B}));
   ckFoot(g, L, R, B);
   const dayW = Math.max(1, x(state.from + DAY) - x(state.from));
   const barW = Math.max(1, Math.min(14, dayW * .72));
@@ -282,7 +291,7 @@ function drawChart(svg, s, pts, read, live) {   // live: a frame of a drag, at t
   const tallest = () => ckDecimate(pts, p => x(p.ts), 1, {lo: null});
   if (s.kind === "bars") {
     for (const p of tallest()) { const top = y(p[1]); g.push(el("svg:rect", {x: x(p.ts) - barW / 2, y: top, width: barW, height: Math.max(0, B - top), rx: Math.min(2, barW / 2), fill: "var(--c-lab)", "fill-opacity": smoothOn ? .45 : .85})); }
-    if (smoothOn) g.push(line(smooth7(pts).map((v, i) => [x(pts[i].ts), y(v)]), "line", {stroke: INK2}));
+    if (smoothOn) g.push(line(smooth7(pts).map((v, i) => [x(pts[i].ts), y(v)]), "line", {stroke: SERIES2}));
   } else if (s.kind === "stack") {
     for (const p of tallest()) {
       const pr = p.parts || {}, cx = x(p.ts) - barW / 2; let acc = 0;
@@ -290,7 +299,7 @@ function drawChart(svg, s, pts, read, live) {   // live: a frame of a drag, at t
       for (const [k, c] of segs) { const v = pr[k] || 0; if (!v) continue; const y1 = y(acc + v), y0 = y(acc); g.push(el("svg:rect", {x: cx, y: y1, width: barW, height: Math.max(0, y0 - y1 - (acc + v < p[1] - .01 ? 1 : 0)), fill: `var(${c})`, "fill-opacity": smoothOn ? .55 : 1})); acc += v; }
       if (!segs.length) g.push(el("svg:rect", {x: cx, y: y(p[1]), width: barW, height: Math.max(0, B - y(p[1])), fill: "var(--seq2)", "fill-opacity": smoothOn ? .55 : 1}));
     }
-    if (smoothOn) g.push(line(smooth7(pts).map((v, i) => [x(pts[i].ts), y(v)]), "line", {stroke: INK2}));
+    if (smoothOn) g.push(line(smooth7(pts).map((v, i) => [x(pts[i].ts), y(v)]), "line", {stroke: SERIES2}));
   } else if (s.kind === "band") {
     const bp = pts.filter(p => p.lo != null && p.hi != null);
     if (bp.length > 1) {
@@ -310,7 +319,7 @@ function drawChart(svg, s, pts, read, live) {   // live: a frame of a drag, at t
   }
   if (!pts.length) g.push(el("svg:text", {x: (L + R) / 2, y: (T + B) / 2, "text-anchor": "middle", text: "No values in this date range"}));
   const cross = ckCross(T, B);
-  const dot = el("svg:circle", {r: 5.5, class: "ck-ring", fill: "none", stroke: "var(--ink)", "stroke-width": 2, visibility: "hidden", "pointer-events": "none"});
+  const dot = ckRing(5.5);
   const hit = el("svg:rect", {x: L, y: T - 12, width: R - L, height: B - T + 12, fill: "transparent"});
   g.push(cross, dot, hit);
   svg.replaceChildren(...g.filter(Boolean));

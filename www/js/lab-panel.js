@@ -93,7 +93,7 @@ function openLab(s) {
       ["Inside own range", st.ranged ? `${st.inside} of ${st.ranged}${labPct(st.inside, st.ranged)}` : "None has a range", "in"],
       ["First to latest", labChange(st, u, val), "change"],
     ].map(([k, v, key]) => el("div", {class: key === "change" && st.change?.length > 1 ? "wide" : null}, el("dt", {text: k}), el("dd", {"data-k": key, text: v})))));   // two changes: a row of their own (#982)
-    body.append(el("div", {class: "sect", text: "Every result against its range"}), labStrip(s, pts));
+    body.append(drawerSect("Every result against its range"), labStrip(s, pts));
     body.append(el("dl", {class: "kv lab-kv"},
       ...row("First", atAll(st.first), "first"), ...row("Latest", atAll(st.last), "latest"),
       ...row("Lowest", at(st.low.p) + (st.low.more ? `, and ${st.low.more} more time${st.low.more > 1 ? "s" : ""}` : ""), "low"),
@@ -109,7 +109,7 @@ function openLab(s) {
   // the page, it's under the scrim, out of reach)
   const onLabs = drawerDocks() && state.tab === "labs" && state.labsView === "chart" && state.sel.has(s.name), table = state.tables.has(s.name);
   const go = (asTable) => { if (asTable) state.tables.add(s.name); else state.tables.delete(s.name); showSeries(s.name); };
-  body.append(el("div", {class: "btns dgo"}, onLabs && !table ? null : goBtn("Chart these results", () => go(false)),
+  body.append(drawerActs(onLabs && !table ? null : goBtn("Chart these results", () => go(false)),
     onLabs && table ? null : goBtn("Show them as a table", () => go(true)),
     canRename() && !s.watch ? goBtn("Same test as…", () => lmSameAs(s)) : null),   // a lab name match (#1097, lab-matches.js)
     el("p", {class: "hint dnote", text: "Counts and positions from the lab's table for this period. This isn't medical advice."}),
@@ -151,7 +151,7 @@ function labStripDraw(svg, s, pts) {
   g.push(el("svg:line", {x1: L, x2: R, y1: B, y2: B, stroke: "var(--axis)"}),
     el("svg:text", {x: L, y: h - 5, text: fmtD(state.from)}), el("svg:text", {x: R, y: h - 5, "text-anchor": "end", text: fmtD(state.to)}));
   for (const p of ckOnTop(pts)) g.push(p[4] ? abnMark(x(p.ts), y(p[1]), p[4]) : el("svg:circle", {class: "pt", cx: x(p.ts), cy: y(p[1]), r: 4}));   // a flag never under a dot (#825)
-  const ring = el("svg:circle", {r: 7, class: "ck-ring", fill: "none", stroke: "var(--ink)", "stroke-width": 2, visibility: "hidden", "pointer-events": "none"});
+  const ring = ckRing(7);
   g.push(ring);
   svg.replaceChildren(...g);
   // at: every result at the time hovered or stepped to (chartkit.js ckAt), the flagged one ringed; two at one time

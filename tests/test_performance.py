@@ -485,7 +485,7 @@ FRAMES_JS = "() => new Promise(r => requestAnimationFrame(() => requestAnimation
 def page_times(viewport, throttle=1):
     """{tab: median ms to the page ready, loaded on that tab}, {tab: median ms of its first draw with the period
     "All"}, {tab: its elements}, {tab: the median frame of a drag across its charts (PAN_JS, #292)}, any script or console errors, what Costs' out-of-pocket list shows before and
-    after Show 200 more, Body and activity's sections with their cards (#276), the Timeline's list shown whole
+    after Show all N (#1304), Body and activity's sections with their cards (#276), the Timeline's list shown whole
     (TL_ALL_JS, #277), and Body and activity with every card on Table (H_TABLES_JS, #460: its draw and elements are
     the tab's "health, every table"). throttle: Chromium's CPU slowdown (4: a phone)."""
     from playwright.sync_api import sync_playwright
@@ -530,14 +530,15 @@ def page_times(viewport, throttle=1):
             if tab == "health":
                 sections = page.evaluate("() => [...document.querySelectorAll('#view-health .h-sec')].map(s => [s.id, [...s.querySelectorAll('.card')].map(c => c.id)])")
             draw_ms[tab] = round(statistics.median(runs))
-        # Costs lists the out-of-pocket amounts 200 at a time (the page is still on it): Show 200 more adds the next
-        # 200, the first of them focused. They're in its What you paid view (#278)
+        # Costs lists the first 25 out-of-pocket amounts (the page is still on it): Show all N adds the rest, the first
+        # of them focused (#1304). They're in its Payments and bills view (#278)
         page.evaluate("() => { costState.view = 'paid'; renderCosts(); }")
         rows = "() => document.querySelectorAll('#paidTable tbody tr').length"
         more = page.locator("#paidTable > button.btn")
         paged = [page.evaluate(rows), more.inner_text()]
+        want = page.evaluate("() => paidRows().length")
         more.click()
-        paged += [page.evaluate(rows), page.evaluate("() => document.querySelector('#paidTable tbody tr:nth-child(201)').contains(document.activeElement)")]   # its button (#202)
+        paged += [page.evaluate(rows) == want, page.evaluate("() => document.querySelector('#paidTable tbody tr:nth-child(26)').contains(document.activeElement)")]   # its button (#202)
         tl_all = page.evaluate(TL_ALL_JS)
         runs = []
         for n in range(RUNS):   # Body and activity again, every card on Table (#460)
@@ -579,7 +580,7 @@ class PageBudgets(unittest.TestCase):
     def test_desktop(self):
         ready_ms, draw_ms, elements, errors, paged, sections, tl_all, tables, pan_ms = page_times({"width": 1400, "height": 900})
         self.assertEqual(errors, [])
-        self.assertEqual(paged, [200, "Show 200 more", 400, True])
+        self.assertEqual([paged[0], paged[1].startswith("Show all "), *paged[2:]], [25, True, True, True], paged)
         self.assertEqual(sections, SECTIONS, "Body and activity's sections (#276)")
         self.assertTrue(tables["all"] and tables["more"] > 0, f"Body and activity, every card on Table, paged (#460): {tables}")
         self.check_timeline(tl_all, "")
@@ -802,13 +803,16 @@ class PageBudgets(unittest.TestCase):
                 for p_ in PdfReader(io.BytesIO(pdf)).pages:
                     ys = []
                     lines = [ln.strip() for ln in p_.extract_text(visitor_text=lambda t, cm, tm, fd, fs: ys.append(tm[5] * cm[3] + cm[5]) if t.strip() else None).splitlines()]
-                    rows = [i for i, ln in enumerate(lines) if any(ln.startswith(t) for t in tests) and not ln.endswith(": every result")]
+                    # (a row's lines after the section's heading where the page has it: the page's headline over it can name a
+                    # flagged test, #1314)
+                    sec = lines.index("Lab results") if "Lab results" in lines else -1
+                    rows = [i for i, ln in enumerate(lines) if i > sec and any(ln.startswith(t) for t in tests) and not ln.endswith(": every result")]
                     pages.append([round(min(ys)) if ys else 792, [i for i, ln in enumerate(lines) if ln == head][:1], rows[:1]])
                 printed[r.json()["link"]["label"]] = [head, back, pages]
             browser.close()
         measure("share_printed_pages", {k: len(v[2]) for k, v in printed.items()})
         for label, (head, back, pages) in printed.items():
-            self.assertEqual([head, back], ["Test Latest Range Flag Trend Results", [True, 1]], f"{label}: the histories put back after printing")
+            self.assertEqual([head, back], ["Test Latest Within its range Trend Results", [True, 1]], f"{label}: the histories put back after printing")
             self.assertTrue(len(pages) > 3 and max(p[0] for p in pages[:-1]) <= 792 / 4, [label, pages])
             self.assertTrue(all(bool(h) == bool(rs) and (not rs or h[0] < rs[0]) for _, h, rs in pages), [label, pages])
         self.assertGreater(sum(1 for _, h, rs in printed["Ten years of results, printed (performance)"][2] if not rs), 50, "pages holding only a history")

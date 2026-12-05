@@ -64,7 +64,7 @@ const SgOffline = (() => {
   }
   /* and back: the person's own of nested settings (a copy's, or a profile's as a save answers them), flat, as GET
      settings/user has them (#428). They're the settings of scope "user" in server/settings.py, the same on every profile */
-  const MINE = ["theme", "inRange", "guide", "dates.timeZone", "dates.format", "units", "latest.show"];
+  const MINE = ["theme", "tone", "inRange", "guide", "dates.timeZone", "dates.format", "units", "latest.show"];
   function mine(s) {
     const flat = {};
     for (const k of MINE) {
@@ -114,12 +114,12 @@ function forgetProfiles(gone) {
    sg-theme-later), with this browser's stand-in for it meanwhile (ht-theme, while it's the same), and what the
    command palette left the records page to do (palette.js, sg-palette in this tab); and the account's theme as this
    browser keeps it for the first frame (ht-theme-default, util.js applyTheme), as the next account's isn't it (#433),
-   with the account's In-range results (ht-inrange, #1108) */
+   with the account's In-range results (ht-inrange, #1108) and tone (ht-tone, #1316) */
 function forgetWaiting() {
   try {
     const t = localStorage.getItem("sg-theme-later");
     if (t) { localStorage.removeItem("sg-theme-later"); if (localStorage.getItem("ht-theme") === t) localStorage.removeItem("ht-theme"); }
-    localStorage.removeItem("ht-theme-default"); localStorage.removeItem("ht-inrange");
+    localStorage.removeItem("ht-theme-default"); localStorage.removeItem("ht-inrange"); localStorage.removeItem("ht-tone");
   } catch (e) {}
   try { sessionStorage.removeItem("sg-palette"); } catch (e) {}
 }
@@ -337,12 +337,16 @@ const SgIdle = (() => {
 /* the browser's bar in the app's colours, light or dark, following the page's own theme switch too */
 (function themeColour() {
   const metas = [...document.querySelectorAll('meta[name="theme-color"][media]')];
+  // a page drawn in the page's own colour carries its cool tone's too (data-cool, #1316), for a person who chose cool
   const apply = () => {
-    const t = document.documentElement.dataset.theme;
-    for (const m of metas) { m.dataset.scheme ||= m.media; m.media = !t ? m.dataset.scheme : m.dataset.scheme.includes(t) ? "all" : "not all"; }
+    const {theme: t, tone} = document.documentElement.dataset;
+    for (const m of metas) {
+      m.dataset.scheme ||= m.media; m.media = !t ? m.dataset.scheme : m.dataset.scheme.includes(t) ? "all" : "not all";
+      if (m.dataset.cool) { m.dataset.warm ||= m.content; m.content = tone === "cool" ? m.dataset.cool : m.dataset.warm; }
+    }
   };
   apply();
-  new MutationObserver(apply).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
+  new MutationObserver(apply).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme", "data-tone"]});
 })();
 
 /* ---------------------------------------------------------------- Settings → This device: offline records on it */

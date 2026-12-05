@@ -55,7 +55,7 @@ function fuCard() {
   const open = fuAll().filter(f => !f.done).sort(fuOrder), reqs = typeof rqCardRows === "function" ? rqCardRows() : [];
   const done = fuAll().filter(f => f.done).sort((a, b) => (b.done_at || 0) - (a.done_at || 0) || b.id - a.id), past = typeof rqDoneRows === "function" ? rqDoneRows() : [];
   if (!open.length && !reqs.length && !done.length && !past.length) return null;
-  const FEW = 4, card = el("div", {class: "card", id: "ovFollowups"}, el("h3", {text: "Follow-ups"}),
+  const FEW = 4, card = el("div", {class: "card", id: "ovFollowups"}, el("h2", {text: "Follow-ups"}),
     el("p", {class: "hint", text: reqs.length || past.length ? "What you noted to do, and records you asked for" : "What you noted to do"}));
   card.append(...open.slice(0, FEW).map(fuRow), ...reqs);
   // the rest, reachable too (#1201: "2 more noted" was words only)
@@ -66,12 +66,15 @@ function fuCard() {
   return card;
 }
 
-/* in a record's drawer (drawer.js openEvent): the follow-ups noted about it, and Add a follow-up for owners and editors */
-function fuDrawerPart(e) {
+/* in a record's drawer (drawer.js openEvent): the follow-ups noted about it under their heading, and Add a follow-up
+   for owners and editors, on the drawer's row of actions when it's given (acts, #1296), else on a row of its own */
+function fuDrawerPart(e, acts = null) {
   const mine = fuAll().filter(f => fuEvent(f) === e).sort(fuOrder);
-  const out = mine.length ? [el("div", {class: "sect", text: "Follow-ups"}), el("div", {}, ...mine.map(fuRow))] : [];
-  if (canEdit()) out.push(el("div", {class: "btns"}, el("button", {class: "btn needs-server", type: "button", text: "Add a follow-up",
-    "data-tip": "Something you were told to do, with a date if you like", onclick: () => fuForm(null, e)})));
+  const out = mine.length ? [el("h4", {class: "sect", text: "Follow-ups"}), el("div", {}, ...mine.map(fuRow))] : [];
+  const add = canEdit() ? el("button", {class: "btn needs-server", type: "button", "data-tip": "Something you were told to do, with a date if you like",
+    onclick: () => fuForm(null, e)}, "Add a follow-up", acts ? icon("arrow-right") : null) : null;
+  if (add && acts) acts.append(add);
+  else if (add) out.push(el("div", {class: "btns"}, add));
   return out;
 }
 

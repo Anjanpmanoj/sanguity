@@ -30,7 +30,7 @@
    nothing of theirs is offered (the cs groups, Add's Connect, the guide's way, the Overview's and Sources' notes) */
 const sgConnected = me => !!(me && me.connected_sources);
 const SG_ICON = {
-  overview: "layout-grid", health: "heart-pulse", medications: "pill-bottle", timeline: "chart-gantt", labs: "test-tube-diagonal", costs: "banknote",
+  overview: "layout-grid", health: "activity", medications: "pill-bottle", timeline: "chart-gantt", labs: "test-tube-diagonal", costs: "banknote",
   more: "ellipsis",
   search: "search", add: "plus", you: "circle-user", guide: "compass", theme: "sun-moon", logout: "log-out",
   dose: "pill", medadd: "clipboard", journal: "notebook", reading: "gauge", fuadd: "list-todo", rqadd: "mail",   // Add's Today (#1092: Add a medication its own; #1138: a follow-up its own, check is a menu's tick)
@@ -48,7 +48,7 @@ function sgIcon(key) {
 }
 const SG_PAGES = {
   sources: {page: "sources.html", title: "Sources", icon: "database", profile: true, words: "import add records bring in", groups: [
-    {id: "overview", title: "Overview", icon: "layout-list", has: ["waiting", "srcOverview"],   // #283
+    {id: "overview", title: "All sources", icon: "layout-list", has: ["waiting", "srcOverview", "srcLatest"],   // #283; not "Overview", the records tab's name (#1273: its id kept, so sources.html#overview opens it)
      words: "sources connections where records come from waiting for you review fix sign in again"},   // (#528: a connection's)
     {id: "portals", title: "Portals and health plans", icon: "plug", part: "Connected", has: ["mine"], needs: "editor", cs: true,   // the ways in: owners' and editors' (#401)
      words: "connect portal patient health plan insurance fhir sync epic mychart oracle cerner find hospital clinic " +
@@ -107,7 +107,7 @@ const SG_PAGES = {
   ]},
   /* Settings (#991): You (the Account page's two groups, and Display) and Install (the Admin page's groups, for admins
      only), General first (#998); This person, the profile shown, is its Profile page's (#1166) */
-  settings: {page: "settings.html", title: "Settings", icon: "settings", profile: true, words: "preferences options", groups: [
+  settings: {page: "settings.html", title: "Settings", icon: "sliders-horizontal", profile: true, words: "preferences options", groups: [
     // You: the Account page's groups (#169: account.js, and pwa.js's two cards), then Display
     {id: "security", title: "Sign-in and security", icon: "lock", part: "You", hint: "how you sign in, and where you're signed in now.", place: "account",
      has: ["password", "twofa", "passkeys", "oidc", "sessions"],
@@ -121,7 +121,7 @@ const SG_PAGES = {
     {id: "notifications", title: "Notifications", icon: "bell", part: "You", hint: "new results and dose reminders, sent to this server's own notification server.",
      has: ["notify"], words: "notify push ntfy alert new results dose reminders medication turn on off topic subscribe make a new test"},
     {id: "display", title: "Display", icon: "monitor", part: "You", has: ["sec-appearance", "sec-dates", "sec-units"],
-      finds: [["Appearance", "sec-appearance", "default use browser in range results grey gray green"],   // (not "theme": the theme is your menu's Dark or Light mode, #410; In-range results, #1108)
+      finds: [["Appearance", "sec-appearance", "default use browser tone warm cool neutrals in range results blue wash band grey gray green"],   // (not "theme": the theme is your menu's Dark or Light mode, #410; In-range results, #1108; the tone, #1316)
         ["Dates and times", "sec-dates", "time zone date format"],
         ["Units", "sec-units", "metric imperial mmol mg kg lb pounds kilograms weight temperature celsius fahrenheit height cm inches lab tests"],
         // (#1166) its rows' own, found here before what the profile's page holds of them (Lab name matches, a height)

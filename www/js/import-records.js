@@ -101,15 +101,36 @@
   const cards = () => [...box.querySelectorAll(".man-item")];
   const size = n => n >= 2 ** 20 ? (n / 2 ** 20).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " bytes";
 
+  /* #1310: each chip with its kind's icon in its colour, as the import review and the Overview show the same kinds
+     (util.js kindIcon and CATS' colours; a kind with no category of its own takes the review's icon and colour for it,
+     import-jobs.js EXTRA, copied here: keep the two in step). The chip stays a neutral ink control: only the icon is
+     coloured, by its colour attribute. Procedures' and reports' colours are under 3:1 on a white chip, so their icons
+     are drawn in the data's neutral grey, as the uncategorised kinds' are (--other, #1265) */
+  const MARK = {labs: ["test-tube-diagonal", "var(--c-lab)"], procedure: [null, OTHER], study: [null, OTHER],
+    vitals: ["heart-pulse", OTHER], problem: ["clipboard", OTHER],
+    upcoming: ["calendar", "var(--c-visit)"], home_bp: ["heart-pulse", OTHER], home_glucose: ["droplet", OTHER], home_temp: ["gauge", OTHER],
+    home_spo2: ["activity", OTHER], home: ["watch", OTHER], workout: ["dumbbell", OTHER], payment: ["banknote", OTHER]};
+  const mark = k => {
+    const [ic, c] = MARK[k] || [null, (CAT_OF[k] || {}).color || OTHER], i = ic ? icon(ic) : kindIcon(k);
+    i.classList.add("man-kicon"); i.setAttribute("color", c);
+    return i;
+  };
   kindsBox.append(...GROUPS.map(([name, kinds], g) => el("div", {class: "man-kgroup", role: "group", "aria-labelledby": `manKg${g}`},
     el("span", {class: "man-kname", id: `manKg${g}`, text: name}),
     el("div", {class: "chips"}, kinds.map(k => el("button", {class: "chip", type: "button", id: `manKind-${k}`, "data-kind": k},
-      icon("plus"), CHIP[k] || KINDS[k][0]))))));
-  // (#1103) on a phone the open forms come first, with Save, and Add a record's chips under them: above, about twenty
-  // chips put the form two screens down. Wider, the chips stay above the forms, as before
-  const PHONE_W = matchMedia("(max-width:700px)"), save = document.querySelector("#panel-manual .man-save");
-  const placeKinds = () => { if (PHONE_W.matches) save.after(kindsBox); else box.before(kindsBox); };
+      mark(k), CHIP[k] || KINDS[k][0]))))));
+  /* (#1310, after #1103) on a phone the chips are folded under "Add a record", above the forms, so Save stays close to
+     them: about twenty chips open took a screen and a half. Choosing one adds its form and folds them again. Wider,
+     they're open above the forms, and in a wide card a column beside them (app.css) */
+  const PHONE_W = matchMedia("(max-width:759px)"), cols = kindsBox.parentElement;
+  const fold = el("details", {class: "more man-fold"}, el("summary", {text: "Add a record"}));
+  const placeKinds = () => {
+    if (PHONE_W.matches) { fold.append(kindsBox); cols.prepend(fold); }
+    else { fold.remove(); cols.prepend(kindsBox); }
+  };
   placeKinds(); PHONE_W.addEventListener("change", placeKinds);
+  // a kind's chip, unfolded first on a phone, so focus can go back to it (a form removed, the last lab row removed)
+  const chip = kind => { if (fold.isConnected) fold.open = true; return $(`#manKind-${kind}`); };
 
   function field(card, [f, cap, type = "text", extra]) {
     const id = `rec${card.dataset.seq}-${f}`, err = el("span", {class: "man-err", id: id + "-err"});
@@ -240,6 +261,7 @@
     const kind = ev.target.closest("[data-kind]")?.dataset.kind;
     if (!kind) return;
     // import-manual.js: lab results brought back at the end with its first row (done), or its untouched rows put away
+    if (fold.isConnected) fold.open = false;   // (#1310) folded again on a phone: the new form and Save in view
     if (window.sanguityLabRows?.choose(kind)) return;
     if (kind === "labs") { $("#manAdd").click(); return; }
     add(kind);
@@ -255,7 +277,7 @@
     if (!del) return;
     const c = del.parentElement, next = [c.nextElementSibling, c.previousElementSibling].find(n => n && !n.hidden);
     forget(c); c.remove(); number();
-    (next ? next.querySelector("[data-f]") : $(`#manKind-${c.dataset.kind}`)).focus();
+    (next ? next.querySelector("[data-f]") : chip(c.dataset.kind)).focus();
     changed();
   });
 
@@ -277,7 +299,7 @@
   $("#profile").addEventListener("change", () => { if (cards().some(c => HINTS[c.dataset.kind])) loadUnits(); });
 
   window.sanguityRecords = {
-    values, show,
+    values, show, chip,
     busy: () => cards().some(c => c.dataset.sending),
     count: () => cards().length,
     onchange: f => { changed = f; },

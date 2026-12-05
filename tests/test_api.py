@@ -69,6 +69,8 @@ def same_records(data):
     data.pop("unitConv", None)
     data.pop("medications", None)   # #50: worked out from the events as they're served, naming their ids
     data.pop("oop", None)   # out-of-pocket costs worked out as they're served (#55, oop.py)
+    data.pop("reminders", None)   # (#1286) the demo's schedule and logged doses: the profile's own, served from their
+    data.pop("doses", None)       # tables in their own shape (records.SERVED; test_first_run checks the demo's)
     for x in data["events"] + data.get("labs", []):
         x.pop("imp", None)
         x.pop("conv", None)

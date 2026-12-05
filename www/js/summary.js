@@ -137,8 +137,53 @@ function sumChart(r) {
   const out = pts.filter(p => p[4]), set = out.filter(p => p.rs).length;
   return el("figure", {class: "sum-chart"}, el("figcaption", {text: name}), ckSolo(pts, {h: 64,
     label: `${name}: a chart of ${pts.length} results, ${fmtDay(pts[0].d)} to ${fmtDay(pts.at(-1).d)}${out.length ? `, ${out.length} ${flaggedWords(out.map(p => p[4]))}` +
-      (set ? ` (${set === out.length ? "" : set + " of them "}against a ${RANGE_FROM_SETTINGS})` : "") : ""}. The table above lists the first and the latest.`,
+      (set ? ` (${set === out.length ? "" : set + " of them "}against a ${RANGE_FROM_SETTINGS})` : "") : ""}. ${sumChartTold(r)}`,
     say: p => `${fmtDay(p.d)}: ${p.t ?? p[1]}${r.unit ? " " + r.unit : ""}${p[4] ? " " + flagWord(p[4]) + (p.rs ? ` (${RANGE_FROM_SETTINGS})` : "") : ""}`}));
+}
+/* what the table above a trend's chart lists of it (#701: "the first and the latest" was said of one with no new result,
+   its chart the last few before the "since" day) */
+const sumChartTold = r => r.then && r.now ? "The table above lists the first and the latest."
+  : r.now ? "The table above lists the latest; there's none from before then."
+  : "The table above lists the last one before then; there's no new result.";
+/* a trend's sparkline and its latest's place in its range (chartkit.js ckPosStrip, #1313), as a lab's ledger row shows
+   them (lab-ledger.js): the spark's last point, in red where it's flagged; an empty strip, its room kept, with no low
+   and high. One cell: one over the other in the pane, side by side in a phone's card (summary.css) */
+function trendCell(r) {
+  const last = r.spark.at(-1);
+  return el("td", {class: "sum-tr-chart"}, spark(r.spark),
+    last ? ckPosStrip(ckPt(zParse(last[0]), last[1], last[3], last[4], last[2]), {out: !!last[2]}) : null);
+}
+/* the preview's headline (#1313), in the page header's way (app.js tabHead, the Overview's draw): what's outside its
+   range since the chosen day in one sentence, its count in red only when there's one (none, no colour), and under it
+   what's included, each with its count. Words from the records only: what's flagged against the reports' own ranges,
+   in the words of the section's heading and the PDF's note (ranges.js flaggedWords: "or flagged on their report" where
+   one is a ◆, #819); none outside, in both its words, since the list holds the ◆ too. A section's label is said
+   mid-sentence in lower case, an acronym's ("BMI and growth", "ECGs and ...") kept as it is */
+const nOf = (n, one, many = one + "s") => `${n ? n.toLocaleString("en-US") : "no"} ${n === 1 ? one : many}`;
+const andList = xs => xs.length < 2 ? (xs[0] || "") : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
+const midLabel = t => /^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+function sumFind(s, since, labels) {
+  const oor = s.out_of_range;
+  let find;
+  if (!oor) find = [`A summary since ${since}`];
+  else if (!oor.length) find = [`Nothing since ${since} is ${FLAGGED_FORMS.its.join("")}`];
+  else {
+    const res = oor.reduce((n, r) => n + (r.out || 1), 0), flags = oor.map(r => r.flag);
+    find = [el("span", {class: "sum-n-out", text: nOf(res, "result")}),
+      res === oor.length ? ` since ${since} ${res === 1 ? "is" : "are"} ${flaggedWords(flags, res === 1 ? "its" : "count")}`
+        : ` since ${since}, in ${nOf(oor.length, "test")}, are ${flaggedWords(flags)}`];
+  }
+  const has = [];
+  for (const id of s.sections) {
+    if (id === "out_of_range") continue;
+    const n = id === "trends" ? nOf(s.trends.length, "trend") : id === "medications" ? nOf(s.medications.length, "current medication")
+      : id === "family" ? (s.family.length ? `family history of ${nOf(s.family.length, "relative")}` : "no family history") : id === "appointments" ? nOf(s.appointments.length, "upcoming appointment")
+      : id === "questions" ? nOf(s.questions.length, "question") : s.measures?.[id] ? `${midLabel(labels[id] || id)} (${s.measures[id].total.toLocaleString("en-US")})`
+      : (ex => ex ? `${midLabel(labels[id] || id)} (${ex.rows.length})` : null)(s.extra?.find(x => x.id === id));
+    if (n) has.push(n);
+  }
+  return [el("p", {class: "sum-find"}, ...find, "."),
+    el("p", {class: "sum-next", text: has.length ? `With ${andList(has)}.` : `Nothing else is ticked.`})];
 }
 /* a measures block's cell (#225): a day, or a local wall time, in this person's format; else its text */
 const measureCell = (kind, v) => !v ? v : kind === "day" ? fmtDay(v) : kind === "time" ? fmtDT(zParse(v)) : v;
@@ -148,7 +193,7 @@ function renderPreview(s) {
   const labels = Object.fromEntries(OPTS.sections.map(x => [x.id, x.label]));
   // its length beside its heading, said only when it changes (not as it's first drawn)
   sayIn($("#prevMsg"), `${s.pages} page${s.pages === 1 ? "" : "s"}${s.fits ? "" : ", not everything fits"}`, false, {repeat: false, say: !box.hidden});
-  const parts = [el("div", {class: "sum-head"},
+  const parts = [...sumFind(s, since, labels), el("div", {class: "sum-head"},
     el("p", {}, el("b", {text: s.profile}), ` · prepared ${fmtDay(s.prepared)}`),
     el("p", {text: s.for ? [`For: ${s.for.title} on ${fmtDay(s.for.date)}`, s.for.who, s.for.where].filter(Boolean).join(" · ") : "For: no particular appointment"}),   // its place too, as the PDF's (#540)
     el("p", {text: `Since: ${since}${s.since.label ? ` (${s.since.label})` : ""}`}),
@@ -166,9 +211,10 @@ function renderPreview(s) {
     } else if (id === "trends") {
       parts.push(el("h3", {text: `Trends since ${since} (${s.trends.length})`}));
       parts.push(s.trends.length ? table(["Test", "Then", "Now", "Change", "Since", "", "Now's range"], s.trends.map(r => el("tr", {},
-        cell(r.label + (r.unit ? ` (${r.unit})` : "")), r.then ? flagCell(r.then) : cell("none before"),   // flagged as on its chart (#649)
+        el("td", {}, r.label, r.unit ? [" ", el("span", {class: "nw", text: `(${r.unit})`})] : null),   // its unit kept whole: not "(K/" over "µL)" (#1313)
+        r.then ? flagCell(r.then) : cell("none before"),   // flagged as on its chart (#649)
         r.now ? flagCell(r.now) : cell("no new result"),
-        cell(r.change || ""), cell(String(r.since)), el("td", {}, spark(r.spark)), rangeCell(r.now && r.now.range)))) : none("None of the key labs has results."), said("trends"));
+        cell(r.change || ""), cell(String(r.since)), trendCell(r), rangeCell(r.now && r.now.range)))) : none("None of the key labs has results."), said("trends"));
       // their charts (#302), where the PDF has room for them (s.charts: else it's made without them)
       const drawn = s.charts ? s.trends.filter(r => r.spark.filter(p => p[1] != null).length > 1) : [];
       if (drawn.length) parts.push(el("div", {class: "sum-charts"}, ...drawn.map(sumChart)), said("charts"));

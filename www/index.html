@@ -7,8 +7,8 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cstyle%3E@media (prefers-color-scheme:dark){.d{fill:%23b4485e}}%3C/style%3E%3Cpath class='d' d='M32 7C35.5 14 53 24.5 53 38.5a21 21 0 0 1-42 0C11 24.5 28.5 14 32 7Z' fill='%238a2438'/%3E%3Cpath d='M18 43.5h5.5l4.5-9 5.5 15 4-9h8' fill='none' stroke='%23fbf4f1' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#3a0f1b" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b0a10" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Sanguity">
 <link rel="stylesheet" href="css/tokens.css">
@@ -22,52 +22,71 @@
   <button class="iconbtn acct" id="installBtn" type="button" data-tip="Put Sanguity on this device's home screen" hidden>Install app</button>
 </header>
 <p class="sync-warn" id="syncWarn" role="region" aria-label="Connected sources" aria-live="polite" hidden></p>   <!-- a landmark when shown, said as it is (#1061) -->
-<div class="filters" role="region" aria-label="Period shown">   <!-- a landmark of its own (#1061) -->
-  <!-- on a phone, the period as one pill opening a sheet (#269, core.js) -->
-  <div class="menu period-pick">
-    <button class="period-pill" id="periodPill" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="periodPillList"></button>
-    <div class="menu-list" id="periodPillList" role="menu" aria-label="Period" popover></div>
-  </div>
-  <div class="seg" id="presets" role="group" aria-label="Period"></div>
-  <div class="menu period-more" id="periodMore">
-    <button class="period-more-btn" id="periodMoreBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="periodMoreList">More…</button>
-    <div class="menu-list" id="periodMoreList" role="menu" aria-label="More periods" popover></div>
-  </div>
-  <span class="period-words" id="periodWords"></span>
-  <div class="dates" id="dates" role="group" aria-label="Custom dates" hidden><input type="date" id="from" aria-label="From"> – <input type="date" id="to" aria-label="To"></div>
-  <button class="chip" id="periodReset" type="button" hidden>Reset</button>
-  <!-- the overview strip (#295, charts.js): every year's records, the period a window on them; its edges two range inputs -->
-  <div class="ck-strip" id="strip" role="group" aria-label="The period on every year's records" hidden>
-    <svg role="img"></svg><input class="vh" type="range" aria-label="Period starts"><input class="vh" type="range" aria-label="Period ends"></div>
-</div>
 <main>
-  <h1 class="vh" id="tabTitle">Overview</h1>   <!-- the tab's name: its heading, over its sections' h2s (app.js, #255) -->
+  <!-- the page header (#1270, app.css .page-hd): a bar on the page's ground, stuck to the top beside the sidebar, with
+       the tab's name its h1 (the page's only one, over its sections' h2s, #255), the Overview's period (overview.js
+       ovPeriodSeg) and Add (nav.js: here beside the sidebar and its rail, in the top bar on a phone); then, where the
+       tab has a headline (the Overview's draw), the headline as an h2 in the page's large type and its lead under it
+       (app.js tabHead). The period bar comes under it, so every tab starts with its header -->
+  <div class="page-hd" id="tabHd">
+    <div class="page-bar" id="pageBar">
+      <h1 class="page-bar-title" id="tabTitle">Overview</h1>
+      <div class="page-bar-tools" id="pageTools"></div>
+      <div class="page-bar-add" id="pageAdd"></div>
+    </div>
+    <h2 class="page-title" id="tabHead" hidden></h2>
+    <p class="page-lead" id="tabLead" hidden></p>
+    <!-- the Timeline's view (#277), on its headline's row (#1292), the period's pill beside it on a phone (#696, core.js
+         phoneBar); shown only with the Timeline tab (app.css), and only when there's a journal to switch to (timeline.js) -->
+    <div class="toolbar chart-bar tl-head" hidden>
+      <div class="seg" id="tlView" role="group" aria-label="Show the records as"><button type="button" data-view="timeline" aria-pressed="true">Timeline</button><button type="button" data-view="journal" aria-pressed="false">Journal</button></div>
+    </div>
+  </div>
+  <div class="filters" role="region" aria-label="Period shown">   <!-- a landmark of its own (#1061), under the page header (#1270) -->
+    <!-- on a phone, the period as one pill opening a sheet (#269, core.js) -->
+    <div class="menu period-pick">
+      <button class="period-pill" id="periodPill" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="periodPillList"></button>
+      <div class="menu-list" id="periodPillList" role="menu" aria-label="Period" popover></div>
+    </div>
+    <div class="seg" id="presets" role="group" aria-label="Period"></div>
+    <div class="menu period-more" id="periodMore">
+      <button class="period-more-btn" id="periodMoreBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="periodMoreList">More…</button>
+      <div class="menu-list" id="periodMoreList" role="menu" aria-label="More periods" popover></div>
+    </div>
+    <span class="period-words" id="periodWords"></span>
+    <div class="dates" id="dates" role="group" aria-label="Custom dates" hidden><input type="date" id="from" aria-label="From"> – <input type="date" id="to" aria-label="To"></div>
+    <button class="chip" id="periodReset" type="button" hidden>Reset</button>
+    <!-- the overview strip (#295, charts.js): every year's records, the period a window on them; its edges two range inputs -->
+    <div class="ck-strip" id="strip" role="group" aria-label="The period on every year's records" hidden>
+      <svg role="img"></svg><input class="vh" type="range" aria-label="Period starts"><input class="vh" type="range" aria-label="Period ends"></div>
+  </div>
   <section id="view-overview" hidden></section>
   <section id="view-costs" hidden></section>
   <section id="view-health" hidden></section>
   <section id="view-medications" hidden></section>
   <section id="view-timeline" hidden>
-    <!-- the timeline or the journal, as Labs is a chart or a heatmap (#277) -->
-    <div class="toolbar tl-head">
-      <div class="seg" id="tlView" role="group" aria-label="Show the records as"><button type="button" data-view="timeline" aria-pressed="true">Timeline</button><button type="button" data-view="journal" aria-pressed="false">Journal</button></div>
-    </div>
+    <!-- the timeline or the journal, as Labs is a chart or a heatmap (#277); the switch is in the page header (#1292).
+         The tab's headline says what the period holds (timeline.js tlHeadline); its cards' titles are h3s under one h2,
+         unseen, as the Overview's are (#1292) -->
     <div id="tlMain">
+      <h2 class="vh">The records in this period</h2>
       <div class="card">
-        <h2>Timeline</h2>
-        <p class="hint">Click or tap any mark for details. Shaded columns are hospital stays.</p>
+        <h3>Timeline</h3>
+        <p class="hint">Each record on its day, a lane for each kind; shaded columns are hospital stays.</p>
         <svg id="tl" role="img" aria-label="Timeline of medical events"></svg>
       </div>
       <div class="card" id="tlEvents">
-        <div class="list-hd"><h2 id="listTitle">Events</h2><span class="spacer"></span>
+        <div class="list-hd"><h3 id="listTitle">Events</h3><span class="spacer"></span>
           <label class="toggle"><input type="checkbox" id="tlWork"> List workouts</label>
           <div class="seg" id="sortSeg" role="group" aria-label="Sort events"><button type="button" data-sort="desc" aria-pressed="true">Newest first</button><button type="button" data-sort="asc" aria-pressed="false">Oldest first</button></div>
           <button class="iconbtn ftoggle" id="ftoggle" type="button" aria-haspopup="dialog" aria-expanded="false">Filters</button></div>
+        <!-- its one-line hint: the period's draws, results and workouts, or what the list is (timeline.js tlSum, #1292) -->
+        <p class="hint tl-sum" id="tlSum"></p>
         <!-- the kinds and the search, for the chart and the list; on a phone in the Filters sheet (#269, core.js) -->
         <div class="tl-filters"><div class="chips" id="chips" role="group" aria-label="Kinds of records shown"></div>
-          <input class="search" id="q" type="search" placeholder="Search events…" aria-label="Search events"></div>
+          <span class="search-box" id="qBox"><svg class="icon" aria-hidden="true" focusable="false"><use href="icons/sprite.svg#i-search"/></svg><input class="search" id="q" type="search" placeholder="Search events…" aria-label="Search events"></span></div>
         <!-- what the filters leave out, with Reset filters; still shown on a phone with the sheet closed (#190, filters.js) -->
         <p class="fsum" id="fsum" hidden></p>
-        <p class="tl-sum" id="tlSum" hidden></p>
         <div class="list" id="list"></div>
       </div>
     </div>
@@ -91,7 +110,7 @@
           <span class="lbl lg-hd" aria-hidden="true">Legend</span>
           <div class="menu pop"><button class="btn" id="legendBtn" type="button" aria-expanded="false" aria-controls="legendList">Legend<svg class="icon i-chevron-down" aria-hidden="true" focusable="false"><use href="icons/sprite.svg#i-chevron-down"/></svg></button>
             <div class="menu-list legend chart-legend" id="legendList" role="group" aria-labelledby="legendBtn" popover>
-              <span><i style="background:var(--c-lab);height:3px"></i>Value</span>
+              <span><i class="lab-key"></i>Value</span>
               <span><i class="refband"></i>Reference range</span>
               <span><b class="abn-key" aria-hidden="true">▲▼</b>Out of range: above, below</span>
               <span><i class="stay-key"></i>Hospital stay</span>
@@ -125,8 +144,8 @@
       <div class="list-hd" id="hmHd"><h2>Lab heatmap</h2>
         <div class="lab-find"><input type="search" id="hmQ" placeholder="Filter lab names…" aria-label="Filter lab names" aria-describedby="hmQn" autocomplete="off" spellcheck="false"><span class="n" id="hmQn"></span></div></div>
       <p class="fsum" id="hmSum" hidden></p>
-      <p class="hint">Each column is a day with a blood draw, side by side however far apart in time; each row a lab, colored by where it sat against its reference range.</p>
-      <div class="about-words" hidden><p>A gray strip is a hospital stay, and + a procedure. The number at a row's end counts its results outside their reference range in these dates. Hover a cell for the value, and click to open that day.</p></div>
+      <p class="hint" id="hmFind" hidden></p>   <!-- what it shows, in a sentence (#1298, heatmap.js) -->
+      <div class="about-words" hidden><p>Each column is a day with a blood draw, side by side however far apart in time; each row a lab, colored by where it sat against its reference range.</p><p>A gray strip is a hospital stay, and + a procedure. The number at a row's end counts its results outside their reference range in these dates. Hover a cell for the value, and click to open that day.</p></div>
       <div class="hm-legend" id="hmLegend"></div>
       <div class="hm-wrap" id="hmWrap"><svg id="hm" class="pz" role="img" aria-label="Heatmap of lab values against reference ranges. Table, beside Grid above it, shows every result as a table."></svg><svg id="hmAxis" class="pz" aria-hidden="true"></svg></div>
       <div id="hmTable" hidden></div>
@@ -135,14 +154,15 @@
     <div class="cmp" id="labsCompare" hidden>
       <div class="card" id="cmpCard">
         <div class="list-hd" id="cmpHd"><h2>Compare labs</h2><span class="spacer"></span></div>
-        <p class="hint">Up to three labs on one scale: each result placed within its own reference range, 0% at its low limit and 100% at its high.</p>
-        <div class="about-words" hidden><p>Each result is placed against the range printed on its own report (or one you set under Labs and ranges, on the profile's page, where the report gives none), so labs in different units share one axis: 50% is the middle of a result's range, 120% above its high limit by a fifth of the range's width. A result whose report gives only one limit, or none, can't be placed, and is listed in the table only.</p><p>Hover the chart, or step through it with the arrow keys, to see each lab's result nearest that date.</p></div>
+        <p class="hint" id="cmpFind" hidden></p>   <!-- each lab's latest place, in a sentence (#1298, compare.js) -->
+        <div class="about-words" hidden><p>Up to three labs on one scale: each result placed within its own reference range, 0% at its low limit and 100% at its high.</p><p>Each result is placed against the range printed on its own report (or one you set under Labs and ranges, on the profile's page, where the report gives none), so labs in different units share one axis: 50% is the middle of a result's range, 120% above its high limit by a fifth of the range's width. A result whose report gives only one limit, or none, can't be placed, and is listed in the table only.</p><p>Hover the chart, or step through it with the arrow keys, to see each lab's result nearest that date.</p></div>
         <div class="cmp-pick" id="cmpPick"></div>
         <div id="cmpBody"></div>
       </div>
       <div class="card" id="cmpMsCard">
         <div class="list-hd" id="cmpMsHd"><h2>Before and after a milestone</h2><span class="spacer"></span></div>
-        <p class="hint">Each lab's median place in its own range before the milestone and from it on, from the results in this period. It shows what the records hold, not what caused a difference.</p>
+        <p class="hint">It shows what the records hold, not what caused a difference.</p>   <!-- kept in sight, a guard on how the medians are read (#1298) -->
+        <div class="about-words" hidden><p>Each lab's median place in its own range before the milestone and from it on, from the results in this period.</p></div>
         <div class="cmp-pick" id="cmpMsPick"></div>
         <div id="cmpMsBody"></div>
       </div>
@@ -152,6 +172,7 @@
       <div class="list-hd" id="ltHd"><h2>Latest results<span id="ltNew"></span></h2>
         <div class="lab-find"><input type="search" id="ltQ" placeholder="Filter lab names…" aria-label="Filter lab names" aria-describedby="ltQn" autocomplete="off" spellcheck="false"><span class="n" id="ltQn"></span></div>
         <label class="toggle"><input type="checkbox" id="ltFlag"> Flagged only</label></div>
+      <p class="hint" id="ltFind" hidden></p>   <!-- what it shows, in a sentence (#1298, latest.js) -->
       <div class="lt-show"><span id="ltShowL">Show</span><div class="seg wrap" id="ltShow" role="radiogroup" aria-labelledby="ltShowL"><label><input type="radio" name="ltShow" value="all" checked>Everything</label><label><input type="radio" name="ltShow" value="new">New since I last looked</label><label><input type="radio" name="ltShow" value="day">The latest draw day</label></div></div>
       <p class="fsum" id="ltSum" hidden></p>
       <p class="hint" id="ltSays"></p>
@@ -193,6 +214,7 @@
 <script src="js/same.js"></script>
 <script src="js/units.js"></script>
 <script src="js/chartkit.js"></script>
+<script src="js/lab-ledger.js"></script>
 <script src="js/timeline.js"></script>
 <script src="js/details.js"></script>
 <script src="js/drawer.js"></script>

@@ -10,21 +10,15 @@ function insurerSpans(rows) {   // [[insurer, first date, last date]] in order o
   for (const r of rows) { if (!r.ins) continue; const v = by.get(r.ins); if (!v) by.set(r.ins, [r.d, r.d]); else { if (r.d < v[0]) v[0] = r.d; if (r.d > v[1]) v[1] = r.d; } }
   return [...by.entries()].map(([n, [a, b]]) => [n, a, b]).sort((p, q) => p[1].localeCompare(q[1]));
 }
-function insurerHint(rows) {
-  const s = insurerSpans(rows); if (!s.length) return "";
-  if (s.length === 1) return `From ${s[0][0]} claims (${monthYear(s[0][1])} – ${monthYear(s[0][2])}).`;
-  return "From " + listOf(s.map(([n, a, b], i) => `${n} (${monthYear(a)}${i === s.length - 1 ? " on" : " – " + monthYear(b)})`)) + " claims.";
-}
-const seriesBy = n => SERIES.find(s => s.name === n);
 /* a tile's sparkline (chartkit.js ckSpark, #299): a lab's latest in its colour, the watch's and scale's a measure (#301) */
-const spark = (s, pts, {band = true} = {}) => ckSpark(pts, {band, color: s.watch ? "var(--measure)" : "var(--c-lab)"});
+/* (labSpark, lab-ledger.js: a lab's sparkline in its colour) */
 /* a tile or row to its lab's chart on Labs, over the last 6 months (the records bar's "6m") */
 function goSeries(name) { state.sel.add(name); state.labsView = "chart"; setPeriod("6m"); pickTab("labs"); }
 // beside every out-of-range colouring (Labs has the same line in index.html)
 const RANGE_NOTE = "Out-of-range values are flagged against the reference ranges in your own lab reports. This isn't medical advice.";
 
 /* ---- readings taken at home as tiles (#225): blood pressure, glucose and body temperature, chosen under Settings →
-   Overview → Home readings, in Readings after the watch's (#274). Each the latest reading, at home or at a visit, with
+   Overview → Home readings, in Body and activity after the watch's (#274). Each the latest reading, at home or at a visit, with
    its date and where it came from (health.js's hVitals and gData, the same readings as Body and activity); a click
    opens its card. */
 function homeTiles() {
@@ -60,13 +54,14 @@ function homeTiles() {
   return out;
 }
 
-/* ---- the Overview grouped by the questions it answers (#274, plan #243), in this order at every width:
-   Today (today's doses, what's coming up, when the watch last synced), Key labs (in the person's own order, by panel,
-   the status only where it's an exception), Readings (the watch's, the scale's and the home readings, in one row), then
-   the Health record (problems, allergies, immunizations, family history), what's Recent (clinical records, the workouts in one line) and
-   the insurance costs. Each group under its own h2, its cards under it as h3s (#331); one with nothing in it says what
-   would be there (#440), as Key labs does. */
+/* ---- the Overview as cards, each answering a question (#274, plan #243), each titled inside itself in one style: its
+   h2 under the page's h1, a muted line under it (ovHead). In two columns the labs and readings on the left, and on the
+   right Up next, today's doses, follow-ups, problems, Recent activity, the rest of the health record (allergies, key
+   documents, immunizations, family history) and the insurance costs. In one column today's doses come first, so they
+   stay on a phone's first screen (#440), then the featured trend, Key labs, Body and activity, Up next and the rest. A card
+   with nothing in it says what would be there (#440), as Key labs does. */
 const ovHead = (title, ...more) => el("div", {class: "ov-h"}, el("h2", {text: title}), ...more);
+const ovEmpty = (title, what, id = null) => el("div", {class: "card ov-card", id}, ovHead(title), emptyState(what, null, {cls: ""}));
 /* "today", "tomorrow", "in 9 days", "in 3 weeks", "in 4 months", "in 72 years": a day (YYYY-MM-DD) from today, in
    this person's zone; years beyond 24 months (#1103: it was "in 867 months") */
 function inDays(day) {
@@ -75,43 +70,48 @@ function inDays(day) {
     : m <= 24 ? `in ${m} months` : `in ${y} year${y === 1 ? "" : "s"}`;
 }
 const summaryHref = () => `sharing.html?profile=${PROFILE.id}#summary`;   // the visit summary (#168), the next appointment chosen
-const upWhen = u => fmtD(dayTs(u.t.slice(0, 10))) + (u.t.length > 10 ? ", " + fmtTime(zParse(u.t)) : "");
+/* an appointment's day (YYYY-MM-DD) in this person's zone: a date alone is that day, a time with Z or an offset the day
+   it falls on here (dates.js zParse); null when t isn't a date ("T14:30", "2026-13-45"), so it's left out, as the
+   server's visit summary leaves it out, not thrown on */
+const upDay = u => {
+  if (!u || typeof u.t !== "string" || isNaN(Date.parse(u.t.slice(0, 10) + "T12:00:00Z"))) return null;
+  const t = zParse(u.t); return Number.isFinite(t) ? isoDay(t) : null;
+};
+/* the appointments from today on, the soonest first */
+const upFrom = today => (DATA.upcoming || []).filter(u => upDay(u) && upDay(u) >= today).sort((a, b) => zParse(a.t) - zParse(b.t));
+const upWhen = u => fmtD(dayTs(upDay(u))) + (u.t.length > 10 ? ", " + fmtTime(zParse(u.t)) : "");
 
 /* a way to another tab, one look on the Overview (#440): a link drawn as a button, with its arrow. A click with Ctrl, ⌘,
    Shift or Alt is the browser's (a new tab or window), as the tabs' own are (app.js) */
 const ovGo = (tab, text, go = () => pickTab(tab)) => el("a", {class: "btn", href: "#" + tab, onclick: ev => {
   if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || ev.button) return;
   ev.preventDefault(); go(); }}, text + " ", icon("arrow-right"));
-/* an Overview group with nothing in it (#440): what would be there, as Key labs says it; the one next step is Key labs'
-   (#199), so none here */
-const ovNone = what => emptyState(what, null);
 
 function ovToday() {
   // today's medication doses (medlog.js, #235): how they look and work is the dose list's own. With the Medications
-  // tab shown, the next few, one line each, so Upcoming stays on a phone's first screen (#440), and the way to the
-  // tab under them, whoever is looking: to the rest, or to the tab
-  const meds = shownTabs().includes("medications") && MEDS.length, doses = todayDoses({few: meds ? 3 : 0});
+  // tab shown, the next few, one line each, so the card stays short on a phone's first screen (#440), and the way to
+  // the tab under them, whoever is looking: to the rest, or to the tab
+  const meds = shownTabs().includes("medications") && MEDS.length, doses = todayDoses({few: meds ? 3 : 0, head: el("h2", {text: "Today's medication doses"})});
   const more = doses ? +doses.dataset.more || 0 : 0, go = meds ? ovGo("medications", more ? `${more} more on Medications` : "Open Medications") : null;
   if (doses && go) doses.querySelector(".dose-week").after(go);
-  const card = doses || (go && el("div", {class: "card", id: "ovMeds"}, el("h3", {text: "Medications"}),
-    el("p", {class: "hint", text: "None listed as current: the records give each an end."}), go));   // only past ones
-  const up = ovUpcoming(), fu = fuCard(), sync = WATCH && WATCH.last_payload ? `watch last synced ${fmtDT(WATCH.last_payload)}` : "";
-  const day = zdate(Date.now()).toLocaleDateString(undefined, {weekday: "long", month: "long", day: "numeric"});
-  return [ovHead("Today", el("p", {class: "hint", text: [day, sync].filter(Boolean).join(" · ")})),
-    card || up || fu ? el("div", {class: "ov-today"}, card, up, fu) : ovNone("Today's medication doses and upcoming appointments appear here, from the records or typed in.")];
+  return doses || (go && el("div", {class: "card", id: "ovMeds"}, el("h2", {text: "Medications"}),
+    el("p", {class: "hint", text: "None listed as current: the records give each an end."}), go)) || null;   // only past ones
 }
-/* the appointments from today on, the next first, each saying when ("in 9 days") and opening its details; and the
-   visit summary to prepare for the next */
+/* the appointments from today on, the next first, each saying when ("In 9 days") and opening its details; and the
+   visit summary to prepare for the next. A row as the design draws it: a badge with the month over the day, what it
+   is, who and where, then when, in ink (not a flag's colour: an ordinary visit). "Scheduled at" under the title only
+   where a row shown doesn't name its place */
 function ovUpcoming() {
-  const today = zToday(), up = (DATA.upcoming || []).filter(u => u && typeof u.t === "string" && u.t.slice(0, 10) >= today)
-    .sort((a, b) => a.t.localeCompare(b.t));
+  const up = upFrom(zToday());
   if (!up.length) return null;
-  const FEW = 4, at = listOf(up.map(u => u.where));
-  const uc = el("div", {class: "card", id: "ovUpcoming"}, el("h3", {text: "Upcoming"}), at ? el("p", {class: "hint", text: "Scheduled at " + at}) : null);
-  up.slice(0, FEW).forEach((u, i) => uc.append(el("div", {class: "ov-row", "data-up": i, ...pressable(ev => openFrom(ev.currentTarget, () => openUpcoming(u)))},
-    el("span", {class: "n", text: u.title || "Appointment"}), el("span", {class: "r"}, ...keepDates(`${inDays(u.t.slice(0, 10))} · ${upWhen(u)}`)),
-    [u.who, u.where].some(Boolean) ? el("span", {class: "s", text: [u.who, u.where].filter(Boolean).join(" · ")}) : null)));
-  if (up.length > FEW) uc.append(el("p", {class: "hint mt-2", text: `${up.length - FEW} more scheduled through ${fmtD(dayTs(up.at(-1).t.slice(0, 10)))}`}));
+  const FEW = 4, at = up.slice(0, FEW).some(u => !u.where) ? listOf(up.map(u => u.where)) : "";   // (said on every row: not again)
+  const uc = el("div", {class: "card", id: "ovUpcoming"}, el("h2", {text: "Up next"}), at ? el("p", {class: "hint", text: "Scheduled at " + at}) : null);
+  up.slice(0, FEW).forEach((u, i) => { const d = zdate(dayTs(upDay(u))); uc.append(el("div", {class: "ov-row up-row", "data-up": i, ...pressable(ev => openFrom(ev.currentTarget, () => openUpcoming(u)))},
+    el("span", {class: "up-date", "aria-hidden": "true"}, el("small", {text: d.toLocaleDateString(undefined, {month: "short"})}), el("b", {text: d.getDate()})),
+    el("span", {class: "n", text: u.title || "Appointment"}),
+    [u.who, u.where].some(Boolean) ? el("span", {class: "s", text: [u.who, u.where].filter(Boolean).join(" · ")}) : null,
+    el("span", {class: "r"}, ...keepDates(`${capFirst(inDays(upDay(u)))} · ${upWhen(u)}`)))); });
+  if (up.length > FEW) uc.append(el("p", {class: "hint mt-2", text: `${up.length - FEW} more scheduled through ${fmtD(dayTs(upDay(up.at(-1))))}`}));
   uc.append(el("a", {class: "btn mt-3", href: summaryHref()}, "Prepare a visit summary ", icon("arrow-right")));
   return uc;
 }
@@ -119,7 +119,7 @@ function ovUpcoming() {
 function openUpcoming(u) {
   state.selEv = null;
   const procs = (Array.isArray(u.procs) ? u.procs : []).map(p => typeof p === "string" ? p : p && (p.name || p.title)).filter(Boolean);
-  const body = drawerHead("visit", u.title || "Appointment", `Upcoming · ${upWhen(u)} · ${inDays(u.t.slice(0, 10))}`), same = JSON.stringify(u);
+  const body = drawerHead("visit", u.title || "Appointment", `Upcoming · ${upWhen(u)} · ${inDays(upDay(u))}`), same = JSON.stringify(u);
   drawerStill = () => (DATA.upcoming || []).some(x => JSON.stringify(x) === same);   // its import undone: closed (app.js, #517)
   body.append(...present(drawerFacts([["With", u.who], ["Where", u.where], ["For", u.dx], ["Planned", procs.join(", ")]], "facts")),
     el("div", {class: "btns"}, el("a", {class: "btn", href: summaryHref()}, "Prepare a visit summary ", icon("arrow-right"))),
@@ -131,52 +131,60 @@ function openUpcoming(u) {
    person said aren't the same), so no change is worked out between them. Of those, the latest is the flagged one
    (same.js joinSeries) */
 const ovPrev = s => s.pts.findLast(p => p.ts < s.pts.at(-1).ts);
+/* each lab's series with its latest result: a lab kept in two units is two series of one name (#438), and its tile, its
+   flag and the featured trend are the one with the latest result (#451), the earlier first on a tie. -> Map name to series */
+function ovNewest() {
+  const m = new Map();
+  for (const s of SERIES) if (!s.watch && s.pts.length && !(m.get(s.name)?.pts.at(-1).ts >= s.pts.at(-1).ts)) m.set(s.name, s);
+  return m;
+}
 /* a key lab's tile: its latest value, the status only when it's outside its range, the change since the result before
-   (its date only when it isn't the one the header says), and the last 6 months */
+   (its date only when it isn't the one the header says), and its trend over the page's period */
 function labTile(s, since, lastDraw) {
   const n = s.name, last = s.pts.at(-1), prev = ovPrev(s);
   const st0 = statusOf(last), st = st0 && st0.cls !== "ok" ? st0 : null;
-  // the change, never from a value given as "<5" or ">90" (#718: "<5" then 6 was "↑ 1"): said not worked out, as the
-  // lab panel says it (labSure)
-  const d = prev ? last[1] - prev[1] : null, sure = !prev || labSure(prev) && labSure(last);
-  const recent = s.pts.filter(p => p.ts >= last.ts - 182 * DAY);
+  // its place in its range, value, trend and change, as every ledger row draws them (lab-ledger.js, #1268); the trend
+  // over the page's period (ovSpan), up to its latest result
+  const c = labLedgerCells(s, last, prev, {from: ovFrom(last.ts, s.pts[0].ts, lastDraw), flags: true});
+  // a date said without its year where it's the latest draw's (the header says that year once): "Sep 10", "10 Sep" (#339:
+  // "21 Mar 2026" kept its year in the change column, past its edge); a year-month-day date whole
+  const day = t => lastDraw && zdate(t).getFullYear() === zdate(lastDraw).getFullYear() ? fmtD(t).replace(/,? \d{4}$/, "") : fmtD(t);
+  // "as of" (a value older than the latest draw) under the value, on a line of its own (#389, #338)
+  if (last.ts < (lastDraw || 0) - 2 * DAY) c.val.append(el("span", {class: "asof"}, ...keepDates(`as of ${day(last.ts)}`)));
   // a nickname's name in the records and "Against a range from settings": the name's and the status's tips, said in
   // the tile's name for screen readers, and the tile's own tip, shown when it has focus (#358)
   const real = nice(n) !== n ? n : null, about = [real, st && st.title].filter(Boolean).join("\n");
-  const tile = el("button", {class: "tile", "data-tip": about || null, onclick: () => goSeries(n)},
+  const own = prev && isoDay(prev.ts) !== since;
+  const tile = el("button", {class: "tile lab-row", "data-tip": about || null, onclick: () => goSeries(n)},
     el("span", {class: "lbl"}, el("span", {text: nice(n), "data-tip": real}), real ? el("span", {class: "vh", text: ` (${real})`}) : null,
       st ? el("span", {class: "st " + st.cls, "data-tip": st.title}, st.text) : null,
-      st && st.title ? el("span", {class: "vh", text: `, ${st.title.toLowerCase()}`}) : null),
-    el("span", {class: "val"}, last[5] || fmtNum(last[1]), el("small", {text: s.unit})),
-    ucOrig(s, last) ? el("span", {class: "orig", text: "Reported " + ucOrig(s, last)}) : null,   // #41
-    // "as of" (a value older than the latest draw) on a line of its own, with no "·" to start a line (#389, #338); a
-    // date of its own for the change ("since Sep 10, 2026": not the header's) on the next line, in either font, so the
-    // tile is as tall in the fallback as in Inter
-    // the change as ↑ / ↓ or "no change", never ▲ / ▼, a result's own flags (#623), in the words and places Latest says it
-    // (lab-panel.js labChgWords, #1201: fmtNum's 2 places made 0.018 to 0.021 "no change")
-    el("span", {class: "delta"}, ...(d == null ? [] : !sure ? ["change not worked out"] : [...keepDates(labChgWords(prev, last)
-      + (isoDay(prev.ts) === since ? "" : "\u00a0since")), ...(isoDay(prev.ts) === since ? [] : [" ", el("br"), ...keepDates(fmtD(prev.ts))])]),
-      ...(last.ts < (lastDraw || 0) - 2 * DAY ? [...(d == null ? [] : [" ", el("br")]), ...keepDates(`as of ${fmtD(last.ts)}`)] : [])),
-    // (#1103) none under two results: a lone dot in a band says nothing about a trend (its room kept, the tiles level)
-    spark(s, recent.filter(p => Number.isFinite(p[1])).length < 2 ? [] : recent));
+      st && st.title ? el("span", {class: "vh", text: `, ${st.title.toLowerCase()}`}) : null,
+      refWords(last) ? el("span", {class: "lab-ref", "aria-hidden": "true", text: `${refWords(last)} ${s.unit}`}) : null),   // one-sided too ("≤ 5"), and a range from settings said so (#752)
+    c.pos, c.val, c.orig,
+    // the change as a signed figure ("+0.4", "−15", "±0"), said in words for a screen reader ("↑ 0.4", "no change",
+    // labChgWords); a date of its own ("since Sep 10": not the header's) on the next line
+    el("span", {class: "delta"}, ...(!prev ? [] : !c.sure ? [c.chg] : [el("span", {class: "sgn", "aria-hidden": "true", text: c.signed}),
+      el("span", {class: "vh", text: c.chg}), ...(own ? ["\u00a0since", " ", el("br"), ...keepDates(day(prev.ts))] : [])])),
+    c.spark);
   // "What is this test?" (#163, test-pages.js): a link can't be inside the tile's button, so beside it in one card
   const tq = testLink(n, true);
   return tq ? el("div", {class: "tile-tq"}, tile, tq) : tile;
 }
 /* Key labs: the header says the latest draw, the date the changes are from (once), and what's outside its range at its
    latest result: every key lab, however long ago it was last tested ("not repeated since"), and any other lab in the
-   last two weeks of draws. Then the tiles, in the person's order, grouped by panel (labGroups, trends.js: #279) */
+   last two weeks of draws. Then the tiles, in the person's order, grouped by panel (labGroups, trends.js: #279). from:
+   the start of the page's period (a time; -Infinity for All), each row's trend over it, headed "Trend in period"; the
+   last 6 months without one */
 function ovKeyLabs(lastDraw) {
   const keyLabs = keyLabTiles(CFG.overview.keyLabs, SERIES, JSON.stringify(CFG.overview.keyLabs) === JSON.stringify(DEFAULT_SETTINGS.overview.keyLabs));
   // a lab kept in two units is two series of one name (#438): its tile is the one with the latest result (#451)
-  const latestOf = n => SERIES.filter(s => s.name === n && !s.watch && s.pts.length).reduce((a, s) => !a || s.pts.at(-1).ts > a.pts.at(-1).ts ? s : a, null);
-  const shown = keyLabs.map(latestOf).filter(Boolean);
+  const newest = ovNewest(), shown = keyLabs.map(n => newest.get(n)).filter(Boolean);
   const tally = new Map();
   for (const s of shown) { const p = ovPrev(s); if (p) { const d = isoDay(p.ts); tally.set(d, (tally.get(d) || 0) + 1); } }
   const since = [...tally].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0]?.[0] || null;   // the date most tiles compare with
   const out = [];
   for (const s of SERIES) {
-    if (s.watch || !s.pts.length) continue;
+    if (newest.get(s.name) !== s) continue;   // a unit superseded by a later result in another isn't "its latest" (#438)
     const last = s.pts.at(-1), key = keyLabs.includes(s.name);
     if (!last[4] || !(key || lastDraw && last.ts >= lastDraw - 14 * DAY)) continue;
     let i = s.pts.length - 1; while (i > 0 && s.pts[i - 1][4] === last[4]) i--;
@@ -194,22 +202,161 @@ function ovKeyLabs(lastDraw) {
   }
   if (out.length > 14) flags.append(el("p", {class: "hint", text: `${out.length - 14} more in Labs.`}));
   const groups = labGroups(shown);   // the series themselves, each looked up by itself (#438)
-  // one line of hint, the dates; the rest behind its ⓘ (#280, #460)
-  const hint = [lastDraw ? `Latest draw ${fmtD(lastDraw)}` : "", since ? `changes since ${fmtD(dayTs(since))}` : ""].filter(Boolean).join(" · ");
+  // one line of hint, the dates; the rest behind its ⓘ (#280, #460). The year said once, at the end, when both dates
+  // share it, as the header says the draw: the hint's type (#1270) took two lines for both at 390 px
+  const one = lastDraw && since && isoDay(lastDraw).slice(0, 4) === since.slice(0, 4);
+  const hint = [lastDraw ? `Latest draw ${one ? fmtD(lastDraw).replace(/, \d{4}$/, "") : fmtD(lastDraw)}` : "", since ? `changes since ${fmtD(dayTs(since))}` : ""].filter(Boolean).join(" · ");
   const parts = [ovHead("Key labs", hint ? el("p", {class: "hint"}, keepDates(hint)) : null),
-    aboutWords("Sparklines show the last 6 months.", "A tile opens its lab's full trend on Labs."), flags];
+    aboutWords(`Each row: the latest result, where it sits in its reference range (the shaded middle of the track), its trend over the period shown (${ovSpanWords(lastDraw)}), and the change since the result before.`, "A row opens its lab's full trend on Labs."), flags,
+    el("div", {class: "lab-cols", "aria-hidden": "true"}, ...["Lab", "Latest", "Within its range", "Trend in period", "Change"].map(t => el("span", {text: t})))];
   for (const g of groups) {
     if (groups.length > 1) parts.push(el("h3", {class: "ov-panel lab-panel", text: g.panel}));
-    parts.push(el("div", {class: "tiles"}, ...g.labs.map(s => labTile(s, since, lastDraw))));
+    parts.push(el("div", {class: "tiles lab-list"}, ...g.labs.map(s => labTile(s, since, lastDraw))));
   }
   parts.push(el("p", {class: "range-note", text: RANGE_NOTE + (RANGES_USED ? RANGE_NOTE_SETTINGS : "")}));
-  return parts;
+  return [el("div", {class: "card ov-card", id: "ovKeyLabs"}, ...parts)];
+}
+
+/* ---- the Overview's headline, in the page header (app.js tabHead, #1270): the latest draw in one sentence, what's
+   outside its range said first, and the next appointment under it as its lead. Words from the records only: what's
+   flagged against the reports' own ranges, never a judgement of it. It fills the header and returns nothing */
+function ovHeadline(lastDraw) {
+  const find = drawFinding(lastDraw);   // lab-ledger.js (#1268)
+  const today = zToday(), up = upFrom(today);
+  const first = up.filter(u => upDay(u) === upDay(up[0]));
+  const past = MILESTONES.filter(m => m.date <= today).at(-1), months = past ? Math.round((dayTs(today) - dayTs(past.date)) / DAY / 30.44) : 0;
+  const next = present(first.length ? ["Next up: ", el("b", {text: listOf(first.map(u => u.title || "Appointment"))}),
+    first[0].who ? ` with ${first[0].who}` : "", ...keepDates(`, ${fmtD(dayTs(upDay(first[0]))).replace(/, \d{4}$/, "")} (${inDays(upDay(first[0]))}).`)] : null,
+    past && months >= 1 ? [" ", ...keepDates(`${months >= 24 ? `${Math.floor(months / 12)} years` : `${months} month${months === 1 ? "" : "s"}`} since ${/^(end|start|beginning|completion|close) of /i.test(past.label) ? "the " + lcLabel(past.label) : lcLabel(past.label)} on ${fmtD(dayTs(past.date))}.`)] : null).flat();   // years past two (not "202 months"); "the" only before "end of …" and its like, never "the started chemo"
+  // the sentence a title, so no full stop; its draw's month and day kept together ("Oct 17", a phone's break between them)
+  tabHead(find ? find.replace(/(\p{L}{3,}\.?) (\d{1,2})( draw)/u, "$1\u00a0$2$3") : null, ...next);   // no draw: the tab's name, the next appointment under it
+}
+
+/* ---- the Overview's period (#1316): one for the page, in its top bar (#pageTools): 6 months to All, or since the
+   first milestone (only where it's before the latest draw), the featured trend drawn over it and Key labs' sparklines
+   ("Trend in period") each up to its own latest result. Its own, not the records bar's (which the Overview hides):
+   a lab opened from here still opens on Labs at 6 months (goSeries) */
+let ovSpan = "2y";
+const OV_SPANS = [["6m", "6 months", 182], ["1y", "1 year", 365], ["2y", "2 years", 730], ["all", "All", null]];
+const ovSpans = end => { const pm = primaryMs(); return [...OV_SPANS, ...(pm && end && dayTs(pm.date) < end ? [["ms", "Since " + lcLabel(pm.label), null]] : [])]; };
+function ovSpanOf(end) {
+  const sp = ovSpans(end);
+  if (!sp.some(([k]) => k === ovSpan)) ovSpan = "2y";
+  return sp.find(([k]) => k === ovSpan);
+}
+/* where the period starts for results up to end (a time), the first at first; at (the latest draw) decides whether
+   Since <milestone> is offered, as the bar offers it */
+function ovFrom(end, first, at = end) {
+  const sp = ovSpanOf(at), pm = primaryMs();
+  return sp[0] === "all" ? first : sp[0] === "ms" ? Math.min(dayTs(pm.date) - 14 * DAY, end) : Math.max(first, end - sp[2] * DAY);
+}
+/* the period in words, for Key labs' ⓘ: "the last 2 years", "all the results", "since diagnosis" */
+const ovSpanWords = at => { const sp = ovSpanOf(at); return sp[0] === "all" ? "all the results" : sp[0] === "ms" ? lcLabel(sp[1]) : "the last " + sp[1]; };
+const ovLastDraw = () => { const d = EV.filter(e => e.k === "lab").map(e => e.ts); return d.length ? Math.max(...d) : null; };
+/* the bar's segment; a press draws the featured trend and Key labs again, focus kept on the pressed one */
+function ovPeriodSeg(at) {
+  return el("div", {class: "seg ov-feat-span", role: "group", "aria-label": "Period shown"}, ...ovSpans(at).map(([k, t]) =>
+    el("button", {type: "button", "aria-pressed": String(k === ovSpanOf(at)[0]), onclick: () => { ovSpan = k; ovPeriodDraw(); }}, t)));
+}
+function ovPeriodDraw() {
+  const at = ovLastDraw(), f = $("#ovFeatured"), kl = $("#ovKeyLabs");
+  if (f) f.replaceWith(...ovFeatured());
+  if (kl) kl.replaceWith(...ovKeyLabs(at));
+  const seg = ovPeriodSeg(at);
+  $("#pageTools").replaceChildren(seg);
+  seg.querySelector("[aria-pressed=true]").focus();
+}
+
+/* ---- the featured trend (#ovFeatured): one key lab large, picked from the first few with a history, over the page's
+   period (ovSpan), drawn by the chart kit (ckSolo: each result's own range, ▲/▼/◆, the milestones named over it), its
+   finding said above it in words. A way to the lab on Labs under it */
+let ovFeat = null, ovFeatZoom = null;   // ovFeatZoom: the zoom strip's window {key, wa, wb}, null for the whole period
+/* the milestones as the featured trend draws them (#1316): a start and its end ("Treatment start" and "End of treatment",
+   "Chemo start" and "Chemo end") as one shaded span named by their own word ("Treatment"), every other one a mark.
+   -> {spans: [{from, to, label}], marks: [[time, name]]} */
+function ovMsSpans(ms) {
+  const of = (m, re) => re.map(r => m.label.trim().match(r)?.[1]).find(Boolean)?.toLowerCase();
+  const starts = [/^(.+?)\s+start(?:ed|s)?$/i, /^start of\s+(.+)$/i], ends = [/^(.+?)\s+end(?:ed|s)?$/i, /^end of\s+(.+)$/i];
+  const used = new Set(), spans = [];
+  for (const m of ms) {
+    const n = of(m, starts); if (!n || used.has(m)) continue;
+    const e = ms.find(o => !used.has(o) && o !== m && o.date > m.date && of(o, ends) === n);
+    if (!e) continue;
+    used.add(m).add(e);
+    const w = m.label.trim().match(starts[0])?.[1] ?? m.label.trim().match(starts[1])[1];
+    spans.push({from: dayTs(m.date), to: dayTs(e.date), label: w[0].toUpperCase() + w.slice(1)});
+  }
+  return {spans, marks: ms.filter(m => !used.has(m)).map(m => [dayTs(m.date), m.label])};
+}
+/* the featured trend's key (#1316): its band with the range in numbers and where it came from, a treatment's span, and
+   △ ▽ (◇) for a result outside its range, hollow as the chart draws them, each only where it's drawn */
+function ovFeatKey(s, pts, steps, spans, a, b) {
+  const out = [], last = steps.at(-1), src = [...new Set(steps.map(st => st.rs))];
+  if (last) {
+    const from = src.length > 1 ? "from your reports and settings" : src[0] === "settings" ? "from your settings" : "from your reports";
+    out.push(el("span", {}, el("i", {class: "refband"}), steps.every(st => st.key === last.key) ? `Reference range ${last.key} ${s.unit} ${from}`
+      : `Reference ranges ${from}, the latest ${last.key} ${s.unit}`));
+  }
+  if (spans.some(sp => sp.to > a && sp.from < b)) for (const l of new Set(spans.filter(sp => sp.to > a && sp.from < b).map(sp => sp.label))) out.push(el("span", {}, el("i", {class: "tx"}), l));
+  const ways = new Set(pts.filter(p => p[4]).map(p => FLAG_OF(p[4])?.way ?? 0));
+  if (ways.size) out.push(el("span", {}, el("span", {class: "abn-key", "aria-hidden": "true", text: [[1, "△"], [-1, "▽"], [0, "◇"]].filter(([w]) => ways.has(w)).map(([, g]) => g).join("")}),
+    ways.has(0) && ways.size === 1 ? "Flagged on its report" : "Outside its reference range"));
+  return out.length ? el("div", {class: "legend ov-feat-key"}, ...out) : null;
+}
+function ovFeatured() {
+  const keys = keyLabTiles(CFG.overview.keyLabs, SERIES, JSON.stringify(CFG.overview.keyLabs) === JSON.stringify(DEFAULT_SETTINGS.overview.keyLabs));
+  const newest = ovNewest(), cands = keys.map(n => newest.get(n)).filter(s => s && s.pts.length > 2).slice(0, 4);   // its latest unit, never an older one's stale trend
+  if (!cands.length) return [];
+  if (!cands.some(s => s.name === ovFeat)) ovFeat = cands[0].name;
+  const s = cands.find(c => c.name === ovFeat), end = s.pts.at(-1).ts;
+  const first = s.pts[0].ts, from = ovFrom(end, first, ovLastDraw());
+  const to = end + 7 * DAY, zkey = [s.name, ovSpan, from, to].join();   // a window kept while the lab and the page's period are; a new period's its own (#1316)
+  if (ovFeatZoom?.key !== zkey) ovFeatZoom = null;
+  const inside = (a, b) => s.pts.filter(p => p.ts >= a && p.ts <= b && Number.isFinite(p[1]));
+  const period = inside(from, to);   // (from - DAY drew one left of the plot, and counted it)
+  const [wa, wb] = ovFeatZoom ? [ovFeatZoom.wa, ovFeatZoom.wb] : [from, to], pts = inside(wa, wb);
+  const card = el("div", {class: "card ov-card", id: "ovFeatured"});
+  const draw = () => { const n = ovFeatured()[0]; card.replaceWith(n); return n; };   // the whole card: its buttons' handlers are its own
+  const chips = el("div", {class: "chips ov-feat-pick", role: "group", "aria-label": "Lab shown"}, ...cands.map(c =>
+    el("button", {type: "button", class: "chip", "aria-pressed": String(c === s), onclick: () => { ovFeat = c.name; draw().querySelector(".ov-feat-pick [aria-pressed=true]")?.focus(); }}, nice(c.name))));
+  // the finding in words (lab-ledger.js labFinding, #1268); the foot counts the results outside a range where any has one
+  const name = nice(s.name), ranged = period.some(labHasRange);
+  const say = p => `${fmtD(p.ts)}: ${p[5] || fmtNum(p[1])} ${s.unit}${p[4] ? ", " + FLAG_OF(p[4]).word : ""}`;
+  const {spans, marks} = ovMsSpans(MILESTONES), steps = ranged ? rangeSteps(period, from, to) : [];
+  const words = q => !q.length ? `${name}: no results in this stretch` : ovFeatZoom ? labFinding(s, q).replace(/\b(in|over) this period\b/, "$1 the dates shown") : labFinding(s, q);   // zoomed: the window's words, not the period's
+  const count = q => nResults(q.length) + (ranged ? ` · ${q.filter(p => p[4]).length} outside the reference range` : "");
+  const label = q => `${name}, ${nResults(q.length)}: ${words(q)}.`;
+  const find = el("p", {class: "ov-feat-find", text: words(pts)}), hint = el("span", {class: "hint", text: count(pts)});   // a heading's sentence: no full stop (#1316)
+  const chart = ckSolo(pts, {h: w => w < 480 ? 170 : 220, unit: steps.length ? "" : s.unit, label: label(pts), say, from: wa, to: wb,
+    marks, spans, quiet: true, fit: true, oneRow: true, hollow: true, vals: period.map(p => p[1])});   // the unit in its key's words where it has a range; vals, its axis while a window kept has none
+  // its key, over the window shown: its range's steps (the period's while the window has none), a treatment's span, the marks
+  const keyOf = (q, a, b) => ovFeatKey(s, q, ranged && q.length ? rangeSteps(q, a, b) : steps, spans, a, b);
+  let key = keyOf(pts, wa, wb);
+  // the zoom strip under it: the lab's whole history, the window the chart shows; its words and count once it's let go
+  let raf = 0;
+  const zoom = ckZoom(s.pts, {a: Math.min(first, from), b: to, chart, label: name, win: () => ovFeatZoom ? [ovFeatZoom.wa, ovFeatZoom.wb] : [from, to],
+    set: (a, b, done) => {
+      ovFeatZoom = Math.abs(a - from) < DAY && Math.abs(b - to) < DAY ? null : {key: zkey, wa: a, wb: b};
+      const q = inside(a, b);
+      cancelAnimationFrame(raf);
+      if (!done) { raf = requestAnimationFrame(() => chart._zoom(q, a, b)); return; }
+      chart._zoom(q, a, b, label(q)); find.textContent = words(q); hint.textContent = count(q);
+      const k = keyOf(q, a, b); if (key) key.replaceWith(...present(k)); else if (k) zoom.after(k); key = k;
+    }});
+  card.append(el("div", {class: "ov-card-h"}, el("h2", {text: "Featured trend"}), chips),
+    find,
+    chart, zoom,
+    ...present(key),
+    el("div", {class: "ov-feat-foot"}, hint, ovGo("labs", `Open ${name} on Labs`, () => goSeries(s.name))));
+  return [card];
 }
 
 /* the watch's and the scale's tiles: the last 7 days against the 4 weeks before, the latest weight against the weight
-   at diagnosis */
+   at diagnosis. Not steps: the calendar under the tiles says them (ovSteps) */
+let ovWeightSince = null;   // what the weight tile compared with ("diagnosis"), for Body and activity's hint: null when it compared with nothing
 function watchTiles() {
-  const ws = ["hr_rest", "sleep", "steps", "hr", "weight"].map(k => SERIES.find(s => s.key === k)).filter(s => s && s.pts.length);
+  ovWeightSince = null;
+  const ws = ["hr_rest", "sleep", "hr", "weight"].map(k => SERIES.find(s => s.key === k)).filter(s => s && s.pts.length);
   if (!ws.length) return [];
   const out = [], now = Math.max(...ws.filter(s => s.key !== "weight").flatMap(s => s.pts.map(p => p.ts)));
   const avg = (s, a, b) => { const v = s.pts.filter(p => p.ts > a && p.ts <= b).map(p => p[1]); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
@@ -218,6 +365,7 @@ function watchTiles() {
       const last = s.pts.at(-1), pm = primaryMs(), dx = pm ? dayTs(pm.date) : NaN;
       const at = pm ? s.pts.filter(p => Math.abs(p.ts - dx) < 75 * DAY).sort((a, b) => Math.abs(a.ts - dx) - Math.abs(b.ts - dx))[0] : null;
       const d = at && last !== at ? last[1] - at[1] : null;
+      if (d != null) ovWeightSince = lcLabel(pm.label);
       // the scale's readings left out (store.js weightsOut, #754) over the sparkline's year and after the latest kept,
       // said as Body says them: a later one was the latest nowhere, and said nowhere (#783)
       const gone = (s.out || []).filter(p => p.ts > last.ts - 365 * DAY).length;
@@ -227,27 +375,55 @@ function watchTiles() {
         ucOrig(s, last) ? el("span", {class: "orig", text: "Reported " + ucOrig(s, last)}) : null,   // #41
         el("span", {class: "delta"}, keepDates((d != null ? `${chgWords(d, Math.abs(d).toFixed(1), " " + s.unit)} since ${lcLabel(pm.label)} · ${fmtD(last.ts)}` : fmtD(last.ts))
           + (gone ? ` · ${gone} scale reading${gone === 1 ? "" : "s"} left out` : ""))),
-        spark(s, s.pts.filter(p => p.ts > last.ts - 365 * DAY), {band: false})));
+        ckSpark(s.pts.filter(p => p.ts > last.ts - 365 * DAY), {band: false, color: "var(--measure)",   // faint each reading, bold the 7-day average, as the watch's
+          trend: rolling(s.pts.map(p => [p.ts, p[1]]), 7).filter(([t]) => t > last.ts - 365 * DAY)})));
       continue;
     }
-    const cur = avg(s, now - 7 * DAY, now), base = avg(s, now - 35 * DAY, now - 7 * DAY);
-    const label = {hr_rest: "Resting heart rate", sleep: "Sleep", steps: "Steps", hr: "Heart rate, average"}[s.key];
-    const fmt = v => s.key === "steps" ? Math.round(v).toLocaleString("en-US") : s.key === "sleep" ? v.toFixed(1) : Math.round(v).toString();
+    // the 4 weeks before only with 4 weeks of history; "as of" its last day where the watch stopped syncing, as labTile's:
+    // on a line of its own, with no "·" to start a line (#389, #1315)
+    const cur = avg(s, now - 7 * DAY, now), base = s.pts[0].ts <= now - 28 * DAY ? avg(s, now - 35 * DAY, now - 7 * DAY) : null, stale = now < dayTs(zToday()) - 2 * DAY;
+    const label = {hr_rest: "Resting heart rate", sleep: "Sleep", hr: "Heart rate, average"}[s.key];
+    const fmt = v => s.key === "sleep" ? v.toFixed(1) : Math.round(v).toString();
     out.push(el("button", {class: "tile", onclick: () => { setPeriod("30d"); pickTab("health"); }},
       el("span", {class: "lbl", text: label}),
-      el("span", {class: "val"}, cur == null ? "–" : fmt(cur), el("small", {text: s.key === "sleep" ? "h / night" : s.key === "steps" ? "/ day" : "bpm"})),
-      el("span", {class: "delta", text: cur != null && base != null ? `${chgWords(cur - base, fmt(Math.abs(cur - base)))} vs prior 4 weeks` : "not enough history yet"}),
-      spark(s, s.pts.filter(p => p.ts > now - 30 * DAY), {band: false})));
+      el("span", {class: "val"}, cur == null ? "–" : fmt(cur), el("small", {text: s.key === "sleep" ? "h / night" : "bpm"})),
+      el("span", {class: "delta"}, ...keepDates(cur != null && base != null ? `${chgWords(cur - base, fmt(Math.abs(cur - base)))} vs prior 4 weeks`
+        : cur == null ? "no readings in the last 7 days" : "not enough history yet"), ...(stale ? [" ", el("br"), ...keepDates(`as of ${fmtD(now)}`)] : [])),
+      ckSpark(s.pts.filter(p => p.ts > now - 30 * DAY), {band: false, color: "var(--measure)",
+        trend: rolling(s.pts.map(p => [p.ts, p[1]]), 7).filter(([t]) => t > now - 30 * DAY)})));
   }
   return out;
 }
-/* Readings: the watch's, the scale's and the readings at home (#225), in one row */
+/* Body and activity: the watch's, the scale's and the readings at home (#225) as tiles, then the steps' calendar */
 function ovReadings() {
   const watch = watchTiles(), home = homeTiles();
-  if (!watch.length && !home.length) return [ovHead("Readings"), ovNone("Readings from a watch, a smart scale or taken at home appear here as tiles, each with its latest value.")];
-  return [ovHead("Readings", watch.length ? el("p", {class: "hint", text: "The watch's last 7 days against the 4 weeks before, and the latest weight against your weight at diagnosis."}) : null),
-    watch.length ? aboutWords("Sparklines show the last 30 days for the watch, and the last year for weight.") : null,
-    el("div", {class: "tiles ov-read"}, ...watch, ...home)];
+  // the hint says only what the tiles compare: the watch's week if it has a tile, the weight against the milestone it was compared with
+  const hint = [watch.some(t => t.querySelector(".lbl")?.textContent !== "Weight") ? "the watch's last 7 days against the 4 weeks before" : "",
+    ovWeightSince ? `the latest weight against your weight at ${ovWeightSince}` : ""].filter(Boolean).join(", and ");
+  const steps = ovSteps();
+  if (!watch.length && !home.length && !steps.length) return [ovEmpty("Body and activity", "Readings from a watch, a smart scale or taken at home appear here as tiles, each with its latest value.")];
+  // the lines' key under the title, as the design has it, where a tile draws one (the watch's and the scale's do)
+  const key = watch.length ? "Faint line: each reading; bold line: 7-day average." : "";
+  return [el("div", {class: "card ov-card", id: "ovReadings"},
+    ovHead("Body and activity", hint || key ? el("p", {class: "hint", text: [hint ? capFirst(hint) + "." : "", key].filter(Boolean).join(" ")}) : null),
+    watch.length ? aboutWords("Sparklines show the last 30 days for the watch and the last year for weight: faint, each reading; bold, the 7-day average.") : null,
+    watch.length || home.length ? el("div", {class: "tiles ov-read"}, ...watch, ...home) : null, ...steps)];
+}
+/* the watch's steps over the last year as a calendar (chartkit.js ckCalendar): a week a column, a day a row, darker
+   for more steps, about 150 px tall as the design draws it; its average and its days at 8,000 or more said over it */
+function ovSteps() {
+  const s = SERIES.find(x => x.key === "steps");
+  if (!s || !s.pts.length) return [];
+  const b = s.pts.at(-1).ts, a = Math.max(b - 364 * DAY, s.pts[0].ts - DAY), days = new Map(s.pts.filter(p => p.ts > a).map(p => [isoDay(p.ts), p[1]]));   // from its first day, a year at most
+  if (days.size < 14) return [];   // two weeks of days in it, not of readings ever
+  const vs = [...days.values()], hi = vs.filter(v => v >= 8000).length, fmt = v => Math.round(v).toLocaleString("en-US");
+  const span = b - a >= 360 * DAY ? "over the past year" : `since ${fmtD(a + DAY)}`;   // (a year at most: less where the watch is newer)
+  const head = `Steps: ${fmt(vs.reduce((x, y) => x + y, 0) / vs.length)} a day ${span}, ${hi} of ${days.size} days at 8,000 or more`;
+  const words = `Steps a day, ${fmtD(a + DAY)} to ${fmtD(b)}: ${hi} of ${days.size} days at 8,000 or more`;
+  return [el("h3", {class: "ov-steps-h", text: head}),
+    ckCalendar(days, a + DAY, b, {level: v => v < 4000 ? 1 : v < 8000 ? 2 : 3, tip: (t, v) => [el("b", {text: fmtD(t)}), el("br"), `${fmt(v)} steps`], label: words + ".", h: 150}),
+    el("div", {class: "ov-cal-key", "aria-hidden": "true"}, el("i", {class: "l0"}), "No data", " · Fewer", ...[1, 2, 3].map(i => el("i", {class: "l" + i})), "More",   // no data isn't the scale's low end
+      el("span", {class: "hint", text: "under 4,000 · 4,000–8,000 · 8,000 or more"}))];
 }
 
 /* a record's row (the Recent list's, the immunizations'): its kind's icon in its lane's colour, as on the Timeline (#354) */
@@ -256,22 +432,46 @@ function eventRow(e, s) {
   return el("div", {class: "ov-row", "data-id": e.id, ...pressable(ev => openFrom(ev.currentTarget, () => openEvent(e)))},
     el("span", {class: "n"}, key, e.title), el("span", {class: "r", text: fmtD(e.ts)}), s != null ? el("span", {class: "s", text: s}) : null);
 }
+/* a row of Recent activity as the design draws it: its kind's icon (a shape, not only a colour), the title and its date
+   (the day and month this year, as "Nov 3"; with the year before), what the record adds under the title; every word
+   kept, wrapped rather than cut short */
+const ovShortD = t => _order() !== "ymd" && zdate(t).getFullYear() === zdate(Date.now()).getFullYear() ? _fmt(t, {month: "short", day: "numeric"}) : fmtD(t);
+function recentRow(k, title, r, s, attrs) {
+  const key = kindIcon(k, "key"); key.style.color = CAT_OF[k].color;
+  return el("div", {class: "ov-row rec-row", ...attrs}, key, el("span", {class: "n", text: title}), el("span", {class: "r", text: r}), s ? el("span", {class: "s", text: s}) : null);
+}
 const NOT_CLINICAL = new Set(["exercise", "ecg", "rhythm", "journal", "mood", "cycle", "auto_msg", "claim"]);   // the watch's, the person's own, insurers'
 
 function ovRecord() {
   const left = [], right = [];
-  // problem list (allergies have a card of their own, under it: #179)
-  const probs = (DATA.problems || []).filter(p => (p.status || "").toLowerCase() === "active" && p.type !== "Allergy");
+  let probCard = null;
+  // Problems (allergies have a card of their own, under it: #179): the active first, then the rest (resolved, inactive…)
+  // with the status the record gives in a pill, each "Since" the month it gives and who recorded it. Past 8 the rest
+  // behind a button that shows them in place. Not one entered in error: the record takes it back
+  const probs = (DATA.problems || []).filter(p => p.type !== "Allergy" && !/^entered in error$/i.test(p.status || ""))
+    .map((p, i) => [p, i]).sort(([a, i], [b, j]) => ((a.status || "").toLowerCase() !== "active") - ((b.status || "").toLowerCase() !== "active") || i - j).map(([p]) => p);
   if (probs.length) {
-    const pc = el("div", {class: "card"}, el("h3", {text: `Active problem list (${probs.length})`}), listOf(probs.map(p => p.src)) ? el("p", {class: "hint", text: "As recorded by " + listOf(probs.map(p => p.src))}) : null);
-    for (const p of probs) pc.append(el("div", {class: "ov-row still"}, el("span", {class: "n plain", text: p.name}), el("span", {class: "r", text: p.date ? fmtD(dayTs(p.date)) : ""})));
-    left.push(pc);
+    // (no "As recorded by …" hint over them: each row names its source, and beside Up next two names took the hint two lines, #280)
+    const pc = el("div", {class: "card", id: "ovProblems"}, el("h2", {text: "Problems"}));
+    const FEW = 8, rows = probs.map(p => el("div", {class: "ov-row still prob-row", role: "listitem"}, el("span", {class: "n plain", text: p.name}),
+      p.status ? el("span", {class: "pill", text: capFirst(p.status)}) : null,
+      p.date || p.src ? el("span", {class: "s", text: [p.date ? "Since " + (/^\d{4}-\d{2}(-\d{2})?/.test(p.date) ? monthYear(p.date.length === 7 ? p.date + "-15" : p.date) : p.date) : "", p.src].filter(Boolean).join(" · ")}) : null));
+    const list = el("div", {class: "prob-list", role: "list"}, ...rows.slice(0, FEW));   // each problem announced on its own
+    pc.append(list);
+    if (rows.length > FEW) {
+      const rest = rows.slice(FEW);
+      list.append(...rest.map(r => { r.hidden = true; return r; }));
+      pc.append(el("button", {class: "btn mt-2", "aria-expanded": "false", onclick: ev => {
+        const b = ev.currentTarget, open = b.getAttribute("aria-expanded") !== "true";
+        rest.forEach(r => { r.hidden = !open; }); b.setAttribute("aria-expanded", open); b.textContent = open ? "Fewer" : `${rest.length} more`; }}, `${rest.length} more`));
+    }
+    probCard = pc;
   }
   // ---- allergies and immunizations (#179): as the records say them, from C-CDA, FHIR, a Health Card or typed in
   const ended = s => /^(resolved|inactive|refuted|entered in error)$/i.test(s || "");
   const allergies = (DATA.problems || []).filter(p => p.type === "Allergy" && !ended(p.status));
   if (allergies.length) {
-    const ac = el("div", {class: "card", id: "ovAllergies"}, el("h3", {text: `Allergies and intolerances (${allergies.length})`}),
+    const ac = el("div", {class: "card", id: "ovAllergies"}, el("h2", {text: `Allergies and intolerances (${allergies.length})`}),
       listOf(allergies.map(p => p.src)) ? el("p", {class: "hint", text: "As recorded by " + listOf(allergies.map(p => p.src))}) : null);
     for (const p of allergies) ac.append(el("div", {class: "ov-row still"},
       el("span", {class: "n plain", text: p.substance || p.name.replace(/^Allergy: /, "")}),
@@ -282,11 +482,11 @@ function ovRecord() {
   }
   // ---- key documents (#1135): each marked one, a tap from its drawer
   const keys = EV.filter(e => e.keyDoc && !e.hidden).sort((a, b) => Object.keys(KEYDOC).indexOf(a.keyDoc.kind) - Object.keys(KEYDOC).indexOf(b.keyDoc.kind) || b.ts - a.ts);
-  if (keys.length) left.push(el("div", {class: "card", id: "ovKeyDocs"}, el("h3", {text: `Key documents (${keys.length})`}),
+  if (keys.length) left.push(el("div", {class: "card", id: "ovKeyDocs"}, el("h2", {text: `Key documents (${keys.length})`}),
     ...keys.map(e => eventRow(e, KEYDOC[e.keyDoc.kind] + (e.keyDoc.kept ? ` · kept at ${e.keyDoc.kept}` : "")))));
   const imms = EV.filter(e => e.k === "immunization" && !e.hidden).sort((a, b) => b.ts - a.ts);
   if (imms.length) {
-    const ic = el("div", {class: "card", id: "ovImmunizations"}, el("h3", {text: `Immunizations (${imms.length})`}),
+    const ic = el("div", {class: "card", id: "ovImmunizations"}, el("h2", {text: `Immunizations (${imms.length})`}),
       el("p", {class: "hint", text: "Vaccines the records say were given, newest first"}));
     for (const e of imms.slice(0, 8)) { const d = DATA.details[e.id] || {}; ic.append(eventRow(e, [d.dose ? "Dose " + d.dose : "", d.where || d.performer].filter(Boolean).join(" · "))); }
     // (all of them for this visit: the period and kinds saved stay the person's, #475)
@@ -297,34 +497,44 @@ function ovRecord() {
   // (#1134) family history, grouped by relative (family.js); with no relative yet, only beside the record's other cards:
   // a Health record with nothing else says what would be there (#440), Add a relative in the palette
   const fam = ovFamily();
-  if (fam && (left.length || famGroups().length || (DATA.hiddenFamily || []).length)) left.push(fam);
+  if (fam && (left.length || probCard || famGroups().length || (DATA.hiddenFamily || []).length)) left.push(fam);
   // Recent: the clinical records (cycle records only in their lane, #183), and the watch's workouts in one line: those
   // of the 30 days to the latest one
   const recent = EV.filter(e => !e.hidden && !NOT_CLINICAL.has(e.k)).sort((a, b) => b.ts - a.ts).slice(0, 8);
   const all = EV.filter(e => e.k === "exercise" && !e.hidden && e.ts <= Date.now()), end = all.length ? Math.max(...all.map(e => e.ts)) : 0;
   const works = all.filter(e => e.ts > end - 30 * DAY);
   if (recent.length || works.length) {
-    const rc = el("div", {class: "card", id: "ovRecent"}, ...recent.map(e => eventRow(e, e.sub || null)));
+    const rc = el("div", {class: "card", id: "ovRecent"}, ovHead("Recent activity"),
+      ...recent.map(e => recentRow(e.k, e.title, ovShortD(e.ts), e.sub, {"data-id": e.id, ...pressable(ev => openFrom(ev.currentTarget, () => openEvent(e)))})));
     if (works.length) {
-      const min = works.reduce((m, e) => m + ((DATA.details[e.id] || {}).minutes || 0), 0), key = kindIcon("exercise", "key");
-      key.style.color = CAT_OF.exercise.color;
-      rc.append(el("div", {class: "ov-row", id: "ovWorkouts", ...pressable(() => { setPeriod("30d"); pickTab("health"); })},
-        el("span", {class: "n"}, key, `${works.length} workout${works.length === 1 ? "" : "s"} ` + (end > Date.now() - 2 * DAY ? "in the last 30 days" : `in the 30 days to ${fmtD(end)}`)),
-        el("span", {class: "r", text: min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`}),
-        el("span", {class: "s", text: listOf(works.map(e => e.title)) + ", from the watch"})));
+      const min = works.reduce((m, e) => m + ((DATA.details[e.id] || {}).minutes || 0), 0);
+      rc.append(recentRow("exercise", `${works.length} workout${works.length === 1 ? "" : "s"} ` + (end > Date.now() - 2 * DAY ? "in the last 30 days" : `in the 30 days to ${fmtD(end)}`),
+        min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`, listOf(works.map(e => e.title)) + ", from the watch",
+        {id: "ovWorkouts", ...pressable(() => { setPeriod("30d"); pickTab("health"); })}));
     }
-    right.push(ovHead("Recent"), rc);
-  } else right.push(ovHead("Recent"), ovNone("The latest visits, results and other clinical records appear here."));
-  // insurance cost summary
+    right.push(rc);
+  } else right.push(ovEmpty("Recent activity", "The latest visits, results and other clinical records appear here.", "ovRecent"));
+  // insurance costs (#1279): its h2 in its card, as Key labs' and Body and activity's are (a group of its own, #331, not an h3
+  // under Recent). Your share first, a figure and its months as a sparkline (a grey line, the latest month's dot in
+  // --measure, the colour of your share in Costs' chart), then what insurance paid and what was billed as rows of the ledger; in its foot, as the featured trend's, the date
+  // the claims start from (no insurer named) and Open Costs
   if ((DATA.costs || []).length) {
     const rows = DATA.costs, pm = primaryMs(), dx = pm ? rows.filter(r => r.d >= pm.date) : rows;
-    const cc = el("div", {class: "card"}, dx.length ? el("p", {class: "hint", text: `Claims from ${fmtD(dayTs(dx.reduce((m, r) => r.d < m ? r.d : m, dx[0].d)))} on (${listOf(insurerSpans(dx).map(s => s[0]), ", then ")}).`}) : null);
-    cc.append(threeFigures(claimFigures(dx, false)),   // Costs' three figures, in its order, look and layout (costs.js, #442, #448, #456)
-      ovGo("costs", "Open Costs", () => { if (pm) setPeriod(msKey(pm)); costState.view = "claims"; pickTab("costs"); }));   // the same period, on Claims (#443), as the Overview's other ways to a tab (#440)
-    right.push(ovHead(pm ? `Insurance costs since ${lcLabel(pm.label)}` : "Insurance costs"), cc);
+    const billed = sumOf(dx, "billed"), paid = sumOf(dx, "paid"), owe = sumOf(dx, "owe");
+    const by = [...costBuckets(dx, "month")], months = by.map(([k, m]) => { const ts = dayTs(k + "-15"); return Object.assign([ts, m.owe], {ts}); });
+    const spark = months.length > 2 ? el("div", {class: "ov-cost-spark"}, ckSpark(months, {band: false, color: "var(--measure)"}),
+      el("span", {class: "r", text: `By month, ${monthYear(by[0][0] + "-15")} to ${monthYear(by.at(-1)[0] + "-15")}`})) : null;   // three months or more: a line, not a dot
+    const line = (name, sub, v) => el("div", {class: "ov-row still"}, el("span", {class: "n plain", text: name}), sub ? el("span", {class: "r", text: sub}) : null, el("span", {class: "v", text: v}));
+    right.push(el("div", {class: "card ov-card", id: "ovCosts"},
+      ovHead(pm ? `Insurance costs since ${lcLabel(pm.label)}` : "Insurance costs"),
+      el("div", {class: "ov-cost-head"}, el("div", {class: "ov-cost-fig"}, el("span", {class: "lbl", text: "Your share"}), el("span", {class: "val", text: usd(owe)})), spark),
+      line("Paid by insurance", billed ? `${Math.round(paid / billed * 100)}% of billed` : "", usd(paid)),
+      line("Billed by providers", "", usd(billed)),
+      el("div", {class: "ov-feat-foot"}, dx.length ? el("span", {class: "hint", text: `Claims from ${fmtD(dayTs(dx.reduce((m, r) => r.d < m ? r.d : m, dx[0].d)))} on`}) : el("span"), ovGo("costs", "Open Costs", () => { if (pm) setPeriod(msKey(pm)); costState.view = "claims"; pickTab("costs"); }))));   // the same period, on Claims (#443), as the Overview's other ways to a tab (#440)
   }
-  return el("div", {class: "ov-cols"}, el("div", {}, ovHead("Health record"),
-    ...(left.length ? left : [ovNone("Active problems, allergies, immunizations and family history appear here, as the records list them.")])), el("div", {}, ...right));
+  // the problems first, then Recent activity, then the rest of the record, then the costs (right's last)
+  const recentCard = right.shift(), rest = left.length || probCard ? left : [ovEmpty("Health record", "Problems, allergies, immunizations and family history appear here, as the records list them.")];
+  return [probCard, recentCard, ...rest, ...right].filter(Boolean);
 }
 
 /* nothing imported yet, whatever there is of a journal or a watch (#477: the empty profile's card, #199, is gone once
@@ -342,14 +552,33 @@ function ovStart() {
 
 function renderOverview() {
   const box = $("#view-overview"); box.replaceChildren();
-  const labDays = EV.filter(e => e.k === "lab").map(e => e.ts);
-  const lastDraw = labDays.length ? Math.max(...labDays) : null;
+  const lastDraw = ovLastDraw();
   // no lab results yet (#199): what the tiles would show, and where results come from, in place of the key labs
   // (which would otherwise say nothing is outside its range)
   const noLabs = !SERIES.some(s => !s.watch && s.pts.length);
-  box.append(...ovStart(), ...present(...ovToday()));
-  if (noLabs) box.append(ovHead("Key labs"), emptyState("Key lab results appear here as tiles, each with its latest value and whether it's outside its reference range.",
-    canEdit() ? {href: `sources.html?profile=${PROFILE.id}#manual`, text: "Add lab results"} : null));
-  else box.append(...ovKeyLabs(lastDraw));
-  box.append(...present(...ovReadings(), ovRecord()));
+  // two columns where there's room (#ovGrid): the labs and readings on the left; on the right Up next, today's doses,
+  // then the follow-ups and the record. On a phone (one column, its tab bar) today's doses come first (#440); wider, the
+  // page's order is the screen's: the labs, Up next, the doses, the record (ovOrder)
+  const doses = ovToday(), up = ovUpcoming(), fu = fuCard();
+  const today = doses ? el("div", {class: "ov-side ov-side-top"}, doses) : null;
+  const next = el("div", {class: "ov-side ov-side-next"}, up || ovEmpty("Up next", "Upcoming appointments appear here, from the records or typed in."));
+  const main = el("div", {class: "ov-main"}, ...(noLabs ? [el("div", {class: "card ov-card"}, ovHead("Key labs"), emptyState("Key lab results appear here, each with its latest value and whether it's outside its reference range.",
+    canEdit() ? {href: `sources.html?profile=${PROFILE.id}#manual`, text: "Add lab results"} : null, {cls: ""}))] : [...ovFeatured(), ...ovKeyLabs(lastDraw)]), ...present(...ovReadings()));
+  const record = el("div", {class: "ov-side ov-side-rec"}, ...present(fu), ...ovRecord());
+  if (!noLabs) ovHeadline(lastDraw);
+  $("#pageTools").replaceChildren(...(noLabs ? [] : [ovPeriodSeg(lastDraw)]));   // the page's period, in its top bar
+  box.append(...ovStart(), el("div", {class: "ov-grid", id: "ovGrid"}, ...present(today, main, next, record)));
+  ovOrder();
 }
+// today's doses first in the page on a phone (#440), after Up next wider, so the order read by a keyboard or a screen
+// reader is the order drawn (WCAG 1.3.2, 2.4.3); moved again when the width crosses a phone's, focus in it kept there
+// (#738: a dose's Taken focused, a phone turned, and moving its card took focus to the page), where it is on the screen
+const OV_PHONE = matchMedia("(max-width:700px)");
+function ovOrder() {
+  const g = document.getElementById("ovGrid"), t = g && g.querySelector(":scope>.ov-side-top"), n = g && g.querySelector(":scope>.ov-side-next");
+  if (!t || !n) return;
+  const a = document.activeElement, had = a && a !== document.body && g.contains(a);
+  if (OV_PHONE.matches) { if (g.firstElementChild !== t) g.prepend(t); } else if (n.nextElementSibling !== t) n.after(t);
+  if (had && document.activeElement !== a && a.isConnected) a.focus({preventScroll: true});
+}
+OV_PHONE.addEventListener("change", ovOrder);

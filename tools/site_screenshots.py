@@ -25,6 +25,7 @@ TABS = {
     "health": "applyPreset('90d')",
     "timeline": "applyPreset('1y')",
     "costs": "applyPreset(msKey(primaryMs()))",
+    "medications": "applyPreset('30d')",   # (#1286) the demo's schedule: Today's times, Current's schedules, the lane's doses
 }
 
 
@@ -49,6 +50,7 @@ def main():
             for theme in ("dark", "light"):
                 opts = dict(color_scheme=theme, timezone_id="America/Chicago", locale="en-US", bypass_csp=True)
                 ctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=2, **opts)
+                ctx.clock.set_system_time(S.NOW)   # the demo's last morning, as tools/screenshots.py: Today is its day (#1286)
                 ctx.add_init_script(f"try {{ localStorage.setItem('ht-theme', '{theme}') }} catch (e) {{}}")
                 page = ctx.new_page()
                 page.on("pageerror", lambda e: errors.append(str(e)))
@@ -64,7 +66,7 @@ def main():
                     if setup:
                         page.evaluate(setup)
                     page.wait_for_timeout(900)
-                    page.screenshot(path=png)
+                    page.screenshot(path=png, full_page=name == "medications")   # its lane is below the fold
                     save(png, f"{name}-{theme}")
                 page.goto(base + "/sources.html?profile=1#upload")
                 page.wait_for_selector("#importer", state="visible", timeout=15000)
@@ -73,6 +75,7 @@ def main():
                 save(png, f"import-{theme}")
 
                 ph = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True, **opts)
+                ph.clock.set_system_time(S.NOW)
                 ph.add_init_script(f"try {{ localStorage.setItem('ht-theme', '{theme}') }} catch (e) {{}}")
                 ph.add_cookies(ctx.cookies())
                 pp = ph.new_page()

@@ -14,9 +14,9 @@
 // page's store, #271; v7: one sidebar, #266, and About this person in Settings, #267; v8: the command palette, #273;
 // v9: renaming and deleting a profile in Settings, #402; v10: the other pages offline, #413; v11: the Medications tab,
 // #275; v12: a drop anywhere uploads, #281; v13: the QR codes, #284; v14: the chart kit, #291, and a lab's panel, #296;
-// v15: Labs' event track, #294; v16: labs compared, #297; v17: Labs' Latest, #993; v19: General's Demo profile, #1101; v20: General's Sign-in provider, #1109; v21: the emergency card, #1126; v22: notifications, insurance cards, follow-ups, records requests and text recognition, #1130, #1137, #1138, #1133, #1129; v23: their own icons in the sprite, #399; v24: insurance cards cropped and at the desk, #1168; v25: General's This server, #1159): the worker installs a fresh copy under the new name, and
+// v15: Labs' event track, #294; v16: labs compared, #297; v17: Labs' Latest, #993; v19: General's Demo profile, #1101; v20: General's Sign-in provider, #1109; v21: the emergency card, #1126; v22: notifications, insurance cards, follow-ups, records requests and text recognition, #1130, #1137, #1138, #1133, #1129; v23: their own icons in the sprite, #399; v24: insurance cards cropped and at the desk, #1168; v25: General's This server, #1159; v28: Source Serif gone, Inter the one family; v29: the shared lab pieces, #1268): the worker installs a fresh copy under the new name, and
 // activating deletes the old one, with any file no longer listed.
-const SHELL = "sanguity-shell-v27";
+const SHELL = "sanguity-shell-v29";
 const SCOPE = new URL(self.registration.scope);
 // Every page, style, script, font and icon in www/ (tests/test_pwa.py checks this list against the folder). Not the
 // fonts' and icons' licence texts, and not connect-return.html: that's where a connected source's sign-in comes back, with a code
@@ -25,7 +25,7 @@ const FILES = [
   "", "index.html", "login.html", "setup.html", "account.html", "import.html", "settings.html", "providers.html", "connect.html",
   "summary.html", "share.html", "admin.html", "sharing.html",
   "manifest.webmanifest", "css/tokens.css", "css/base.css", "css/app.css", "css/summary.css",
-  "fonts/inter-v4.001-latin.woff2", "fonts/inter-v4.001-latin-ext.woff2", "fonts/source-serif-4-v4.004-wght-latin.woff2", "fonts/source-serif-4-v4.004-wght-latin-ext.woff2",
+  "fonts/inter-v4.001-latin.woff2", "fonts/inter-v4.001-latin-ext.woff2",
   "icons/sprite.svg", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png",
   "js/account.js", "js/activity.js", "js/admin.js", "js/admin-sources.js", "js/app.js", "js/chartkit.js", "js/charts.js", "js/connect.js", "js/core.js", "js/costs.js", "js/dates.js", "js/drawer.js", "js/ecg.js", "js/filters.js", "js/health.js",
   "js/heatmap.js", "js/import-history.js", "js/import-jobs.js", "js/import-manual.js", "js/import-records.js", "js/import-shl.js",
@@ -56,6 +56,7 @@ const FILES = [
   "js/details.js",
   "js/test-pages.js",
   "js/lab-panel.js",
+  "js/lab-ledger.js",
   "js/lab-matches.js",
   "js/compare.js", "js/latest.js",
   "js/event-track.js",

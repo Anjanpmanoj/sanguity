@@ -7,6 +7,19 @@
 const SL_HOURS = [[1, "1 hour"], [24, "1 day"], [72, "3 days"], [168, "7 days"], [720, "30 days"], [2160, "90 days"]];
 const SL_STATE = {active: "working", expired: "expired", revoked: "revoked", maker_not_owner: "stopped (its maker is no longer an owner)"};
 
+/* Share links' sentence under its title (#1311, sharing.js's sidebar, o.found): how many links work now and whether any
+   of them has been opened, for the profile pid, once its list has loaded (SL_NOW: {pid, links}) */
+let SL_NOW = null;
+function slFound(pid) {
+  if (!SL_NOW || SL_NOW.pid !== pid) return null;
+  const on = SL_NOW.links.filter(l => l.state === "active"), seen = on.filter(l => l.views);
+  if (!on.length) return "No share links are working now.";
+  const last = Math.max(...seen.map(l => l.last_viewed || 0));
+  return `${on.length === 1 ? "One share link works" : `${on.length} share links work`} now; ` +
+    (!seen.length ? `${on.length === 1 ? "it hasn't" : "none has"} been opened yet.`
+      : on.length === 1 ? `it was last opened on ${fmtD(last * 1000)}.`
+      : `${seen.length === on.length ? "all have" : seen.length === 1 ? "one has" : `${seen.length} have`} been opened, last on ${fmtD(last * 1000)}.`);
+}
 const SL_PHONE = matchMedia("(max-width:700px)");   // a phone's width, as the drawer's and the menus' (#1103)
 function slRange(from, to) {
   return from && to ? `dated ${fmtD(dayTs(from))} to ${fmtD(dayTs(to))}` : from ? `dated ${fmtD(dayTs(from))} or later`
@@ -38,6 +51,7 @@ function shareLinksPanel(p, {open = false} = {}) {
 
   function drawList() {
     const rows = info.links;
+    SL_NOW = {pid: p.id, links: rows}; sideFound();
     if (shown && !shown.ended && rows.find(l => l.id === shown.id)?.state !== "active") madeEnded(rows.find(l => l.id === shown.id));
     if (!rows.length) {   // New share link, below, is the next step (#199)
       list.replaceChildren(emptyState("No share links yet: each one you make is listed here, with when it was last opened.", null, {cls: ""}));

@@ -6,15 +6,20 @@
    specificity; styles outside any layer (a page's own <style>, an element's style attribute) win over all of them.
    app.css says what each layer holds.
 
-   The colours (#254, Direction A of #243: warm neutrals, a navy accent for controls only, red only for what's out of
+   The colours (#254, Direction A of #243, then neutrals warm or cool as each person chooses (#1316: the tone, below) and controls in ink: red only for what's out of
    range or wrong) keep controls and data apart (#334):
      controls  --accent and --accent-fill: links, the focus ring, a selected or pressed control's text, tint and bar
                (tabs, segments, chips, the period menu), a checkbox's and a progress bar's accent-color, the unsaved
                mark, a walk-through's step numbers, the heatmap's "What is this test?" link;
-     data      what a chart or a list draws to show the records: each kind's --c-*, --crit and --good on a value,
+     status    --crit (out of range, or something wrong), --good (in range, or done) and --warn (a warning or a
+               caution, #1263): a value's flag, a message's or a callout's edge;
+     data      what a chart or a list draws to show the records: each kind's --c-* (a kind of record and nothing
+               else: never a warning or a control), --other (the kinds without a colour of their own), --measure and
+               the series colours (--series-2, --series-3), --crit and --good on a value,
                --range, --stay, the zones, the diverging and sequential steps, a chart's --grid and --axis, a
-               milestone's rule and label (--milestone) and the cursor that follows the pointer or the arrow keys
-               (--cursor). Never the accent, so a chart's marks are never taken for something to press.
+               milestone's rule and label (--milestone), the cursor that follows the pointer or the arrow keys
+               (--cursor) and the outline of a mark under the pointer or selected (--mark-sel). Never the accent, so a
+               chart's marks are never taken for something to press.
    They are each declared once, light and dark as a light-dark() pair, which follows color-scheme: the
    system's (light dark) unless this browser chose a theme, when theme.js sets data-theme on <html> before the page
    draws and the two rules at the end pin color-scheme to it. A token is a pair until something uses it, so a script
@@ -24,68 +29,134 @@
 
 @layer tokens {
 :root{
-  /* the fonts (#253): their @font-face rules and metric-matched fallbacks are at the top of base.css */
+  /* the fonts (#253): Inter is the one family, its @font-face rules and metric-matched fallbacks at the top of
+     base.css; --font-display is the same Inter, kept as its own token for titles and headline values, which set it
+     heavier and tighter, with a fallback of its own for their figures */
   --font-ui:"Inter","Inter fallback",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --font-display:"Source Serif 4","Source Serif fallback",Georgia,"Times New Roman",serif;
+  --font-display:"Inter","Inter figures fallback","Inter fallback",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-headline:"Inter","Inter figures fallback","Inter headline fallback","Inter fallback",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;   /* the page's headline, bold, its letters' fallback as wide as Inter's (base.css, #1315) */
+  --font-tabular:"Inter","Inter tabular fallback","Inter fallback",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;   /* text in tabular figures, its digits' fallback as wide as Inter's (base.css, #1315) */
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
 
   color-scheme:light dark;
-  /* surfaces: the page, a card (and the top bar), and what sits on a card (a field, a button, a menu); in light a
-     card is white on the warm page, in dark each step is lighter. --hover tints a row or a control under the pointer
-     and is the track behind the tabs; --paper stays white in both (a document's frame, a QR code); --scrim is behind
-     a dialog */
-  --page:light-dark(#f6f5f1,#121110); --surface:light-dark(#ffffff,#1a1917); --raised:light-dark(#ffffff,#22211e);
-  --hover:light-dark(#eeece6,rgb(238 236 230 / .07)); --paper:#ffffff; --scrim:rgb(0 0 0 / .45);
+  /* surfaces: the page, a card (and the top bar), and what sits on a card (a field, a button, a menu): the cool
+     neutrals here, the warm ones (the default) after this rule;
+     in light a card is white on a pale grey page, in dark each step is lighter. --hover tints a row or a control
+     under the pointer and is the track behind the tabs; --paper stays white in both (a document's frame, a QR code);
+     --scrim is behind a dialog */
+  --page:light-dark(#f4f4f5,#09090b); --surface:light-dark(#ffffff,#121214); --raised:light-dark(#ffffff,#1b1b1f);
+  --hover:light-dark(#eeeef0,rgb(250 250 250 / .06)); --paper:#ffffff; --scrim:rgb(0 0 0 / .45);
   /* the emergency card's lock-screen image (emergency.js): white on black in both themes, as a lock screen is */
   --lock-bg:#000000; --lock-ink:#ffffff;
   /* text: ink, secondary, muted (4.5:1 or more on each surface above) */
-  --ink:light-dark(#1a1915,#eeece6); --ink2:light-dark(#4a4740,#c4c0b6); --muted:light-dark(#6b675e,#9d998f);
+  --ink:light-dark(#09090b,#fafafa); --ink2:light-dark(#3f3f46,#d4d4d8); --muted:light-dark(#63636b,#a1a1aa);
   /* lines: a divider or a chart's grid, a card's or a button's edge, a chart's axis; a field's edge is 3:1 (#202) */
-  --grid:light-dark(#e3e0d8,#2e2c28); --ring:light-dark(#e3e0d8,rgb(238 236 230 / .12)); --axis:light-dark(#c4c0b6,#3e3b36);
-  --field-line:light-dark(#8a867c,#77736a);
+  --grid:light-dark(#e7e7ea,#232327); --ring:light-dark(#e4e4e7,rgb(250 250 250 / .09)); --axis:light-dark(#c9c9cf,#3a3a40);
+  --field-line:light-dark(#84848c,#71717a);
   /* on a chart (#334): a milestone's dashed rule and its label, darker than an event's dotted grey one, and the cursor
      (a Labs or Body and activity chart's crosshair, an ECG trace's), lighter than the ECG trace it crosses. Neutrals:
-     every hue already names a kind of record */
-  --milestone:light-dark(#2e2b26,#dcd8ce); --cursor:light-dark(#6b675e,#9d998f);
-  /* the accent, navy, for controls, links and the focus ring only (the data blue is --c-lab): text in --accent, a
-     filled button in --accent-fill with --on-accent on it */
-  --accent:light-dark(#1f4f8f,#8db4ee); --accent-fill:light-dark(#1f4f8f,#2f5fa3); --on-accent:#ffffff;
+     every hue already names a kind of record. --mark-sel outlines a mark under the pointer or selected, on every chart
+     (a Timeline dot, a heatmap cell, a medication's bar, a journal or cycle mark, the ring on a Labs point: chartkit.js
+     ckRing), always 2 wide (#1266): black in light, white at night, 3:1 or more against every kind's colour and the
+     heatmap's strongest cells; pure black or white, so a check can tell it from --ink and --accent by value; CanvasText in forced colours */
+  --milestone:light-dark(#27272a,#e4e4e7); --cursor:light-dark(#63636b,#a1a1aa); --mark-sel:light-dark(#000000,#ffffff);
+  /* the accent, in ink, for controls, links and the focus ring only: a selected tab or a primary button is near
+     black, near white at night, so no control can be taken for data (the blue labs, the violet messages) or for a
+     flag (red). A step off --ink in both themes, so a check can still tell a control's colour from a mark drawn in ink.
+     Text in --accent, a filled button in --accent-fill with --on-accent on it */
+  --accent:light-dark(#18181b,#f4f4f5); --accent-fill:light-dark(#18181b,#f4f4f5); --on-accent:light-dark(#ffffff,#09090b);
   /* out of range, or something wrong; in range, or done */
-  --crit:light-dark(#b3261e,#f2877c); --crit-fill:#b3261e; --good:light-dark(#1e6b34,#6bc08a); --good-text:light-dark(#1e6b34,#6bc08a);
+  --crit:light-dark(#b3261e,#f2877c); --crit-fill:#b3261e; --on-crit:#ffffff; --good:light-dark(#1e6b34,#6bc08a); --good-text:light-dark(#1e6b34,#6bc08a);
+  /* a warning or a caution, status and not data (#1263): something to see to that isn't wrong yet (a key to keep, a
+     backup that's late, being offline, who a share shows). An ochre kept apart from every kind's colour, the reports'
+     amber included, so a warning never reads as a record (in normal vision: under deuteranopia it nears the visits'
+     green and --crit, so a warning always has its words); its edge is 3:1 or more on a card, and --warn-fill is the
+     faint tint behind a callout */
+  --warn:light-dark(#8a5a00,#f0c35a); --warn-fill:color-mix(in srgb,var(--warn) 10%,transparent);
   --brand:light-dark(#8a2438,#b4485e); --brand-ink:light-dark(#fbf4f1,#1c1a19);
   /* the data: each kind of record in its own colour everywhere, eight at most, in the Timeline's order (#301:
-     tests/test_palette.py checks them as one palette in light and dark, docs/accessibility.md has the figures); the
-     other kinds are in a neutral ink with their icon (CATS, util.js) */
-  --c-visit:#008300; --c-lab:light-dark(#2a78d6,#3987e5); --c-imaging:light-dark(#eb6834,#d95926);
+     tests/test_palette.py checks them as one palette in light and dark, docs/accessibility.md has the figures) */
+  --c-visit:#008300; --c-lab:light-dark(#2a78d6,#4890ea); --c-imaging:light-dark(#eb6834,#d95926);
   --c-procedure:light-dark(#1baf7a,#199e70); --c-study:light-dark(#eda100,#c98500); --c-message:light-dark(#6250d6,#9085e9);
   --c-journal:light-dark(#a02192,#9840b7); --c-cycle:light-dark(#b26fa4,#d55181);
-  /* a measure that isn't a kind of record (weight, money...), apart from all eight; a second beside it in ink (#301) */
+  /* the other kinds (chart activity, letters, medications, claims, the watch's...: CATS, util.js) in one neutral data
+     grey with their icon (#1265): a mid zinc, 3:1 or more on the card, darker than a hospital stay's --stay-line in
+     light and lighter in dark so the two stay apart, and at night no lighter (OKLab L) than the lightest of the
+     coloured kinds. Never --ink2 or --muted, which are text: since controls are in ink (--accent), a mark in ink would
+     read as one. --other-mark is its other shade, for what's drawn on or by a Medications bar in --other (a fill, a
+     dose, a change, a stop: app.css .medfill, .dosemark): deeper in light and paler at night, 3:1 or more on the card,
+     kept off the text's inks */
+  --other:light-dark(#68686f,#8b8b93); --other-mark:light-dark(#4f4f57,#bbbbc3);
+  /* a measure that isn't a kind of record (weight, money...), apart from all eight. Beside it, or after a lab's blue,
+     the series colours (#1265, no longer ink as #301 had it): a second series (Bills paid, a reading at a visit, a
+     day's heart rate, a second lab compared) in an olive, a third (a third lab compared) in an indigo, deeper than
+     the kinds in light and paler at night. Each 3:1 or more on the card, apart from every kind's colour, from --crit
+     and from the accent, and from the colours it's drawn with (the labs' blue, --measure, the sequential steps) for
+     colour-blind eyes too: tests/test_palette.py. Not from imaging's and procedures' colours for colour-blind eyes
+     (an olive reads as their orange and green): Trends' smoothed line in --series-2 is a line on the plot, their marks
+     shapes in the event track's own labelled rows over it, so an exemption, named in the test */
   --measure:light-dark(#06899d,#0b9db3);
-  --stay:light-dark(rgb(26 25 21 / .07),rgb(238 236 230 / .07)); --stay-line:light-dark(#8a867c,#77736a);
+  --series-2:#898335; --series-3:light-dark(#4e3680,#b0aff5);
+  --stay:light-dark(rgb(9 9 11 / .07),rgb(250 250 250 / .07)); --stay-line:light-dark(#84848c,#71717a);
   --range:light-dark(rgba(42,120,214,.10),rgba(57,135,229,.16));
-  /* the heatmap's: below its range, in it (a grey that reads as a result, #300), above */
-  --div-lo:light-dark(#2a78d6,#3987e5); --div-mid:light-dark(#cfccc4,#4a4844); --div-hi:light-dark(#e34948,#e66767);
+  /* the featured trend's band edge, dashed (chartkit.js ckSolo's fit): the labs' blue, 3:1 on the card as a band's edge is
+     (#671); a treatment's span behind the band, a wash of ink, named in words over it (decorative: its label says it) */
+  --range-edge:light-dark(rgba(42,120,214,.82),rgba(57,135,229,.74));
+  --tx:light-dark(rgb(9 9 11 / .05),rgb(250 250 250 / .06));
+  /* a card's light along its top at night (--shadow-card, below), and the glow down from it; nothing in light */
+  --card-edge:light-dark(rgb(255 255 255 / 0),rgb(255 255 255 / .05));
+  --card-lift:light-dark(rgb(255 255 255 / 0),rgb(255 255 255 / .025));
+  /* the heatmap's grey (#300: one that reads as a result): a result with no range to judge it by, and where its reds
+     start (heatmap.js hmFill); in range is the reference band's wash, --range (#1300) */
+  --div-mid:light-dark(#cdcdd2,#4a4a51);
   --seq1:light-dark(#184f95,#9ec5f4); --seq2:light-dark(#3987e5,#5598e7); --seq3:light-dark(#86b6ef,#1c5cab);
   /* heart rate zones (#197): one hue, light to dark in light, dark to light in dark */
   --zone1:light-dark(#86b6ef,#1d4f91); --zone2:light-dark(#5598e7,#2d6fc4); --zone3:light-dark(#2f78d4,#4b8fe6);
   --zone4:light-dark(#1d58a8,#7fb1f0); --zone5:light-dark(#123a70,#b5d3f8);
 }
+/* the tone (#1316), each person's own (Settings → You → Display, Appearance): warm neutrals, the default, unless they chose cool,
+   when theme.js sets data-tone="cool" on <html> before the page draws and the cool zinc pairs above hold. Only the
+   neutrals change: the page, a card, what sits on one, the inks, the lines, a field's edge, the accent (ink, so a
+   control matches the words beside it), a hospital stay's wash and edge, and the reference band's wash at night, softer on the warmer dark. Warm or cool, each pair keeps the contrast the table in
+   docs/accessibility.md gives (tools/contrast.py measures both) */
+:root:not([data-tone="cool"]){
+  --page:light-dark(#f6f4f3,#0d0b0c); --surface:light-dark(#ffffff,#171415); --raised:light-dark(#ffffff,#201c1d);
+  --hover:light-dark(#f4f0ef,rgb(242 238 238 / .06));
+  --ink:light-dark(#151213,#f2eeee); --ink2:light-dark(#423c3e,#d6cfd0); --muted:light-dark(#736c6e,#9d9597);
+  --grid:light-dark(#eeeae9,#252122); --ring:light-dark(#e9e4e3,#2a2526); --axis:light-dark(#cdc7c6,#3d3739);
+  --stay:light-dark(rgb(21 18 19 / .05),rgb(242 238 238 / .06)); --stay-line:light-dark(#888183,#767072);
+  --range:light-dark(rgba(42,120,214,.10),rgba(57,135,229,.14));
+  /* controls in warm ink, a step off --ink as the cool pair is, so a check can tell a control's colour from a mark drawn in ink */
+  --accent:light-dark(#241f21,#ece8e8); --accent-fill:light-dark(#241f21,#ece8e8); --on-accent:light-dark(#ffffff,#0d0b0c);
+  --field-line:light-dark(#888183,#767072);
+}
 /* type (#255): seven sizes and four weights; every font-size and font-weight in the stylesheets is one of them. 14 px
-   (--fs-3) is the body and anything people read to act on; 11.5 the smallest, for badges and chart labels; 22 and 28 for
-   headline values. Kept in their own :root, apart from the colours: the same in both themes. */
+   (--fs-3) is the body and anything people read to act on; 11.5 the smallest, for badges and chart labels; 26 and 34 for
+   headline values, set tight. Kept in their own :root, apart from the colours: the same in both themes. */
 :root{
-  --fs-1:11.5px; --fs-2:12.5px; --fs-3:14px; --fs-4:15.5px; --fs-5:18px; --fs-6:22px; --fs-7:28px;
+  --fs-1:11.5px; --fs-2:12.5px; --fs-3:14px; --fs-4:15.5px; --fs-5:19px; --fs-6:26px; --fs-7:34px;
   --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700;
+  /* the app's bar (app.css): the sidebar at 1100 px and wider, an icon rail from 701 px, the top bar and a phone's tab
+     bar under it (#1271), the brand's wine, its text light on it in either theme. The current row's ground, a row's under the pointer and a rule
+     on it are its ink over the wine, so the three keep to it in both themes */
+  --side:light-dark(#3a0f1b,#1b0a10); --side-ink:#f6e9ec; --side-mut:#caa0ab;
+  --side-sel:color-mix(in srgb,var(--side-ink) 12%,transparent); --side-hov:color-mix(in srgb,var(--side-ink) 7%,transparent);
+  --side-line:color-mix(in srgb,var(--side-ink) 18%,transparent);
+  /* (#1316) a row not shown, a little quieter than the one shown; the profile's initials on their circle */
+  --side-dim:color-mix(in srgb,var(--side-ink) 60%,var(--side-mut)); --side-avatar:#e9b9c4;
   /* spacing (#256), a 4-point scale with one rule: 12 px or less between what belongs together, 16 to 24 between
      cards, 32 to 48 between sections */
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --sp-7:48px;
   /* corners: a control, a box inside a card, a card or dialog, a pill or circle, and a chip (a pill on one line, its
      corners rounded where its words wrap, #647) */
-  --r-sm:6px; --r-md:10px; --r-lg:14px; --r-pill:999px; --r-chip:22px;
+  --r-sm:6px; --r-md:12px; --r-lg:18px; --r-pill:999px; --r-chip:22px;
   /* two elevations: raised a little (a hairline and a soft 1 px shadow) and floating over the page (menus, tooltips,
      the drawer, dialogs); the hairline is --ring, so it follows the theme */
-  --shadow-1:0 0 0 1px var(--ring),0 1px 2px rgba(0,0,0,.06);
+  --shadow-1:0 0 0 1px var(--ring),0 1px 2px rgba(0,0,0,.05);
   --shadow-2:0 8px 24px rgba(0,0,0,.18);
+  /* a card's (app.css): a hairline of light along its top and a faint glow down from it at night, where a shadow can't
+     be seen on the near-black page; a soft 1 px shadow in light */
+  --shadow-card:inset 0 1px 0 var(--card-edge),0 1px 2px rgba(0,0,0,.04);
   /* motion: hover, press and menus; the drawer. The reduced-motion rule (app.css) turns both off */
   --dur-1:120ms; --dur-2:200ms; --ease-out:cubic-bezier(.2,.8,.2,1);
 }

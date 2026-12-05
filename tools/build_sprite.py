@@ -53,7 +53,7 @@ ICONS = [
     "pill",                  # a medication, a pharmacy fill
     "banknote",              # an insurance claim
     "watch",                 # the watch, a workout (and Sources' Phone and watch)
-    "activity",              # an ECG, an irregular rhythm notification
+    "activity",              # an ECG, an irregular rhythm notification; the Body and activity tab (#1316)
     "notebook",              # the journal (and Add's Journal entry)
     "smile",                 # mood and energy
     "droplet",               # cycle tracking
@@ -65,13 +65,13 @@ ICONS = [
                              # everything; Settings' About this person
     "lock", "smartphone",    # Account: Sign-in and security, This device
     "archive", "book-user", "globe",  # Admin: Backups, Provider directory, Outside connections
-    "database", "settings", "circle-user", "wrench", "compass", "log-out",
+    "database", "sliders-horizontal", "circle-user", "wrench", "compass", "log-out",
                              # the Sources and Settings pages, your menu (its button on a phone), Admin, Getting
                              # started, Log out
     "search",                # the top bar's Search, the command palette (#273)
     # the records tabs on a phone's bar at the screen's foot (#268): Overview is layout-grid, Labs test-tube-diagonal,
     # Costs banknote, More ellipsis, your menu circle-user (above)
-    "heart-pulse", "chart-gantt",  # Body and activity, Timeline
+    "heart-pulse", "chart-gantt",  # a blood pressure reading (Body and activity's before #1316), Timeline
     "pill-bottle",           # Medications (#275): where they're kept, apart from a dose's pill
     # #399: a place of its own for what shared one
     "gauge",                 # Add's Home reading

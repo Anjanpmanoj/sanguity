@@ -11,6 +11,8 @@
   const pass = $("#shlPass"), result = $("#shlResult");
   pwField(pass, {name: "passcode"});   // Show and Hide, as every password field has (util.js, #492)
   let seen = null, timer = 0, asked = 0, busy = false;
+  // what Fetch and preview contacts, beside the link in a wide card (#1310): before a link is read, that nothing has been
+  const NOTHING_YET = $("#shlWho").textContent.replace(/\s+/g, " ").trim();
 
   const tell = (node, t, bad = false) => { node.textContent = t; node.classList.toggle("bad", bad); };
   const pid = () => +$("#profile").value;
@@ -27,7 +29,7 @@
   const when = s => fmtDT(s * 1000);   // dates.js
 
   /* ---------------------------------------------------------------- what the link says: nothing fetched */
-  function clear() { seen = null; about.hidden = true; pass.value = ""; go.textContent = "Fetch and preview"; }
+  function clear() { seen = null; about.hidden = true; pass.value = ""; go.textContent = "Fetch and preview"; shlWho(NOTHING_YET); }
   async function inspect() {
     const t = text.value.trim(), n = ++asked;
     result.replaceChildren();
@@ -60,11 +62,14 @@
     tell(goMsg, "");
     about.hidden = false;
   }
-  /* what Fetch and preview contacts, said beside it; asking (#919): the other hosts the link names, each with what for */
+  /* what Fetch and preview contacts, said beside it; asking (#919): the other hosts the link names, each with what for.
+     The question sits right above the button that confirms it, not in the side note, which is put away meanwhile (#1310) */
   function shlWho(t, bad = false, more = null) {
-    const who = $("#shlWho");
-    who.className = more ? "howto" : "hint";
+    const who = $("#shlWho"), side = $("#panel-link .shl-side");
+    who.className = more ? "howto" : "shl-who";   // (beside the field, the panel's own words: not a hint, #280)
     who.classList.toggle("bad", bad);
+    if (more) { go.parentElement.before(who); side.hidden = true; }
+    else { side.append(who); side.hidden = false; }
     if (!more) { who.textContent = t; return; }
     const why = h => (more.files || []).includes(h) ? "where some of its files are" : "a Health Card's issuer, asked for its public keys to check its signature";
     who.replaceChildren(t, el("ul", {class: "shl-hosts"}, ...more.hosts.map(h => el("li", {}, el("b", {text: h}), `: ${why(h)}`))));

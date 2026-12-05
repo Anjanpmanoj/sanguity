@@ -6,6 +6,15 @@
    what's answered for a profile no longer picked is said in a toast with its name, never drawn under another's (#367:
    a feed's address, shown once, never under another profile's name). */
 "use strict";   // $, el, api and copyBtn come from util.js; qrShow from qr.js
+/* Calendar feed's sentence under its title (#1311, sharing.js's sidebar, o.found): whether your feed of the profile pid
+   is on, and when your calendar app last fetched it, once it's loaded (CAL_NOW: {pid, feed}) */
+let CAL_NOW = null;
+function calFound(pid) {
+  if (!CAL_NOW || CAL_NOW.pid !== pid) return null;
+  const f = CAL_NOW.feed;
+  return !f ? "Your calendar feed is off." : `Your calendar feed is on; ${f.last_fetched
+    ? `your calendar app last fetched it on ${fmtD(f.last_fetched * 1000)}.` : "your calendar app hasn't fetched it yet."}`;
+}
 (() => {
   let pid = null, me = null, loads = 0;   // loads: the last load's number, the one drawn
   const card = $("#calendar"), msg = $("#calMsg");
@@ -60,8 +69,9 @@
     if (!pid || n !== loads) return;
     let d;
     try { d = await call(`profiles/${pid}/calendar`); }
-    catch (e) { if (n === loads) { card.hidden = true; busyPart(card, false); } return; }
+    catch (e) { if (n === loads) { card.hidden = true; busyPart(card, false); CAL_NOW = null; sideFound(); } return; }
     if (n !== loads) return;   // loaded again since (another profile picked, or this one away and back): that one's drawn
+    CAL_NOW = {pid, feed: d.mine}; sideFound();
     busyPart(card, false);
     card.hidden = false;
     $("#calSetup").hidden = true;

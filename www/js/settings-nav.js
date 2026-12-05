@@ -14,7 +14,8 @@
    group and scrolls to it. "Find in Settings" shows, across every group, only the settings whose name or help
    mentions what's typed.
 
-   Under the group's title, whose settings these are (WHO):
+   Under the group's title, for some groups, their state in a sentence (#1311: two-factor sign-in on or off, the last
+   backup); then whose settings these are (WHO):
    just yours (and what the group's for, its hint: Sign-in and security,
    This device), or the server's, for its admins. */
 "use strict";
@@ -74,6 +75,8 @@ let SET_NAV = null;   // the sidebar (sideNav), for account.js's and admin.js's 
             "gen-restart": "general"},   // (#1173) Needs a restart's, whose settings are each in their own section now
     shown: () => { if (told && said.textContent === told) sayIn(said, ""); },   // (whyNot's, said for the group first shown)
     label: g => { const w = SAY[whoOf(g)]; return g.title + (w ? " · " + w[0] : ""); },
+    // the group's state in a sentence under its title (#1311): Sign-in and security's (account.js), Backups' (admin-backups.js)
+    found: g => g.id === "security" ? acctFound() : g.id === "backups" ? bkFound() : null,
     intro: (g, q) => {
       const w = g && SAY[whoOf(g)];   // (and what it is, where it says: "Just for you: how you sign in…")
       who.replaceChildren(...(q ? [`Matching “${q}”, from every group.`] : w ? [el("strong", {text: w[0]}), g.hint ? ": " + g.hint : w[1]] : []));

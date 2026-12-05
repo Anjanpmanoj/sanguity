@@ -4,7 +4,7 @@
 
    This script signs the page in (who's signed in, the plain-HTTP warning, Log out), fills the one Profile choice every
    section follows (#profile, the top bar's picker: nav.js, #170), and shows one group of sections at a time, in the
-   sidebar every account page has (sidebar.js, #266): the Overview, then what stays Connected (portals and health
+   sidebar every account page has (sidebar.js, #266): All sources (its id overview), then what stays Connected (portals and health
    plans, the phone and watch), what comes in One-off (files, typed in, a Health Link) and the History. The address
    follows the group (sources.html#portals); an address naming something inside a section (#import-12, a record's
    Source link, #100) opens that section's group, and the old pages' addresses (import.html#manual, connect.html,
@@ -23,13 +23,20 @@ const SgSources = (() => {
 
   /* ---------------------------------------------------------------- the sidebar */
   /* the groups that bring records in are for the profile's owners and editors (needs, as Sharing's, #401): for someone
-     who can only view it, the Overview and the import history; an address naming another shows the Overview. Until
+     who can only view it, All sources and the import history; an address naming another shows All sources. Until
      /api/me has said whose this is, every group is (a part's script may show its group as the page loads) */
   const nav = sideNav({id: "srcNav", page: "Sources", groups: GROUPS, find: "Find in Sources", none: q => `Nothing in Sources matches “${q}”.`,
     allowed: g => !none && (!g.needs || !ME || canEdit()) && (!g.cs || sgConnected(ME)), refuse: () => !!profile(),   // (#1096: once /api/me says they're on)
     alias: {zip: "upload", folder: "upload", files: "upload", payment: "manual", "home-reading": "manual", watch: "phone"},   // Add → Home reading (#264);   // the old pages' addresses (import.html#manual, #link, #zip, #payment; settings.html#watch: moved.js)
     later: [[/^import-\d+$/, "history"], [/^conn-\d+$/, "portals"]],   // drawn after the page loads: an import in the history (a record's Source link, #100), a connection
-    intro: hint, shown: g => document.dispatchEvent(new CustomEvent("sources:group", {detail: g.id}))});
+    intro: hint, shown: g => document.dispatchEvent(new CustomEvent("sources:group", {detail: g.id})),
+    // All sources' state in a sentence under its title (#1306: sources-overview.js srcFound, loaded after this one);
+    // the import history's too (#1308: import-history.js histFound); Phone and watch's and the portals' (#1309:
+    // sources-watch.js watchFound, connect.js connFound)
+    found: g => g.id === "overview" && typeof srcFound === "function" ? srcFound()
+      : g.id === "history" && typeof histFound === "function" ? histFound()
+      : g.id === "phone" && typeof watchFound === "function" ? watchFound()
+      : g.id === "portals" && typeof connFound === "function" ? connFound() : null});
   const show = (id, opts) => nav.show(id, opts);
   nav.start();
   /* the way back to the getting-started guide (#199): its links here carry ?guide=records or ?guide=phone */
@@ -46,17 +53,20 @@ const SgSources = (() => {
   /* an import's card once it's over (saved, failed or cancelled: import-jobs.js marks it settled) goes when another
      section is shown, so finished cards don't stay under every section, nor pile up (#283) */
   document.addEventListener("sources:group", () => { for (const c of document.querySelectorAll(".job[data-settled]")) c.remove(); });   // (the whole card, #281)
-  /* on a phone the sidebar gives way to the Overview's cards, the way into each section (#283, app.css): above the
-     others' titles, the way back to them, focus on the Overview's title */
+  /* on a phone the sidebar gives way to All sources' cards, the way into each section (#283, app.css): above the
+     others' titles, the way back to them, focus on All sources' title */
   const srcBack = $(".src-back");
-  srcBack.replaceChildren(icon("chevron-down"), "Sources overview");   // not "Overview", the bottom bar's records tab (#1076)
+  srcBack.replaceChildren(icon("chevron-down"), "All sources");   // its group's name: not "Overview", the bottom bar's records tab (#1076, #1273)
   srcBack.onclick = ev => { ev.preventDefault(); show("overview", {push: true}); const h = $("#groupTitle"); h.tabIndex = -1; h.focus(); };
 
   /* ---------------------------------------------------------------- whose records, and what you can do here */
-  function hint() {
+  function hint(g = nav.current()) {   // (sideNav's intro gives the group shown, null while searching)
     const p = profile();
     if (!p) return;
     main.dataset.role = canEdit() ? "editor" : "viewer";   // the sidebar lists its groups again (sidebar.js)
+    // All sources says its state instead, in a sentence above (#1306: whose they are is the top bar's picker); so do
+    // Phone and watch and the portals (#1309)
+    $("#introHint").hidden = ["overview", "phone", "portals"].includes(g?.id);
     $("#introHint").replaceChildren(el("strong", {text: p.name}), canEdit()
       ? ": what you add here goes into this profile, for everyone it's shared with."
       : ": you can view this profile, so you see what reaches it; its owners and editors add records.");
@@ -79,7 +89,7 @@ const SgSources = (() => {
     ME = me;
     SgNav.profiles(me.profiles);   // the top bar's picker (nav.js, #170)
     backTo();   // #199
-    sel.addEventListener("change", () => { hint(); show(nav.current()); });   // a group this role can't use: the Overview, in the address too
+    sel.addEventListener("change", () => { hint(); show(nav.current()); });   // a group this role can't use: All sources, in the address too
     $("#intro").hidden = false;
     hint();
     nav.follow();   // the address's group, now that the role is known

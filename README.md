@@ -24,7 +24,7 @@ hospital stays, medications, documents and what your care actually cost. Upload 
 records in, and let your phone send its readings. It runs on hardware you control, encrypts what it keeps, and talks
 to no one you haven't connected.
 
-![Overview: today's medication doses, upcoming visits and key lab tiles with sparklines](docs/screenshots/overview.png)
+![Overview: a headline sentence with the latest lab draw's finding and the next appointment, a featured lab trend against its reference range with the milestones over it, and beside it today's medication doses and what's up next](docs/screenshots/overview.png)
 
 > **Not medical advice.** Sanguity shows what your records say. It does not diagnose, interpret results or
 > recommend treatment. Highlighted values are flagged against the reference ranges in your own lab reports
@@ -38,7 +38,7 @@ person's records appear in this repository.
 
 | Tab | What it shows |
 |---|---|
-| Overview | Key labs with sparklines, watch and scale summaries, active problems, allergies, immunizations, upcoming visits, costs since a milestone |
+| Overview | A headline sentence with what the latest lab draw found and the next appointment; a featured trend of one key lab with the milestones over it; key labs as a ledger, each latest value with its place in its reference range, its last 6 months and its change; the watch's, the scale's and home readings as tiles with trend lines, and a year of steps as a calendar; today's medication doses and what's up next; active problems, allergies, immunizations, family history, what's recent and costs since a milestone |
 | Body and activity | Watch, sleep and smart-scale data: weight and body composition, sleep stages, steps and workouts (with heart rate zones from the age or a measured maximum), heart rate and HRV; blood pressure, body temperature, blood oxygen and respiratory rate taken at home beside the readings taken at visits; cardio fitness (VO2 max) as the watch estimates it; blood glucose from a meter or a continuous glucose monitor (CGM), with time in the standard ranges; BMI over time; a child's growth charts (WHO and CDC percentiles) |
 | Timeline | Every visit, stay, lab draw, report, immunization, message, document and claim on one zoomable timeline, with a searchable list; each medication as spans from its start through dose changes to its stop, with pharmacy fills marked |
 | Medications | Every medication in the records and those you add yourself, current and past, with its doses, dose changes and pharmacy fills; Stopped taking (a day and, if you like, why) moves one to Past with its history and ends its schedule, and Started again takes it up again; a schedule for each (times and amounts on the days you choose, or as needed), Today's doses to log, and a log of the doses taken, taken late or skipped |
@@ -76,7 +76,7 @@ on the **Settings** page, appear on every chart and as "since" periods.
 
 **Making it yours**
 
-- **Settings** per profile: the Overview's key-lab tiles, the tabs shown and their order, saved Labs views, lab
+- **Settings** per profile: the Overview's key labs and home readings, the tabs shown and their order, saved Labs views, lab
   and source nicknames (rename anything with the pencil where it's shown), milestones, visits counted as workouts, your
   own reference ranges for results without one, and, per person, units (exact conversions only), time zone, date
   format and a light or dark theme.
@@ -92,11 +92,13 @@ on the **Settings** page, appear on every chart and as "since" periods.
   Medications doses come in through Health Auto Export. It records what you say happened, and never says a dose
   should be taken.
 
-**Finding your way.** The same bar across the top of every page: the **profile menu** (the profile shown, by name and
-your role; its own page, "<name>'s profile"; its Sources; switch profile; New profile), your records' tabs (those that don't fit under
-**More**, which ends with Edit tabs…), **Add** (today: log a dose, a journal entry, a home reading; records: upload
+**Finding your way.** The same bar on every page: a sidebar down the left on a wide screen (1100 px and wider), a rail of
+its icons from 701 to 1099 px, and on a phone a row across the top with the tabs at the screen's foot. It holds the **profile menu** (the profile shown, by name and
+your role; its own page, "<name>'s profile"; its Sources; switch profile; New profile), your records' tabs (on a phone, those that don't fit
+under **More**, which ends with Edit tabs…), **Add** (today: log a dose, a journal entry, a home reading; records: upload
 files, connect a portal or plan while connected sources are on, type records in, paste a Health Link) and your menu (**Settings**, getting started,
-light or dark, log out). The tab shown and its view are in the address (`#timeline`, `#labs`, `#labs-heatmap`, `#costs-paid`...), so Back moves between tabs and views and a
+light or dark, log out). The sidebar and rail also have **Search**, and under **Manage** the profile's Sources, its page
+and Settings, which a phone's **More** lists after its tabs. The tab shown and its view are in the address (`#timeline`, `#labs`, `#labs-heatmap`, `#costs-paid`...), so Back moves between tabs and views and a
 copied link opens the same one. **Settings** is one page with a sidebar in two parts, one group shown at a time, with
 **Find in Settings** to search them all (finding nothing, it offers to search everywhere):
 - **You:** sign-in and security (password, two-factor sign-in, passkeys, where you're signed in), this device
@@ -119,7 +121,7 @@ the phone and watch); one-off ways in (upload, type in, paste a Health Link); an
 Its **Sharing** part gathers everything about who sees the profile and how its records go out: its people and their
 roles, share links, your calendar feed, the visit summary, Export everything and its activity; New profile is the
 profile menu's.
-Switching the **profile** in the top bar switches it on every page.
+Switching the **profile** in its menu switches it on every page.
 
 **Sharing and taking it with you**
 
@@ -136,9 +138,9 @@ Switching the **profile** in the top bar switches it on every page.
 
 | Visit summary | Import | On a phone |
 |---|---|---|
-| ![Visit summary: the visit and what to include, beside the preview of results and trends since the last visit](docs/screenshots/summary.png) | ![Sources: upload a zip, a folder or files, with the phone and watch, type records in, Health Links and the import history beside it](docs/screenshots/import.png) | ![The Overview on a phone: today's medication doses, with the tab bar at the bottom](docs/screenshots/phone.png) |
+| ![Visit summary: the visit and what to include, beside the preview of results and trends since the last visit](docs/screenshots/summary.png) | ![Sources: upload a zip, a folder or files, with the phone and watch, type records in, Health Links and the import history beside it](docs/screenshots/import.png) | ![The Overview on a phone: the headline sentence, then today's medication doses, with the tab bar at the bottom](docs/screenshots/phone.png) |
 
-![The profile's page, Dashboard: the Overview's key-lab tiles, ordered by drag, keyboard or buttons](docs/screenshots/settings.png)
+![The profile's page, Dashboard: the Overview's key labs by panel, ordered by drag, keyboard or buttons](docs/screenshots/settings.png)
 
 ## Install (Docker)
 
@@ -481,9 +483,9 @@ and can't be changed in Sanguity. Health Connect has no dose events, so from And
 
 ### Uploading records in the app
 
-**Add → Upload files** (in the top bar, or through **Getting started** on an empty profile; **Sources → Upload files**) uploads a portal's or app's export to a profile you own or edit:
+**Add → Upload files** (on every page, or through **Getting started** on an empty profile; **Sources → Upload files**) uploads a portal's or app's export to a profile you own or edit:
 a zip as you downloaded it, a folder you've unpacked (its folders are kept), or single files, chosen or dropped, and
-dropped anywhere on a page with the top bar too. Viewers can't upload. It starts as soon as they're chosen, and one
+dropped anywhere on a signed-in page too. Viewers can't upload. It starts as soon as they're chosen, and one
 card follows it from Sending to Saved. Each file streams to the server on its own, with progress, and is kept in the profile's folder encrypted, as the
 import's original files: they're included in **Export everything** and in backups, and go when the profile is
 deleted. A zip is unpacked on the server, never in the browser; zips inside it stay zips. The upload is then read in
@@ -741,7 +743,7 @@ too. With none set, every name works, as before.
   read, of the kinds of records ticked, as the app shows them (every correction made, #916), with the documents' files
   beside it; Sanguity's own import reads it back into the same records
   ([docs/fhir-export.md](docs/fhir-export.md) says what each record becomes, and what a bundle has no place for).
-- **Settings:** each profile's dashboard preferences (key lab tiles, the labs Labs starts with, saved Labs views, lab and source
+- **Settings:** each profile's dashboard preferences (key labs, the labs Labs starts with, saved Labs views, lab and source
   nicknames, visits counted as workouts, milestones) are changed on the **Settings** page by its owners and
   editors. A simple preference (the theme, units, the date format, a tick) is saved as it's changed, with an Undo;
   lists and values wait for the group's bar ("3 changes · Discard · Save"); "Reset to defaults" shows on a section
@@ -754,7 +756,7 @@ too. With none set, every name works, as before.
   version kept is deleted too).
 - **Start from a condition** (Profile → Dashboard, #186): pick one or more of 79 conditions (type 2 diabetes,
   chronic kidney disease, atrial fibrillation, hepatitis C, sickle cell disease, myeloma, lupus, HIV, pregnancy, on
-  lithium or warfarin, and more, #187) to preview and fill in the key-lab tiles and home readings commonly followed for them,
+  lithium or warfarin, and more, #187) to preview and fill in the key labs and home readings commonly followed for them,
   as a published guideline lists them (named and linked), and if you like a Labs view per condition and the visit
   summary's ticks. Filled in once, then yours to change; Discard and Reset to defaults undo it. Labs with no
   results here are named, never suggested; a child's profile leaves adult measures out. A condition the problem list
@@ -815,8 +817,8 @@ too. With none set, every name works, as before.
   average, highest and the readings), glucose by day (a CGM's time in the standard published ranges, labelled as
   such; each reading typed in at home with its meal note, #232), blood oxygen (the watch's days and each reading
   typed in), respiratory rate, VO2 max, immunizations, ECGs and BMI (for a child, the growth charts'
-  percentiles). A share link offers the same, unticked; never cycle tracking. **Profile → Dashboard → Overview tiles → Home
-  readings** adds blood pressure, glucose and temperature tiles after the key labs, each the latest reading with its
+  percentiles). A share link offers the same, unticked; never cycle tracking. **Profile → Dashboard → Overview → Home
+  readings** adds blood pressure, glucose and temperature tiles to the Overview's Readings, each the latest reading with its
   date and where it came from.
 - **PDF of one day's lab results** (#1258): a lab day's drawer (opened from the Timeline, Labs or a chart's point) has
   **PDF of this day's results**. Its form lists every lab drawn that day with a box for a history chart, the flagged
@@ -1162,7 +1164,7 @@ nginx.conf          Web server: the app's pages and security headers; passes /ap
 watch/receiver.py   phone uploads (Life Dashboard / Health Connect, Health Auto Export / Apple Health): archives, folds into SQLite, writes public/daily.json
 www/                index.html (markup), css/tokens.css (the font and colour tokens, light and dark, loaded by every page),
                     css/base.css (the fonts, the reset and the one focus ring, loaded by every page next),
-                    fonts/ (Inter and Source Serif 4, with their licences),
+                    fonts/ (Inter, with its licence),
                     css/app.css (in cascade layers, its head says which), js/*.js (one plain script per tab, loaded in order),
                     login.html, setup.html (first account), guide.html (getting started: a new profile's first records),
                     settings.html (Settings: yours, and the install's for admins; account.html and
@@ -1194,12 +1196,13 @@ The growth charts' tables bundled in `www/js/growth-lms.json` are not Sanguity's
 and the WHO's come from the WHO's `anthro` package under the GNU General Public License v3, © World Health
 Organization ([docs/growth-charts.md](docs/growth-charts.md)).
 
-The fonts in `www/fonts/` are not Sanguity's own either, and are under the SIL Open Font License 1.1, each with its
-licence beside it: [Inter](https://rsms.me/inter/) © 2016 The Inter Project Authors, and
-[Source Serif 4](https://github.com/adobe-fonts/source-serif) © 2014–2021 Adobe, with Reserved Font Name "Source".
-They're the Latin and Latin Extended files of the variable fonts as [Fontsource](https://fontsource.org) publishes
-them (`@fontsource-variable/inter` 5.3.0, and `@fontsource-variable/source-serif-4` 5.3.1's files with the weight
-axis only, `wght`), unchanged.
+The fonts in `www/fonts/` and `tools/fonts/` are not Sanguity's own either, and are under the SIL Open Font License
+1.1, each with its licence beside it: [Inter](https://rsms.me/inter/) © 2016 The Inter Project Authors, the app's one
+family, and [Source Serif 4](https://github.com/adobe-fonts/source-serif) © 2014–2021 Adobe, with Reserved Font Name
+"Source", used only by the tools that draw the wordmark, the banner and the social preview (`tools/fonts/`, not served).
+They're the Latin and Latin Extended files of Inter's variable font and the Latin file of Source Serif 4's as
+[Fontsource](https://fontsource.org) publishes them (`@fontsource-variable/inter` 5.3.0, and
+`@fontsource-variable/source-serif-4` 5.3.1's file with the weight axis only, `wght`), unchanged.
 
 The interface's icons in `www/icons/sprite.svg` are [Lucide](https://lucide.dev)'s (`lucide-static` 1.67.0), unchanged,
 under the ISC License, © 2026 Lucide Icons and Contributors; some of them derive from

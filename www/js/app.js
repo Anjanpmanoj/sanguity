@@ -112,8 +112,21 @@ function logDose() {
 const doseOffer = () => $("#doseLink").toggleAttribute("data-none", !DATA || !MEDS.some(mrCurrent));   // nav.js hides it then (#401)
 $("#optMarks").onchange = e => { state.marks = e.target.checked; renderCharts(); save(); };
 $("#optSmooth").onchange = e => { state.smooth = e.target.checked; renderCharts(); save(); };
+/* the page header's headline slot (#1270, index.html #tabHd): a tab's renderer gives its headline sentence and the lead
+   under it (text or nodes), the sentence an h2 in the page's large type under the bar with the tab's name, its h1
+   (#tabTitle), always in sight there; with no sentence, the bar's name alone, any lead under it. renderAll empties it
+   (and the bar's tools, the Overview's period) before the tab draws, so a tab without a headline of its own shows its
+   name, never the last tab's sentence */
+function tabHead(head, ...lead) {
+  const h = $("#tabHead"), l = $("#tabLead"), kids = present(...lead);
+  h.textContent = head || ""; h.hidden = !head;
+  l.replaceChildren(...kids); l.hidden = !kids.length;
+  $("#tabTitle").classList.remove("vh");   // (an empty profile's card hid it, emptyCard)
+}
 function renderAll() {
   if (!DATA) return;   // no records (an empty profile's card, #199): nothing to draw, as when the window is resized
+  tabHead();
+  $("#pageTools").replaceChildren();
   renderFilters();
   renderFilterSum();   // what the filters leave out, and the Filters button's count (#190, filters.js)
   $("#optMarks").checked = state.marks; $("#optSmooth").checked = state.smooth;
@@ -147,11 +160,12 @@ function emptyCard(head, ...kids) {
   one.classList.add("empty");
   const main = document.querySelector("main");
   mainKids ??= [...main.childNodes];
-  const h1 = mainKids.find(n => n.id === "tabTitle");
-  h1.textContent = head;
+  const hd = mainKids.find(n => n.id === "tabHd"), h1 = hd.querySelector("h1");   // the page header (#1270): only its h1, unseen, the card saying it
+  h1.textContent = head; h1.classList.add("vh"); hd.querySelectorAll("p, h2").forEach(p => p.hidden = true);
   viewTitle(head);   // the browser tab's title says it too (#518: "Sanguity" alone; the tab's name once records come)
   // (offline with no records kept, the banner has the page's h1: offline.js notAvailable, #424)
-  main.replaceChildren(...present(document.querySelector("#offlineBanner > h1") ? null : h1, one));
+  const bar = mainKids.find(n => n.classList?.contains("filters"));   // the period bar, hidden, kept in the page for what reads it (core.js)
+  main.replaceChildren(...present(document.querySelector("#offlineBanner > h1") ? null : hd, bar, one));
 }
 /* an empty profile's first records, saved from the upload dialog (drop.js, #504): its tabs in place of the empty
    card, drawn as the page draws them when it loads, without loading it again (the toast's Undo, the dialog's other
@@ -208,7 +222,7 @@ document.addEventListener("sg:imports", ev => {
       d.focus =[$("#tab-" + state.tab), ...document.querySelectorAll(`#view-${state.tab} h2:not(.vh)`)].find(h => h.checkVisibility());
     } else if (r.status === 204) {
       if (drawer.classList.contains("open")) closeDrawer();
-      DATA = null; WATCH = null; firstDrawn = null; booted = false;   // (#526: its watch data drawn again with the next records)
+      DATA = null; WATCH = null; firstDrawn = null; booted = false; SgNav.synced(null);   // (#526: its watch data drawn again with the next records)
       $("#meta").textContent = "";
       emptyProfile();
       doseOffer();
@@ -258,7 +272,7 @@ async function settingsLoad() {
     // the first-run guide and the empty states (#199): with no profile, make one (guide.html?new)
     if (!ME.profiles.length) {   // (with the account's own theme, as Settings shows it, #433)
       const u = await api("settings/user").then(x => x.ok ? x.json() : null).catch(() => null);
-      if (u) applyTheme(u.theme, u.inRange);
+      if (u) applyTheme(u.theme, u.inRange, u.tone);
       emptyCard("No health profile yet", sgMayNew(ME)   // (#1001: an admin's alone, on this server: who to ask, nothing to create)
         ? emptyState(`No health profile is shared with you yet: create one of your own, or ask a profile's owner to share theirs with ${ME.user.username}.`, {href: "guide.html?new", text: "Create a profile"})
         : emptyState(`No health profile is shared with you yet: ask a profile's owner to share theirs with ${ME.user.username}, or an admin to create one for you.`));
@@ -280,7 +294,7 @@ async function settingsLoad() {
       }
       await settingsLoad();
       applyTabs(CFG.tabs);   // its tabs as it has them, as the other pages show them (#425)
-      applyTheme(CFG.theme, CFG.inRange);   // and the account's theme, as with records (#430)
+      applyTheme(CFG.theme, CFG.inRange, CFG.tone);   // and the account's theme, as with records (#430)
       emptyProfile();
       // arriving from Add on another page (#401): a journal entry can be the first record; a dose can't, and says why
       await dates;
@@ -305,7 +319,7 @@ async function settingsLoad() {
 /* the records drawn: as the page loads, or an empty profile's first (recordsFirst) */
 async function recordsDraw(data) {
   applyTabs(CFG.tabs);
-  applyTheme(CFG.theme, CFG.inRange);   // this user's default theme (#45), unless this browser has its own (the light/dark toggle), and In-range results (#1108)
+  applyTheme(CFG.theme, CFG.inRange, CFG.tone);   // this user's default theme (#45), unless this browser has its own (the light/dark toggle), and In-range results (#1108) and the tone (#1316)
   const seen = ltSeenLoad();   // what's new to this account on Latest (latest.js, #1259), alongside the rest
   // optional: watch data from the Health Connect receiver
   try {
@@ -324,6 +338,7 @@ async function recordsDraw(data) {
   const nb = d => d.replace(/ /g, "\u00a0").replace(/,\u00a0(?=\d{1,2}:)/, ", ");
   $("#meta").textContent = [PROFILE?.demo && DATA.source, DATA.built && "records imported " + nb(fmtD(DATA.built)), WATCH && WATCH.last_payload && "watch synced " + nb(fmtDT(WATCH.last_payload))]
     .filter(Boolean).join(" · ");
+  SgNav.synced(WATCH && WATCH.last_payload);   // and in the sidebar's foot (nav.js)
   restore();   // a saved period naming a milestone that's since gone is All (setPeriod)
   // Labs opens on Latest till a view's picked (#997, #1160), whatever was shown last; #labs
   // alone opens it there too, and each view's own address that view (#1026)

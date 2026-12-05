@@ -96,7 +96,8 @@ function drawerTo(sel = state.selEv) {
   if (box && box !== drawer && !box.open) x = box.sgFrom;   // a sheet's button (nav.js menuSheet)
   else if (pop && !pop.matches(":popover-open")) x = [...document.querySelectorAll("button")].find(b => b.popoverTargetElement === pop);
   const seen = y => !!y && y.isConnected && y !== document.body && !drawer.contains(y) && y.checkVisibility();
-  const top = document.querySelector("header.topbar")?.getBoundingClientRect().bottom || 0, tabs = document.querySelector("nav.tabs")?.getBoundingClientRect();
+  const hb = document.querySelector("header.topbar")?.getBoundingClientRect(), tabs = document.querySelector("nav.tabs")?.getBoundingClientRect();
+  const top = hb && hb.height < innerHeight - 1 ? hb.bottom : 0;   // (the sidebar, 1100 px and wider: over none of the page, nav.js SIDE)
   const low = tabs?.top > innerHeight / 2 ? tabs.top : innerHeight;   // under the top bar, above a phone's tab bar
   const sight = y => seen(y) && (!!y.closest("header.topbar") || (b => b.bottom > top && b.top < low && b.right > 0 && b.left < innerWidth)(y.getBoundingClientRect()));
   if (x === r ? seen(x) : sight(x)) return x;
@@ -127,7 +128,10 @@ function drawerDock(on) {
   // button in it (#473: a claim's name at the window's edge, its date and amounts cut off), then the button clear of a
   // table's sticky headers
   const r = on ? drawerBack() : document.activeElement;
-  if (r?.closest?.("main")) { r.closest("tr")?.scrollIntoView({block: "nearest"}); r.scrollIntoView({block: "nearest"}); }
+  // (the page scrolls by whole pixels: a row whose foot is at 900.9 px was left that fraction past the window's, #1316)
+  const tr = r?.closest?.("main") && r.closest("tr");
+  if (tr) { tr.scrollIntoView({block: "nearest"}); const past = tr.getBoundingClientRect().bottom - innerHeight + (parseFloat(getComputedStyle(root).scrollPaddingBottom) || 0); if (past > 0 && past < 1) scrollBy(0, 1); }
+  if (r?.closest?.("main")) r.scrollIntoView({block: "nearest"});
   return true;
 }
 // the page moving over puts something else under a pointer that hasn't moved: no tooltip for it (util.js, by hover,
@@ -194,7 +198,7 @@ const saidKey = v => String(v).trim().toLowerCase();
 function drawerHead(k, title, line, tone, days = []) {
   const key = $("#dkey");
   key.replaceChildren(icon(KIND_ICON[k] || (k ? "file-text" : "history")));   // none: the list of edits
-  key.style.setProperty("--tone", tone || CAT_OF[k]?.color || MUTED);
+  key.style.setProperty("--tone", tone || CAT_OF[k]?.color || OTHER);
   $("#dtitle").textContent = title; $("#dsub").textContent = line;
   drawerSaid = new Set([title, ...title.split(" · "), ...line.split(" · ").flatMap(x => x.split(" – ")), ...days.filter(isFinite).map(fmtD)].filter(Boolean).map(saidKey));
   drawerKeys = [];
@@ -211,8 +215,8 @@ function unsaid(v) {
   const rest = String(v).trim().slice(at.length + 2);
   return rest[0].toUpperCase() + rest.slice(1);
 }
-/* [label, value, dd's attributes?] pairs, those with a value not already said: the key facts ("facts", each in its own
-   box, then said) or the rest ("kv") */
+/* [label, value, dd's attributes?] pairs, those with a value not already said: the key facts ("facts", a ledger row
+   each (#1296), then said) or the rest ("kv") */
 function drawerFacts(rows, cls = "kv") {
   const keep = rows.filter(r => r && r[1] != null && r[1] !== "").map(([k, v, o]) => [k, unsaid(v), o]).filter(r => r[1] !== "");
   if (!keep.length) return null;
@@ -292,46 +296,105 @@ const rowFlag = (d, i, ev, at = rowPoint(d, i, ev)) => at ? at.p[4] || "" : read
 /* how many of a result's rows are flagged, as its table marks them */
 const rowsFlags = (d, ev) => (d?.rows || []).map((_, i) => rowFlag(d, i, ev)).filter(Boolean);   // (their words, #819: flaggedWords)
 const rowsOut = (d, ev) => rowsFlags(d, ev).length;
+/* a lab day's or a result's finding (#1295), the first thing its drawer says: how many of its results are outside their
+   reference range, or that none is, as the Overview's headline says its latest draw's (lab-ledger.js drawFinding), each
+   row's flag as its table marks it. In an Overview card's finding style (.ov-feat-find). ds: [details, event] each */
+function resultFinding(ds, at, of) {
+  const rows = ds.flatMap(([d, ev]) => (d?.rows || []).map((row, i) => { const p = rowPoint(d, i, ev), f = rowFlag(d, i, ev, p);
+    return [f, p ? labHasRange(p.p) : !!f || !!String(row[3] ?? "").trim()]; }));   // a range: its result's, else its report's as printed
+  const said = drawFinding(at, {flags: rows.map(r => r[0]), of, ranged: rows.map(r => r[1])});
+  return said ? el("p", {class: "ov-feat-find res-find", text: said + "."}) : null;
+}
+/* a report's range as printed, read by the page's one reader (ranges.js valueRead, #874): its two ends ("3.5 - 5.1",
+   "0.70-1.30"), or its one bound ("<5", "> OR = 60") -> {lo, hi}, or null for text ("Negative") */
+function rangePrinted(t) {
+  const parts = String(t ?? "").trim().split(/(?!^)\s*[-–−]\s*/).map(valueRead);
+  if (parts.length === 2 && parts.every(v => v && !v.c)) return {lo: parts[0].x, hi: parts[1].x};
+  const v = parts.length === 1 && parts[0];
+  return v && v.c ? (v.c[0] === "<" ? {lo: null, hi: v.x} : {lo: v.x, hi: null}) : null;
+}
+/* whether a report's range as printed is the result's range (p) in other words (#1295): "3.5 - 5.1" and "0.70-1.30"
+   are Labs' "3.5–5.1" and "0.7–1.3"; a "<0.00566" printed in other units, or "Negative", isn't */
+const rangeIsSaid = (t, p) => { const r = rangePrinted(t); return !!r && r.lo == p[2] && r.hi == p[3]; };
+/* a report's range as printed, its two numbers with an en dash between them ("3.5 - 5.1": "3.5–5.1"), for a row with
+   no result to take Labs' words from; else as printed */
+const rangeDash = t => { const s = String(t ?? "").trim(), parts = s.split(/(?!^)\s*[-–−]\s*/);
+  return parts.length === 2 && rangePrinted(s)?.lo != null ? parts.join("–") : s; };
+/* a result's rows as the Overview's Key labs ledger (#1295, lab-ledger.js labLedgerCells): its name, its value (its flag
+   under it, ▲ or ▼ and the word in red where it's outside its range), its range in Labs' words (rangeWords, #903: not
+   the report's beside them), where the value sits in that range and the 6 months of its lab up to this draw. Still a
+   table, four cells a row read in that order: name, value, range, flag (#988); the strip and the sparkline are drawn
+   in the range's cell, hidden from a screen reader, which hears the range and the flag in words. Where there's no room
+   for the row on a line (a phone, or larger text), it stacks: the name, then the value and its flag, then the range,
+   strip and sparkline (app.css .res-wrap; #829, #980: a long range wrapped on several lines) */
 function resultTable(d, ev) {
   const rows = d.rows;
   if (!rows || !rows.length) return null;
   const at = rows.map((_, i) => rowPoint(d, i, ev));
-  // too narrow for four columns (320 px, or larger text on a phone), each result's a few lines, its flag beside its value
-  // (app.css .res-wrap; #829: the flag was off to the right, the table scrolling sideways)
   return scrollBox({class: "tablewrap res-wrap", "aria-label": "Results", style: {maxHeight: "none"}}, el("table", {class: "data"},
     el("thead", {}, el("tr", {}, ["Component", "Value", "Ref range"].map(h => el("th", {scope: "col", text: h})), el("th", {scope: "col"}, el("span", {class: "vh", text: "Flag"})))),
     el("tbody", {}, rows.map(([n, v, u, rr], i) => {
-      // its series' chart (the series it's a result of, #782); a value flagged against a range from settings names that
-      // range on a line under it, as the row's range is its report's: "<3.0 mmol/L (settings range 3.9–5.5)", as the visit
-      // summary says it (under the value, so the flag's column stays as narrow as "▼ Low" on a phone). A row whose report
-      // printed no range, its result's from another copy of it (#825), names that range and where it came from in its Ref
-      // range (#834: crossmatch.copies' "rangeFrom"): "3.5–5.1 (from the other copy's report)"
-      const f = rowFlag(d, i, ev, at[i]), sn = at[i]?.s.name ?? n, chart = SERIES.some(s => s.name === sn && s.n), own = f && at[i]?.p.rs === "settings";
-      const copied = !String(rr ?? "").trim() && at[i]?.p.rangeFrom != null && at[i].p.rs !== "settings" && rangeWords(at[i].p);
+      // its series' chart (the series it's a result of, #782). Its range is the one its strip is drawn on: a range from
+      // settings is written as that and named so on a line under it ("3.9–5.5", "(settings range)"), the report's as
+      // printed kept under the value ("Reported ref …", #1295). A row whose report printed no range, its result's from
+      // another copy of it (#825), names that range and, on a line under it, where it came from (#834: "rangeFrom")
+      const f = rowFlag(d, i, ev, at[i]), p = at[i]?.p, s = at[i]?.s, sn = s?.name ?? n, chart = SERIES.some(x => x.name === sn && x.n), own = p?.rs === "settings";
+      const words = p && (p[2] != null || p[3] != null) ? rangeWords(p) : null, printed = String(rr ?? "").trim(), copied = !own && !printed && words && p.rangeFrom != null;
+      const range = words || rangeDash(printed), out = flagOut(f);
+      // its place, value and 6 months up to this draw, as every ledger row draws them (lab-ledger.js, #1268)
+      const c = p ? labLedgerCells(s, p, s.pts.findLast(q => q.ts < p.ts) || null, {upTo: p.ts}) : null;
+      c?.val.querySelector("small")?.before(" ");   // "14.1 g/dL" to a screen reader too, not "14.1g/dL"
       return el("tr", {class: chart ? "link" : "", onclick: () => { if (chart) showSeries(sn); }},
         el("td", {}, chart ? el("button", {class: "cell-btn", type: "button", text: nice(n)}) : nice(n), nice(n) !== n ? el("small", {class: "muted", text: ` (${n})`}) : null,   // #38
-          SERIES.some(s => s.name === n && s.n) ? renameButton("lab", n) : null, testLink(n, true)), el("td", {class: f ? "abn" : "", text: `${v ?? ""} ${u || ""}`.trim()}, ...rowOrig(rows[i]),
-          own ? el("small", {class: "orig", text: `(settings range ${rangeWords(at[i].p)})`}) : null), el("td", {text: copied ? `${copied} (from the other copy's report)` : rr || ""}), el("td", {class: f ? "abn" : ""}, ...flagNodes(f)));   // the mark and the word (#60); "What is this test?" (#163); a value kept with its unit (#270)
+          SERIES.some(x => x.name === n && x.n) ? renameButton("lab", n) : null, testLink(n, true)),
+        el("td", {class: out ? "abn" : ""}, c ? c.val : el("span", {class: "val", text: `${v ?? ""} ${u || ""}`.trim()}),   // a value kept with its unit (#270)
+          ...rowOrig(rows[i], words && !copied ? p : null, c?.orig?.textContent)),
+        el("td", {class: "rng"}, range ? el("span", {class: "rng-t", text: range}) : null,
+          copied || own && words ? el("small", {class: "orig", text: copied ? "(from the other copy's report)" : "(settings range)"}) : null,
+          c ? c.pos : null, c ? c.spark : null),
+        el("td", {class: out ? "abn" : ""}, ...flagNodes(f)));   // the mark and the word (#60); "What is this test?" (#163)
     }))));
 }
-/* #41: a converted row's value and range as reported (units.js), on its own line under the value */
-function rowOrig(row) {
-  return row.orig ? [el("small", {class: "orig", text: `Reported ${`${row.orig[0] ?? ""} ${row.orig[1] || ""}`.trim()}${row.orig[2] ? ", ref " + row.orig[2] : ""}`})] : [];
+/* #41: a converted row's value and range as reported (units.js), on its own line under the value, or its result's as
+   Labs converted it (said: "Reported 5.2 mmol/L", units.js ucOrig); and (#1295) its range as its report printed it,
+   where that isn't its result's (p) in other words: "Reported ref Negative", "…, ref <0.00566" */
+function rowOrig(row, p = null, said = null) {
+  if (row.orig) return [el("small", {class: "orig", text: `Reported ${`${row.orig[0] ?? ""} ${row.orig[1] || ""}`.trim()}${row.orig[2] ? ", ref " + row.orig[2] : ""}`})];
+  const printed = String(row[3] ?? "").trim(), ref = p && printed && !rangeIsSaid(printed, p) ? printed : null;
+  return said || ref ? [el("small", {class: "orig", text: said ? said + (ref ? ", ref " + ref : "") : "Reported ref " + ref})] : [];
 }
-/* a result: its key facts when it's the record open (top), else (one of a lab day's) all of them as a list */
+/* a result: its finding and key facts when it's the record open (top), else (one of a lab day's) all of them as a list;
+   its sections' headings a level under its panel's name there (h5: the panel's name is the h4, #1295), and no
+   "Results" over its rows, which its panel's name heads */
 function resultBody(d, eid, top) {
-  const out = [], key = [["Ordered by", d.provider], ["Status", d.status], ["Lab", d.lab], ["Specimen", d.specimen]];
-  if (top) out.push(drawerFacts(key, "facts"));
+  const out = [], key = [["Ordered by", d.provider], ["Status", d.status], ["Lab", d.lab], ["Specimen", d.specimen]], ev = byId.get(eid);
+  const sect = t => drawerSect(t, null, top ? "h4" : "h5");
+  if (top) out.push(resultFinding([[d, ev]], ev?.ts, "this panel"), drawerFacts(key, "facts"));
   out.push(drawerFacts([["Order", d.order && panelName(d.order)], ["Collected", recordDate(d.collected)], ["Resulted", recordDate(d.resulted)], ...(top ? [] : key), ["Diagnosis", (d.dx || []).join("; ")]]));
-  const t = resultTable(d, byId.get(eid)); if (t) out.push(el("div", {class: "sect", text: "Results"}), t);
+  const t = resultTable(d, ev); if (t) out.push(top ? sect("Results") : null, t);
   const same = sameNotes(eid, d); if (same) out.push(same);   // the same result from another source (same.js)
-  for (const [k, h, isHtml] of d.report || []) out.push(el("div", {class: "sect", text: k === "combinedRTFNarrativeImpression" ? "Report" : k}),
+  for (const [k, h, isHtml] of d.report || []) out.push(sect(k === "combinedRTFNarrativeImpression" ? "Report" : capFirst(k)),   // in sentence case: a report's own "impression" too
     isHtml ? docFrame(h, 420, k === "combinedRTFNarrativeImpression" ? "Report" : k) : el("pre", {class: "report", text: h.replace(/\r\n/g, "\n").trim()}));
-  if (d.comments && d.comments.length) out.push(el("div", {class: "sect", text: "Provider comments"}), ...d.comments.map(c => el("p", {text: c})));
+  if (d.comments && d.comments.length) out.push(sect("Provider comments"), ...d.comments.map(c => el("p", {text: c})));
   return out.filter(Boolean);
 }
 const uniq = xs => [...new Set(xs.filter(Boolean))].join("; ");
-const goBtn = (text, onclick) => el("button", {class: "btn", type: "button", text, onclick});
+/* a way somewhere else (another tab, another record, a form): a button with the Overview's arrow after its words
+   (#1296, overview.js ovGo), spaced by the button's own gap so its text is just its words */
+const goBtn = (text, onclick) => el("button", {class: "btn", type: "button", onclick}, text, icon("arrow-right"));
+/* a section of the drawer under its heading (#1296): an Overview card's heading (.ov-card-h h3), in sentence case, a
+   level under the record's title (h3), with a line under it where one's given. Not the small uppercase eyebrow it was.
+   h: its level, a step lower within a lab day's panel (h5 under the panel's name, #1295) */
+const drawerSect = (text, hint, h = "h4") => hint ? el("div", {class: "sect-h"}, el(h, {class: "sect", text}), el("p", {class: "hint", text: hint}))
+  : el(h, {class: "sect", text});
+/* the record's actions on one row (#1296): its ways elsewhere, a medication's history, a journal note, a follow-up,
+   each with the arrow a goBtn has (those made elsewhere get it here), not a stack of them. Not a download, nor a
+   button that opens a form under the row (aria-expanded: a lab day's PDF): neither goes anywhere */
+function drawerActs(...items) {
+  const row = el("div", {class: "btns dgo"}, ...items);
+  for (const b of row.querySelectorAll(":is(button,a).btn:not(:has(svg)):not([download]):not([aria-expanded])")) b.append(icon("arrow-right"));
+  return row;
+}
 const note = text => el("p", {class: "hint dnote", text});
 /* (#1129) a scanned document's text, read on the server by text recognition (or a PDF's own) so a search finds it:
    closed, under its own name, never as the document's data; or a line saying why there's none. Filled in once the
@@ -346,7 +409,7 @@ function docText(d) {
     const of = `${t.read} of its ${t.pages} pages`, part = t.capped === "pages" ? `Only the first ${of} were read.`
       : t.capped === "time" ? `Reading stopped after ${t.max_minutes} minutes, with ${of} read.` : t.pages > t.read ? `${of[0].toUpperCase() + of.slice(1)} could be read.` : "";
     const name = t.source === "ocr" ? "Text found by text recognition" : "Text in this PDF";
-    if (t.state === "found") box.replaceChildren(el("details", {class: "res"}, el("summary", {text: name}), el("div", {},
+    if (t.state === "found") box.replaceChildren(el("details", {class: "res"}, el("summary", {}, el("span", {text: name}), el("span", {class: "spacer"}), icon("chevron-down")), el("div", {},
       el("p", {class: "hint", text: (t.source === "ocr" ? "Read from the scan by this server, so a search finds this document. It can have mistakes: the document itself is what it says. "
         : "The PDF's own text, so a search finds this document. ") + part}),
       scrollBox({class: "doc-words", "aria-label": name}, el("pre", {text: t.text})))));
@@ -437,15 +500,16 @@ function openEvent(e) {
   let pdf = null;
   if (d.type === "result") main.push(...resultBody(d, e.id, true));
   else if (d.type === "labday") {
-    const rs = d.ids.map(id => DATA.details[id]).filter(Boolean), flags = d.ids.flatMap(id => rowsFlags(DATA.details[id], byId.get(id))), abn = flags.length;
-    facts([["Results", String(rs.reduce((a, r) => a + (r.rows || []).length, 0))], [capFirst(flaggedWords(flags, "short")), abn ? String(abn) : "None"],   // (#819)
-      ["Ordered by", uniq(rs.map(r => r.provider))], ["Lab", uniq(rs.map(r => r.lab))]]);
+    const rs = d.ids.map(id => DATA.details[id]).filter(Boolean);
+    // what's outside its range said first, in a sentence, not a fact of its count (#1295)
+    main.push(resultFinding(d.ids.map(id => [DATA.details[id], byId.get(id)]), e.ts));
+    facts([["Results", String(rs.reduce((a, r) => a + (r.rows || []).length, 0))], ["Ordered by", uniq(rs.map(r => r.provider))], ["Lab", uniq(rs.map(r => r.lab))]]);
     go.push(goBtn("Show this day in Labs", () => { setRange(e.ts - 45*DAY, e.ts + 45*DAY); pickTab("labs"); }));
     pdf = labDayPdf(e); go.push(pdf.button);   // a PDF of this day's results (#1258)
     for (const id of d.ids) {
       const r = DATA.details[id], ev2 = byId.get(id); if (!r) continue;
       const fl = rowsFlags(r, ev2), abn = fl.length, said = flaggedWords(fl);
-      const det = el("details", {class: "res", open: d.ids.length <= 3 || null}, el("summary", {}, el("span", {text: panelName(r.order || ev2.title)}), el("span", {class: "spacer"}), el("span", {class: "res-t", text: fmtDT(ev2.ts).split(", ").pop()}), abn ? el("span", {class: "badge abn", "data-tip": `${abn} ${said}`, text: abn}, el("span", {class: "vh", text: " " + said})) : null), el("div", {}, ...resultBody({...r, order: null}, id), eventSource(ev2)));
+      const det = el("details", {class: "res", open: d.ids.length <= 3 || null}, el("summary", {}, el("h4", {text: panelName(r.order || ev2.title)}), el("span", {class: "spacer"}), el("span", {class: "res-t", text: fmtDT(ev2.ts).split(", ").pop()}), abn ? el("span", {class: "badge abn", "data-tip": `${abn} ${said}`, text: abn}, el("span", {class: "vh", text: " " + said})) : null, icon("chevron-down")), el("div", {}, ...resultBody({...r, order: null}, id), eventSource(ev2)));
       main.push(det);
     }
   } else if (d.type === "conversation") {
@@ -487,20 +551,20 @@ function openEvent(e) {
   } else if (d.type === "exercise") {
     facts([["Activity", d.kind], ["Duration", d.minutes + " min"], ["From", "Watch via Health Connect"]]);
     kv([["Started", fmtDT(e.ts)], ["Ended", fmtDT(e.te)]]);
-    if (d.hr) main.push(el("div", {class: "sect", text: "Heart rate"}), workoutZones(d.hr));   // and its zones (#197, health.js)
+    if (d.hr) main.push(drawerSect("Heart rate"), workoutZones(d.hr));   // and its zones (#197, health.js)
     go.push(goBtn("Body and activity around this day", () => openHealth(e.ts - 14*DAY, e.ts + 14*DAY)));
   } else if (d.type === "ecg") main.push(...ecgBody(e, d));   // a watch's ECG or irregular rhythm notification (ecg.js, #182)
   else if (d.type === "visit") {
     facts([["Provider", d.who], ["Location", d.where], ["Diagnosis", d.dx], ["Billed as", d.billed]]);
     if (d.note) main.push(note(d.note));
-    if (d.procs && d.procs.length) main.push(el("div", {class: "sect", text: "Recorded that day"}), el("ul", {class: "dlist"}, ...d.procs.map(p => el("li", {text: p}))));
+    if (d.procs && d.procs.length) main.push(drawerSect("Recorded that day"), el("ul", {class: "dlist"}, ...d.procs.map(p => el("li", {text: p}))));
     const sameDay = EV.filter(x => x.k === "document" && isoDay(x.ts) === isoDay(e.ts));
-    if (sameDay.length) main.push(el("div", {class: "sect", text: "Documents from that day"}), el("div", {class: "btns"}, ...sameDay.map(x => goBtn(x.title, () => openEvent(x)))));
+    if (sameDay.length) main.push(drawerSect("Documents from that day"), el("div", {class: "btns"}, ...sameDay.map(x => goBtn(x.title, () => openEvent(x)))));
   } else if (d.type === "claim") {
     const st = (d.status || "").replace(/_/g, " ").toLowerCase();
     facts([["Status", st, /denied/.test(st) ? {class: "abn"} : null], ["Billed", usd(d.billed)], ["Plan paid", usd(d.paid)], ["Your share", usd(d.owe)]]);
     kv([["Insurer", d.insurer], ["Type", d.kind], ["Provider", d.provider], ["Drug", d.drug], ["Claim #", d.claimId], ["Network", (d.network || "").replace(/_/g, " ").toLowerCase()]]);
-    if (d.lines && d.lines.length) main.push(el("div", {class: "sect", text: "Services billed"}), scrollBox({class: "tablewrap", "aria-label": "Services billed", style: {maxHeight: "none"}}, el("table", {class: "data"},
+    if (d.lines && d.lines.length) main.push(drawerSect("Services billed"), scrollBox({class: "tablewrap", "aria-label": "Services billed", style: {maxHeight: "none"}}, el("table", {class: "data"},
       el("thead", {}, el("tr", {}, ["Date", "Service", "Code", "Billed"].map(h => el("th", {text: h})))),
       el("tbody", {}, d.lines.map(l => el("tr", {}, el("td", {text: recordDate(l.date) || ""}), el("td", {}, l.desc || "", ...(l.denied || []).map(x => el("div", {class: "abn denied", text: "Denied: " + x}))),
         el("td", {text: l.code || ""}), el("td", {text: l.billed ? usd(l.billed) : ""})))))));
@@ -531,7 +595,8 @@ function openEvent(e) {
   }
   { const mh = medHistoryAction(e); if (mh) go.push(mh); }   // a medication's whole history (meds.js, #50)
   go.push(journalAddAction(e));   // "Add a journal note" for this day (journal.js)
-  body.append(...present(fixes, ...main, el("div", {class: "btns dgo"}, ...go), pdf?.part, ...fuDrawerPart(e),   // its follow-ups (followups.js, #1138)
+  const acts = drawerActs(...go);   // its follow-ups' Add a follow-up on the same row (#1296)
+  body.append(...present(fixes, ...main, acts, pdf?.part, ...fuDrawerPart(e, acts),   // its follow-ups (followups.js, #1138)
     eventSource(e, !fixes?.querySelector(".edited"))));   // where it came from (sources.js), "Edited" once
   showDrawer();
   renderTimeline(); document.querySelectorAll(".tl-row").forEach(r => r.classList.remove("sel"));

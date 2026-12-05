@@ -240,14 +240,15 @@ fSheet.addEventListener("close", () => $("#ftoggle").setAttribute("aria-expanded
    kinds, in the Events card's header (#277) */
 function barOrSheet() {
   if (!$("#periodWords") || !$("#chips")) return;   // an empty profile's Get started has no records bar or Events card (#500)
-  if (PHONE.matches) { datesBox.append($("#dates")); qSlot.append($("#q")); }
-  else { $("#periodWords").after($("#dates")); $("#chips").after($("#q")); fSheet.close(); }
+  if (PHONE.matches) { datesBox.append($("#dates")); qSlot.append($("#qBox")); }   // the search with its icon (#1267)
+  else { $("#periodWords").after($("#dates")); $("#chips").after($("#qBox")); fSheet.close(); }
   if (typeof booted !== "undefined" && booted) renderPeriod();
 }
 PHONE.addEventListener("change", barOrSheet);
 barOrSheet();
-/* ---- Body's and Labs' top on a phone (#615): one row, the period's pill moved from the records bar (hidden then, with
-   nothing left in it) into the charts' header, then Labs' Chart | Heatmap and Show. Show (.show-btn) opens what the
+/* ---- Body's, Labs' and the Timeline's top on a phone (#615, #696): one row, the period's pill moved from the records
+   bar (hidden then, with nothing left in it) into the charts' header (the Timeline's: its Timeline | Journal, in the
+   page header, #1292), then Labs' Chart | Heatmap and Show. Show (.show-btn) opens what the
    charts also show, the legend and the ⓘ under the row, a disclosure; Labs' list of labs is folded under "Choose labs
    (6)", the charts first; Body's source line goes under its sections. Wider, all of them are as they were: the period
    in the records bar, Show's parts in the row (app.css: display: contents), the list beside the charts. The Reset chip
@@ -257,14 +258,13 @@ barOrSheet();
    focus on the pill stays through a redraw */
 function phoneBar() {
   const pick = $(".period-pick"), filters = $(".filters"), v = $(`#view-${state.tab}`);
-  const bar = PHONE.matches && v && !v.hidden && v.querySelector(".chart-bar"), to = bar && !bar.closest("[hidden]") ? bar : filters;
+  const bar = PHONE.matches && v && !v.hidden && (v.querySelector(".chart-bar") || state.tab === "timeline" && $("#tabHd .tl-head")),   // (the Timeline's, in the page header: #696, #1292)
+    to = bar && !bar.closest("[hidden]") ? bar : filters;
   if (pick && pick.parentNode !== to) to.prepend(pick);
   const reset = $("#periodReset"), after = PHONE.matches ? pick : $("#dates"), strip = $("#strip");
   if (reset && after && reset.previousElementSibling !== after) after.after(reset);
   filters.classList.toggle("moved", to !== filters);
   if (strip && (strip.parentNode !== to || strip.nextElementSibling)) { to.append(strip); stripDraw(); }   // at its new width
-  const sync = $("#view-health .h-sync"), secs = $("#view-health .h-secbar");
-  if (sync && secs) { if (PHONE.matches) { if (secs.nextSibling !== sync) secs.after(sync); } else if (sync.nextSibling !== secs) secs.before(sync); }
   const n = $("#labsPick");
   if (n && typeof state.sel !== "undefined") n.firstChild.textContent = `Choose labs (${state.sel.size})`;
 }
@@ -303,7 +303,7 @@ function renderKinds() {
     const on = state.cats.has(c.k), n = counts[c.k] || 0, id = "kindMenu-" + c.k;
     const chip = el("button", {type: "button", class: "toggle", "data-k": c.k, "aria-pressed": on, "aria-label": `${c.label}, ${n}, ${on ? "shown" : "hidden"}`,
       onclick: () => { on ? state.cats.delete(c.k) : state.cats.add(c.k); renderAll(); }},
-      kindIcon(c.k, "key"), el("span", {class: "l", "data-l": `${c.label}\u2002${n}`}, el("span", {}, `${c.label}\u2002`, el("span", {class: "n", text: n}))));   // its icon, in its colour: the chart's key (#354); the words, as wide as app.css's .l says (#434)
+      kindIcon(c.k, "key"), el("span", {class: "l", "data-l": `${c.label} ${n}`}, el("span", {}, `${c.label} `, el("span", {class: "n", text: n}))));   // its icon, in its colour: the chart's key (#354); the words, as wide as app.css's .l says (#434); a word space before the count, not an en space: the count in its own grey (--ink2, --muted while hidden) says where it starts (#1267)
     const btn = el("button", {type: "button", class: "kind-more", "data-k": c.k, "aria-label": `More for ${c.label}`,
       "data-tip": `Show only ${c.label}${hidden ? ", or show all" : ""}`, "aria-haspopup": "menu", "aria-expanded": "false", "aria-controls": id}, icon("ellipsis"));
     const items = [item(c.k, `Show only ${c.label}`, () => showKinds(c.k)), hidden ? item(c.k, "Show all", () => showKinds()) : null].filter(Boolean);
