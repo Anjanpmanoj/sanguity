@@ -12466,8 +12466,9 @@ def main():
             hm_had1335 = js("state.tables.has('#hm')")
             seen1335 = {"built": {}, "renamed": {}}
             for how in ("built", "renamed"):
-                if how == "renamed":
-                    js("n => { CFG.labNicknames[n] = 'Thrombocytes 1335'; renderAll(); }", plt)
+                # built: the default Names entry an untouched profile has, "Platelet Count": "Platelets", which reads as
+                # Sanguity's name and so is no rename (a3364da2): every caller of labRenamed must say so, not only labRenamed
+                js("([n, v]) => { CFG.labNicknames[n] = v; renderAll(); }", [plt, "Platelets" if how == "built" else "Thrombocytes 1335"])
                 js("() => { switchTab('labs', 'chart'); renderLabs(); }")
                 settle(400)
                 seen1335[how]["labs"] = js(SAID1335, plt)
@@ -12477,7 +12478,7 @@ def main():
                 js("state.tables.add('#hm'); switchTab('labs', 'heatmap')")
                 settle(500)
                 seen1335[how]["heatmap"] = js(HM1335, plt)
-            js("n => { delete CFG.labNicknames[n]; renderAll(); }", plt)
+            js("n => { CFG.labNicknames[n] = 'Platelets'; renderAll(); }", plt)   # the default entry again
             if not hm_had1335:
                 js("state.tables.delete('#hm')")
             js("switchTab('labs', 'chart')")
@@ -12487,6 +12488,7 @@ def main():
             seen1335["built"]["panel"] = js("document.querySelector('#drawer dd[data-k=name]')?.textContent ?? null")
             js("closeDrawer()")
             seen1335["built"]["palette"] = [js(PAL1335, "platelet count"), js(PAL1335, "platelets")]
+            js("n => { delete CFG.labNicknames[n]; renderAll(); }", plt)   # (as the server has it: no entry, since Use Sanguity's name)
             b1335, r1335 = seen1335["built"], seen1335["renamed"]
             pal1335 = [dict(b1335["palette"][0]).get("Platelets", ""), dict(b1335["palette"][1]).get("Platelets", "")]
             check("…(#1335) a lab shown by Sanguity's name isn't “renamed”: nothing of its name in the records in its chart's header, Labs' list's tip, its "
