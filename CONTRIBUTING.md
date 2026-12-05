@@ -178,11 +178,11 @@ A page that says a lab's name in the records beside the name it's shown by asks 
 (`labRenamed` in www/js/util.js, `common.renamed` on the server), never `nice(n) !== n`: Sanguity's name isn't a
 rename, and most labs have one (#1335); an entry in `labNicknames` is, unless it reads as the name in the records or
 as Sanguity's name for the lab, as the defaults' do (both sides take the records' `labNames`: `labRenamed(n, nick,
-built)`, `common.renamed(name, nick, shown)`). Only the lab's panel, the rename form, the drawer and the palette's
-search say the name in the records beside Sanguity's name too, and none says it where it differs only in letter case
-or punctuation (`looseSame`). Both sides take a name for blank as JavaScript's
-`String.trim` does (`ownText`, `common._name_text`). A test probe reads a tile's lab from its `data-lab`, never from
-its tip, which only a rename has.
+built)`, `common.renamed(name, nick, shown)`). Only the lab's panel, the rename form, the drawer, the palette's
+search and the lab suggestions (Settings' "Find or add a lab", `#labShown`; the visit summary's, `#sumLabs`) say the
+name in the records beside Sanguity's name too, and none says it where it differs only in letter case or punctuation
+(`looseSame`). Both sides take a name for blank as JavaScript's `String.trim` does (`ownText`, `common._name_text`).
+A test probe reads a tile's lab from its `data-lab`, never from its tip, which only a rename has.
 
 ## Rules this project keeps
 

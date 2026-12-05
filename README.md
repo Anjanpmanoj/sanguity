@@ -754,8 +754,8 @@ too. With none set, every name works, as before.
   for says so there, with **Use Sanguity's name** and **Use the original name**, and Names lists a lab kept as the
   records name it with that same name (#1333). The name in the records is said beside a lab's name for your own rename
   (on a chart, a tile, the heatmap, Settings' lists), and beside Sanguity's name only in the lab's panel, the rename
-  form, the drawer (each result named by its chart, the report's own name beside it) and the command palette when a
-  search matched it (#1335). A workout rule says "visits titled X count as workouts of N
+  form, the drawer (each result named by its chart, the report's own name beside it), the command palette when a
+  search matched it, and the lab suggestions of Settings' "Find or add a lab" and of the visit summary (#1335). A workout rule says "visits titled X count as workouts of N
   minutes": X is plain text found anywhere in the title, or, as an advanced option, a regular expression, which is
   checked before it's saved and refused if it could make matching slow. Milestones are named dates, one of them
   primary (the one the Overview counts from); they are encrypted like the records. They live in the database (backed up and exported with the profile); a
