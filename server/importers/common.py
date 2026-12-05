@@ -609,7 +609,7 @@ def _listed():
     return frozenset(_loose(n) for n in [*lab_alias(), *_displays().values()])
 
 
-def lab_names(names, rows=()):
+def lab_names(names, rows=(), reserved=()):
     """{name: Sanguity's name for it} for each of names (the profile's charted lab series) and rows (names its results
     were reported under, a drawer row's own, which aren't tests of their own) whose Sanguity name differs from the name
     beyond its spacing, letter case included ("D-Dimer" is shown as "D-dimer"): what the records the page reads carry
@@ -625,11 +625,16 @@ def lab_names(names, rows=()):
     "Hepatitis C antibody") under the same rule, and one more: it's dropped when it reads as any name, spelling or
     display in lab-aliases.json (_listed), so a tidied "Neutrophils (absolute)" never passes for the list's lab, and,
     never shown, it takes no other name away ("Eosinophils %" is "Eosinophils (%)" beside "Eosinophils %, Auto"). Every
-    name of a clash keeps its own ("Blasts, Absolute" and "Blasts Absolute" both), whichever came first."""
+    name of a clash keeps its own ("Blasts, Absolute" and "Blasts Absolute" both), whichever came first.
+    reserved: the names of series charted beside the labs that aren't labs (a visit's Vitals, a watch's metrics:
+    records._lab_names), which have no Sanguity name of their own but take one away as a series' name does: a lab
+    "TEMPERATURE" (a blood gas's) beside a visit's "Temperature" stays "TEMPERATURE"."""
     series = list(dict.fromkeys(n for n in names if isinstance(n, str) and n.strip()))
     charted = set(series)
     every = list(dict.fromkeys([*series, *(n for n in rows if isinstance(n, str) and n.strip())]))
     taken = collections.Counter(_loose(n) for n in series)
+    reserved = {n for n in reserved if isinstance(n, str) and n.strip()} - charted   # (one a lab's own name too: counted once)
+    taken.update({_loose(n) for n in reserved})
     shown = {}
     for n in every:
         built = lab_display(n)

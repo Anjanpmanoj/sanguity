@@ -95,6 +95,7 @@ FOUR = {"events": [], "details": {}, "labs": [
     series("Fictional Marker Q", "ng/mL", [8.5, 9.5, 7.5, 8.0]),   # renamed by the user: not listed
     series("HDL Cholesterol", "mg/dL", [58.5]),   # Sanguity's list knows it: not listed
     {**series("PULSE SPOT CHECK", "/min", [61.0, 64.0]), "panel": "Vitals"},   # a visit's Vitals: no lab, not listed
+    series("PULSE SPOT CHECK:", "/min", [62.0]),   # a lab tidied to the Vitals series' name: as charted, "-"
 ]}
 NICKS = {"Fictional Marker Q": "My fictional marker", "QUARTZ PANEL SCORE": "QUARTZ PANEL SCORE",
          "ZORBIC ACID SCORE": ZORBIC_NICK}
@@ -241,6 +242,7 @@ class LabNames(unittest.TestCase):
             ("Blasts Absolute", "Blasts (absolute)", ["10*3/uL"], 2),
             ("FERROXIN INDEX (a source)", "Ferroxin index (a source)", ["U/L"], 2),
             ("(a source)", None, [], 1),   # tidied only inside the source's name: as charted once masked
+            ("PULSE SPOT CHECK:", None, ["/min"], 1),   # its tidied name is a visit's Vitals series': as charted
             ("QUARTZ PANEL SCORE", None, [], 1),   # kept as the records name it: shown so
             ("Specimen Type:", "Specimen Type", [], 1),
             ("Urine Clarity", None, [], 1),
@@ -253,8 +255,8 @@ class LabNames(unittest.TestCase):
         rows = text[text.index("Not in Sanguity's list"):].splitlines()
         self.assertEqual(rows[1].split(), ["Name", "as", "charted", "Shown", "as", "Unit", "Results"])
         self.assertEqual(rows[2].split(), ["HEPATITIS", "C", "ANTIBODY", "Hepatitis", "C", "antibody", "S/CO", "3"])
-        self.assertEqual(rows[6].split(), ["QUARTZ", "PANEL", "SCORE", "-", "-", "1"])
-        self.assertEqual(rows[9].split(), ["ZORBIC", "ACID", "SCORE", "-", "U/L", "1"])
+        self.assertEqual(rows[7].split(), ["QUARTZ", "PANEL", "SCORE", "-", "-", "1"])
+        self.assertEqual(rows[10].split(), ["ZORBIC", "ACID", "SCORE", "-", "U/L", "1"])
         # the main profile: none renamed; names the list knows (Hemoglobin, HGB, Glucose, ...) aren't listed, nor one
         # charted under one by a match (Ferritin Lvl, as Ferritin); unknown ones shown as charted
         mine = {e["name"]: e for e in self.mine(self.report())["not_in_list"]}

@@ -1523,6 +1523,13 @@ class LabMapping(unittest.TestCase):
                          "a tidied name never shown takes no name away")
         self.assertEqual(ln(["TSH", "TSH (NORTHFIELD CLINIC (EAST CAMPUS))"]), {}, "the list's lab, its org's brackets and all")
         self.assertTrue(common._known("TSH (NORTHFIELD CLINIC (EAST CAMPUS))"))
+        # a name reserved for a series that isn't a lab (a visit's Vitals, a watch's metric) takes a Sanguity name away as
+        # a series' name does, and has none of its own
+        self.assertEqual(ln(["TEMPERATURE", "HEIGHT", "Platelet Count", "FICTIONAL ASSAY R:"], reserved=["Temperature", "Height", "Fictional Marker Q"]),
+                         {"Platelet Count": "Platelets", "FICTIONAL ASSAY R:": "Fictional assay R"})
+        self.assertEqual(ln(["TEMPERATURE", "HEIGHT"]), {"TEMPERATURE": "Temperature", "HEIGHT": "Height"}, "nothing reserved")
+        self.assertEqual(ln(["Platelet Count"], reserved=["platelets", None, 5, " "]), {}, "letter case aside")
+        self.assertEqual(ln(["Temperature"], reserved={"Temperature"}), {}, "a lab's own name reserved too: no name either way")
         self.assertEqual({n: common.sanguity_name(n) for n in ("SPECIMEN TYPE:", "Eosinophils %, Auto", "Specimen  Type", "HGB",
                                                               "ALBUMIN", "Platelet Count", "TPO Abs", None)},
                          {"SPECIMEN TYPE:": "Specimen type", "Eosinophils %, Auto": "Eosinophils (%)", "Specimen  Type": None,
@@ -1550,6 +1557,34 @@ class LabMapping(unittest.TestCase):
         finally:
             db.close()
         self.assertEqual(self.data(pid)["labNames"], {"FICTIONAL ASSAY R:": "Fictional assay R", "SPECIMEN TYPE:": "Specimen type"})
+
+
+    def test_no_lab_is_shown_by_a_vitals_or_watch_series_name(self):
+        """(#1334) a lab tidied to a visit's Vitals series' name ("HEIGHT" from a creatinine clearance report beside a
+        visit's "Height"), or to a name the page charts a watch's metric by ("HEART RATE" beside "Heart rate"), keeps its
+        own: two series never read as one. records.watch_charts has every name a watch summary can give (the
+        receiver's, watch/receiver.py, and the Apple Health importer's) and the page's own (store.js), and no lab's
+        display is one"""
+        from server import records
+        from server.importers import common
+        t = "2026-01-05T09:00:00-05:00"
+        pt = lambda v: [[t, v, None, None, "", str(v)]]
+        body = {"labs": [{"name": "Height", "unit": "in", "panel": "Vitals", "pts": pt(66)}, {"name": "HEIGHT", "unit": "in", "pts": pt(66)},
+                         {"name": "Temperature", "unit": "F", "panel": "Vitals", "pts": pt(98.6)},
+                         {"name": "TEMPERATURE", "unit": "F", "panel": "Fictional blood gas", "pts": pt(98.6)},
+                         {"name": "Fictional Weight", "unit": "lb", "watch": True, "pts": pt(150)}, {"name": "FICTIONAL WEIGHT", "unit": "lb", "pts": pt(150)},
+                         {"name": "HEART RATE", "unit": "bpm", "pts": pt(60)}, {"name": "SPECIMEN TYPE:", "unit": "", "pts": pt(1)}],
+                "events": [], "details": {}}
+        self.assertEqual(records._lab_names(body), {"SPECIMEN TYPE:": "Specimen type"})
+        with open(os.path.join(ROOT, "watch", "receiver.py"), encoding="utf-8") as f:
+            receiver = re.search(r"\n        META = \{(.*?)\n        \}", f.read(), re.S).group(1)
+        said = set(re.findall(r'\("([^"]+)"(?: if \w+ else "([^"]+)")?, "[^"]*", "[^"]*"\)', receiver))
+        self.assertGreater(len(said), 15)
+        self.assertLessEqual({n for pair in said for n in pair if n}, records.watch_charts(), "watch/receiver.py's names")
+        with open(os.path.join(ROOT, "www", "js", "store.js"), encoding="utf-8") as f:
+            own = set(re.findall(r'\{name: "([^"]+)", key: "\w+"', f.read()))
+        self.assertEqual(own, set(records.WATCH_PAGE), "the page's own names for a watch's charts")
+        self.assertEqual([d for d in common._displays().values() if common._loose(d) in {common._loose(w) for w in records.watch_charts()}], [])
 
 
 if __name__ == "__main__":

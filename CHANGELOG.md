@@ -69,7 +69,8 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
   ", Auto" gone after "%" or "Absolute", and one last qualifier in brackets ("Blasts (absolute)", "Protein (urine)"
   for "PROTEIN, UA", "Glucose (CSF)"). Brackets at the end (an org, its own brackets too, a unit, "(External)") are
   never changed, a name with brackets anywhere else or unpaired is left as it is, "Abs" is never spelled out, and a
-  tidied name that would read like a lab in the list or another of the profile's tests keeps the name in its records.
+  tidied name that would read like a lab in the list, another of the profile's tests, a visit's vital sign or a watch's
+  chart ("HEIGHT" beside a visit's "Height") keeps the name in its records.
   Renaming one to its own name keeps that name (#1334).
 - The name in the records is said beside a lab's name only where it helps: a chart's header, its tooltip, a tile, the
   heatmap (on screen, in its tips and for screen readers), Labs' list and Settings' lab lists say it for a name you

@@ -34,7 +34,7 @@ stops and says to run it again.
 """
 import collections, difflib, json, os, re, sqlite3, sys, urllib.parse
 
-from . import config, crypto, db as dbm, labmap, security as sec, settings, units as units_mod
+from . import config, crypto, db as dbm, labmap, records, security as sec, settings, units as units_mod
 from .importers import common
 
 FROM = {"list": "Sanguity's list", "match": "a lab name match", "name": "the name itself"}
@@ -160,7 +160,7 @@ def pieces(db, pid, peppered=True, nick=None):
     # records have them, before any spacing is evened out here), a watch's and a visit's Vitals left out
     as_charted = {sid: str(shown.get(sid, b["name"])) for sid, _, _, b in series}
     other = {as_charted[sid] for sid, _, _, b in series if b.get("watch") or b.get("panel") == "Vitals"}
-    sanguity = common.lab_names([n for n in as_charted.values() if n not in other])
+    sanguity = common.lab_names([n for n in as_charted.values() if n not in other], reserved=other | records.watch_charts())
     found = {}
     if peppered:   # matches remembered for these names (the profile's own, else one for every profile)
         by_fmt = collections.defaultdict(dict)

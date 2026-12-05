@@ -61,7 +61,7 @@ is key_hash (schema version 13) on events and series: a keyed hash of the source
 itself stays inside the encrypted body), so an import preview finds records it has seen before without decrypting
 every row. '' means the record has no key; NULL, not worked out yet (backfill_key_hashes, at start-up).
 """
-import collections, hashlib, hmac, json, re, threading
+import collections, functools, hashlib, hmac, json, re, threading
 from contextlib import contextmanager
 
 from . import crossmatch, crypto, edits, encounters, family, followups, journal, labmap, medications, oop, rec_requests, units
@@ -832,6 +832,23 @@ def _assemble(db, pid, raw=False):
     return units.annotate(out)   # which series can be shown in other units, exactly (#41)
 
 
+# (#1334) the names the page charts a watch's or a phone app's daily metrics by (store.js storeWatch, from the watch
+# summary's names, which the records don't hold): never a lab's Sanguity name either, so a lab "HEART RATE" stays as it
+# is beside a watch's "Heart rate". The summary's names are watch/receiver.py's (the Apple Health importer's META and
+# VITALS_META, glucose.META, and the few below only the receiver has) and three the page gives its own charts.
+WATCH_ONLY = ("HRV (RMSSD)", "Skin temperature change", "Bone mass", "Body water", "Basal metabolic rate")   # receiver.py's
+WATCH_PAGE = ("Heart rate", "Sleep", "Body weight")   # store.js storeWatch's own
+
+
+@functools.lru_cache(maxsize=None)
+def watch_charts():
+    """The names a watch's metrics can be charted by on the page (see WATCH_ONLY), as a frozenset."""
+    from . import glucose
+    from .importers import apple_health
+    return frozenset([*(m[0] for d in (apple_health.META, apple_health.VITALS_META, glucose.META) for m in d.values()),
+                      *WATCH_ONLY, *WATCH_PAGE])
+
+
 def _lab_names(data):
     """(#1332) Sanguity's names for the profile's labs (common.lab_names): {name: the name shown}, for its lab series
     as charted (a watch's metrics and a visit's Vitals aren't labs) and the names the drawer's result rows were reported
@@ -840,7 +857,8 @@ def _lab_names(data):
     test of its own, so it never takes a series' name away). A pure function of the records, so the cached body is
     right for everyone who reads it; a user's own names (labNicknames) are applied over it wherever a name is shown.
     (#1334) A name the list doesn't know has the tidy rules' name here (common.tidy_lab_name), never a watch's or a
-    Vitals series'."""
+    Vitals series'; and their names, with those the page charts a watch's metrics by (watch_charts), are reserved: no
+    lab's Sanguity name reads as one ("TEMPERATURE" stays as it is beside a visit's "Temperature")."""
     labs = [s for s in data.get("labs") or [] if isinstance(s, dict) and isinstance(s.get("name"), str)]
     other = {s["name"] for s in labs if s.get("watch") or s.get("panel") == "Vitals"}
     names = [s["name"] for s in labs if s["name"] not in other]
@@ -855,7 +873,7 @@ def _lab_names(data):
         for r, row in enumerate(d["rows"]):
             if isinstance(row, list) and row and isinstance(row[0], str) and row[0] not in other and (r >= len(at) or at[r] not in other):
                 rows.append(row[0])
-    return common.lab_names(names, rows)
+    return common.lab_names(names, rows, other | watch_charts())
 
 
 def _row_series(data):
