@@ -11664,9 +11664,15 @@ def main():
             check("a profile of payments alone opens (#1199): every tab with no error, its span its payments' days, Costs listing them",
                   not errs1199 and seen1199 == ["2025-03-02", "2025-05-20", True, True, True], [seen1199, errs1199[:3]])
             js("v => v === null ? localStorage.removeItem('ht-profile') : localStorage.setItem('ht-profile', v)", was841)
+            # away from it, and everything the page asked answered, before it's deleted (as #1207's below: Costs' tax-year
+            # preview still on its way answered 404 once the profile was gone)
+            page.goto(base + "/?profile=1")
+            page.wait_for_function("typeof booted !== 'undefined' && booted && PROFILE.id === 1", timeout=20000)
+            page.wait_for_load_state("networkidle")
             db = dbm.connect()
             prof841.delete_profile(db, pid1199)
             db.close()
+            GONE_PIDS.add(pid1199)
             page.goto(base + "/?profile=1")
             page.wait_for_function("typeof booted !== 'undefined' && booted && PROFILE.id === 1", timeout=20000)
             settle(300)
@@ -24150,7 +24156,7 @@ def main():
                 tab_click(page, "#tab-overview")   # the Overview's tiles at their defaults, as Settings (#35) reads them and its Reset leaves them)
                 settle(300)
                 want279, ov441 = js(PANELS279_JS), [None, js("(s => [s.fontSize, s.fontWeight, s.color])(getComputedStyle(document.querySelector('#view-overview .ov-panel')))")]
-                tiles = "[...document.querySelectorAll('#view-overview .tiles .tile .lbl > span:first-child')].map(s => [s.dataset.tip || s.textContent, s.textContent])"   # (as Settings' #35)
+                tiles = "[...document.querySelectorAll('#view-overview .tiles .tile[data-lab]')].map(t => [t.dataset.lab, t.querySelector('.lbl > span:first-child').textContent])"   # (as Settings' #35: its name in the records, #1335, and the name shown)
                 before = js(tiles)
                 from server import db as dbm   # (imported by pages' uploads, #281; #172's tab layout below uses it)
                 # the second profile's records, as pages' imports leave them for the visit summary (#48): the portal's
