@@ -501,17 +501,20 @@ def panel_name(p):
     return _FIRST_LOWER.sub(lambda m: m.group(1) + m.group(2).upper(), _PANEL_WORD.sub(_panel_word, p), count=1)
 
 
-_TRAIL = re.compile(r"\s*(?::|\s-)\Z", _A)                         # one ":" or " -" at the end
+# each pattern starting at the end of a name starts only where a run of spaces does (or at its comma): the same match
+# a search finds, without trying every space of a long run again (test_importer_redos)
+_TRAIL = re.compile(r"(?<!\s)\s*(?::|\s-)\Z", _A)                  # one ":" or " -" at the end
 _ALNUM = re.compile(r"[A-Za-z0-9]", _A)
 _AUTO = re.compile(r"(%|\babsolute),\s*auto\Z", _A | re.I)        # ", Auto" after a "%" or "Absolute" only
 _CELL = re.compile(r"\b(?:neut|lymph|mono|eos|baso|band|blast|seg|gran|myelo|promyel|metamyel|nrbc|retic)", _A | re.I)
 # (pattern at the end of the base, its words in brackets, whether it needs a white-cell word): one is peeled at most
-_QUALIFIERS = ((re.compile(r",?\s*%\Z", _A), "%", False),               # each after a comma too ("Blasts, Relative")
-               (re.compile(r",?\s+percent\Z", _A | re.I), "%", False),
-               (re.compile(r",?\s+relative\Z", _A | re.I), "%", True),
-               (re.compile(r",?\s+absolute\Z", _A | re.I), "absolute", False),
-               (re.compile(r",?\s+UA\Z", _A), "urine", False),          # UA and CSF: in capitals only
-               (re.compile(r",?\s+CSF\Z", _A), "CSF", False))
+_AT = r"(?:,|(?<![\s,]))"                                          # a comma, or the start of a run of spaces
+_QUALIFIERS = ((re.compile(_AT + r"\s*%\Z", _A), "%", False),           # each after a comma too ("Blasts, Relative")
+               (re.compile(_AT + r"\s+percent\Z", _A | re.I), "%", False),
+               (re.compile(_AT + r"\s+relative\Z", _A | re.I), "%", True),
+               (re.compile(_AT + r"\s+absolute\Z", _A | re.I), "absolute", False),
+               (re.compile(_AT + r"\s+UA\Z", _A), "urine", False),      # UA and CSF: in capitals only
+               (re.compile(_AT + r"\s+CSF\Z", _A), "CSF", False))
 _NOT_URINE = re.compile(r"urin|uric|serum|plasma", _A | re.I)      # "Uric Acid UA", "Serum UA": UA is uric acid there
 _NOT_CSF = re.compile(r"csf|spinal", _A | re.I)
 _STILL = re.compile(r"(?:%|\b(?:percent|relative|absolute|abs|UA|CSF))\Z", _A | re.I)
