@@ -1543,10 +1543,12 @@ class LabMapping(unittest.TestCase):
         pid = self.profile("Tidied names")
         data = {"events": [{"id": 1, "t": t, "k": "labitem", "title": "Fictional panel"}, {"id": 2, "t": t, "k": "vital", "title": "Vitals"}],
                 "details": {"1": {"type": "result", "rows": [["FICTIONAL ASSAY R:", "4", "U/L"], ["SPECIMEN TYPE:", "Serum", ""]]},
-                            "2": {"type": "result", "rows": [["PULSE RATE:", "70", "bpm"]], "series": ["PULSE RATE:"]}},
+                            # a Vitals row reported under another name than its series' (the series' a name the tidy
+                            # rules would change too): neither tidied
+                            "2": {"type": "result", "rows": [["PULSE RATE:", "70", "bpm"]], "series": ["FICTIONAL PULSE:"]}},
                 "labs": [{"name": "FICTIONAL ASSAY R:", "unit": "U/L", "pts": pt(4)},
                          {"name": "Blasts, Absolute", "unit": "K/uL", "pts": pt(0)}, {"name": "Blasts Absolute", "unit": "K/uL", "pts": pt(0)},
-                         {"name": "PULSE RATE:", "unit": "bpm", "panel": "Vitals", "pts": pt(70)},
+                         {"name": "FICTIONAL PULSE:", "unit": "bpm", "panel": "Vitals", "pts": pt(70)},
                          {"name": "RESTING HEART RATE:", "unit": "bpm", "watch": True, "pts": pt(60)}],
                 "costs": []}
         db = dbm.connect()
