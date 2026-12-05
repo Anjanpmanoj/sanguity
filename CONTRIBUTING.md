@@ -58,6 +58,7 @@ python tests/test_edits.py             # corrections made in the app
 python tests/test_recategorize.py      # chart activity and recategorizing: contact, billing codes named, rules (#236, #237)
 python tests/test_milestones.py        # milestones and workout rules on the Settings page
 python tests/test_lab_mapping.py       # matching unknown lab names
+python tests/test_lab_aliases_change.py # a new spelling or code in lab-aliases.json: choices kept, re-uploads found (#1337)
 python tests/test_summary.py           # the visit summary PDF
 python tests/test_lab_day_pdf.py       # a PDF of one day's lab results (#1258)
 python tests/test_emergency.py         # the emergency card (#1126, #1162)
@@ -79,6 +80,7 @@ python tests/test_css_tokens.py        # no new raw colours, px font sizes, radi
 python tests/test_palette.py           # the kinds' colours: eight at most, through the palette checks in light and dark (#301)
 python tests/test_qr.py                # the QR encoder (www/js/qr.js, in node) against known vectors, read back (#284)
 python tests/test_cardcrop.py          # an insurance card found and straightened in fixture photos (www/js/cardcrop.js, in node, #1168)
+python tests/test_browser_parts.py     # each part of the browser check imports what it uses, so it runs alone
 python tests/browser_check.py          # headless browser: every tab, the drawer, pan/zoom, every page at 375 px,
                                        # axe-core's WCAG 2.2 AA rules and a keyboard walk (docs/accessibility.md);
                                        # --part views for one of its parts, as CI runs each (--parts lists them), and
@@ -95,7 +97,9 @@ docker compose up -d --build && python3 tests/docker_smoke.py --code <setup code
 ```
 
 A new test file needs adding to the compile step and as its own step in `check.yml`, except importer tests
-(`tests/test_importer_<name>.py`), which CI finds by themselves.
+(`tests/test_importer_<name>.py`), which CI finds by themselves. The tests job runs in three shards at once: mark
+the step `if: matrix.shard == N` with the shard whose run is shortest (each takes about 5-8 minutes; the job's
+comment says what's in each). `tests/test_ci_changes.py` fails on a test step with no shard.
 
 ## Where things live
 
@@ -134,6 +138,28 @@ has the details):
 - Leave `"reviewed": false`: a clinician's review of each definition before it ships is recommended.
 - Run `python tests/test_condition_presets.py`: codes and check digits, no lab twice, a source each.
 - Word it as what's "commonly followed for" the condition, never as a test anyone should have.
+
+### Adding a lab, a spelling or a code to `lab-aliases.json`
+
+[`lab-aliases.json`](lab-aliases.json) is Sanguity's own list of labs: for each, the name its results are charted
+under, its LOINC code where there's one, the other spellings reports print (`aliases`, matched case aside), and
+`display`, Sanguity's plain name for it (sentence case, the plain name first, the kind of measure in brackets:
+"Blasts (absolute)", "Sodium (random urine)"); `panels` puts each lab in the group it's shown under when a report
+gives none. Importers name a series by its code first, then by its spelling, so every addition changes how later
+imports group results:
+
+- Read each code on [loinc.org](https://loinc.org/search/) before using it: the measure (a count or a percent), the
+  specimen and the method must be the lab's. A wrong code merges another test into the chart, and the FHIR export
+  sends it. When it can't be confirmed, add the lab without one.
+- Add a spelling only when it can mean one test: never a bare "Neutrophils", "Basophils" or "Eosinophils" (a count or
+  a percent?), and never a spelling another lab here, a `condition-presets.json` `aka` or a `lab-test-pages.json`
+  `aka` already has. A lab `condition-presets.json` names by the same code keeps that file's name.
+- Give each new lab its "What is this test?" page (below), or list it in `NO_PAGE` in
+  `tests/test_lab_test_pages.py`, and a panel only where it has two or more labs (never "Vitals" or "Other").
+- Run `python tests/test_lab_mapping.py` (each spelling and code one lab's, check digits), `test_lab_test_pages.py`,
+  `test_condition_presets.py` and the importer tests; regenerate a fixture's `*.expected.json` that changes on
+  purpose and name it in the commit. Results already saved keep their names; a choice someone made for a name
+  stays theirs (#1337).
 
 ### Adding a "What is this test?" page
 

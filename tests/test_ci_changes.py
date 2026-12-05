@@ -56,6 +56,7 @@ class Changes(unittest.TestCase):
     def test_ci_itself_and_pushes_run_everything(self):
         self.assertEqual(run(".github/workflows/check.yml"), ALL)
         self.assertEqual(run(".github/scripts/changes.py", "README.md"), ALL)
+        self.assertEqual(run(".github/codeql/codeql-config.yml"), ALL, "code scanning's settings are CI too")
         self.assertEqual(run("README.md", everything=True), ALL)
         self.assertEqual(run(), ALL, "no list of changes: run everything")
 
@@ -169,6 +170,34 @@ class Stage(unittest.TestCase):
         for js in ("nav.js", "gen-about.js"):   # the page's tag is /api/me's, not its own words
             with open(os.path.join(changelog.ROOT, "www", "js", js), encoding="utf-8") as f:
                 self.assertNotIn('"beta"', f.read(), js)
+
+
+class TestShards(unittest.TestCase):
+    """The tests job in shards run at once (check.yml's matrix.shard): every shard a step names is in the matrix and runs
+    at least one test file, and every test step names one, so a step can't be left in a shard that never runs."""
+
+    def test_every_step_in_a_shard_that_runs(self):
+        import re
+        with open(os.path.join(changelog.ROOT, ".github", "workflows", "check.yml"), encoding="utf-8") as f:
+            text = f.read()
+        job = text[text.index("\n  tests:\n"):text.index("\n  # tests/browser_check.py")]
+        matrix = re.search(r"\n        shard: \[([\d, ]+)\]", job)
+        self.assertTrue(matrix, "the tests job has a shard matrix")
+        shards = {int(x) for x in matrix.group(1).split(",")}
+        steps = re.split(r"\n      - ", job)[1:]
+        named = [int(m.group(1)) for st in steps for m in [re.search(r"\n        if: matrix\.shard == (\d+)\n", st + "\n")] if m]
+        self.assertGreater(len(named), 60, "the steps were read")
+        self.assertLessEqual(set(named), shards, "a step names a shard the matrix hasn't: it would never run")
+        odd = [ln.strip() for ln in job.split("\n") if "matrix.shard" in ln and not re.fullmatch(r"        if: matrix\.shard == \d+", ln)
+               and not ln.strip().startswith("#")]
+        self.assertEqual(odd, [], "a shard written any other way than `if: matrix.shard == N` isn't read here")
+        tests_in = {n: 0 for n in shards}
+        for st in steps:
+            m = re.search(r"\n        if: matrix\.shard == (\d+)\n", st + "\n")
+            if re.search(r"\bpython3?\b[^\n]*(tests/\w+\.py|-m unittest)", st):   # any way of running a test file
+                self.assertTrue(m, "a test step marked with its shard (else it runs in every one): " + st.split("\n")[0])
+                tests_in[int(m.group(1))] += 1
+        self.assertTrue(all(tests_in.values()), tests_in)
 
 
 if __name__ == "__main__":

@@ -84,6 +84,14 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
   by, in that order; the visit summary's lab suggestions give the name in the records beside; and a share link's page
   says "Named … on its reports" only for the owner's own rename, never for a default name. A name of nothing but a byte-order mark or other
   spacing is no name, on the server as on the page (#1335).
+- Sanguity's list of lab names knows more tests, each LOINC code read on loinc.org: blasts, bands, metamyelocytes,
+  myelocytes and promyelocytes as counts and percents, NRBC as a count, vitamin D (25-hydroxy), hepatitis B surface
+  antigen, hepatitis C antibody, squamous epithelial cells in urine, and sodium and potassium in a random urine; codes
+  for immature granulocytes, bands, segmented neutrophils, metamyelocytes and myelocytes as percents; and more common
+  spellings ("Lymphocytes, Absolute", "Neutrophils %, Auto", "Bilirubin, Total", "Vitamin D 25-Hydroxy Total"...). New
+  imports of these names now group with the listed lab, and in its panel (Blood count, and the new Hepatitis and Urine)
+  where the report gives none; results already saved keep their names, and a name you matched or kept as its own test
+  stays so (#1338).
 
 ### Fixed
 - Buttons whose spoken name didn't hold the words they show now start with them, so a person using voice control can
@@ -93,6 +101,10 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
 - A cell count reported per cubic millimetre ("Tho/cmm", "K/cumm", "10^3/mm3") is charted on Labs with the same test
   reported per µL (10³/µL, K/µL): it was a second series under the same name, so a lab name match from a lab that
   reports in Tho/cmm still left two. 1 mm³ is 1 µL; `lab-names` already called them one unit.
+- A lab name you matched or kept as its own test keeps going where you chose after an upgrade's list of lab names
+  makes it another spelling of a listed lab, or gives it a LOINC code: imports, pulls and results typed in read that
+  name as reported, so your choice is still applied. And a file you uploaded before the list gave one of its tests a
+  LOINC code, uploaded again after, is found as already here, not saved twice (#1337).
 
 ### Security
 - A document whose file began like a crafted PNM picture header (P1 and " #" repeated) no longer stalls the whole

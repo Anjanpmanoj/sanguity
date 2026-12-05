@@ -42,11 +42,21 @@
     "neut absolute",
     "neutrophils abs",
     "Neutrophils Absolute (External)",
-    "Neutrophils (Absolute)"
+    "Neutrophils (Absolute)",
+    "Auto Absolute Neut Count",
+    "Auto Absolute Neutrophil Count"
+   ]
+  },
+  "Bands Absolute": {
+   "loinc": "26507-4",
+   "display": "Band neutrophils (absolute)",
+   "aliases": [
+    "Bands, Absolute"
    ]
   },
   "Bands Relative": {
    "display": "Band neutrophils (%)",
+   "loinc": "764-1",
    "aliases": [
     "banded neutrophils percent"
    ]
@@ -64,7 +74,22 @@
    "loinc": "704-7",
    "aliases": [
     "BASO#",
-    "Basophil Absolute (External)"
+    "Basophil Absolute (External)",
+    "Basophils Absolute, Auto"
+   ]
+  },
+  "Blasts Absolute": {
+   "loinc": "30376-8",
+   "display": "Blasts (absolute)",
+   "aliases": [
+    "Blasts, Absolute"
+   ]
+  },
+  "Blasts Relative": {
+   "loinc": "26446-5",
+   "display": "Blasts (%)",
+   "aliases": [
+    "Blasts %"
    ]
   },
   "BUN": {
@@ -143,7 +168,8 @@
    "loinc": "713-8",
    "aliases": [
     "EOS%",
-    "eosinophils percent"
+    "eosinophils percent",
+    "Eosinophils %, Auto"
    ]
   },
   "Eosinophils Absolute": {
@@ -151,7 +177,8 @@
    "loinc": "711-2",
    "aliases": [
     "EOS#",
-    "Eosinophil Absolute (External)"
+    "Eosinophil Absolute (External)",
+    "Eosinophils Absolute, Auto"
    ]
   },
   "Ferritin": {
@@ -211,14 +238,27 @@
     "Hemoglobin A1c/Hemoglobin.total in Blood"
    ]
   },
+  "Hepatitis B Surface Antigen": {
+   "loinc": "5196-1",
+   "display": "Hepatitis B surface antigen",
+   "aliases": []
+  },
+  "Hepatitis C Virus Antibody": {
+   "loinc": "16128-1",
+   "display": "Hepatitis C antibody",
+   "aliases": []
+  },
   "Immature Granulocytes %": {
    "display": "Immature granulocytes (%)",
+   "loinc": "71695-1",
    "aliases": [
-    "IMMATURE GRAN %"
+    "IMMATURE GRAN %",
+    "Immature Granulocytes %, Auto"
    ]
   },
   "Immature Granulocytes Absolute": {
    "display": "Immature granulocytes (absolute)",
+   "loinc": "53115-2",
    "aliases": [
     "IMMATURE GRAN #",
     "immature granulocytes abs"
@@ -261,7 +301,9 @@
    "loinc": "736-9",
    "aliases": [
     "LYMPH%",
-    "lymphs %"
+    "lymphs %",
+    "Lymphocytes percent",
+    "Lymphocytes %, Auto"
    ]
   },
   "Lymphocytes Absolute": {
@@ -270,7 +312,9 @@
    "aliases": [
     "LYMPH#",
     "Lymphcyte Absolute (External)",
-    "lymphs abs"
+    "lymphs abs",
+    "Lymphocytes, Absolute",
+    "Lymphocytes Absolute, Auto"
    ]
   },
   "Magnesium": {
@@ -291,8 +335,16 @@
    "loinc": "787-2",
    "aliases": []
   },
+  "Metamyelocytes Absolute": {
+   "loinc": "30433-7",
+   "display": "Metamyelocytes (absolute)",
+   "aliases": [
+    "Metamyelocytes, Absolute"
+   ]
+  },
   "Metamyelocytes Relative": {
    "display": "Metamyelocytes (%)",
+   "loinc": "740-1",
    "aliases": [
     "metamyelocytes %"
    ]
@@ -310,11 +362,20 @@
    "aliases": [
     "MONO#",
     "Monocyte Absolute (External)",
-    "monocytes abs"
+    "monocytes abs",
+    "Monocytes Absolute, Auto"
+   ]
+  },
+  "Myelocytes Absolute": {
+   "loinc": "30446-9",
+   "display": "Myelocytes (absolute)",
+   "aliases": [
+    "Myelo Absolute"
    ]
   },
   "Myelocytes Relative": {
    "display": "Myelocytes (%)",
+   "loinc": "749-2",
    "aliases": [
     "myelocytes percent"
    ]
@@ -323,7 +384,8 @@
    "display": "Neutrophils (%)",
    "loinc": "770-8",
    "aliases": [
-    "NEUT%"
+    "NEUT%",
+    "Neutrophils %, Auto"
    ]
   },
   "Non-HDL Cholesterol": {
@@ -343,6 +405,14 @@
     "nucleated rbci's"
    ]
   },
+  "NRBC Absolute": {
+   "loinc": "771-6",
+   "display": "NRBC (absolute)",
+   "aliases": [
+    "NRBC #",
+    "NRBC, Absolute"
+   ]
+  },
   "Platelet Count": {
    "display": "Platelets",
    "loinc": "777-3",
@@ -360,6 +430,27 @@
     "Potassium (External)"
    ]
   },
+  "Potassium, Random Urine": {
+   "loinc": "2828-2",
+   "display": "Potassium (random urine)",
+   "aliases": [
+    "Potassium, Urine, Random",
+    "Random Urine Potassium"
+   ]
+  },
+  "Promyelocytes Absolute": {
+   "loinc": "26523-1",
+   "display": "Promyelocytes (absolute)",
+   "aliases": [
+    "Promyelocytes, Absolute"
+   ]
+  },
+  "Promyelocytes Relative": {
+   "display": "Promyelocytes (%)",
+   "aliases": [
+    "Promyelocytes %"
+   ]
+  },
   "PTT": {
    "loinc": "3173-2",
    "aliases": [
@@ -375,6 +466,7 @@
   },
   "Segs Relative": {
    "display": "Segmented neutrophils (%)",
+   "loinc": "769-0",
    "aliases": [
     "segmented neuts %"
    ]
@@ -388,12 +480,27 @@
     "Sodium (External)"
    ]
   },
+  "Sodium, Random Urine": {
+   "loinc": "2955-3",
+   "display": "Sodium (random urine)",
+   "aliases": [
+    "Sodium, Urine, Random",
+    "Random Urine Sodium"
+   ]
+  },
+  "Squamous Epithelial Cells, UA": {
+   "display": "Squamous epithelial cells (urine)",
+   "aliases": [
+    "Squam Epithelial cells, UA"
+   ]
+  },
   "Total Bilirubin": {
    "display": "Bilirubin (total)",
    "loinc": "1975-2",
    "aliases": [
     "Bilirubin, Total (External)",
-    "TOTAL BILI"
+    "TOTAL BILI",
+    "Bilirubin, Total"
    ]
   },
   "Total Cholesterol": {
@@ -436,6 +543,13 @@
     "TSH, Serum"
    ]
   },
+  "Vitamin D, 25-Hydroxy": {
+   "loinc": "62292-8",
+   "display": "Vitamin D (25-hydroxy)",
+   "aliases": [
+    "Vitamin D 25-Hydroxy Total"
+   ]
+  },
   "WBC": {
    "loinc": "6690-2",
    "aliases": [
@@ -454,6 +568,7 @@
    "WBC",
    "Platelet Count",
    "NRBC",
+   "NRBC Absolute",
    "Automated Abs Neutrophil Cnt",
    "Neutrophils %",
    "Lymphocytes Absolute",
@@ -467,9 +582,16 @@
    "Immature Granulocytes Absolute",
    "Immature Granulocytes %",
    "Bands Relative",
+   "Bands Absolute",
    "Segs Relative",
    "Metamyelocytes Relative",
-   "Myelocytes Relative"
+   "Myelocytes Relative",
+   "Metamyelocytes Absolute",
+   "Myelocytes Absolute",
+   "Promyelocytes Relative",
+   "Promyelocytes Absolute",
+   "Blasts Relative",
+   "Blasts Absolute"
   ],
   "Metabolic": [
    "Sodium, Blood",
@@ -516,6 +638,15 @@
   "Viral load": [
    "CMV PCR",
    "CMV PCR (log)"
+  ],
+  "Hepatitis": [
+   "Hepatitis B Surface Antigen",
+   "Hepatitis C Virus Antibody"
+  ],
+  "Urine": [
+   "Squamous Epithelial Cells, UA",
+   "Sodium, Random Urine",
+   "Potassium, Random Urine"
   ]
  }
 }
