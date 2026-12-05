@@ -139,9 +139,9 @@
    "why": "never an empty name"
   },
   {
-   "name": "Eosinophils %, Auto",
-   "tidy": "Eosinophils (%)",
-   "shown": "Eosinophils %, Auto",
+   "name": "Basophils %, Auto",
+   "tidy": "Basophils (%)",
+   "shown": "Basophils %, Auto",
    "why": "', Auto' after % goes, then % is bracketed; that's a display of the list's"
   },
   {
@@ -199,18 +199,18 @@
    "why": "' percent'; a display of the list's"
   },
   {
-   "name": "Blasts, Absolute",
-   "tidy": "Blasts (absolute)",
-   "shown": "Blasts (absolute)",
+   "name": "Alpha Blasts, Absolute",
+   "tidy": "Alpha Blasts (absolute)",
+   "shown": "Alpha Blasts (absolute)",
    "why": "', Absolute'"
   },
   {
-   "name": "Blasts Absolute",
-   "tidy": "Blasts (absolute)",
+   "name": "Alpha Blasts Absolute",
+   "tidy": "Alpha Blasts (absolute)",
    "beside": [
-    "Blasts, Absolute"
+    "Alpha Blasts, Absolute"
    ],
-   "shown": "Blasts Absolute",
+   "shown": "Alpha Blasts Absolute",
    "why": "two series that tidy alike: both as recorded, whichever came first"
   },
   {
@@ -263,18 +263,18 @@
    "why": "never an empty name"
   },
   {
-   "name": "Squam Epithelial cells, UA",
-   "tidy": "Squam Epithelial cells (urine)",
-   "shown": "Squam Epithelial cells (urine)",
+   "name": "Squam Zymo cells, UA",
+   "tidy": "Squam Zymo cells (urine)",
+   "shown": "Squam Zymo cells (urine)",
    "why": "', UA'"
   },
   {
-   "name": "Squamous Epithelial Cells, UA",
-   "tidy": "Squamous Epithelial Cells (urine)",
+   "name": "Squamous Zymo Cells, UA",
+   "tidy": "Squamous Zymo Cells (urine)",
    "beside": [
-    "Squam Epithelial cells, UA"
+    "Squam Zymo cells, UA"
    ],
-   "shown": "Squamous Epithelial Cells (urine)",
+   "shown": "Squamous Zymo Cells (urine)",
    "why": "kept apart from the shorter spelling"
   },
   {
@@ -365,18 +365,18 @@
    "why": "Ab is never spelled out"
   },
   {
-   "name": "HEPATITIS C ANTIBODY",
-   "tidy": "Hepatitis C antibody",
-   "shown": "Hepatitis C antibody",
+   "name": "HEPATITIS Q ANTIBODY",
+   "tidy": "Hepatitis Q antibody",
+   "shown": "Hepatitis Q antibody",
    "why": "a single letter kept"
   },
   {
-   "name": "HEPATITIS C ANTIBODY",
-   "tidy": "Hepatitis C antibody",
+   "name": "HEPATITIS Q ANTIBODY",
+   "tidy": "Hepatitis Q antibody",
    "beside": [
-    "Hepatitis C antibody"
+    "Hepatitis Q antibody"
    ],
-   "shown": "HEPATITIS C ANTIBODY",
+   "shown": "HEPATITIS Q ANTIBODY",
    "why": "beside a series named so: as recorded"
   },
   {
@@ -665,9 +665,9 @@
    "why": "a comma before percent goes with it"
   },
   {
-   "name": "Blasts, Relative",
-   "tidy": "Blasts (%)",
-   "shown": "Blasts (%)",
+   "name": "Alpha Blasts, Relative",
+   "tidy": "Alpha Blasts (%)",
+   "shown": "Alpha Blasts (%)",
    "why": "a comma before Relative goes with it"
   },
   {
@@ -676,8 +676,8 @@
    "why": "the comma goes, then the name is recased"
   },
   {
-   "name": "Blasts , Absolute",
-   "tidy": "Blasts (absolute)",
+   "name": "Alpha Blasts , Absolute",
+   "tidy": "Alpha Blasts (absolute)",
    "why": "no space left before the bracket"
   },
   {
@@ -734,12 +734,12 @@
    "why": "the list's lab in a second unit, its org's own brackets too: its display, brackets kept"
   },
   {
-   "name": "Eosinophils %",
-   "tidy": "Eosinophils (%)",
+   "name": "Basophils %",
+   "tidy": "Basophils (%)",
    "beside": [
-    "Eosinophils %, Auto"
+    "Basophils %, Auto"
    ],
-   "shown": "Eosinophils (%)",
+   "shown": "Basophils (%)",
    "why": "beside a spelling the list doesn't know, whose tidied name is never shown: its display"
   },
   {

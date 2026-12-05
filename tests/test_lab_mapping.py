@@ -1526,8 +1526,8 @@ class LabMapping(unittest.TestCase):
         self.assertEqual(ln(["Neutrophils Absolute, Auto"]), {}, "a spelling of the list's")
         self.assertEqual(ln(["GLUCOSE:"]), {}, "a spelling of the list's, punctuation aside")
         self.assertEqual(ln(["Fictional Marker Q:", "Fictional Marker Q"]), {}, "another series' name")
-        self.assertEqual(ln(["Blasts, Absolute", "Blasts Absolute"]), {}, "two tidied alike: both as recorded")
-        self.assertEqual(ln(["Blasts Absolute", "Blasts, Absolute"]), {}, "whichever came first")
+        self.assertEqual(ln(["Alpha Blasts, Absolute", "Alpha Blasts Absolute"]), {}, "two tidied alike: both as recorded")
+        self.assertEqual(ln(["Alpha Blasts Absolute", "Alpha Blasts, Absolute"]), {}, "whichever came first")
         self.assertEqual(ln(["Fictional Platelets:", "Platelet Count", "Platelets"]), {"Fictional Platelets:": "Fictional Platelets"})
         self.assertEqual(ln(["PLATELETS:", "Platelet Count"]), {}, "a spelling, and Platelet Count's Sanguity name")
         self.assertEqual(ln(["Fictional  Marker Q"]), {}, "spacing only")
@@ -1536,7 +1536,7 @@ class LabMapping(unittest.TestCase):
         self.assertEqual(ln(["Fictional Assay R:"], ["Fictional Assay R"]), {"Fictional Assay R:": "Fictional Assay R"},
                          "a row's name never takes a series' away")
         self.assertEqual(ln(["Eosinophils %", "Bands Relative"]), {"Eosinophils %": "Eosinophils (%)", "Bands Relative": "Band neutrophils (%)"})
-        self.assertEqual(ln(["Eosinophils %", "Eosinophils %, Auto"]), {"Eosinophils %": "Eosinophils (%)"},
+        self.assertEqual(ln(["Basophils %", "Basophils %, Auto"]), {"Basophils %": "Basophils (%)"},
                          "a tidied name never shown takes no name away")
         self.assertEqual(ln(["TSH", "TSH (NORTHFIELD CLINIC (EAST CAMPUS))"]), {}, "the list's lab, its org's brackets and all")
         self.assertTrue(common._known("TSH (NORTHFIELD CLINIC (EAST CAMPUS))"))
@@ -1547,9 +1547,9 @@ class LabMapping(unittest.TestCase):
         self.assertEqual(ln(["TEMPERATURE", "HEIGHT"]), {"TEMPERATURE": "Temperature", "HEIGHT": "Height"}, "nothing reserved")
         self.assertEqual(ln(["Platelet Count"], reserved=["platelets", None, 5, " "]), {}, "letter case aside")
         self.assertEqual(ln(["Temperature"], reserved={"Temperature"}), {}, "a lab's own name reserved too: no name either way")
-        self.assertEqual({n: common.sanguity_name(n) for n in ("SPECIMEN TYPE:", "Eosinophils %, Auto", "Specimen  Type", "HGB",
+        self.assertEqual({n: common.sanguity_name(n) for n in ("SPECIMEN TYPE:", "Zymophils %, Auto", "Specimen  Type", "HGB",
                                                               "ALBUMIN", "Platelet Count", "TPO Abs", None)},
-                         {"SPECIMEN TYPE:": "Specimen type", "Eosinophils %, Auto": "Eosinophils (%)", "Specimen  Type": None,
+                         {"SPECIMEN TYPE:": "Specimen type", "Zymophils %, Auto": "Zymophils (%)", "Specimen  Type": None,
                           "HGB": None, "ALBUMIN": None, "Platelet Count": "Platelets", "TPO Abs": None, None: None})
 
     def test_the_records_carry_tidied_names(self):
@@ -1564,7 +1564,7 @@ class LabMapping(unittest.TestCase):
                             # rules would change too): neither tidied
                             "2": {"type": "result", "rows": [["PULSE RATE:", "70", "bpm"]], "series": ["FICTIONAL PULSE:"]}},
                 "labs": [{"name": "FICTIONAL ASSAY R:", "unit": "U/L", "pts": pt(4)},
-                         {"name": "Blasts, Absolute", "unit": "K/uL", "pts": pt(0)}, {"name": "Blasts Absolute", "unit": "K/uL", "pts": pt(0)},
+                         {"name": "Alpha Blasts, Absolute", "unit": "K/uL", "pts": pt(0)}, {"name": "Alpha Blasts Absolute", "unit": "K/uL", "pts": pt(0)},
                          {"name": "FICTIONAL PULSE:", "unit": "bpm", "panel": "Vitals", "pts": pt(70)},
                          {"name": "RESTING HEART RATE:", "unit": "bpm", "watch": True, "pts": pt(60)}],
                 "costs": []}

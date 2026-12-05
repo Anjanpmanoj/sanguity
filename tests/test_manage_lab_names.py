@@ -86,8 +86,8 @@ THREE = {"events": [], "details": {}, "labs": [series(n, "U/mL", [1.5], src=LAB)
                                                for n in sorted({n for pair in APART for n in pair} | {"Estradiol", "Estriol"})]}
 # (#1336) names Sanguity's list doesn't know, some the tidy rules give another name: Not in Sanguity's list
 FOUR = {"events": [], "details": {}, "labs": [
-    series("HEPATITIS C ANTIBODY", "S/CO", [0.12, 0.15, 0.11]),   # most results: first
-    series("Blasts Absolute", "10*3/uL", [0.0, 0.1]),
+    series("HEPATITIS Q ANTIBODY", "S/CO", [0.12, 0.15, 0.11]),   # most results: first
+    series("Alpha Blasts Absolute", "10*3/uL", [0.0, 0.1]),
     series(f"FERROXIN INDEX ({CLINIC})", "U/L", [21.5, 22.5]),   # a source's name in brackets: kept, as "(a source)"
     series("Specimen Type:", "", [1.0]),
     series("Urine Clarity", "", [1.0], src=SHORT_RIDGE),   # unchanged: "-"
@@ -242,8 +242,8 @@ class LabNames(unittest.TestCase):
         it by ("-": as charted), its units and results, most results first, then by name."""
         p = self.report("--profile", str(self.unknown))["profiles"][0]
         self.assertEqual([(e["name"], e["shown"], e["units"], e["results"]) for e in p["not_in_list"]], [
-            ("HEPATITIS C ANTIBODY", "Hepatitis C antibody", ["S/CO"], 3),
-            ("Blasts Absolute", "Blasts (absolute)", ["10*3/uL"], 2),
+            ("HEPATITIS Q ANTIBODY", "Hepatitis Q antibody", ["S/CO"], 3),
+            ("Alpha Blasts Absolute", "Alpha Blasts (absolute)", ["10*3/uL"], 2),
             ("FERROXIN INDEX (a source)", "Ferroxin index (a source)", ["U/L"], 2),
             ("(a source)", None, [], 1),   # tidied only inside the source's name: as charted once masked
             ("PROTEIN, UA", "Protein (urine)", ["mg/dL"], 1),   # the user's name reads as Sanguity's: Sanguity's
@@ -259,7 +259,7 @@ class LabNames(unittest.TestCase):
         self.assertLess(text.index("Not in Sanguity's list"), text.index("Same test as…"))
         rows = text[text.index("Not in Sanguity's list"):].splitlines()
         self.assertEqual(rows[1].split(), ["Name", "as", "charted", "Shown", "as", "Unit", "Results"])
-        self.assertEqual(rows[2].split(), ["HEPATITIS", "C", "ANTIBODY", "Hepatitis", "C", "antibody", "S/CO", "3"])
+        self.assertEqual(rows[2].split(), ["HEPATITIS", "Q", "ANTIBODY", "Hepatitis", "Q", "antibody", "S/CO", "3"])
         self.assertEqual(rows[8].split(), ["QUARTZ", "PANEL", "SCORE", "-", "-", "1"])
         self.assertEqual(rows[11].split(), ["ZORBIC", "ACID", "SCORE", "-", "U/L", "1"])
         self.assertNotIn("URINE", text)   # the user's own text
