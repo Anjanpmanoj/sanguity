@@ -216,6 +216,14 @@ class Offer(unittest.TestCase):
         self.assertEqual(got["Potassium, Blood"], "Potassium, Blood", "two series fit: the one with more results")
         self.assertIsNone(got["Glucose, Blood"], "a watch's series is never a lab tile: no results here")
         self.assertIsNone(got["CKD-EPI eGFR"])
+        # (#1332) a lab with no results here goes by Sanguity's name for it, as one with results does by the records'
+        # labNames: "eGFR (CKD-EPI)" beside "Potassium" (presets.js presetNick), never one of the profile's series'
+        self.assertEqual(o["labNames"].get("CKD-EPI eGFR"), "eGFR (CKD-EPI)")
+        self.assertEqual(o["labNames"].get("Glucose, Blood"), "Glucose")
+        named = {x["name"] for c in o["conditions"] for x in c["labs"] if x["series"] is None}
+        self.assertLessEqual(set(o["labNames"]), named | {n for c in o["conditions"] for n in c["adultOnly"]}, "only those with no results")
+        self.assertNotIn("Potassium, Blood", o["labNames"], "one with results: the records' labNames")
+        self.assertTrue(all(isinstance(v, str) and v.isascii() for v in o["labNames"].values()))
         self.assertEqual([x["name"] for x in t2["labs"]][:3], ["Hemoglobin A1c", "Glucose, Blood", "Urine Albumin/Creatinine Ratio"], "in the file's order")
         self.assertEqual(t2["adultOnly"], [])
         self.assertEqual([(h["id"], h["tile"], h["section"]) for h in t2["home"]],
@@ -240,6 +248,7 @@ class Offer(unittest.TestCase):
             self.assertTrue(o["child"])
             ckd = next(c for c in o["conditions"] if c["id"] == "chronic-kidney-disease")
             self.assertEqual(ckd["adultOnly"], ["CKD-EPI eGFR"])
+            self.assertEqual(o["labNames"].get("CKD-EPI eGFR"), "eGFR (CKD-EPI)", "named as Sanguity names it there too (#1332)")
             self.assertNotIn("CKD-EPI eGFR", [x["name"] for x in ckd["labs"]])
         finally:
             self.c["robin"].put(f"/api/profiles/{self.pid}/person", json={"birthDate": "1980-04-30"}, headers=H)

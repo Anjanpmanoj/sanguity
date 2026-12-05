@@ -16,6 +16,7 @@ opts: day (YYYY-MM-DD), charts (the day's labs ticked for a chart), more (other 
 import datetime
 
 from . import pdfdoc, ranges, records, settings, summary, units
+from .importers import common
 from .summary import INK, MARGIN, MUTED, fmt_date, out_of_range, value_text
 
 SPANS = [("6m", "6 months", 6), ("1y", "1 year", 12), ("2y", "2 years", 24), ("5y", "5 years", 60), ("all", "Everything", None)]
@@ -112,7 +113,8 @@ def build(db, pid, uid, profile_name, opts):
         raise LabDayError(f"Pick at most {MAX_MORE} other labs.")
     data = records.assemble(db, pid) or {"events": [], "labs": []}
     cfg = settings.merged(db, pid, uid)
-    nick = cfg.get("labNicknames") or {}
+    nick, shown = cfg.get("labNicknames") or {}, data.get("labNames")   # (#1332) the user's names, then Sanguity's
+    label = lambda n: common.display_name(n, nick, shown)
     prefs = settings.effective(db, None, uid)["units"][0]
     series = _in_units(summary._series(data, ranges.config(cfg)), data, prefs)
     tz = summary.time_zone(db, uid)
@@ -128,7 +130,7 @@ def build(db, pid, uid, profile_name, opts):
     for s in summary.each(series):
         for p in s["pts"]:
             if p["d"] == day and not p.get("unlisted"):   # (#950: a lab event hidden by hand is on no lab day's drawer)
-                rows.append({"name": s["name"], "label": nick.get(s["name"], s["name"]), "value": value_text(p), "unit": s["unit"],
+                rows.append({"name": s["name"], "label": label(s["name"]), "value": value_text(p), "unit": s["unit"],
                              "reported": p.get("reported") or "", "flag": out_of_range(p), "range": summary.range_text(p, stored),
                              "own": summary.own_range(p, stored)[0], "source": p["src"]})
     if not rows:
@@ -142,11 +144,11 @@ def build(db, pid, uid, profile_name, opts):
             pts = [p for p in s["pts"] if p["v"] is not None and p["d"] <= day and (start is None or p["d"] >= start)]
             if pts:
                 drawn = True
-                charts.append({"name": n, "label": nick.get(n, n), "unit": s["unit"], "added": n not in ticked,
+                charts.append({"name": n, "label": label(n), "unit": s["unit"], "added": n not in ticked,
                                "spark": [[p["d"], p["v"], out_of_range(p), p["lo"], p["hi"],
                                           ranges.SOURCE if p["rs"] == ranges.SOURCE else None, value_text(p), p["edge"]] for p in pts]})
         if not drawn:
-            missing.append(nick.get(n, n))
+            missing.append(label(n))
     lab, ordered = _who(data, day, tz)
     out = {"profile": profile_name, "born": ((cfg.get("person") or {}).get("birthDate") or ""),
            "prepared": summary.today(db, uid).isoformat(), "date_format": summary.date_format(db, uid), "day": day,

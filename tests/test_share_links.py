@@ -238,7 +238,7 @@ class ShareLinks(unittest.TestCase):
         "procedures": {"t": ["the date"], "kind": ["the kind"], "title": ["the title"]},
         "medications": {"name": ["the name"], "status": ["status"], "instructions": ["the instructions"],
                         "since": ["started"], "until": ["stopped"]},
-        "results": {"label": ["the profile's name for it"], "name": ["its reports' name"], "panel": ["panel"], "unit": ["unit"],
+        "results": {"label": ["the profile's name for it"], "renamed": ["the profile's name for it"], "name": ["its reports' name"], "panel": ["panel"], "unit": ["unit"],
                     "results": ["how many there are"], "results.t": ["date"], "results.value": ["value"],
                     "results.v": ["a trend line"], "results.range": ["reference range"], "results.lo": ["reference range"],
                     "results.hi": ["reference range"], "results.flag": ["flag"]},
@@ -415,6 +415,7 @@ class ShareLinks(unittest.TestCase):
             j = self.view(token).json()
             self.assertEqual([(s["label"], s["name"], s["panel"]) for s in j["results"]],
                              [("Hemoglobin", "Hemoglobin", "CBC"), ("Sodium", "SodiumSECRET", "BMP")], "by the owner's name, sorted by it")
+            self.assertEqual([s.get("renamed") for s in j["results"]], [None, True], "the owner's rename said so (#1332)")
             self.assertEqual([(p["value"], p["v"], p["flag"]) for p in j["results"][0]["results"]],
                              [("11.1", 11.1, "Low"), ("13.5", 13.5, None)], "newest first, each with its number for the sparkline")
             log = self.c["robin"].get(f"/api/profiles/{self.pid}/activity?action=link").json()
@@ -422,6 +423,41 @@ class ShareLinks(unittest.TestCase):
                              "the view is still logged")
         finally:
             self.c["robin"].put(f"/api/profiles/{self.pid}/settings/labNicknames/name", json={"name": "SodiumSECRET"}, headers=H)
+
+    def test_labs_by_sanguitys_names(self):   # #1332
+        """a lab the owner didn't rename goes by Sanguity's name for it (lab-aliases.json's display), worked out over
+        the profile's labs, not said to be renamed; the owner's rename still wins; the series' name stays as it is"""
+        db = dbm.connect()
+        pid = prof.create_profile(db, "Sanguity's names (fictional)", owner_id=self.uid["robin"])
+        pt = lambda v: [[D(-30) + "T08:00:00", v, None, None, ""]]
+        with dbm.transaction(db):
+            records.store(db, pid, {"events": [], "details": {}, "costs": [],
+                                    "labs": [{"name": "Platelet Count", "unit": "K/uL", "panel": "CBC", "txt": [], "pts": pt(250)},
+                                             {"name": "Glucose, Blood", "unit": "mg/dL", "panel": "BMP", "txt": [], "pts": pt(90)},
+                                             {"name": "Glucose", "unit": "mg/dL", "panel": "BMP", "txt": [], "pts": pt(91)},
+                                             {"name": "Eosinophils %", "unit": "%", "panel": "CBC", "txt": [], "pts": pt(2)}]}, "dataset")
+        db.close()
+        path = f"/api/profiles/{pid}/settings/labNicknames"
+        for nick, want in (({"Fictional Marker Q": "Marker Q"}, [("Eosinophils (%)", None), ("Glucose", None), ("Glucose, Blood", None),
+                                                                  ("Platelets", None)]),
+                           ({"Platelet Count": "Thrombocytes", "Eosinophils %": "Eosinophils %"},
+                            [("Eosinophils %", None), ("Glucose", None), ("Glucose, Blood", None), ("Thrombocytes", True)]),
+                           # (#1335) a name that reads as Sanguity's (the default "Platelets", one only recased) is no rename
+                           ({"Platelet Count": "Platelets", "Eosinophils %": "eosinophils (%)", "Glucose, Blood": "Blood glucose"},
+                            [("Blood glucose", True), ("eosinophils (%)", None), ("Glucose", None), ("Platelets", None)])):
+            r = self.c["robin"].put(path, json={"value": nick}, headers=H)
+            self.assertEqual(r.status_code, 200, r.text)
+            token, _ = self.make(pid=pid, sections=["results"])
+            j = self.view(token).json()
+            self.assertEqual([(s["label"], s.get("renamed")) for s in j["results"]], want, f"{nick}: beside a series named Glucose, "
+                             "Glucose, Blood keeps its own name")
+            self.assertNotIn("labNames", json.dumps(j), "Sanguity's names for the profile's labs aren't sent whole")
+            # (#1335) the link's form lists them as the link will show them, by the same names in the same order, each
+            # with its series' name (what the link keeps), "renamed" where it's the owner's rename
+            listed = self.c["robin"].get(f"/api/profiles/{pid}/links").json()["labs"]
+            self.assertEqual([(x["label"], x.get("renamed")) for x in listed], want, f"{nick}: the form's labs")
+            self.assertEqual(sorted(x["name"] for x in listed), ["Eosinophils %", "Glucose", "Glucose, Blood", "Platelet Count"])
+            self.assertEqual({x["name"] for x in listed if x["label"] in ("Platelets", "Thrombocytes")}, {"Platelet Count"})
 
     def test_no_end_date_and_no_start(self):
         token, _ = self.make(sections=["visits"])
@@ -482,7 +518,7 @@ class ShareLinks(unittest.TestCase):
             db.close()
         listed = self.c["robin"].get(f"/api/profiles/{self.pid}/links").json()
         self.assertNotIn(token, json.dumps(listed))
-        self.assertIn("Hemoglobin", listed["labs"])
+        self.assertIn({"name": "Hemoglobin", "label": "Hemoglobin"}, listed["labs"])
         self.assertEqual([s["id"] for s in listed["sections"]], [s for s in share_links.SECTION_IDS if s not in measures.IDS and s not in ("journal_photos", "insurance")],
                          "every section, but a measure, the journal's photos (#161) or insurance cards (#1137), only when the profile has some (#225)")
 

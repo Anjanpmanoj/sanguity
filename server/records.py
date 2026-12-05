@@ -61,7 +61,7 @@ is key_hash (schema version 13) on events and series: a keyed hash of the source
 itself stays inside the encrypted body), so an import preview finds records it has seen before without decrypting
 every row. '' means the record has no key; NULL, not worked out yet (backfill_key_hashes, at start-up).
 """
-import collections, hashlib, hmac, json, re, threading
+import collections, functools, hashlib, hmac, json, re, threading
 from contextlib import contextmanager
 
 from . import crossmatch, crypto, edits, encounters, family, followups, journal, labmap, medications, oop, rec_requests, units
@@ -71,9 +71,10 @@ FORMAT = "sanguity-data"            # imports.format of a data.json (build.py, t
 ROWS = ("events", "details", "labs", "costs")   # the parts kept as rows; the rest of the object is the meta
 SERVED = ("imports", "edits", "same", "possible", "journal", "medications", "oop", "reminders", "doses",
           "hiddenMeds", "medEntries", "corrections", "costPlans", "costBills", "hiddenFamily", "familyEntries",
-          "insurance", "followups", "requests")   # parts assemble() adds: never stored from an import (an
+          "insurance", "followups", "requests", "labNames")   # parts assemble() adds: never stored from an import (an
                            # export's data.json has them, and its corrections, #589, its own medications, #1091,
-                           # and its insurance plans, #1137: those go back into their own tables, export.restore)
+                           # and its insurance plans, #1137: those go back into their own tables, export.restore;
+                           # labNames, Sanguity's names for its labs, #1332, worked out again from the records)
 
 
 def _enc(obj):
@@ -837,7 +838,56 @@ def _assemble(db, pid, raw=False):
         out["followups"] = fus
     if (reqs := rec_requests.listing(db, pid, raw)):   # #1133: records requests, only when there are some
         out["requests"] = reqs
-    return out if raw else units.annotate(out)   # which series can be shown in other units, exactly (#41)
+    if raw:
+        return out
+    out["labNames"] = _lab_names(out)   # (#1332) Sanguity's names for its labs, which the page shows unless renamed
+    return units.annotate(out)   # which series can be shown in other units, exactly (#41)
+
+
+# (#1334) the names the page charts a watch's or a phone app's daily metrics by (store.js storeWatch, from the watch
+# summary's names, which the records don't hold): never a lab's Sanguity name either, so a lab "HEART RATE" stays as it
+# is beside a watch's "Heart rate". The summary's names are watch/receiver.py's (the Apple Health importer's META and
+# VITALS_META, glucose.META, and the few below only the receiver has) and three the page gives its own charts.
+WATCH_ONLY = ("HRV (RMSSD)", "Skin temperature change", "Bone mass", "Body water", "Basal metabolic rate")   # receiver.py's
+WATCH_PAGE = ("Heart rate", "Sleep", "Body weight")   # store.js storeWatch's own
+
+
+@functools.lru_cache(maxsize=None)
+def watch_charts():
+    """The names a watch's metrics can be charted by on the page (see WATCH_ONLY), as a frozenset."""
+    from . import glucose
+    from .importers import apple_health
+    return frozenset([*(m[0] for d in (apple_health.META, apple_health.VITALS_META, glucose.META) for m in d.values()),
+                      *WATCH_ONLY, *WATCH_PAGE])
+
+
+def _lab_names(data, also=()):
+    """(#1332) Sanguity's names for the profile's labs (common.lab_names): {name: the name shown}, for its lab series
+    as charted (a watch's metrics and a visit's Vitals aren't labs) and the names the drawer's result rows were reported
+    under (the rows of any event whose details are a result, as drawer.js resultTable lists them: a lab result's, or a
+    study's or procedure's with results in it, Epic MyChart's; but those of a Vitals or watch series; a row's name is no
+    test of its own, so it never takes a series' name away). A pure function of the records, so the cached body is
+    right for everyone who reads it; a user's own names (labNicknames) are applied over it wherever a name is shown.
+    (#1334) A name the list doesn't know has the tidy rules' name here (common.tidy_lab_name), never a watch's or a
+    Vitals series'; and their names, with those the page charts a watch's metrics by (watch_charts), are reserved: no
+    lab's Sanguity name reads as one ("TEMPERATURE" stays as it is beside a visit's "Temperature").
+    also: more names read as a row's are, for a page that names labs the profile has no results for (presets.offer: a
+    condition's labs, by lab-aliases.json's names), so none takes a series' name away or reads as one."""
+    labs = [s for s in data.get("labs") or [] if isinstance(s, dict) and isinstance(s.get("name"), str)]
+    other = {s["name"] for s in labs if s.get("watch") or s.get("panel") == "Vitals"}
+    names = [s["name"] for s in labs if s["name"] not in other]
+    details, rows = data.get("details") or {}, []
+    for e in data.get("events") or []:
+        d = details.get(str(e.get("id"))) if isinstance(e, dict) else None
+        if not isinstance(d, dict) or d.get("type") != "result" or not isinstance(d.get("rows"), list):
+            continue
+        # (a row's series name as _row_series gives it, text or None; anything else an uploaded data.json put there is
+        # none, never hashed against other)
+        at = [x if isinstance(x, str) else None for x in d["series"]] if isinstance(d.get("series"), list) else []
+        for r, row in enumerate(d["rows"]):
+            if isinstance(row, list) and row and isinstance(row[0], str) and row[0] not in other and (r >= len(at) or at[r] not in other):
+                rows.append(row[0])
+    return common.lab_names(names, [*rows, *also], other | watch_charts())
 
 
 def _row_series(data):
@@ -1005,7 +1055,8 @@ def journal_page(db, pid, watch=False):
     entries = e and journal.listing(db, pid)
     if not e or not (entries or watch):
         return None
-    return _dumps(units.annotate({"imports": {}, "events": [], "details": {}, "labs": [], "costs": [], "journal": entries})), e["rev"]
+    return _dumps(units.annotate({"imports": {}, "events": [], "details": {}, "labs": [], "costs": [], "journal": entries,
+                                  "labNames": {}})), e["rev"]   # (no labs: none of Sanguity's names, #1332)
 
 
 def page_reply(db, pid, reply):

@@ -156,7 +156,9 @@ function legendSync() { for (const k of document.querySelectorAll("#view-labs .c
   // the header's Legend and ⓘ (#279, index.html): each opens under its button as a menu does (nav.js), words, not items
   if ($("#legendBtn")) menuWire({btn: $("#legendBtn"), list: $("#legendList"), text: true});   // (the ⓘ: util.js aboutWire, #280)
 }
-const nice = n => CFG.labNicknames[n] || n;   // the name a lab is shown by (Settings > Names, or renamed where shown: rename.js)
+// the name a lab is shown by: the user's (Settings > Names, or renamed where shown: rename.js), else Sanguity's (the
+// records' labNames, #1332), else the records' own (util.js labNameShown)
+const nice = n => labNameShown(n, CFG.labNicknames, DATA && DATA.labNames);
 /* under a lab's table: the source tags its results carry, each as shown, with the tag in the records and ✎ */
 function tagLine(pts) {
   const tags = [...new Set(pts.map(p => p[6]).filter(t => t && t !== "Clinic"))];
@@ -203,11 +205,12 @@ function chartCard(s, level = "h3") {   // level: its name's heading, under its 
     : s.kind === "band" ? ckLegend([["var(--c-lab)", "Daily average", "line"], ["var(--c-lab)", "Low–high", "band"]], "span") : null;
   // its header in two lines, as an Overview card's (.ov-card-h, #1299): its name and ✎ as a heading, the readout,
   // Chart | Table and ✕ on the right; then a hint: its unit and counts, its name in the records when renamed (on the
-  // screen, not in a tip only a mouse finds, #358) and What is this test?. The unit is said there only, not over the
+  // screen, not in a tip only a mouse finds, #358; only for the user's rename, not Sanguity's name for it, #1335:
+  // rename.js renamedOf) and What is this test?. The unit is said there only, not over the
   // plot's numbers too (#675). In a narrow card (#621, app.css) the readout and the name in the records (.rec-line) go
   // under the finding, out of the header's two lines; in this order for every width, so Tab follows the lines (#634):
   // those have nothing to focus
-  const rec = !s.watch && nice(s.name) !== s.name ? renamedTitle("lab", s.name) : null;
+  const rec = !s.watch && renamedOf("lab", s.name) ? renamedTitle("lab", s.name) : null;
   const hint = el("span", {class: "hd-sub hint"}, el("span", {class: "unit"}, s.unit, rec ? el("span", {class: "rec", text: " · " + rec.replace(/^In/, "in")}) : null, `${s.uc ? ` (converted from ${s.uc.from})` : ""}${s.watch ? (s.key === "weight" ? " · scale + clinic visits" : s.panel.startsWith("Body") ? " · smart scale" : " · watch, daily") : ""} · ${pts.length} ${s.watch ? "day" : "result"}${pts.length === 1 ? "" : "s"}${nAbn ? ` · ${nAbn} ${flaggedWords(pts.map(p => p[4]))}` : ""}${pts.some(p => p.rs === "settings") ? " · " + RANGE_FROM_SETTINGS + " for results without one" : ""}`),
     testLink(s.name), legend);   // "What is this test?" (#163, test-pages.js)
   const acts = [viewSeg(s.name, nice(s.name), renderCharts),   // Chart | Table (#60)
@@ -357,7 +360,7 @@ function drawChart(svg, s, pts, read, live) {   // live: a frame of a drag, at t
     const nodes = [];
     if (at) {
       const [a, b] = readText(s, mine), one = at.length < 2, from = [...new Set(at.map(p => pointSources(s, p)).filter(Boolean))].join("; ");
-      nodes.push(el("div", {class: "v", text: one ? a : `${at.length} results`}), el("div", {class: "s"}, el("span", {class: "k", style: {background: "var(--c-lab)"}}), nice(s.name), nice(s.name) !== s.name ? el("span", {class: "muted", text: ` (${s.name})`}) : null), one && b ? el("div", {class: "s", text: b}) : null,
+      nodes.push(el("div", {class: "v", text: one ? a : `${at.length} results`}), el("div", {class: "s"}, el("span", {class: "k", style: {background: "var(--c-lab)"}}), nice(s.name), !s.watch && renamedOf("lab", s.name) ? el("span", {class: "muted", text: ` · ${s.name}`}) : null), one && b ? el("div", {class: "s", text: b}) : null,
         ...(one ? [] : at.map(p => el("div", {class: "s" + (p[4] ? " abn" : ""), text: ckOne(p, readText(s, p)[0])}))),
         el("div", {class: "s", text: when(mine) + (one && (mine[2] != null || mine[3] != null) ? " · " + refText(mine) : "")}),
         one && mine[6] ? el("div", {class: "s", text: "Source: " + srcName(mine[6]) + (srcName(mine[6]) !== mine[6] ? ` (${mine[6]})` : "")}) : null,

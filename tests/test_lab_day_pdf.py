@@ -178,6 +178,22 @@ class LabDayPdf(unittest.TestCase):
                           ("Sodium", None)])
         self.assertEqual([x["own"] for x in s["results"]][:6], ["report range"] * 5 + ["settings range"])
 
+    def test_labs_by_sanguitys_names(self):   # #1332
+        """each lab by the name the pages show it by, in the table, its chart and its "No results of": the user's
+        (Settings → Names; the record's own name given as one: that name), else Sanguity's, else the record's"""
+        c, path = self.c["robin"], f"/api/profiles/{self.pid}/settings/labNicknames"
+        try:
+            for nick, want in (({"Fictional Marker Q": "Marker Q"}, "Sodium"), ({"Sodium, Blood": "Natrium (fictional)"}, "Natrium (fictional)"),
+                               ({"Sodium, Blood": "Sodium, Blood"}, "Sodium, Blood")):
+                r = c.put(path, json={"value": nick}, headers=H)
+                self.assertEqual(r.status_code, 200, r.text)
+                s = self.build(charts=["Sodium, Blood"])
+                self.assertEqual(([x["label"] for x in s["results"] if x["name"] == "Sodium, Blood"], [x["label"] for x in s["charts"]]),
+                                 ([want], [want]), nick)
+                self.assertIn(f"{want} (mmol/L)", " ".join(self.pdf(charts=["Sodium, Blood"]).split()))
+        finally:
+            c.delete(path, headers=H)
+
     def test_a_hidden_lab_event(self):
         s = self.build(more=["Zinc"])
         self.assertNotIn("Zinc", [r["name"] for r in s["results"]], "its lab event hidden by hand: on no lab day, as its drawer")

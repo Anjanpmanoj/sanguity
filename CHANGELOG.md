@@ -14,7 +14,11 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
   LOINC codes, how many results and the test Labs charts it as (and whether Sanguity's list, a lab name match or the name
   itself put it there), then the names that are likely one test, to match in the app or send for Sanguity's list of
   lab names. Names, units and counts only, never a value, a date, a source (one in a name is "(a source)") or a note; profiles by number unless
-  --names; read-only, so it's safe while the app runs.
+  --names; read-only, so it's safe while the app runs. Its last part, **Not in Sanguity's list**, lists each charted
+  name the list doesn't know and you haven't renamed, most results first, with its unit, its count and the name Labs
+  shows it by (tidied, or "-" when that's the name as charted; "-" too where tidying changed a word of a source's name
+  in it, so no part of one is printed, and for a name you gave it that only changes its letter case or punctuation,
+  never printed; Sanguity's name for a name you gave it that reads as Sanguity's): what the list could learn next (#1336).
 - A PDF of one day's lab results, from that day's drawer (**PDF of this day's results**): every result of the day with
   its range and flag in words, and a history chart for each lab you tick (the flagged ones ticked at first) or add,
   over 6 months to everything up to that day; the profile's activity log says who made one, for which day (#1258).
@@ -46,6 +50,40 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
 - The Labs heatmap: a result in its range is the reference ranges' light blue band, as on the charts; out of range is
   red in steps either way, its ▲ or ▼ saying which, and the key is one line. A result with no range to judge it by is
   grey. In Settings, In-range results offers Blue (the default, called Grey before) or Green (#1300).
+- Labs, Latest, Compare, the heatmap, the drawer, Settings' lab lists, the command palette, the visit summary, a lab
+  day's PDF and share links show many labs by Sanguity's plainer name for them: "Neutrophils (absolute)" for
+  "Automated Abs Neutrophil Cnt", "Eosinophils (%)", "Glucose" for "Glucose, Blood", "eGFR (CKD-EPI)". A name you gave
+  a lab still wins, and a lab whose Sanguity name would read like another of the profile's tests (letter case, spacing
+  and punctuation aside) keeps the name in its records. Only names change: nothing is grouped differently, no match or
+  calendar entry changes, and an export keeps each lab's name in the records: Sanguity's names are worked out each
+  time the records are read, never stored, and no export (Export everything, FHIR) carries them. Total Bilirubin's
+  default name is now "Bilirubin (total)" (#1332).
+- Renaming a lab Sanguity has a name for keeps what you pick: **Use the original name** now keeps the name in the
+  records (Settings → Names lists the lab with that same name), and **Use Sanguity's name**, or typing it, takes your
+  name away; the form says what Sanguity's name is, and each button shows only where it would change the name shown.
+  A lab Sanguity has no name for is renamed as before. A profile that took a default lab name off before (Platelet Count
+  shown as "Platelet Count") keeps it off: the first start of this version lists each such lab with its own name, once,
+  and an export from before does the same as it's loaded. Exports are now marked `sanguity-settings/3` (#1333).
+- A lab name Sanguity's list doesn't know is shown tidied where the same places show Sanguity's names: capitals in
+  sentence case as panel names already are ("Hepatitis C antibody", "Iron and TIBC"), a trailing ":" or " -" gone,
+  ", Auto" gone after "%" or "Absolute", and one last qualifier in brackets ("Blasts (absolute)", "Protein (urine)"
+  for "PROTEIN, UA", "Glucose (CSF)"). Brackets at the end (an org, its own brackets too, a unit, "(External)") are
+  never changed, a name with brackets anywhere else or unpaired is left as it is, "Abs" is never spelled out, and a
+  tidied name that would read like a lab in the list, another of the profile's tests, a visit's vital sign or a watch's
+  chart ("HEIGHT" beside a visit's "Height") keeps the name in its records.
+  Renaming one to its own name keeps that name (#1334).
+- The name in the records is said beside a lab's name only where it helps: a chart's header, its tooltip, a tile, the
+  heatmap (on screen, in its tips and for screen readers), Labs' list and Settings' lab lists say it for a name you
+  gave the lab in Settings → Names, not for Sanguity's name for it, and never for a name that differs only in letter
+  case or punctuation; a Names entry that reads as Sanguity's name (each of the six Names starts with, "Platelets" for
+  Platelet Count) is no rename, so a profile that never changed Names says it for none, unless its records also hold a
+  lab by that name ("Platelets" beside "Platelet Count"), where the name in the records tells the two apart. The lab's panel, the rename form, the drawer and the command palette
+  (when what you typed matched the name in the records) say it for Sanguity's names too. The drawer names each result
+  by its chart ("Chloride" for a report's "CHLORIDE"), the report's own name beside it where that reads otherwise, and
+  renames it by its chart. The share-link form, Lab name matches and its picker list labs by the names they're shown
+  by, in that order; the visit summary's lab suggestions give the name in the records beside; and a share link's page
+  says "Named … on its reports" only for the owner's own rename, never for a default name. A name of nothing but a byte-order mark or other
+  spacing is no name, on the server as on the page (#1335).
 - Sanguity's list of lab names knows more tests, each LOINC code read on loinc.org: blasts, bands, metamyelocytes,
   myelocytes and promyelocytes as counts and percents, NRBC as a count, vitamin D (25-hydroxy), hepatitis B surface
   antigen, hepatitis C antibody, squamous epithelial cells in urine, and sodium and potassium in a random urine; codes

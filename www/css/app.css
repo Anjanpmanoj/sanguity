@@ -2152,7 +2152,7 @@ body.offline :is(header,dialog.sheet) a.acct[aria-disabled="true"],body.offline 
 .rename-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .rename-acts .btn{margin:0}
 .rename-box .hint{margin:0}
-.rename-msg:empty{display:none}
+.rename-msg:empty,.rename-same:empty{display:none}
 #hm text.row.renamable{cursor:pointer}
 #hm text.row.renamable:hover,#hm text.row.renamable:focus{fill:var(--ink);text-decoration:underline;outline:none}
 /* #41 unit preferences: the value as reported, beside a converted one */

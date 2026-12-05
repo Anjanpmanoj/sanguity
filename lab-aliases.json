@@ -1,5 +1,5 @@
 {
- "_about": "Canonical lab series names, their LOINC codes where known, and other spellings that map onto them. Matching is case-insensitive. Add a lab by adding an entry; add a spelling by appending to its aliases. \"panels\" puts each lab (by its name here) in the panel it's grouped under on the pages where the report it came in gives none (#994); a lab in no panel is under Other.",
+ "_about": "Canonical lab series names, their LOINC codes where known, and other spellings that map onto them. Matching is case-insensitive. Add a lab by adding an entry; add a spelling by appending to its aliases. \"display\" is Sanguity's name for a lab, shown for a series named exactly as the lab is here (or \"<that name> (<org or unit>)\" as importers name a second unit's) unless a name the user gave it wins (#1332): sentence case, the test's plain name first, the kind of measure or specimen in brackets (\"Neutrophils (absolute)\", \"Eosinophils (%)\"), the short names everyone uses kept as they are, plain ASCII; only what people read, never a key or a match. A lab not here is shown tidied by a few fixed rules instead (#1334), never by a name or display here; python -m server.manage lab-names lists those a profile charts, most results first, under \"Not in Sanguity's list\" (#1336). \"panels\" puts each lab (by its name here) in the panel it's grouped under on the pages where the report it came in gives none (#994); a lab in no panel is under Other.",
  "labs": {
   "Albumin": {
    "loinc": "1751-7",
@@ -8,6 +8,7 @@
    ]
   },
   "Alkaline Phosphatase": {
+   "display": "Alkaline phosphatase",
    "loinc": "6768-6",
    "aliases": [
     "ALK PHOS"
@@ -24,6 +25,7 @@
    ]
   },
   "Antithrombin Activity": {
+   "display": "Antithrombin activity",
    "aliases": [
     "antithromb 3"
    ]
@@ -33,6 +35,7 @@
    "aliases": []
   },
   "Automated Abs Neutrophil Cnt": {
+   "display": "Neutrophils (absolute)",
    "loinc": "751-8",
    "aliases": [
     "ANC",
@@ -52,12 +55,14 @@
    ]
   },
   "Bands Relative": {
+   "display": "Band neutrophils (%)",
    "loinc": "764-1",
    "aliases": [
     "banded neutrophils percent"
    ]
   },
   "Basophils %": {
+   "display": "Basophils (%)",
    "loinc": "706-2",
    "aliases": [
     "BASO%",
@@ -65,6 +70,7 @@
    ]
   },
   "Basophils Absolute": {
+   "display": "Basophils (absolute)",
    "loinc": "704-7",
    "aliases": [
     "BASO#",
@@ -99,6 +105,7 @@
    ]
   },
   "Chloride, Blood": {
+   "display": "Chloride",
    "loinc": "2075-0",
    "aliases": [
     "chloride",
@@ -107,6 +114,7 @@
    ]
   },
   "CKD-EPI eGFR": {
+   "display": "eGFR (CKD-EPI)",
    "loinc": "98979-8",
    "aliases": [
     "EGFR CKD-EPI 2021",
@@ -119,11 +127,13 @@
    ]
   },
   "CMV PCR": {
+   "display": "CMV viral load",
    "aliases": [
     "CMV Qnt by NAAT, Plasma IU/mL"
    ]
   },
   "CMV PCR (log)": {
+   "display": "CMV viral load (log)",
    "aliases": [
     "CMV Qnt by NAAT, Plasma log IU/mL"
    ]
@@ -147,12 +157,14 @@
    ]
   },
   "D-Dimer": {
+   "display": "D-dimer",
    "aliases": [
     "D-DIMER",
     "d-dimer quantitative"
    ]
   },
   "Eosinophils %": {
+   "display": "Eosinophils (%)",
    "loinc": "713-8",
    "aliases": [
     "EOS%",
@@ -161,6 +173,7 @@
    ]
   },
   "Eosinophils Absolute": {
+   "display": "Eosinophils (absolute)",
    "loinc": "711-2",
    "aliases": [
     "EOS#",
@@ -181,6 +194,7 @@
    ]
   },
   "Glucose, Blood": {
+   "display": "Glucose",
    "loinc": "2345-7",
    "aliases": [
     "glucose",
@@ -189,6 +203,7 @@
    ]
   },
   "HDL Cholesterol": {
+   "display": "HDL cholesterol",
    "loinc": "2085-9",
    "aliases": [
     "HDL",
@@ -234,6 +249,7 @@
    "aliases": []
   },
   "Immature Granulocytes %": {
+   "display": "Immature granulocytes (%)",
    "loinc": "71695-1",
    "aliases": [
     "IMMATURE GRAN %",
@@ -241,6 +257,7 @@
    ]
   },
   "Immature Granulocytes Absolute": {
+   "display": "Immature granulocytes (absolute)",
    "loinc": "53115-2",
    "aliases": [
     "IMMATURE GRAN #",
@@ -259,6 +276,7 @@
    ]
   },
   "LDL Cholesterol": {
+   "display": "LDL cholesterol",
    "loinc": "13457-7",
    "aliases": [
     "LDL",
@@ -279,6 +297,7 @@
    ]
   },
   "Lymphocytes %": {
+   "display": "Lymphocytes (%)",
    "loinc": "736-9",
    "aliases": [
     "LYMPH%",
@@ -288,6 +307,7 @@
    ]
   },
   "Lymphocytes Absolute": {
+   "display": "Lymphocytes (absolute)",
    "loinc": "731-0",
    "aliases": [
     "LYMPH#",
@@ -323,18 +343,21 @@
    ]
   },
   "Metamyelocytes Relative": {
+   "display": "Metamyelocytes (%)",
    "loinc": "740-1",
    "aliases": [
     "metamyelocytes %"
    ]
   },
   "Monocytes %": {
+   "display": "Monocytes (%)",
    "loinc": "5905-5",
    "aliases": [
     "MONO%"
    ]
   },
   "Monocytes Absolute": {
+   "display": "Monocytes (absolute)",
    "loinc": "742-7",
    "aliases": [
     "MONO#",
@@ -351,12 +374,14 @@
    ]
   },
   "Myelocytes Relative": {
+   "display": "Myelocytes (%)",
    "loinc": "749-2",
    "aliases": [
     "myelocytes percent"
    ]
   },
   "Neutrophils %": {
+   "display": "Neutrophils (%)",
    "loinc": "770-8",
    "aliases": [
     "NEUT%",
@@ -364,6 +389,7 @@
    ]
   },
   "Non-HDL Cholesterol": {
+   "display": "Non-HDL cholesterol",
    "loinc": "43396-1",
    "aliases": [
     "Non HDL Cholesterol",
@@ -388,6 +414,7 @@
    ]
   },
   "Platelet Count": {
+   "display": "Platelets",
    "loinc": "777-3",
    "aliases": [
     "PLAT",
@@ -395,6 +422,7 @@
    ]
   },
   "Potassium, Blood": {
+   "display": "Potassium",
    "loinc": "2823-3",
    "aliases": [
     "potassium",
@@ -437,12 +465,14 @@
    ]
   },
   "Segs Relative": {
+   "display": "Segmented neutrophils (%)",
    "loinc": "769-0",
    "aliases": [
     "segmented neuts %"
    ]
   },
   "Sodium, Blood": {
+   "display": "Sodium",
    "loinc": "2951-2",
    "aliases": [
     "sodium",
@@ -465,6 +495,7 @@
    ]
   },
   "Total Bilirubin": {
+   "display": "Bilirubin (total)",
    "loinc": "1975-2",
    "aliases": [
     "Bilirubin, Total (External)",
@@ -473,6 +504,7 @@
    ]
   },
   "Total Cholesterol": {
+   "display": "Cholesterol (total)",
    "loinc": "2093-3",
    "aliases": [
     "Cholesterol, Total",
@@ -484,6 +516,7 @@
    ]
   },
   "Total Protein": {
+   "display": "Protein (total)",
    "loinc": "2885-2",
    "aliases": [
     "Protein, Total (External)",

@@ -176,7 +176,9 @@ function shLatest(list) {
     const open = el("button", {class: "cell-btn share-open", type: "button", "aria-expanded": false, "aria-controls": id,
       onclick: () => { shOpen(open, hist, open.getAttribute("aria-expanded") !== "true"); follow(); }}, icon("chevron-down"), s.label);
     const hist = el("tr", {class: "share-hist", id, hidden: ""}, el("td", {colspan: heads.length},
-      s.label !== s.name ? el("p", {class: "hint", text: `Named “${s.name}” on its reports.`}) : null, shChart(s),
+      // its reports' name only where the owner renamed it (#1335: the server's "renamed"); Sanguity's name for a lab
+      // isn't a rename, and its series' name is often not what a report printed ("Automated Abs Neutrophil Cnt")
+      s.renamed ? el("p", {class: "hint", text: `Named “${s.name}” on its reports.`}) : null, shChart(s),
       // a result's flag beside its value, under it where there's no room (#523: at 320 px "◆ Abnormal" in a column of
       // its own put the history 23 px past its box)
       shTable(["Date", "Result", "Reference range"], s.results.map(p => [days.size < s.results.length ? shWhen(p.t) : shDay(p.t),

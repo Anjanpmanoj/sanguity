@@ -181,6 +181,35 @@ lab to one:
 - Run `python tests/test_lab_test_pages.py`: addresses and hosts, codes and check digits, each lab once, and that the
   demo's and the starter conditions' labs each have a page.
 
+### Giving a lab Sanguity's name for it
+
+A lab in [`lab-aliases.json`](lab-aliases.json) can have a `display`: the name Labs, the drawer, Settings, the visit
+summary, a lab day's PDF and share links show for a series named exactly as the lab is there, unless the person
+renamed it (#1332). It is only what people read: the lab's name in the file stays its key, and nothing is matched or
+grouped by it.
+
+- Sentence case, the test's plain name first, the kind of measure or specimen in brackets: "Neutrophils (absolute)",
+  "Eosinophils (%)", "Bilirubin (total)", "eGFR (CKD-EPI)". Keep the short names everyone uses as they are (ALT, WBC,
+  TSH): a lab whose name already reads well needs none.
+- Plain ASCII (the PDFs are Windows-1252), and never another lab's name or spelling in the file.
+- Run `python tests/test_lab_mapping.py`, which checks each one.
+
+A lab the file doesn't know is shown tidied instead (#1334, `common.tidy_lab_name`, on the server only): a few
+rules that keep what a name means, its capitals recased as the page's `panelName` recases a panel's.
+[`tests/fixtures/lab-name-tidy.json`](tests/fixtures/lab-name-tidy.json) pins both: a change to the rules, to
+`panelName` or its `LAB_WORDS` (www/js/util.js) or to their Python port (`common.panel_name`) comes with vectors
+there, and `python tests/test_lab_mapping.py` and `tests/browser_check.py` run them.
+
+A page that says a lab's name in the records beside the name it's shown by asks whether the person renamed it
+(`labRenamed` in www/js/util.js, `common.renamed` on the server), never `nice(n) !== n`: Sanguity's name isn't a
+rename, and most labs have one (#1335); an entry in `labNicknames` is, unless it reads as the name in the records or
+as Sanguity's name for the lab, as the defaults' do (both sides take the records' `labNames`: `labRenamed(n, nick,
+built)`, `common.renamed(name, nick, shown)`). Only the lab's panel, the rename form, the drawer, the palette's
+search and the lab suggestions (Settings' "Find or add a lab", `#labShown`; the visit summary's, `#sumLabs`) say the
+name in the records beside Sanguity's name too, and none says it where it differs only in letter case or punctuation
+(`looseSame`). Both sides take a name for blank as JavaScript's `String.trim` does (`ownText`, `common._name_text`).
+A test probe reads a tile's lab from its `data-lab`, never from its tip, which only a rename has.
+
 ## Rules this project keeps
 
 - **Fictional data only, never real records.** Not in fixtures, screenshots, tests, issues, pull requests or commit

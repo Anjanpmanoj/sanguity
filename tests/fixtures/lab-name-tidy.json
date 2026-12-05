@@ -1,0 +1,755 @@
+{
+ "_about": "Vectors for the names a lab or panel is shown by, Python and JavaScript alike. \"panel_name\": util.js panelName (#451, #458) and its port common.panel_name, each name in capitals as it's read. \"tidy\" (#1334): common.tidy_lab_name's name for each (idempotent: tidied again, the same), and, where \"shown\" is given, the name common.lab_names gives it among the names in \"beside\" (the name itself where it sends none). tests/test_lab_mapping.py runs both; tests/browser_check.py runs \"panel_name\" through the page's panelName. Fictional names only.",
+ "panel_name": {
+  "451": {
+   "IRON AND TIBC": "Iron and TIBC",
+   "SED RATE (ESR)": "Sed rate (ESR)",
+   "UA WITH MICROSCOPIC": "UA with microscopic",
+   "ACTH": "ACTH",
+   "APTT": "APTT",
+   "HCV RNA QUANT": "HCV RNA quant",
+   "NT-PROBNP": "NT-PROBNP",
+   "CBC W/ DIFF": "CBC w/ diff",
+   "CBC WITH DIFFERENTIAL": "CBC with differential",
+   "HEMOGLOBIN A1C": "Hemoglobin A1C",
+   "VITAMIN D, 25-HYDROXY": "Vitamin D, 25-hydroxy",
+   "Lipid Panel": "Lipid Panel"
+  },
+  "458": {
+   "COMP METABOLIC PANEL": "Comp metabolic panel",
+   "TYPE AND SCREEN": "Type and screen",
+   "URINE DRUG SCREEN": "Urine drug screen",
+   "HEP B SURFACE AB": "Hep B surface AB",
+   "HIGH SENSITIVITY CRP": "High sensitivity CRP",
+   "GRAM STAIN": "Gram stain",
+   "BLOOD CULTURE": "Blood culture",
+   "LIVER PANEL": "Liver panel",
+   "RENAL FUNCTION PANEL": "Renal function panel",
+   "PT/INR": "PT/INR",
+   "PROTIME-INR": "Protime-INR",
+   "MAGNESIUM, SERUM": "Magnesium, serum",
+   "HGB A1C": "HGB A1C",
+   "LIPID PANEL W/ REFLEX DIRECT LDL": "Lipid panel w/ reflex direct LDL",
+   "TSH W/REFLEX TO FT4": "TSH w/reflex to FT4",
+   "COVID-19 PCR": "COVID-19 PCR",
+   "FLU A/B": "Flu A/B",
+   "STREP A": "Strep A",
+   "HEPATITIS PANEL": "Hepatitis panel",
+   "STOOL O&P": "Stool O&P",
+   "CALCIUM, IONIZED": "Calcium, ionized",
+   "CK TOTAL": "CK total",
+   "BNP": "BNP",
+   "PROBNP": "PROBNP",
+   "TROPONIN I": "Troponin I",
+   "LACTIC ACID": "Lactic acid",
+   "BLOOD GAS, ARTERIAL": "Blood gas, arterial",
+   "MAG": "Mag",
+   "PHOS": "Phos",
+   "VIT D 25 OH": "Vit D 25 OH",
+   "FREE T4": "Free T4",
+   "T3 FREE": "T3 free",
+   "HIV 1/2 AB": "HIV 1/2 AB",
+   "CBC W/O DIFF": "CBC w/o diff",
+   "UA W/REFLEX CULTURE": "UA w/reflex culture",
+   "MONO TEST": "Mono test",
+   "LEAD, BLOOD": "Lead, blood",
+   "PSA, TOTAL": "PSA, total",
+   "PSA, FREE": "PSA, free",
+   "TOTAL PROTEIN": "Total protein",
+   "IRON": "Iron",
+   "URIC ACID": "Uric acid",
+   "CULTURE, URINE": "Culture, urine",
+   "FECAL OCCULT BLOOD": "Fecal occult blood",
+   "GGT": "GGT",
+   "LIPASE": "Lipase",
+   "PAP SMEAR": "Pap smear",
+   "HEMOGLOBIN A1C W/ EAG": "Hemoglobin A1C w/ EAG",
+   "CBC AUTO DIFF": "CBC auto diff",
+   "CBC & DIFF": "CBC & diff",
+   "ESR": "ESR",
+   "CRP, HIGH SENSITIVITY": "CRP, high sensitivity",
+   "FOLIC ACID": "Folic acid",
+   "D-DIMER": "D-dimer",
+   "CARDIAC PANEL": "Cardiac panel",
+   "TYPE & SCREEN": "Type & screen",
+   "BLOOD TYPE": "Blood type",
+   "PREG TEST, URINE": "Preg test, urine",
+   "HCG, QUANT": "HCG, quant",
+   "BETA HCG": "Beta HCG",
+   "POC GLUCOSE": "POC glucose",
+   "ANION GAP": "Anion gap"
+  }
+ },
+ "tidy": [
+  {
+   "name": "Specimen Type:",
+   "tidy": "Specimen Type",
+   "shown": "Specimen Type",
+   "why": "a trailing colon goes; no rule lower-cases Type"
+  },
+  {
+   "name": "Specimen Type:",
+   "tidy": "Specimen Type",
+   "beside": [
+    "Specimen Type"
+   ],
+   "shown": "Specimen Type:",
+   "why": "beside a series named so, it's shown as recorded"
+  },
+  {
+   "name": "Specimen Type",
+   "tidy": "Specimen Type",
+   "why": "nothing applies"
+  },
+  {
+   "name": "SPECIMEN TYPE:",
+   "tidy": "Specimen type",
+   "shown": "Specimen type",
+   "why": "the colon goes, then the capitals are recased (TYPE is a common word)"
+  },
+  {
+   "name": "Specimen Type -",
+   "tidy": "Specimen Type",
+   "why": "a trailing ' -' goes"
+  },
+  {
+   "name": "Specimen  Type",
+   "tidy": "Specimen Type",
+   "shown": "Specimen  Type",
+   "why": "spacing only: never sent"
+  },
+  {
+   "name": "Specimen Type:\n",
+   "tidy": "Specimen Type",
+   "why": "spacing first: a final newline is no reason to keep the colon"
+  },
+  {
+   "name": "X::",
+   "tidy": "X::",
+   "why": "tidied twice it would change again: left as it is"
+  },
+  {
+   "name": "Foo: %",
+   "tidy": "Foo: %",
+   "why": "tidied twice it would change again: left as it is"
+  },
+  {
+   "name": ":",
+   "tidy": ":",
+   "why": "never an empty name"
+  },
+  {
+   "name": "Basophils %, Auto",
+   "tidy": "Basophils (%)",
+   "shown": "Basophils %, Auto",
+   "why": "', Auto' after % goes, then % is bracketed; that's a display of the list's"
+  },
+  {
+   "name": "LYMPHOCYTES %, AUTO",
+   "tidy": "Lymphocytes (%)",
+   "shown": "LYMPHOCYTES %, AUTO",
+   "why": "', Auto' is matched in any case, before recasing"
+  },
+  {
+   "name": "Lymphocytes Absolute, Auto",
+   "tidy": "Lymphocytes (absolute)",
+   "shown": "Lymphocytes Absolute, Auto",
+   "why": "', Auto' after Absolute goes; a display of the list's"
+  },
+  {
+   "name": "Neutrophils Absolute, Auto",
+   "tidy": "Neutrophils (absolute)",
+   "shown": "Neutrophils Absolute, Auto",
+   "why": "reads as a spelling of the list's (Neutrophils (Absolute))"
+  },
+  {
+   "name": "Glucose, Auto",
+   "tidy": "Glucose, Auto",
+   "why": "', Auto' only after % or Absolute"
+  },
+  {
+   "name": ", Auto",
+   "tidy": ", Auto",
+   "why": "never an empty name"
+  },
+  {
+   "name": "Auto Antibody Screen",
+   "tidy": "Auto Antibody Screen",
+   "why": "a leading Auto is part of the test (autoantibody)"
+  },
+  {
+   "name": "DAT Auto Control",
+   "tidy": "DAT Auto Control",
+   "why": "the auto control is a tube of its own"
+  },
+  {
+   "name": "Auto Absolute Neut Count",
+   "tidy": "Auto Absolute Neut Count",
+   "why": "no qualifier at the end"
+  },
+  {
+   "name": "RBC Auto, CSF",
+   "tidy": "RBC Auto (CSF)",
+   "why": "the method word stays"
+  },
+  {
+   "name": "Lymphocytes percent",
+   "tidy": "Lymphocytes (%)",
+   "shown": "Lymphocytes percent",
+   "why": "' percent'; a display of the list's"
+  },
+  {
+   "name": "Alpha Blasts, Absolute",
+   "tidy": "Alpha Blasts (absolute)",
+   "shown": "Alpha Blasts (absolute)",
+   "why": "', Absolute'"
+  },
+  {
+   "name": "Alpha Blasts Absolute",
+   "tidy": "Alpha Blasts (absolute)",
+   "beside": [
+    "Alpha Blasts, Absolute"
+   ],
+   "shown": "Alpha Blasts Absolute",
+   "why": "two series that tidy alike: both as recorded, whichever came first"
+  },
+  {
+   "name": "Neutrophil Total, Absolute",
+   "tidy": "Neutrophil Total (absolute)",
+   "shown": "Neutrophil Total (absolute)",
+   "why": "mixed case is never recased"
+  },
+  {
+   "name": "Myelo Absolute",
+   "tidy": "Myelo (absolute)",
+   "why": "no short word is spelled out"
+  },
+  {
+   "name": "Reticulocytes Relative",
+   "tidy": "Reticulocytes (%)",
+   "shown": "Reticulocytes (%)",
+   "why": "' Relative' after a white-cell word"
+  },
+  {
+   "name": "Bands Relative",
+   "tidy": "Bands (%)",
+   "shown": "Band neutrophils (%)",
+   "why": "the list's lab: its own display is shown"
+  },
+  {
+   "name": "Total Relative",
+   "tidy": "Total Relative",
+   "why": "' Relative' with no white-cell word"
+  },
+  {
+   "name": "Lymphocytes Absolute %",
+   "tidy": "Lymphocytes Absolute %",
+   "why": "two qualifiers: left as it is"
+  },
+  {
+   "name": "Neutrophils %, CSF",
+   "tidy": "Neutrophils %, CSF",
+   "why": "two qualifiers: left as it is"
+  },
+  {
+   "name": "Free PSA %",
+   "tidy": "Free PSA (%)",
+   "shown": "Free PSA (%)",
+   "why": "% needs no white-cell word"
+  },
+  {
+   "name": "%",
+   "tidy": "%",
+   "why": "never an empty name"
+  },
+  {
+   "name": "Squam Zymo cells, UA",
+   "tidy": "Squam Zymo cells (urine)",
+   "shown": "Squam Zymo cells (urine)",
+   "why": "', UA'"
+  },
+  {
+   "name": "Squamous Zymo Cells, UA",
+   "tidy": "Squamous Zymo Cells (urine)",
+   "beside": [
+    "Squam Zymo cells, UA"
+   ],
+   "shown": "Squamous Zymo Cells (urine)",
+   "why": "kept apart from the shorter spelling"
+  },
+  {
+   "name": "PROTEIN, UA",
+   "tidy": "Protein (urine)",
+   "shown": "Protein (urine)",
+   "why": "UA peeled before recasing"
+  },
+  {
+   "name": "pH, UA",
+   "tidy": "pH (urine)",
+   "why": "', UA'"
+  },
+  {
+   "name": "Blood, UA",
+   "tidy": "Blood (urine)",
+   "why": "a urinalysis' blood"
+  },
+  {
+   "name": "Urine Protein, UA",
+   "tidy": "Urine Protein, UA",
+   "why": "already says urine"
+  },
+  {
+   "name": "Uric Acid UA",
+   "tidy": "Uric Acid UA",
+   "why": "UA can be uric acid"
+  },
+  {
+   "name": "Serum UA",
+   "tidy": "Serum UA",
+   "why": "UA in serum is uric acid"
+  },
+  {
+   "name": "Protein, ua",
+   "tidy": "Protein, ua",
+   "why": "UA in capitals only"
+  },
+  {
+   "name": "GLUCOSE, CSF",
+   "tidy": "Glucose (CSF)",
+   "shown": "Glucose (CSF)",
+   "why": "CSF peeled before recasing"
+  },
+  {
+   "name": "Glucose CSF",
+   "tidy": "Glucose (CSF)",
+   "why": "' CSF'"
+  },
+  {
+   "name": "RBC Manual, CSF",
+   "tidy": "RBC Manual (CSF)",
+   "why": "', CSF'"
+  },
+  {
+   "name": "Spinal Fluid Protein CSF",
+   "tidy": "Spinal Fluid Protein CSF",
+   "why": "already says spinal fluid"
+  },
+  {
+   "name": "Manual Abs Neutrophil Cnt",
+   "tidy": "Manual Abs Neutrophil Cnt",
+   "why": "Abs and Cnt are never spelled out"
+  },
+  {
+   "name": "MANUAL ABS NEUTROPHIL CNT",
+   "tidy": "Manual ABS neutrophil CNT",
+   "why": "recased only: short words kept"
+  },
+  {
+   "name": "TPO Abs",
+   "tidy": "TPO Abs",
+   "why": "Abs is antibodies here"
+  },
+  {
+   "name": "Thyroglobulin Abs",
+   "tidy": "Thyroglobulin Abs",
+   "why": "antibodies"
+  },
+  {
+   "name": "Anti-Neutrophil Cytoplasmic Abs",
+   "tidy": "Anti-Neutrophil Cytoplasmic Abs",
+   "why": "antibodies, a white-cell word or not"
+  },
+  {
+   "name": "Hep C Virus Ab",
+   "tidy": "Hep C Virus Ab",
+   "why": "Ab is never spelled out"
+  },
+  {
+   "name": "HEPATITIS Q ANTIBODY",
+   "tidy": "Hepatitis Q antibody",
+   "shown": "Hepatitis Q antibody",
+   "why": "a single letter kept"
+  },
+  {
+   "name": "HEPATITIS Q ANTIBODY",
+   "tidy": "Hepatitis Q antibody",
+   "beside": [
+    "Hepatitis Q antibody"
+   ],
+   "shown": "HEPATITIS Q ANTIBODY",
+   "why": "beside a series named so: as recorded"
+  },
+  {
+   "name": "HEPATITIS B SURFACE ANTIGEN",
+   "tidy": "Hepatitis B surface antigen",
+   "why": "a single letter kept"
+  },
+  {
+   "name": "VITAMIN D, 25-HYDROXY",
+   "tidy": "Vitamin D, 25-hydroxy",
+   "why": "as panel names are"
+  },
+  {
+   "name": "VIT D 25-OH",
+   "tidy": "Vit D 25-OH",
+   "why": "VIT is a common word"
+  },
+  {
+   "name": "IRON AND TIBC",
+   "tidy": "Iron and TIBC",
+   "why": "an acronym kept"
+  },
+  {
+   "name": "ACTH",
+   "tidy": "ACTH",
+   "why": "an acronym kept"
+  },
+  {
+   "name": "HBSAG",
+   "tidy": "HBSAG",
+   "why": "reads as no word: kept"
+  },
+  {
+   "name": "DHEA SULFATE",
+   "tidy": "DHEA sulfate",
+   "why": "an acronym kept"
+  },
+  {
+   "name": "EGFR",
+   "tidy": "EGFR",
+   "why": "never made eGFR: it also names a gene test"
+  },
+  {
+   "name": "EGFR MUTATION ANALYSIS",
+   "tidy": "EGFR mutation analysis",
+   "why": "no list of names to recase by"
+  },
+  {
+   "name": "KETONES BLD",
+   "tidy": "Ketones BLD",
+   "why": "short words kept"
+  },
+  {
+   "name": "TROPONIN I",
+   "tidy": "Troponin I",
+   "why": "a single letter kept"
+  },
+  {
+   "name": "C-REACTIVE PROTEIN",
+   "tidy": "C-reactive protein",
+   "why": "a hyphened word part by part"
+  },
+  {
+   "name": "UREA NITROGEN (BUN)",
+   "tidy": "Urea nitrogen (BUN)",
+   "shown": "UREA NITROGEN (BUN)",
+   "why": "the brackets are kept; the list's spelling: as recorded"
+  },
+  {
+   "name": "ALBUMIN",
+   "tidy": "Albumin",
+   "shown": "ALBUMIN",
+   "why": "the list's spelling, kept as given: as recorded"
+  },
+  {
+   "name": "CA 15-3",
+   "tidy": "CA 15-3",
+   "why": "nothing to recase"
+  },
+  {
+   "name": "HÉMOGLOBINE",
+   "tidy": "HÉMOGLOBINE",
+   "why": "a name outside ASCII is only respaced"
+  },
+  {
+   "name": "WBC (NORTHFIELD GENERAL HOSPITAL)",
+   "tidy": "WBC (NORTHFIELD GENERAL HOSPITAL)",
+   "why": "an org's name is never recased"
+  },
+  {
+   "name": "GLUCOSE (NORTHFIELD GENERAL HOSPITAL)",
+   "tidy": "Glucose (NORTHFIELD GENERAL HOSPITAL)",
+   "why": "only the name before the brackets is recased"
+  },
+  {
+   "name": "Basophils Pct (External)",
+   "tidy": "Basophils Pct (External)",
+   "why": "(External) is kept; Pct is no qualifier"
+  },
+  {
+   "name": "Lymphocytes % (External)",
+   "tidy": "Lymphocytes (%) (External)",
+   "why": "the name tidied, (External) kept"
+  },
+  {
+   "name": "nRBC (External)",
+   "tidy": "nRBC (External)",
+   "why": "(External) kept"
+  },
+  {
+   "name": "HDL (External)",
+   "tidy": "HDL (External)",
+   "why": "(External) kept"
+  },
+  {
+   "name": "Osmolatity (External)",
+   "tidy": "Osmolatity (External)",
+   "why": "no spelling is corrected"
+  },
+  {
+   "name": "Cholesterol (External)",
+   "tidy": "Cholesterol (External)",
+   "why": "(External) kept"
+  },
+  {
+   "name": "Glucose, Blood (a source)",
+   "tidy": "Glucose, Blood (a source)",
+   "why": "the placeholder for a source is never touched"
+  },
+  {
+   "name": "Fictional Count:  (Fictional Clinic)",
+   "tidy": "Fictional Count (Fictional Clinic)",
+   "why": "the colon before the brackets goes, the brackets kept"
+  },
+  {
+   "name": "Vitamin D 25-OH",
+   "tidy": "Vitamin D 25-OH",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Vitamin D 1,25-OH",
+   "tidy": "Vitamin D 1,25-OH",
+   "why": "no rule applies"
+  },
+  {
+   "name": "CMV Quant",
+   "tidy": "CMV Quant",
+   "why": "no rule applies"
+  },
+  {
+   "name": "CMV Quant Result",
+   "tidy": "CMV Quant Result",
+   "why": "no rule applies"
+  },
+  {
+   "name": "D-Dimer, Quantitative",
+   "tidy": "D-Dimer, Quantitative",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Sodium Urine Random",
+   "tidy": "Sodium Urine Random",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Potassium Urine Random",
+   "tidy": "Potassium Urine Random",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Harvest Myelo",
+   "tidy": "Harvest Myelo",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Harvest Promyel",
+   "tidy": "Harvest Promyel",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Last Dose Date",
+   "tidy": "Last Dose Date",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Last Dose Time",
+   "tidy": "Last Dose Time",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Hepatitis B Surface Antigen",
+   "tidy": "Hepatitis B Surface Antigen",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Hepatitis B surface antigen",
+   "tidy": "Hepatitis B surface antigen",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Hepatitis C Virus Antibody",
+   "tidy": "Hepatitis C Virus Antibody",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Hepatitis C antibody",
+   "tidy": "Hepatitis C antibody",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Bilirubin, Total",
+   "tidy": "Bilirubin, Total",
+   "why": "no rule applies"
+  },
+  {
+   "name": "NRBC",
+   "tidy": "NRBC",
+   "why": "no rule applies"
+  },
+  {
+   "name": "NRBC #",
+   "tidy": "NRBC #",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Blood pressure, diastolic",
+   "tidy": "Blood pressure, diastolic",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Bordetella parapertussis",
+   "tidy": "Bordetella parapertussis",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Osmolality",
+   "tidy": "Osmolality",
+   "why": "no rule applies"
+  },
+  {
+   "name": "CA 125",
+   "tidy": "CA 125",
+   "why": "no rule applies"
+  },
+  {
+   "name": "Cholesterol (HDL)",
+   "tidy": "Cholesterol (HDL)",
+   "shown": "Cholesterol (HDL)",
+   "why": "an alias' brackets: never Total Cholesterol's display"
+  },
+  {
+   "name": "Glucose (CSF)",
+   "tidy": "Glucose (CSF)",
+   "shown": "Glucose (CSF)",
+   "why": "an alias' brackets: never Glucose, Blood's display"
+  },
+  {
+   "name": "Glucose, Blood (Fictional Clinic)",
+   "tidy": "Glucose, Blood (Fictional Clinic)",
+   "shown": "Glucose (Fictional Clinic)",
+   "why": "the list's lab in a second unit: its display, brackets kept"
+  },
+  {
+   "name": "HGB",
+   "tidy": "HGB",
+   "beside": [
+    "Hemoglobin"
+   ],
+   "shown": "HGB",
+   "why": "a spelling kept as given beside the list's lab: as recorded"
+  },
+  {
+   "name": "Neutrophils %",
+   "tidy": "Neutrophils (%)",
+   "shown": "Neutrophils (%)",
+   "why": "the list's lab: its display"
+  },
+  {
+   "name": "Fictional Cells, %",
+   "tidy": "Fictional Cells (%)",
+   "why": "a comma before % goes with it"
+  },
+  {
+   "name": "Fictional Cells, percent",
+   "tidy": "Fictional Cells (%)",
+   "why": "a comma before percent goes with it"
+  },
+  {
+   "name": "Alpha Blasts, Relative",
+   "tidy": "Alpha Blasts (%)",
+   "shown": "Alpha Blasts (%)",
+   "why": "a comma before Relative goes with it"
+  },
+  {
+   "name": "FICTIONAL BLASTS, %",
+   "tidy": "Fictional blasts (%)",
+   "why": "the comma goes, then the name is recased"
+  },
+  {
+   "name": "Alpha Blasts , Absolute",
+   "tidy": "Alpha Blasts (absolute)",
+   "why": "no space left before the bracket"
+  },
+  {
+   "name": "PROTEIN , UA",
+   "tidy": "Protein (urine)",
+   "why": "no space left before the bracket"
+  },
+  {
+   "name": "Fictional Cells,, %",
+   "tidy": "Fictional Cells (%)",
+   "why": "no comma left before the bracket"
+  },
+  {
+   "name": "FICTIONAL ASSAY R (NORTHFIELD CLINIC (EAST))",
+   "tidy": "Fictional assay R (NORTHFIELD CLINIC (EAST))",
+   "why": "an org's own brackets: the whole tail is kept"
+  },
+  {
+   "name": "FICTIONAL CELLS % (External) (Fictional Clinic)",
+   "tidy": "Fictional cells (%) (External) (Fictional Clinic)",
+   "why": "brackets after brackets: all kept"
+  },
+  {
+   "name": "FICTIONAL ASSAY R (NORTHFIELD CLINIC):",
+   "tidy": "FICTIONAL ASSAY R (NORTHFIELD CLINIC):",
+   "why": "a bracket not at the end: left as it is"
+  },
+  {
+   "name": "FICTIONAL ASSAY R (NORTHFIELD CLINIC",
+   "tidy": "FICTIONAL ASSAY R (NORTHFIELD CLINIC",
+   "why": "unpaired brackets: left as it is"
+  },
+  {
+   "name": "FICTIONAL ASSAY R) Q:",
+   "tidy": "FICTIONAL ASSAY R) Q:",
+   "why": "unpaired brackets: left as it is"
+  },
+  {
+   "name": "TSH (NORTHFIELD CLINIC (EAST CAMPUS))",
+   "tidy": "TSH (NORTHFIELD CLINIC (EAST CAMPUS))",
+   "beside": [
+    "TSH"
+   ],
+   "shown": "TSH (NORTHFIELD CLINIC (EAST CAMPUS))",
+   "why": "the list's lab in a second unit, its org's own brackets too: the list's, never tidied"
+  },
+  {
+   "name": "Sodium, Blood (Northfield Clinic (East))",
+   "tidy": "Sodium, Blood (Northfield Clinic (East))",
+   "beside": [
+    "Sodium, Blood"
+   ],
+   "shown": "Sodium (Northfield Clinic (East))",
+   "why": "the list's lab in a second unit, its org's own brackets too: its display, brackets kept"
+  },
+  {
+   "name": "Basophils %",
+   "tidy": "Basophils (%)",
+   "beside": [
+    "Basophils %, Auto"
+   ],
+   "shown": "Basophils (%)",
+   "why": "beside a spelling the list doesn't know, whose tidied name is never shown: its display"
+  },
+  {
+   "name": "Lymphocytes Absolute",
+   "tidy": "Lymphocytes (absolute)",
+   "beside": [
+    "Lymphocytes Absolute, Auto"
+   ],
+   "shown": "Lymphocytes (absolute)",
+   "why": "beside a spelling the list doesn't know, whose tidied name is never shown: its display"
+  }
+ ]
+}

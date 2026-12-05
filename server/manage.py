@@ -28,9 +28,10 @@
   lab-names [--profile ID] [--names] [--json]
                                          each lab name as the records have it, with its units, LOINC codes, how many
                                          results and the test Labs charts it as, then names that are likely one test
-                                         (to match in the app, or to send for lab-aliases.json); no values, dates,
-                                         sources or notes, and profiles by number (--names: their names too). Read-only,
-                                         safe while the app runs
+                                         (to match in the app, or to send for lab-aliases.json), then the names not in
+                                         Sanguity's list with the name Labs shows each by, most results first (#1336);
+                                         no values, dates, sources or notes, and profiles by number (--names: their
+                                         names too). Read-only, safe while the app runs
   verify ARCHIVE                         check a backup is complete and undamaged
   check ARCHIVE                          restore a backup into a temporary folder beside it, compare it with what it
                                          says it holds, then delete the copy (the Admin page's Check a backup); safe
@@ -435,6 +436,11 @@ def _command(db, argv):
     if cmd not in ("", "list"):   # passwords are hashed with the pepper, which the data key unlocks
         atrest.check_key(db)
         atrest.load_pepper(db)
+        # (#1333) the app's one-off fill of the lab name maps from before #1332, as its start does, before this command
+        # can store one in today's terms (manage import of an export made now, before the app's first start on this
+        # version), which the fill would otherwise change at that start. Once: a no-op where it has run
+        if (kept := settings.keep_record_names(db)):
+            print(settings.kept_record_names_said(kept), file=sys.stderr, flush=True)
     if cmd == "list":
         for u in db.execute("SELECT * FROM users ORDER BY username COLLATE NOCASE"):
             flags = [f for f, on in (("admin", u["is_admin"]), ("disabled", u["disabled"]), ("must change password", u["must_change_pw"])) if on]

@@ -609,6 +609,58 @@ function labGroups(labs, series = typeof SERIES !== "undefined" ? SERIES : typeo
   const other = by.get(LAB_OTHER); by.delete(LAB_OTHER);
   return [...by].map(([panel, labs]) => ({panel, labs})).concat(other ? [{panel: LAB_OTHER, labs: other}] : []);
 }
+/* (#1332) the name a lab series n is shown by, one order of choice on every page, as the server's PDFs and share links
+   give it (importers/common.py display_name): the name the user gave it (nick: Settings → Names, labNicknames; one
+   equal to n is the name in the records), else Sanguity's name for it (built: the records' labNames, lab-aliases.json's
+   display), unless that reads as a name the user gave another lab (looseSame), else n. Only a map's own entries, and
+   only text that isn't blank: a series named "constructor" is shown as "constructor" */
+const ownText = (m, n) => m && typeof m === "object" && Object.prototype.hasOwnProperty.call(m, n) && typeof m[n] === "string" && m[n].trim() ? m[n] : null;
+const looseKey = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/* two names that read as one: the same letters and digits, letter case and the rest aside ("Eosinophils %" and "Eosinophils (%)") */
+const looseSame = (a, b) => looseKey(a) === looseKey(b);
+const NICK_LOOSE = new WeakMap();   // a nickname map -> {sig: its names joined, set: them as looseKey has them}
+const nickLoose = nick => {
+  if (!nick || typeof nick !== "object") return new Set();
+  const sig = Object.values(nick).join("\u0000"), had = NICK_LOOSE.get(nick);   // (worked out again once the map changes)
+  if (had && had.sig === sig) return had.set;
+  const set = new Set(Object.keys(nick).map(k => ownText(nick, k)).filter(Boolean).map(looseKey));
+  NICK_LOOSE.set(nick, {sig, set});
+  return set;
+};
+function labNameShown(n, nick, built) {
+  const own = ownText(nick, n);
+  if (own !== null) return own;
+  const b = ownText(built, n);   // (n has no name of the user's here, so each one in nickLoose is another lab's)
+  return b !== null && !nickLoose(nick).has(looseKey(b)) ? b : n;
+}
+/* (#1333) Sanguity's name for lab series n as labNameShown would show it were n's own entry in nick taken away, or
+   null: what the rename form (rename.js) offers as "Use Sanguity's name" */
+function labBuiltName(n, nick, built) {
+  const b = ownText(built, n);
+  if (b === null) return null;   // (the records' labNames: only one other than n, spacing aside)
+  const k = looseKey(b), others = nick && typeof nick === "object" ? Object.keys(nick).filter(x => x !== n) : [];
+  return others.some(x => { const v = ownText(nick, x); return v !== null && looseKey(v) === k; }) ? null : b;
+}
+/* (#1335) whether the user renamed lab series n: nick (labNicknames) has a name of its own for it that reads neither as
+   n nor as Sanguity's name for it (looseSame; built: the records' labNames), so a default Names entry ("Platelet
+   Count": "Platelets") is no rename. Sanguity's name isn't a rename: only a user's rename puts the name in the records
+   beside the name, in a tip or in screen-reader text (the chart's header, its tooltip, a tile, the heatmap, Labs'
+   list, Settings' lists); the lab panel, the rename form, the drawer and the palette say it for Sanguity's names too,
+   where it helps. As the server's importers/common.py renamed has it (a share link's "renamed") */
+const labRenamed = (n, nick, built) => {
+  const own = ownText(nick, n), b = ownText(built, n);
+  return own !== null && !looseSame(own, n) && (b === null || !looseSame(own, b));
+};
+/* (#1335) the name a drawer row is shown by: the row reported as n, a result of series sn (its chart, which the row
+   opens and its pencil renames; sn is n for a row with no series), named as that chart is (labNameShown's for sn).
+   One exception, as the drawer showed before: with no name of the user's for sn, the user's name for n, a Names entry
+   for a report's own name, unless n is itself a lab charted here (charted(n)), whose name is another chart's. Never
+   the row's own Sanguity name in its chart's place ("Creatinine serum" for a row "CREATININE SERUM" in Creatinine):
+   the drawer says the report's name beside it instead */
+function labRowShown(sn, n, nick, built, charted = () => false) {
+  const theirs = n !== sn && ownText(nick, sn) === null && !charted(n) ? ownText(nick, n) : null;
+  return theirs ?? labNameShown(sn, nick, built);
+}
 /* a panel's name as it's read wherever it's shown (#441), the panel given by labGroups, the Timeline and the drawer:
    one that came in capitals in sentence case, its abbreviations kept (#451, #458): a word of four letters or fewer is
    kept as written unless it's one of LAB_WORDS (the common short words: "TYPE AND SCREEN" -> "Type and screen"), and
@@ -616,7 +668,8 @@ function labGroups(labs, series = typeof SERIES !== "undefined" ? SERIES : typeo
    read part by part ("D-dimer", "NT-PROBNP"); a longer word is recased when it reads as one: a vowel, after
    consonants a word can start with, and no three consonants at its end that a word can't end in ("PROBNP" stays). "W/O" is one word. "IRON AND TIBC" ->
    "Iron and TIBC", "SED RATE (ESR)" -> "Sed rate (ESR)", "CBC W/O DIFF" -> "CBC w/o diff", "ACTH". One in mixed case
-   as it came */
+   as it came. The server recases a lab name the list doesn't know by a port of it (common.panel_name, #1334):
+   change both, with tests/fixtures/lab-name-tidy.json's vectors */
 const LAB_WORDS = new Set(("AND OR OF WITH W/ W/O TO FOR IN ON BY NO PLUS ONLY SED RATE TIME IRON UREA FREE CELL RED GAS " +
   "ACID URIC DIFF QUAL TEST BODY MASS ZINC LEAD BONE SWAB REACTIVE HYDROXY SPECIFIC TYPE DRUG GAP AUTO MONO GRAM HIGH LOW " +
   "COMP HEP VIT MAG PHOS FLU PREG BETA PAP TOX LOAD CORD BASE FAST HOUR SITE SKIN BILE STOOL").split(" "));

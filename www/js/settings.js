@@ -10,7 +10,7 @@
    addresses moved.js's. settings-nav.js starts it all on Settings (setStart: your own, Display); on the profile's
    page (sharing.html, #1166) sharing.js does, with a profile's (setShow), and its call() and when() are these. */
 "use strict";   // $, el and api come from util.js
-let ME, PID = null, LAB_NAMES = [], LABS = [], NICK = {}, HAS_CLAIMS = false;
+let ME, PID = null, LAB_NAMES = [], LABS = [], NICK = {}, LAB_SHOWN = {}, HAS_CLAIMS = false;   // (LAB_SHOWN: the records' labNames, #1332)
 /* the profile's page: each profile shown is a showing of its own (SHOWN, setShow's). What's fetched for one, and what
    a save made on one answers, is drawn only while it's still the one shown (t === SHOWN after each await): another
    picked meanwhile, it's dropped, or said in a toast with the first one's name (#367's way), never drawn under the
@@ -63,7 +63,7 @@ function labsEditor(value, changed, ro, st, opts = {}) {
   };
   const put = n => { if (!list.includes(n)) { list = tidy([...list, n]); draw(); changed(); pick?.sync(); } };
   const row = n => el("li", {"data-lab": n},
-    el("span", {class: "set-name"}, nick(n), nick(n) !== n ? el("small", {class: "muted", text: ` (${n})`}) : null),
+    el("span", {class: "set-name"}, nick(n), nickBeside(n)),
     ro ? null : el("span", {class: "set-acts"}, small("Remove", `Remove ${nick(n)}`, () => take(n, true))));
   function draw() {
     const gs = labGroups(list, LABS);
@@ -114,7 +114,7 @@ function labPicker(find, chosen, toggle, fold) {
   find.setAttribute("aria-describedby", count.id);
   const row = n => { const m = meta.get(n);
     return el("label", {class: "check", "data-lab": n}, el("input", {type: "checkbox", value: n, onchange: ev => toggle(n, ev.target.checked)}),
-      el("span", {}, nick(n), nick(n) !== n ? el("small", {class: "muted", text: ` (${n})`}) : null,
+      el("span", {}, nick(n), nickBeside(n),
         el("small", {class: "muted", text: m ? ` · ${plural(m.n, "result")}, latest ${fmtD(m.last)}` : " · no results here"}))); };
   const set = (panel, labs) => el("fieldset", {class: "pre-sys"}, el("legend", {text: panel}), ...labs.map(row));
   const missing = set("Not in these records", []);
@@ -189,7 +189,7 @@ function namesEditor(value, changed, ro, setting) {
   const cols = [{key: "from", label: isLab ? "Name in the records" : "Tag in the records", attrs: {maxlength: 120, ...(isLab ? {list: "labNames"} : {})}},
                 {key: "to", label: "Shown as", attrs: {maxlength: 120}}];
   const r = rowsEditor(Object.entries(value).map(([from, to]) => ({from, to})), cols, changed, ro, {from: "", to: ""}, "",
-    isLab ? "No lab names changed yet: each shows as the records name it." : "No result sources named yet: each shows as its tag in the records.");
+    isLab ? "No lab names changed yet: each shows by Sanguity's name for it, or as the records name it." : "No result sources named yet: each shows as its tag in the records.");   // (#1333)
   return {node: r.node, get: () => Object.fromEntries(r.read().filter(x => x.from || x.to).map(x => [x.from, x.to]))};
 }
 
@@ -337,13 +337,16 @@ function labsRead() {
   return out;
 }
 const labLatest = n => labsRead().filter(s => s.name === n).reduce((a, s) => !a || s.pts.at(-1).ts > a.pts.at(-1).ts ? s : a, null);
-const nick = n => NICK[n] || n;
+const nick = n => labNameShown(n, NICK, LAB_SHOWN);   // (the user's name, else Sanguity's, #1332: util.js labNameShown)
+/* (#1335) a lab's name in the records, muted beside the name it's shown by, where the user renamed it (util.js
+   labRenamed): " · Platelet Count" beside "Thrombocytes", nothing beside Sanguity's "Platelets" */
+const nickBeside = n => labRenamed(n, NICK, LAB_SHOWN) ? el("small", {class: "muted", text: ` · ${n}`}) : null;
 /* the lab a name typed in means (#458): its name in the records or the one it's shown by, in any letter case; null
    when this profile has none by it, the name as typed when its labs aren't known here. #labShown suggests the names
    shown, each with its name in the records when that's another */
 const labNamed = t => { const low = t.toLowerCase();
   return !LABS.length ? t : LAB_NAMES.find(n => n === t) || LAB_NAMES.find(n => nick(n) === t) || LAB_NAMES.find(n => n.toLowerCase() === low || nick(n).toLowerCase() === low) || null; };
-const labShownList = () => $("#labShown").replaceChildren(...LAB_NAMES.map(n => el("option", {value: nick(n), label: nick(n) !== n ? n : null})));
+const labShownList = () => $("#labShown").replaceChildren(...LAB_NAMES.map(n => el("option", {value: nick(n), label: looseSame(nick(n), n) ? null : n})));   // (#1335: not for letter case alone)
 
 /* #36 the Overview's key-lab tiles: the profile's own labs, picked, ordered, and previewed as the Overview shows them:
    by panel (#279, labGroups in util.js), in order within each. A saved order whose panels are mixed is the same
@@ -372,7 +375,7 @@ function tilesEditor(value, changed, ro, setting) {
     });
   };
   const ol = orderList(value, {ro, changed: update, name: nick, group: groups,
-    body: n => { const s = labInfo(n); return [el("span", {class: "set-name"}, nick(n), nick(n) !== n ? el("small", {class: "muted", text: ` (${n})`}) : null),
+    body: n => { const s = labInfo(n); return [el("span", {class: "set-name"}, nick(n), nickBeside(n)),
       el("span", {class: "set-count muted", text: s ? `${s.pts.length} result${s.pts.length === 1 ? "" : "s"}` : "no results here"})]; },
     extra: n => [el("button", {class: "btn small", type: "button", text: "Remove", "aria-label": `Remove ${nick(n)}`, onclick: () => take(n, "row")})],
     more: n => [{text: "Remove", run: () => take(n, "menu")}]});
@@ -381,7 +384,7 @@ function tilesEditor(value, changed, ro, setting) {
     preview.replaceChildren(...gs.flatMap(g => [gs.length > 1 ? el("h5", {class: "lab-panel", text: g.panel}) : null, ...g.labs.map(n => {
       const s = labLatest(n), last = s.pts.at(-1), st = statusOf(last);   // its status as the Overview's tile says it (#845)
       return el("div", {class: "tile", "data-lab": n},
-        el("span", {class: "lbl"}, el("span", {text: nick(n), "data-tip": nick(n) !== n ? n : null}), nick(n) !== n ? el("span", {class: "vh", text: ` (${n})`}) : null,   // #358
+        el("span", {class: "lbl"}, el("span", {text: nick(n), "data-tip": labRenamed(n, NICK, LAB_SHOWN) ? n : null}), labRenamed(n, NICK, LAB_SHOWN) ? el("span", {class: "vh", text: ` (${n})`}) : null,   // #358 (a rename's alone, #1335)
           ...(st && st.cls !== "ok" ? [el("span", {class: "st " + st.cls, "data-tip": st.title}, st.text), st.title ? el("span", {class: "vh", text: `, ${st.title.toLowerCase()}`}) : null] : [])),
         el("span", {class: "val"}, last[5] || String(last[1]), el("small", {text: unitSaid(s.unit) || ""})));
     })]).filter(Boolean));
@@ -773,7 +776,7 @@ const quoted = labels => labels.map((l, i) => (i === 0 ? "" : i === labels.lengt
    it was drawn with (drawnWith). A section of a tab's (#1165: Settings → Dashboard's, TAB_OF) is named by it, with a
    link to it. */
 const TAB_OF = {overview: "overview", trends: "labs", health: "health", costs: "costs"};
-const drawnWith = () => JSON.stringify([NICK, RANGE_CFG, LAB_NAMES.length]);
+const drawnWith = () => JSON.stringify([NICK, RANGE_CFG, LAB_NAMES.length, LAB_SHOWN]);
 function sectionCard(sec, opts = {}) {
   const msg = el("span", {class: "msg set-msg"}); sayIn(msg, opts.note || "", false, {say: !opts.quiet});   // said too (util.js, #209), or by a toast
   const mixed = new Set(sec.settings.map(st => st.scope)).size > 1;
@@ -1071,13 +1074,15 @@ async function load(note, force, all = false) {
   // of sight, for Start from a condition to fill in (presets.js) and the group's bar to save
   const ticks = document.getElementById("sec-summary");
   if (ticks) ticks.hidden = true;
+  // (#1335) Lab name matches names its tests as Names does: drawn again once the names changed (setShow's draws it after)
+  if (!all && lm && typeof lmNamesChanged === "function") lmNamesChanged(pid);
 }
 
 /* the profile's labs: their names, suggested when adding a lab or a nickname, and their results, for the key-lab
    tiles' suggestions and preview; and whether it has claims (said beside the Costs tab) */
 async function loadLabNames() {
   const t = SHOWN;
-  LAB_NAMES = []; LABS = []; HAS_CLAIMS = false;
+  LAB_NAMES = []; LABS = []; LAB_SHOWN = {}; HAS_CLAIMS = false;
   try {
     const r = await api(`profiles/${PID}/data`);
     if (r.status === 200) {
@@ -1085,6 +1090,7 @@ async function loadLabNames() {
       if (t !== SHOWN) return;
       LABS = (d.labs || []).filter(s => s && typeof s.name === "string" && Array.isArray(s.pts) && s.pts.length);
       LAB_NAMES = [...new Set(LABS.map(s => s.name))].sort();
+      LAB_SHOWN = d.labNames && typeof d.labNames === "object" ? d.labNames : {};   // Sanguity's names for them (#1332)
       HAS_CLAIMS = (d.costs || []).length > 0 || (d.events || []).some(e => e.k === "claim");
     }
   } catch (e) {}

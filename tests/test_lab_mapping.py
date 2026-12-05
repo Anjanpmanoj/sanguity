@@ -14,7 +14,7 @@ Fictional data only.
 
   python3 tests/test_lab_mapping.py
 """
-import io, json, os, shutil, sys, tempfile, time, unittest
+import io, json, os, re, shutil, sys, tempfile, time, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="sanguity-labmap-test-")
@@ -1305,6 +1305,305 @@ class LabMapping(unittest.TestCase):
         finally:
             db.close()
         self.assertEqual(stored, [("Hemoglobin", ""), ("Made-up assay (fictional)", ""), ("Potassium, Blood", ""), ("WBC", ""), ("WBC", "My clinic's own panel")])
+
+    # ---------------------------------------------------------------- Sanguity's names (#1332)
+
+    def test_each_display_is_one_labs_plain_name(self):
+        """lab-aliases.json's "display", Sanguity's name for a lab: text, trimmed, unique (letter case aside), plain
+        ASCII (the PDFs are Windows-1252, server/pdfdoc.py), and never another lab's canonical name or spelling (its
+        own lab's may be one: "Platelets"); the file's spellings and codes each one lab's, the codes well formed"""
+        from server import presets
+        with open(os.path.join(ROOT, "lab-aliases.json"), encoding="utf-8") as f:
+            text = f.read()
+        labs = json.loads(text)["labs"]
+        self.assertEqual(json.dumps(json.loads(text), indent=1, ensure_ascii=False) + "\n", text, "the file's own layout")
+        self.assertEqual(list(labs), sorted(labs, key=str.lower), "labs sorted, letter case aside")
+        spelled = {}
+        for c, d in labs.items():
+            for a in {x.lower() for x in [c, *d.get("aliases", [])]}:
+                self.assertNotIn(a, spelled, f"“{a}” is {spelled.get(a)}'s and {c}'s")
+                spelled[a] = c
+        codes = [d["loinc"] for d in labs.values() if d.get("loinc")]
+        self.assertEqual(sorted(x for x in set(codes) if codes.count(x) > 1), [], "a code two labs have")
+        self.assertEqual([x for x in codes if not presets.loinc_ok(x)], [], "a code that isn't one")
+        shown = {c: d["display"] for c, d in labs.items() if "display" in d}
+        self.assertGreaterEqual(len(shown), 30, "the labs with a name of Sanguity's")
+        seen = {}
+        for c, s in shown.items():
+            self.assertTrue(isinstance(s, str) and s.strip() == s and s and "  " not in s, f"{c}: “{s}”")
+            self.assertTrue(s.isascii() and s.isprintable(), f"{c}: “{s}” in plain ASCII")
+            s.encode("cp1252")
+            self.assertNotEqual(s, c, f"{c}: a display the same as its name")
+            self.assertIn(spelled.get(s.lower(), c), (c,), f"{c}: “{s}” is {spelled.get(s.lower())}'s name")
+            self.assertNotIn(s.lower(), seen, f"{c} and {seen.get(s.lower())} both “{s}”")
+            seen[s.lower()] = c
+        self.assertLessEqual({"NRBC", "Hemoglobin", "WBC", "ALT"}, set(labs) - set(shown), "names that read well kept as they are")
+
+    def test_sanguitys_name_for_a_lab(self):
+        """common.lab_display: the display of the lab named exactly so, or of "<that name> (<org or unit>)" as an
+        importer names a lab in a second unit, its brackets kept; never through a spelling (an alias), one that reads as
+        "<lab> (...)" too"""
+        from server.importers import common
+        cases = {"Platelet Count": "Platelets", "Automated Abs Neutrophil Cnt": "Neutrophils (absolute)",
+                 "Total Bilirubin": "Bilirubin (total)", "CKD-EPI eGFR": "eGFR (CKD-EPI)",
+                 "Glucose, Blood (Fictional Clinic)": "Glucose (Fictional Clinic)",
+                 "Automated Abs Neutrophil Cnt (K/uL)": "Neutrophils (absolute) (K/uL)",   # (a unit's brackets stack)
+                 "CMV PCR (log)": "CMV viral load (log)",   # (a lab of its own, never read by its base)
+                 "CMV PCR (log) (Fictional Clinic)": "CMV viral load (log) (Fictional Clinic)",
+                 "Sodium, Blood (Northfield Clinic (East))": "Sodium (Northfield Clinic (East))",   # (#1334: an org's brackets)
+                 "platelet count": None, "Platelets": None, "HGB": None, "Hemoglobin": None, "NRBC": None,
+                 "Cholesterol (HDL)": None, "Glucose (CSF)": None, "eGFR (CKD-EPI)": None, "Glucose (External)": None,   # (no lab's base)
+                 "LDL Cholesterol (Calculated)": None,   # (a spelling of LDL Cholesterol's, though it reads as "<lab> (...)")
+                 "Fictional Marker Q": None, "constructor": None, "": None, None: None, 5: None}
+        self.assertEqual({n: common.lab_display(n) for n in cases}, cases)
+
+    def test_sanguitys_names_for_a_profiles_labs(self):
+        """common.lab_names: {name: Sanguity's name} for a profile's series and its rows' own names, a name dropped
+        where it would read as another series' name or Sanguity name (letter case, spacing and punctuation aside), a
+        name differing only in letter case sent too, and a row's name taking none away"""
+        from server.importers import common
+        self.assertEqual(common.lab_names(["Platelet Count", "Hemoglobin", "Fictional Marker Q"]), {"Platelet Count": "Platelets"})
+        self.assertEqual(common.lab_names(["Platelet Count", "Platelets"]), {}, "two series kept apart don't read as one")
+        self.assertEqual(common.lab_names(["Platelet Count", " PLATELETS "]), {})
+        self.assertEqual(common.lab_names(["Hemoglobin", "HGB"]), {}, "a spelling kept as its own series isn't the list's lab")
+        self.assertEqual(common.lab_names(["LDL Cholesterol (Calculated)"]), {}, "nor one that reads as \"<lab> (<org>)\"")
+        self.assertEqual(common.lab_names(["Glucose, Blood (Fictional Clinic)", "Glucose (Fictional Clinic)", "Sodium, Blood"]),
+                         {"Sodium, Blood": "Sodium"})
+        self.assertEqual(common.lab_names(["Sodium, Blood"], ["SODIUM", "Sodium", "Chloride, Blood", "Sodium, Blood"]),
+                         {"Sodium, Blood": "Sodium", "Chloride, Blood": "Chloride"}, "a report's row is no test of its own")
+        self.assertEqual(common.lab_names(["Glucose"], ["Glucose, Blood"]), {}, "a row's name read as a series': as in the records")
+        self.assertEqual(common.lab_names([None, 3, "", "  ", "constructor", "Platelet Count", "Platelet Count"]), {"Platelet Count": "Platelets"})
+        cased = {"Alkaline Phosphatase": "Alkaline phosphatase", "Antithrombin Activity": "Antithrombin activity", "D-Dimer": "D-dimer",
+                 "HDL Cholesterol": "HDL cholesterol", "LDL Cholesterol": "LDL cholesterol", "Non-HDL Cholesterol": "Non-HDL cholesterol",
+                 "LDL Cholesterol (Fictional Lab)": "LDL cholesterol (Fictional Lab)"}
+        self.assertEqual(common.lab_names(cased), cased, "a name Sanguity's differs from in letter case only")
+        self.assertEqual(common.lab_names(["D-Dimer"]), {"D-Dimer": "D-dimer"})
+        self.assertEqual(common.lab_names(["LDL Cholesterol", "LDL cholesterol"]), {}, "two series named alike: each as in the records")
+        self.assertEqual(common.lab_names(["Neutrophils %"]), {"Neutrophils %": "Neutrophils (%)"})
+        self.assertEqual(common.lab_names(["Neutrophils %", "Neutrophils%"]), {}, "punctuation aside, they read as one")
+        self.assertEqual(common.lab_names(["Glucose, Blood", "Glucose."]), {})
+        self.assertEqual(common.lab_names(["Sodium, Blood (Fictional Clinic)"], ["Sodium, Blood (FICTIONAL CLINIC)"]),
+                         {"Sodium, Blood (Fictional Clinic)": "Sodium (Fictional Clinic)"}, "a row's name never takes a series' away")
+
+    def test_the_name_a_lab_is_shown_by(self):
+        """common.display_name, the order of choice the page's util.js labNameShown has: the user's name (blank or not
+        text: none; the same as the name: the name in the records), then Sanguity's unless it reads as a name the user
+        gave another lab, then the name"""
+        from server.importers import common
+        built = {"Platelet Count": "Platelets", "Glucose, Blood": "Glucose"}
+        cases = [("Platelet Count", None, built, "Platelets"), ("Platelet Count", {}, None, "Platelet Count"),
+                 ("Platelet Count", {"Platelet Count": "Thrombocytes"}, built, "Thrombocytes"),
+                 ("Platelet Count", {"Platelet Count": "  "}, built, "Platelets"),
+                 ("Platelet Count", {"Platelet Count": 5}, built, "Platelets"),
+                 ("Platelet Count", {"Platelet Count": "Platelet Count"}, built, "Platelet Count"),
+                 ("Glucose, Blood", {"Fictional Sugar": "GLUCOSE."}, built, "Glucose, Blood"),
+                 ("Glucose, Blood", {"Fictional Sugar": "Glucose meter"}, built, "Glucose"),
+                 ("Glucose, Blood", ["not", "a", "map"], built, "Glucose"),
+                 ("constructor", {}, {}, "constructor"), ("Fictional Marker Q", {"Fictional Marker Q": "Marker Q"}, built, "Marker Q")]
+        self.assertEqual([common.display_name(n, k, b) for n, k, b, _ in cases], [w for *_, w in cases])
+        self.assertEqual([common.renamed("Platelet Count", k) for k in ({"Platelet Count": "Thrombocytes"}, {"Platelet Count": "Platelet Count"},
+                                                                         {"Platelet Count": ""}, None, {"Platelet Count": "platelet count"},
+                                                                         {"Platelet Count": "PLATELET-COUNT"})],
+                         [True, False, False, False, False, False], "a name that reads as the records' (looseSame) is no rename")
+        # (#1335) blank as the page has it (util.js ownText, String.trim), not as str.strip does: "﻿" alone is no
+        # name, "\x1f" is one (settings refuses both)
+        self.assertEqual([common.display_name("Platelet Count", {"Platelet Count": v}, built) for v in ("﻿", " 　﻿", "\x1f")],
+                         ["Platelets", "Platelets", "\x1f"])
+        self.assertEqual([common.renamed("Platelet Count", {"Platelet Count": v}) for v in ("﻿", " ", "\x1f")], [False, False, True])
+        self.assertEqual(common.display_name("Glucose, Blood", {"Fictional Sugar": "﻿"}, {"Glucose, Blood": "﻿"}), "Glucose, Blood",
+                         "Sanguity's name blank as the page has it is none either")
+        # (#1335) nor is one that reads as Sanguity's name for the lab: the six default names ("Platelet Count":
+        # "Platelets") are no rename. Sanguity's name is the records' labNames' (shown), which lab_names' guard may have
+        # left out (then the default name is a rename: two series both read "Platelets"); with no records at hand
+        # (shown None), sanguity_name's
+        self.assertEqual([common.renamed(n, k, built) for n, k in (
+            ("Platelet Count", {"Platelet Count": "Platelets"}), ("Platelet Count", {"Platelet Count": "PLATELETS."}),
+            ("Platelet Count", {"Platelet Count": "Thrombocytes"}), ("Glucose, Blood", {"Glucose, Blood": "glucose"}),
+            ("Fictional Marker Q", {"Fictional Marker Q": "Platelets"}), ("constructor", {"constructor": "Platelets"}))],
+            [False, False, True, False, True, True], "the records' labNames given")
+        self.assertEqual([common.renamed("Platelet Count", {"Platelet Count": "Platelets"}, x) for x in ({}, {"Platelet Count": "﻿"}, None, [])],
+                         [True, True, False, True], "Sanguity's name left out of the records' labNames, or none given")
+        self.assertEqual([common.renamed(n, {n: v}) for n, v in (("SPECIMEN TYPE:", "Specimen type"), ("SPECIMEN TYPE:", "Sample"),
+                                                                 ("Automated Abs Neutrophil Cnt", "Neutrophils (absolute)"))],
+                         [False, True, False], "no records at hand: lab-aliases.json's display, or the tidied name")
+
+    def test_the_records_carry_sanguitys_names(self):
+        """the records the page reads have "labNames" (records._assemble), worked out from their labs (a watch's metrics
+        and a visit's Vitals aside) and their result rows' names, a study's as well as a lab result's (the drawer lists
+        both), never stored from an import; an export's records as imported have none"""
+        from server import records
+        t = "2026-01-05T09:00:00-05:00"
+        pt = lambda v: [[t, v, None, None, "", str(v)]]
+        pid = self.profile("Sanguity's names")
+        data = {"events": [{"id": 1, "t": t, "k": "labitem", "title": "Fictional panel"}, {"id": 2, "t": t, "k": "study", "title": "Fictional study"}],
+                "details": {"1": {"type": "result", "rows": [["PLATELETS", "250", "K/uL"], ["Chloride, Blood", "101", "mmol/L"]]},
+                            "2": {"type": "result", "rows": [["Total Bilirubin", "0.8", "mg/dL"]]}},
+                "labs": [{"name": "Platelet Count", "unit": "K/uL", "pts": pt(250)}, {"name": "HGB", "unit": "g/dL", "pts": pt(13.1)},
+                         {"name": "Hemoglobin", "unit": "g/dL", "pts": pt(13.4)},
+                         {"name": "Sodium, Blood (Fictional Clinic)", "unit": "mEq/L", "pts": pt(140)},
+                         {"name": "Total Protein", "unit": "g/dL", "panel": "Vitals", "pts": pt(7)},
+                         {"name": "Total Cholesterol", "unit": "mg/dL", "watch": True, "pts": pt(180)}],
+                "costs": [], "labNames": {"Platelet Count": "FORGED name"}}
+        db = dbm.connect()
+        try:
+            with dbm.transaction(db):
+                records.store(db, pid, data, "dataset")
+            raw = records.assemble(db, pid, raw=True)
+        finally:
+            db.close()
+        self.assertIn("labNames", records.SERVED)
+        self.assertNotIn("labNames", raw, "never stored, never exported")
+        got = self.data(pid)["labNames"]
+        self.assertEqual(got, {"Platelet Count": "Platelets", "Sodium, Blood (Fictional Clinic)": "Sodium (Fictional Clinic)",
+                               "Chloride, Blood": "Chloride", "Total Bilirubin": "Bilirubin (total)"})
+        # a result's details "series" holding something other than a name (an uploaded data.json's: a list, a map) is
+        # read as no series, never hashed: the records are still put together
+        for odd in ([{"x": 1}], [["x"]], [None, {"x": 1}], "Platelet Count"):
+            with self.subTest(series=odd):
+                body = {"labs": [{"name": "Fictional Marker Q", "unit": "U", "pts": pt(7)}],
+                        "events": [{"id": 1, "t": t, "k": "labitem"}],
+                        "details": {"1": {"type": "result", "rows": [["FICTIONAL ASSAY", "5", "U"], ["Total Protein", "7", "g/dL"]], "series": odd}}}
+                self.assertEqual(records._lab_names(body), {"FICTIONAL ASSAY": "Fictional assay", "Total Protein": "Protein (total)"})
+
+    # ---------------------------------------------------------------- names the list doesn't know, tidied (#1334)
+
+    TIDY = os.path.join(ROOT, "tests", "fixtures", "lab-name-tidy.json")
+
+    def test_panel_names_read_as_the_page_reads_them(self):
+        """common.panel_name, the port of util.js panelName the tidy rules recase by: the #451 and #458 vectors the
+        page's panelName is held to too (browser_check), so the two never drift"""
+        from server.importers import common
+        with open(self.TIDY, encoding="utf-8") as f:
+            vectors = json.load(f)["panel_name"]
+        self.assertEqual((len(vectors["451"]), len(vectors["458"])), (12, 62))
+        for k, names in vectors.items():
+            got = {n: common.panel_name(n) for n in names}
+            self.assertEqual({n: g for n, g in got.items() if g != names[n]}, {}, f"#{k}'s names")
+        with open(os.path.join(ROOT, "www", "js", "util.js"), encoding="utf-8") as f:
+            js = f.read()
+        words = re.search(r'const LAB_WORDS = new Set\(\(((?:"[^"]*"\s*\+?\s*)+)\)\.split', js).group(1)
+        self.assertEqual(set("".join(re.findall(r'"([^"]*)"', words)).split(" ")), set(common.LAB_WORDS), "util.js LAB_WORDS, ported")
+        wordy = re.search(r"const labWordy = w => /\^(.*?)/\.test\(w\)\s*&& !/(.*?)\$/\.test\(w\)", js)
+        self.assertEqual((wordy.group(1), wordy.group(2) + r"\Z"), (common._WORDY.pattern, common._HARD_END.pattern), "util.js labWordy, ported")
+
+    def test_a_name_the_list_doesnt_know_is_tidied(self):
+        """common.tidy_lab_name over the shared vectors: what each becomes (a trailing ":" or " -", ", Auto" after % or
+        Absolute, one qualifier bracketed, capitals as panel names are; never a trailing "(...)", "Abs", a name outside
+        ASCII), tidied again the same, no control character, plain ASCII from plain ASCII; and, where the vector says,
+        the name lab_names shows beside the others"""
+        from server.importers import common
+        with open(self.TIDY, encoding="utf-8") as f:
+            vectors = json.load(f)["tidy"]
+        self.assertGreaterEqual(len(vectors), 60)
+        for v in vectors:
+            with self.subTest(name=v["name"]):
+                t = common.tidy_lab_name(v["name"])
+                self.assertEqual(t, v["tidy"], v["why"])
+                self.assertEqual(common.tidy_lab_name(t), t, "tidied again, the same")
+                self.assertTrue(t.isprintable(), "no control character")
+                if v["name"].isascii():
+                    self.assertTrue(t.isascii())
+                    t.encode("cp1252")
+                if "shown" in v:
+                    got = common.lab_names([v["name"], *v.get("beside", [])])
+                    self.assertEqual(got.get(v["name"], v["name"]), v["shown"], v["why"])
+        names = {v["name"] for v in vectors}
+        for must in ("TPO Abs", "DAT Auto Control", "Uric Acid UA", "WBC (NORTHFIELD GENERAL HOSPITAL)", "Glucose, Blood (a source)"):
+            self.assertIn(must, names, "a name that must stay as it is")
+            self.assertEqual(common.tidy_lab_name(must), must)
+        self.assertEqual([common.tidy_lab_name(x) for x in ("", "   ", "\t:\n")], ["", "", ":"])
+
+    def test_a_tidied_name_never_reads_as_another(self):
+        """lab_names' guard over the tidy rules' names: one is dropped when it reads as any name, spelling or display in
+        lab-aliases.json, another series' name, another series' Sanguity name or another tidied name (every one of a
+        clash), letter case, spacing and punctuation aside; a spacing-only change is never sent; a row's tidied name
+        takes no series' away; the list's own names have its displays only. sanguity_name (what settings.rename keeps
+        {name: name} for) has the tidied name whatever the profile charts"""
+        from server.importers import common
+        ln = common.lab_names
+        self.assertEqual(ln(["SPECIMEN TYPE:", "Fictional Marker Q"]), {"SPECIMEN TYPE:": "Specimen type"})
+        self.assertEqual(ln(["Lymphocytes Absolute, Auto"]), {}, "a display of the list's")
+        self.assertEqual(ln(["Neutrophils Absolute, Auto"]), {}, "a spelling of the list's")
+        self.assertEqual(ln(["GLUCOSE:"]), {}, "a spelling of the list's, punctuation aside")
+        self.assertEqual(ln(["Fictional Marker Q:", "Fictional Marker Q"]), {}, "another series' name")
+        self.assertEqual(ln(["Alpha Blasts, Absolute", "Alpha Blasts Absolute"]), {}, "two tidied alike: both as recorded")
+        self.assertEqual(ln(["Alpha Blasts Absolute", "Alpha Blasts, Absolute"]), {}, "whichever came first")
+        self.assertEqual(ln(["Fictional Platelets:", "Platelet Count", "Platelets"]), {"Fictional Platelets:": "Fictional Platelets"})
+        self.assertEqual(ln(["PLATELETS:", "Platelet Count"]), {}, "a spelling, and Platelet Count's Sanguity name")
+        self.assertEqual(ln(["Fictional  Marker Q"]), {}, "spacing only")
+        self.assertEqual(ln(["Fictional Marker Q"], ["FICTIONAL MARKER Q:", "Fictional Assay R:"]),
+                         {"Fictional Assay R:": "Fictional Assay R"}, "a row's name read as a series': as in the records")
+        self.assertEqual(ln(["Fictional Assay R:"], ["Fictional Assay R"]), {"Fictional Assay R:": "Fictional Assay R"},
+                         "a row's name never takes a series' away")
+        self.assertEqual(ln(["Eosinophils %", "Bands Relative"]), {"Eosinophils %": "Eosinophils (%)", "Bands Relative": "Band neutrophils (%)"})
+        self.assertEqual(ln(["Basophils %", "Basophils %, Auto"]), {"Basophils %": "Basophils (%)"},
+                         "a tidied name never shown takes no name away")
+        self.assertEqual(ln(["TSH", "TSH (NORTHFIELD CLINIC (EAST CAMPUS))"]), {}, "the list's lab, its org's brackets and all")
+        self.assertTrue(common._known("TSH (NORTHFIELD CLINIC (EAST CAMPUS))"))
+        # a name reserved for a series that isn't a lab (a visit's Vitals, a watch's metric) takes a Sanguity name away as
+        # a series' name does, and has none of its own
+        self.assertEqual(ln(["TEMPERATURE", "HEIGHT", "Platelet Count", "FICTIONAL ASSAY R:"], reserved=["Temperature", "Height", "Fictional Marker Q"]),
+                         {"Platelet Count": "Platelets", "FICTIONAL ASSAY R:": "Fictional assay R"})
+        self.assertEqual(ln(["TEMPERATURE", "HEIGHT"]), {"TEMPERATURE": "Temperature", "HEIGHT": "Height"}, "nothing reserved")
+        self.assertEqual(ln(["Platelet Count"], reserved=["platelets", None, 5, " "]), {}, "letter case aside")
+        self.assertEqual(ln(["Temperature"], reserved={"Temperature"}), {}, "a lab's own name reserved too: no name either way")
+        self.assertEqual({n: common.sanguity_name(n) for n in ("SPECIMEN TYPE:", "Zymophils %, Auto", "Specimen  Type", "HGB",
+                                                              "ALBUMIN", "Platelet Count", "TPO Abs", None)},
+                         {"SPECIMEN TYPE:": "Specimen type", "Zymophils %, Auto": "Zymophils (%)", "Specimen  Type": None,
+                          "HGB": None, "ALBUMIN": None, "Platelet Count": "Platelets", "TPO Abs": None, None: None})
+
+    def test_the_records_carry_tidied_names(self):
+        """the records' "labNames" have the tidied names of the labs and rows the list doesn't know, under the guard;
+        a watch's metrics and a visit's Vitals are never tidied"""
+        t = "2026-01-05T09:00:00-05:00"
+        pt = lambda v: [[t, v, None, None, "", str(v)]]
+        pid = self.profile("Tidied names")
+        data = {"events": [{"id": 1, "t": t, "k": "labitem", "title": "Fictional panel"}, {"id": 2, "t": t, "k": "vital", "title": "Vitals"}],
+                "details": {"1": {"type": "result", "rows": [["FICTIONAL ASSAY R:", "4", "U/L"], ["SPECIMEN TYPE:", "Serum", ""]]},
+                            # a Vitals row reported under another name than its series' (the series' a name the tidy
+                            # rules would change too): neither tidied
+                            "2": {"type": "result", "rows": [["PULSE RATE:", "70", "bpm"]], "series": ["FICTIONAL PULSE:"]}},
+                "labs": [{"name": "FICTIONAL ASSAY R:", "unit": "U/L", "pts": pt(4)},
+                         {"name": "Alpha Blasts, Absolute", "unit": "K/uL", "pts": pt(0)}, {"name": "Alpha Blasts Absolute", "unit": "K/uL", "pts": pt(0)},
+                         {"name": "FICTIONAL PULSE:", "unit": "bpm", "panel": "Vitals", "pts": pt(70)},
+                         {"name": "RESTING HEART RATE:", "unit": "bpm", "watch": True, "pts": pt(60)}],
+                "costs": []}
+        db = dbm.connect()
+        try:
+            with dbm.transaction(db):
+                from server import records
+                records.store(db, pid, data, "dataset")
+        finally:
+            db.close()
+        self.assertEqual(self.data(pid)["labNames"], {"FICTIONAL ASSAY R:": "Fictional assay R", "SPECIMEN TYPE:": "Specimen type"})
+
+
+    def test_no_lab_is_shown_by_a_vitals_or_watch_series_name(self):
+        """(#1334) a lab tidied to a visit's Vitals series' name ("HEIGHT" from a creatinine clearance report beside a
+        visit's "Height"), or to a name the page charts a watch's metric by ("HEART RATE" beside "Heart rate"), keeps its
+        own: two series never read as one. records.watch_charts has every name a watch summary can give (the
+        receiver's, watch/receiver.py, and the Apple Health importer's) and the page's own (store.js), and no lab's
+        display is one"""
+        from server import records
+        from server.importers import common
+        t = "2026-01-05T09:00:00-05:00"
+        pt = lambda v: [[t, v, None, None, "", str(v)]]
+        body = {"labs": [{"name": "Height", "unit": "in", "panel": "Vitals", "pts": pt(66)}, {"name": "HEIGHT", "unit": "in", "pts": pt(66)},
+                         {"name": "Temperature", "unit": "F", "panel": "Vitals", "pts": pt(98.6)},
+                         {"name": "TEMPERATURE", "unit": "F", "panel": "Fictional blood gas", "pts": pt(98.6)},
+                         {"name": "Fictional Weight", "unit": "lb", "watch": True, "pts": pt(150)}, {"name": "FICTIONAL WEIGHT", "unit": "lb", "pts": pt(150)},
+                         {"name": "HEART RATE", "unit": "bpm", "pts": pt(60)}, {"name": "SPECIMEN TYPE:", "unit": "", "pts": pt(1)}],
+                "events": [], "details": {}}
+        self.assertEqual(records._lab_names(body), {"SPECIMEN TYPE:": "Specimen type"})
+        with open(os.path.join(ROOT, "watch", "receiver.py"), encoding="utf-8") as f:
+            receiver = re.search(r"\n        META = \{(.*?)\n        \}", f.read(), re.S).group(1)
+        said = set(re.findall(r'\("([^"]+)"(?: if \w+ else "([^"]+)")?, "[^"]*", "[^"]*"\)', receiver))
+        self.assertGreater(len(said), 15)
+        self.assertLessEqual({n for pair in said for n in pair if n}, records.watch_charts(), "watch/receiver.py's names")
+        with open(os.path.join(ROOT, "www", "js", "store.js"), encoding="utf-8") as f:
+            own = set(re.findall(r'\{name: "([^"]+)", key: "\w+"', f.read()))
+        self.assertEqual(own, set(records.WATCH_PAGE), "the page's own names for a watch's charts")
+        self.assertEqual([d for d in common._displays().values() if common._loose(d) in {common._loose(w) for w in records.watch_charts()}], [])
 
 
 if __name__ == "__main__":

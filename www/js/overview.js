@@ -152,10 +152,12 @@ function labTile(s, since, lastDraw) {
   // "as of" (a value older than the latest draw) under the value, on a line of its own (#389, #338)
   if (last.ts < (lastDraw || 0) - 2 * DAY) c.val.append(el("span", {class: "asof"}, ...keepDates(`as of ${day(last.ts)}`)));
   // a nickname's name in the records and "Against a range from settings": the name's and the status's tips, said in
-  // the tile's name for screen readers, and the tile's own tip, shown when it has focus (#358)
-  const real = nice(n) !== n ? n : null, about = [real, st && st.title].filter(Boolean).join("\n");
+  // the tile's name for screen readers, and the tile's own tip, shown when it has focus (#358). The user's rename
+  // only: a lab shown by Sanguity's name says nothing of the name in the records (#1335, util.js labRenamed). The
+  // series' name in data-lab, as Settings' preview of these tiles has it (#1335: not in a tip on every tile now)
+  const real = labRenamed(n, CFG.labNicknames, DATA && DATA.labNames) ? n : null, about = [real, st && st.title].filter(Boolean).join("\n");
   const own = prev && isoDay(prev.ts) !== since;
-  const tile = el("button", {class: "tile lab-row", "data-tip": about || null, onclick: () => goSeries(n)},
+  const tile = el("button", {class: "tile lab-row", "data-lab": n, "data-tip": about || null, onclick: () => goSeries(n)},
     el("span", {class: "lbl"}, el("span", {text: nice(n), "data-tip": real}), real ? el("span", {class: "vh", text: ` (${real})`}) : null,
       st ? el("span", {class: "st " + st.cls, "data-tip": st.title}, st.text) : null,
       st && st.title ? el("span", {class: "vh", text: `, ${st.title.toLowerCase()}`}) : null,

@@ -103,7 +103,7 @@ function openLab(s) {
       ...row("No range on the report", st.n > st.ranged ? `${st.n - st.ranged} result${st.n - st.ranged > 1 ? "s" : ""}` : "", "norange"),
       ...row("Reference range", rangesDiffer(pts) ? `${rangesDiffer(pts)} ${u}: each result's own` : st.ranged && pts.some(rangeWords) ? `${rangeWords(pts.find(rangeWords))} ${u}` : "", "range"),
       ...row("Range from settings", st.fromSettings ? `${st.fromSettings} result${st.fromSettings > 1 ? "s" : ""}, whose report gives none` : "", "settings"),
-      ...row("In the records", nice(s.name) !== s.name ? s.name : "", "name")));
+      ...row("In the records", !looseSame(nice(s.name), s.name) ? s.name : "", "name")));   // renamed or Sanguity's name, not letter case alone (#1335)
   }
   // to the lab's chart or table on Labs, unless that's what's beside the panel already, the drawer docked (#755: over
   // the page, it's under the scrim, out of reach)

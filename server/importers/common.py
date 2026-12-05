@@ -3,7 +3,7 @@
 Standard library only: build.py imports this module and must keep running on a bare Python 3.
 Everything here is a plain function of its arguments, so an importer can use any piece of it on its own.
 """
-import contextlib, contextvars, functools, html, json, math, os, re
+import collections, contextlib, contextvars, functools, html, json, math, os, re
 from datetime import datetime
 
 # ------------------------------------------------------------------ dates, numbers, text
@@ -434,6 +434,320 @@ def canonical_lab(name=None, loinc=None):
     if _unlisted(name):
         return None
     return (loinc and _by_loinc().get(str(loinc).strip())) or (name and lab_alias().get(name.strip().lower())) or None
+
+
+# ---- Sanguity's names for labs (#1332): lab-aliases.json's "display", what people read and never a key, a match, an
+# export code or a calendar UID. The order of choice is one everywhere (the page's util.js labNameShown, the visit summary,
+# a lab day's PDF, share links): a name the user gave the lab (Settings → Names, labNicknames), then Sanguity's name for
+# it, then the name in the records.
+
+@functools.lru_cache(maxsize=None)
+def _displays():
+    """{canonical name: its display}, for the labs lab-aliases.json gives one."""
+    return {c: d["display"].strip() for c, d in lab_defs().items()
+            if isinstance(d.get("display"), str) and d["display"].strip()}
+
+
+def _suffixed(name, labs):
+    """(lab, org) for a name "<lab> (<org>)" as resolve_name names a lab of labs in a second unit, or None. The org's
+    own brackets are allowed ("TSH (Northfield Clinic (East))"), and the longest lab is read first ("CMV PCR (log)
+    (Northfield Clinic)" is CMV PCR (log)'s)."""
+    if not name.endswith(")"):
+        return None
+    i = len(name)
+    while (i := name.rfind(" (", 0, i)) > 0:
+        if name[:i] in labs and i + 2 < len(name) - 1:
+            return name[:i], name[i + 2:-1]
+    return None
+
+
+def lab_display(name):
+    """Sanguity's name for a lab series named name, or None: the display of the lab whose canonical name is exactly
+    name (letter case too); or, for "<that name> (<org or unit>)" as resolve_name names a lab in a second unit, that
+    display with the same brackets ("Sodium (Northfield Lab)"). Never through an alias: a series named by one ("HGB",
+    "Platelets") is one the importers or a lab name match kept as it was, so it isn't shown as the list's lab; nor is
+    a spelling that reads as "<lab> (...)" ("LDL Cholesterol (Calculated)", LDL Cholesterol's), and a name the list
+    knows whole is never read by its base ("CMV PCR (log)" is a lab of its own)."""
+    if not isinstance(name, str):
+        return None
+    if name in _displays():
+        return _displays()[name]
+    m = _suffixed(name, _displays())
+    if m and name.strip().lower() not in lab_alias():
+        return f"{_displays()[m[0]]} ({m[1]})"
+    return None
+
+
+def _spaced(s):
+    return " ".join(s.split())
+
+
+# ---- (#1334) A name the list doesn't know, tidied: shown in place of a report's "HEPATITIS C ANTIBODY", "Specimen
+# Type:" or "Blasts, Absolute" by the few rules below, which keep what it means. On the server only (records._assemble
+# sends the result as labNames), never in JavaScript, so there's one copy of them. Every pattern is ASCII-only and
+# anchored with \Z (Python's $ also matches before a final newline), and nothing calls capitalize() or title().
+
+_A = re.ASCII
+# util.js LAB_WORDS, labWordy, panelPart, panelWord and panelName, ported (#451, #458): a name in capitals in sentence
+# case, its abbreviations kept. tests/fixtures/lab-name-tidy.json's "panel_name" vectors run through both, so the two
+# never drift: change one, change the other.
+LAB_WORDS = frozenset((
+    "AND OR OF WITH W/ W/O TO FOR IN ON BY NO PLUS ONLY SED RATE TIME IRON UREA FREE CELL RED GAS "
+    "ACID URIC DIFF QUAL TEST BODY MASS ZINC LEAD BONE SWAB REACTIVE HYDROXY SPECIFIC TYPE DRUG GAP AUTO MONO GRAM HIGH LOW "
+    "COMP HEP VIT MAG PHOS FLU PREG BETA PAP TOX LOAD CORD BASE FAST HOUR SITE SKIN BILE STOOL").split(" "))
+_WORDY = re.compile(r"(?:[^AEIOUY]|[BCDFGKPT][LR]|[CPTW]H[LR]?|S[CKPT]?[LRH]?|S[MNQW]|[DST]W|WR|[GKP]N|P[ST]|RH)?[AEIOUY]", _A)
+_HARD_END = re.compile(r"[^AEIOUYHLRST]{3}\Z", _A)
+_UPPER_RUN = re.compile(r"[A-Z]+", _A)
+_PANEL_WORD = re.compile(r"W/O\b|[A-Z0-9]+(?:-[A-Z0-9]+)*/?", _A)
+_HAS_LOWER = re.compile(r"[a-z]", _A)
+_FIRST_LOWER = re.compile(r"\A([^A-Za-z0-9]*)([a-z])", _A)
+_DIGIT = re.compile(r"[0-9]", _A)
+
+
+def _panel_part(m):
+    w = m.group(0)
+    return w.lower() if w in LAB_WORDS or (len(w) > 4 and _WORDY.match(w) and not _HARD_END.search(w)) else w
+
+
+def _panel_word(m):
+    t = m.group(0)
+    w = t[:-1] if t.endswith("/") else t
+    if t in LAB_WORDS or w in LAB_WORDS:
+        out = w.lower()
+    elif _DIGIT.search(w):
+        out = _UPPER_RUN.sub(lambda x: x.group(0).lower() if x.group(0) in LAB_WORDS else x.group(0), w)
+    else:
+        out = _UPPER_RUN.sub(_panel_part, w)
+    return out + t[len(w):]
+
+
+def panel_name(p):
+    """A name in capitals as the page reads a panel's (util.js panelName, #451, #458): "IRON AND TIBC" -> "Iron and
+    TIBC", "VITAMIN D, 25-HYDROXY" -> "Vitamin D, 25-hydroxy", "ACTH" kept; one with a lower-case letter as it is."""
+    if _HAS_LOWER.search(p):
+        return p
+    return _FIRST_LOWER.sub(lambda m: m.group(1) + m.group(2).upper(), _PANEL_WORD.sub(_panel_word, p), count=1)
+
+
+# each pattern starting at the end of a name starts only where a run of spaces does (or at its comma): the same match
+# a search finds, without trying every space of a long run again (test_importer_redos)
+_TRAIL = re.compile(r"(?<!\s)\s*(?::|\s-)\Z", _A)                  # one ":" or " -" at the end
+_ALNUM = re.compile(r"[A-Za-z0-9]", _A)
+_AUTO = re.compile(r"(%|\babsolute),\s*auto\Z", _A | re.I)        # ", Auto" after a "%" or "Absolute" only
+_CELL = re.compile(r"\b(?:neut|lymph|mono|eos|baso|band|blast|seg|gran|myelo|promyel|metamyel|nrbc|retic)", _A | re.I)
+# (pattern at the end of the base, its words in brackets, whether it needs a white-cell word): one is peeled at most
+_AT = r"(?:,|(?<![\s,]))"                                          # a comma, or the start of a run of spaces
+_QUALIFIERS = ((re.compile(_AT + r"\s*%\Z", _A), "%", False),           # each after a comma too ("Blasts, Relative")
+               (re.compile(_AT + r"\s+percent\Z", _A | re.I), "%", False),
+               (re.compile(_AT + r"\s+relative\Z", _A | re.I), "%", True),
+               (re.compile(_AT + r"\s+absolute\Z", _A | re.I), "absolute", False),
+               (re.compile(_AT + r"\s+UA\Z", _A), "urine", False),      # UA and CSF: in capitals only
+               (re.compile(_AT + r"\s+CSF\Z", _A), "CSF", False))
+_NOT_URINE = re.compile(r"urin|uric|serum|plasma", _A | re.I)      # "Uric Acid UA", "Serum UA": UA is uric acid there
+_NOT_CSF = re.compile(r"csf|spinal", _A | re.I)
+_STILL = re.compile(r"(?:%|\b(?:percent|relative|absolute|abs|UA|CSF))\Z", _A | re.I)
+
+
+def _peel(base):
+    """(base without its last qualifier, the qualifier's words) or (base, None): never when what's left has no letter
+    or digit, or still ends in one ("Lymphocytes Absolute %", "Neutrophils %, CSF" mean two things at once)."""
+    for rx, q, cell in _QUALIFIERS:
+        m = rx.search(base)
+        if not m:
+            continue
+        rest = base[:m.start()].rstrip(" ,")   # "Blasts , Absolute": no space or comma left before the bracket
+        if (not _ALNUM.search(rest) or (cell and not _CELL.search(rest)) or _STILL.search(rest)
+                or (q == "urine" and _NOT_URINE.search(rest)) or (q == "CSF" and _NOT_CSF.search(rest))):
+            return base, None
+        return rest, q
+    return base, None
+
+
+def _split_tail(s):
+    """(base, tail): tail the brackets that end the name, with the space before them, never changed: one "(...)" or
+    more, each with brackets of its own allowed ("(Northfield Clinic (East))", "(External) (Northfield Clinic)"); "" when
+    the name has none. None, so the name is left as it is, when a bracket is anywhere else, they don't pair up, or
+    nothing comes before them ("X (Y) Z", "X (Y", "X (Y):")."""
+    i = s.find("(")
+    if i < 0:
+        return None if ")" in s else (s, "")
+    if ")" in s[:i] or not s[:i].strip():
+        return None
+    depth = 0
+    for ch in s[i:]:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif depth == 0 and not ch.isspace():
+            return None
+    if depth:
+        return None
+    j = len(s[:i].rstrip())
+    return s[:j], s[j:]
+
+
+def _tidy_once(s):
+    split = _split_tail(s)
+    if split is None:
+        return s
+    base, tail = split
+    caps = not _HAS_LOWER.search(base)
+    b = _TRAIL.sub("", base, count=1)
+    if not _ALNUM.search(b):
+        b = base
+    b = _AUTO.sub(r"\1", b, count=1)
+    b, q = _peel(b)
+    if caps:
+        b = panel_name(b)
+    return b + (f" ({q})" if q else "") + tail
+
+
+def tidy_lab_name(name):
+    """(#1334) A lab name the list doesn't know, as it's shown: its spacing collapsed; a trailing ":" or " -" dropped;
+    ", Auto" dropped after "%" or "Absolute"; one trailing qualifier put in brackets ("%" or " percent" -> "(%)",
+    " Absolute" -> "(absolute)", " Relative" -> "(%)" after a white-cell word, ", UA" -> "(urine)" unless it says urine
+    or uric acid or serum already, ", CSF" -> "(CSF)"), none where two are stacked ("Lymphocytes Absolute %"); a name in
+    capitals in sentence case as panel_name has it ("SPECIMEN TYPE:" -> "Specimen type", "PROTEIN, UA" -> "Protein
+    (urine)"). A trailing "(...)" (an org, a unit, "(External)", "(a source)"; brackets in it too, "(Northfield Clinic
+    (East))") is never changed, nor is a name with a character outside ASCII or a bracket anywhere else or unpaired
+    ("X (Y):", "X (Y"), spacing aside. "Abs" is never expanded (it's antibodies in "TPO Abs"), and only ", Auto"
+    goes ("DAT Auto Control" keeps it). A name the rules would tidy again differently ("X::") is left as it is (spacing
+    aside), so the result is always its own tidy name. Display text only, never a key or a match; lab_names decides
+    whether it's shown. tests/fixtures/lab-name-tidy.json pins the rules."""
+    s = " ".join(str(name).split())
+    if not s or not s.isascii():
+        return s
+    t = _tidy_once(s)
+    return t if _tidy_once(t) == t else s
+
+
+def _known(name):
+    """Whether lab-aliases.json knows a series name: a lab's name or spelling, or "<a lab's name> (<org or unit>)" as
+    resolve_name names a second unit's. The tidy rules leave those to the list."""
+    k = name.strip().lower()
+    if k in lab_alias():
+        return True
+    return _suffixed(name, lab_defs()) is not None
+
+
+@functools.lru_cache(maxsize=None)
+def _listed():
+    """(#1334) Every name and spelling in lab-aliases.json, and every display, as _loose has them: a tidied name that
+    reads as one would say the series is charted as that lab, so it's never shown."""
+    return frozenset(_loose(n) for n in [*lab_alias(), *_displays().values()])
+
+
+def lab_names(names, rows=(), reserved=()):
+    """{name: Sanguity's name for it} for each of names (the profile's charted lab series) and rows (names its results
+    were reported under, a drawer row's own, which aren't tests of their own) whose Sanguity name differs from the name
+    beyond its spacing, letter case included ("D-Dimer" is shown as "D-dimer"): what the records the page reads carry
+    as "labNames" (records._assemble, #1332). A pure function of the names and lab-aliases.json, the same for everyone
+    who reads the profile (a user's names are applied over it: display_name, util.js labNameShown).
+    A Sanguity name that would read as another series' name or another series' Sanguity name (letter case, spacing and
+    punctuation aside, as _loose has them) is dropped, so two series kept apart never look like one test: beside a
+    series "Platelets", "Platelet Count" stays "Platelet Count", and beside "Neutrophils%", "Neutrophils %" stays as it
+    is. A row's name is never one a series' is dropped for: a report's "SODIUM" row is a result of the series "Sodium,
+    Blood", not another test; a row's own Sanguity name is dropped when it reads as a series' name or a series'
+    Sanguity name.
+    (#1334) A name the list doesn't know (_known) has the tidy rules' name (tidy_lab_name: "HEPATITIS C ANTIBODY" ->
+    "Hepatitis C antibody") under the same rule, and one more: it's dropped when it reads as any name, spelling or
+    display in lab-aliases.json (_listed), so a tidied "Neutrophils (absolute)" never passes for the list's lab, and,
+    never shown, it takes no other name away ("Eosinophils %" is "Eosinophils (%)" beside "Eosinophils %, Auto"). Every
+    name of a clash keeps its own ("Blasts, Absolute" and "Blasts Absolute" both), whichever came first.
+    reserved: the names of series charted beside the labs that aren't labs (a visit's Vitals, a watch's metrics:
+    records._lab_names), which have no Sanguity name of their own but take one away as a series' name does: a lab
+    "TEMPERATURE" (a blood gas's) beside a visit's "Temperature" stays "TEMPERATURE"."""
+    series = list(dict.fromkeys(n for n in names if isinstance(n, str) and n.strip()))
+    charted = set(series)
+    every = list(dict.fromkeys([*series, *(n for n in rows if isinstance(n, str) and n.strip())]))
+    taken = collections.Counter(_loose(n) for n in series)
+    reserved = {n for n in reserved if isinstance(n, str) and n.strip()} - charted   # (one a lab's own name too: counted once)
+    taken.update({_loose(n) for n in reserved})
+    shown = {}
+    for n in every:
+        built = lab_display(n)
+        if built is None and not _known(n):
+            built = tidy_lab_name(n)   # (#1334)
+            if _loose(built) in _listed():
+                continue   # (#1334) it would say it's charted as the list's lab: never shown, so it takes no name away
+        if built and _spaced(built) != _spaced(n):
+            shown[n] = built
+    alike = collections.Counter(_loose(s) for n, s in shown.items() if n in charted)   # the series' only: rows aren't tests
+    out = {}
+    for n, s in shown.items():
+        k, own = _loose(s), n in charted
+        if taken[k] - (own and k == _loose(n)) or alike[k] - own:
+            continue   # it reads as another series' name, or as another's Sanguity name: each as in the records
+        out[n] = s
+    return out
+
+
+# (#1335) the white space JavaScript's String.prototype.trim takes off (ECMAScript's WhiteSpace and LineTerminator:
+# Unicode's Zs, tab, the line ends, U+FEFF), for the one test of a blank name both sides make (util.js ownText): str.strip
+# alone also takes U+001C-U+001F and U+0085 off and leaves U+FEFF, so a name the page showed nothing for was a rename here
+_JS_SPACE = ("\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+             "\u2028\u2029\u202f\u205f\u3000\ufeff")
+
+
+def _name_text(v):
+    """v when it's text that isn't blank as the page has it (util.js ownText: String.trim), else None."""
+    return v if isinstance(v, str) and v.strip(_JS_SPACE) else None
+
+
+def _nickname(nicknames, name):
+    return _name_text(nicknames.get(name) if isinstance(nicknames, dict) else None)
+
+
+def _loose(s):
+    """A name for telling two apart as people read them: letter case and everything but letters and digits aside
+    (util.js looseSame)."""
+    return "".join(c for c in str(s).lower() if c.isalnum())
+
+
+def display_name(name, nicknames=None, shown=None):
+    """The name a lab series is shown by (#1332), as the page's util.js labNameShown gives it: the name the user gave it
+    (nicknames: Settings → Names, labNicknames; a blank or non-text one is no name, and one equal to name means the
+    name in the records), else Sanguity's name for it (shown: the records' "labNames", lab_names), unless that reads as
+    a name the user gave another lab, else the name itself."""
+    if (own := _nickname(nicknames, name)) is not None:
+        return own
+    s = _name_text(shown.get(name) if isinstance(shown, dict) else None)
+    if s is not None:
+        others = (v for k, v in nicknames.items() if k != name) if isinstance(nicknames, dict) else ()
+        if not any(_name_text(v) is not None and _loose(v) == _loose(s) for v in others):
+            return s
+    return name
+
+
+def renamed(name, nicknames=None, shown=None):
+    """Whether the user gave the lab series named name a name of its own, other than the name in the records or
+    Sanguity's name for it: one that reads as either, letter case and punctuation aside (_loose, as the page's
+    labRenamed has it), is no rename, so the six default names ("Platelet Count": "Platelets") say nothing of the
+    name in the records for a profile that never touched Names. Sanguity's name is shown's (the records' "labNames",
+    which the page has too: lab_names' guard may have left it out there) or, with no records at hand (shown None),
+    sanguity_name's."""
+    own = _nickname(nicknames, name)
+    if own is None or _loose(own) == _loose(name):
+        return False
+    built = _name_text(shown.get(name)) if isinstance(shown, dict) else sanguity_name(name) if shown is None else None
+    return built is None or _loose(own) != _loose(built)
+
+
+def sanguity_name(name):
+    """(#1333) Sanguity's name for a lab series named name whatever else a profile charts (lab_names' guard aside), or
+    None when it has none other than the name itself, spacing aside: whether renaming it to the name in the records
+    (settings.rename) keeps that as a name of the user's ({name: name}), so it stays so whatever the profile charts
+    later, rather than taking the entry away. (#1334) For a name the list doesn't know, the tidy rules' name, as
+    lab_names has it (its guard aside: "Specimen Type:" has "Specimen Type")."""
+    if not isinstance(name, str):
+        return None
+    built = lab_display(name)
+    if built is None and name.strip() and not _known(name):
+        built = tidy_lab_name(name)
+    return built if built and _spaced(built) != _spaced(name) else None
 
 
 # vital signs by LOINC code: (series name, unit), the one table every importer names a vital by (#1102: FHIR's

@@ -242,5 +242,11 @@ def offer(db, pid, uid):
         out.append({"id": c["id"], "name": c["name"], "system": c["system"], "synonyms": c["synonyms"],
                     "sources": c["sources"], "reviewed": c["reviewed"], "labs": labs, "adultOnly": left,
                     "home": [{"id": h, "label": HOME[h][0], "tile": HOME[h][1], "section": HOME[h][2]} for h in c["home"]]})
+    # (#1332) Sanguity's names for the labs this profile has no results for (a lab with results is named by its series,
+    # as the records' labNames have it): worked out as the records' rows are, so none reads as one of its series, for
+    # presets.js to name them as it names the rest (labNameShown: a user's name for one still first)
+    none = sorted({x["name"] for c in out for x in c["labs"] if x["series"] is None} | {n for c in out for n in c["adultOnly"]})
+    built = records._lab_names(data, none) if none else {}
     return {"about": doc["_about"], "review": doc["_review"], "systems": doc["systems"], "child": child,
-            "conditions": out, "suggest": suggestions(doc, data.get("problems"))}
+            "conditions": out, "suggest": suggestions(doc, data.get("problems")),
+            "labNames": {n: built[n] for n in none if n in built}}

@@ -63,10 +63,12 @@ def same_records(data):
     """Records without the event ids the database gave them, which a re-import changes: the details, costs and
     lab-day lists in event order instead. Without the import each record came from (#100), which a re-import
     changes too. Without the conversions the page may show values in and each series' unit in one form (#41, #1102, units.annotate), the out-of-pocket costs worked out
-    (#55, oop.annotate) and each result row's series (#782, records._row_series), added as they're served."""
+    (#55, oop.annotate), each result row's series (#782, records._row_series) and Sanguity's names for the labs (#1332,
+    records._lab_names), added as they're served."""
     data = json.loads(json.dumps(data))
     data.pop("imports", None)
     data.pop("unitConv", None)
+    data.pop("labNames", None)
     data.pop("medications", None)   # #50: worked out from the events as they're served, naming their ids
     data.pop("oop", None)   # out-of-pocket costs worked out as they're served (#55, oop.py)
     data.pop("reminders", None)   # (#1286) the demo's schedule and logged doses: the profile's own, served from their

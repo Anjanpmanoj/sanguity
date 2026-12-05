@@ -77,9 +77,11 @@ on the **Settings** page, appear on every chart and as "since" periods.
 **Making it yours**
 
 - **Settings** per profile: the Overview's key labs and home readings, the tabs shown and their order, saved Labs views, lab
-  and source nicknames (rename anything with the pencil where it's shown), milestones, visits counted as workouts, your
-  own reference ranges for results without one, and, per person, units (exact conversions only), time zone, date
-  format and a light or dark theme.
+  and source nicknames (rename anything with the pencil where it's shown; a lab you haven't renamed shows by Sanguity's
+  plainer name for it where it has one, like "Neutrophils (absolute)" or "Glucose", and its pencil offers that name or
+  the one in the records; one its list doesn't know is tidied, "Hepatitis C antibody" for "HEPATITIS C ANTIBODY"),
+  milestones, visits counted as workouts, your own reference ranges for results without one, and, per person, units
+  (exact conversions only), time zone, date format and a light or dark theme.
 - A **journal** of symptoms, side effects and notes, on the timeline and the charts, listed on the Timeline tab:
   your own symptom groups logged in one go, where on the body (a front and back outline, or a list), photos with
   their location data taken out, a day's mood and energy in a lane of their own, and a body map of where symptoms
@@ -220,7 +222,7 @@ and aren't read from the file after that (see `corrections.example.json`).
 | `docker compose exec app python -m server.manage list` | Accounts, profiles and who has which role |
 | `docker compose exec app python -m server.manage remove-user NAME --hand-to OTHER` | Delete an account for good (also under **Settings → Install → Accounts and sign-in**); profiles only it owned go to OTHER |
 | `docker compose exec app python -m server.manage disable-2fa NAME` | Turn off two-factor sign-in for someone who lost their phone and recovery codes |
-| `docker compose exec app python -m server.manage lab-names [--profile ID] [--names] [--json]` | Each lab name in the records with its units, LOINC codes, result count and the test Labs charts it as, then names that are likely one test; names only (no values, dates or sources), read-only, safe while the app runs |
+| `docker compose exec app python -m server.manage lab-names [--profile ID] [--names] [--json]` | Each lab name in the records with its units, LOINC codes, result count and the test Labs charts it as, then names that are likely one test, then the names not in Sanguity's list with the name Labs shows each by; names only (no values, dates or sources), read-only, safe while the app runs |
 | `git pull && docker compose pull --ignore-buildable && docker compose build --pull && docker compose up -d` | Update a checkout install, and the images it runs on |
 
 ### The server's settings
@@ -748,7 +750,12 @@ too. With none set, every name works, as before.
   editors. A simple preference (the theme, units, the date format, a tick) is saved as it's changed, with an Undo;
   lists and values wait for the group's bar ("3 changes · Discard · Save"); "Reset to defaults" shows on a section
   that isn't at them (#272). A lab, a result's source tag or an import can also be renamed right
-  where it's shown (the pencil beside it on Labs' charts and heatmap and the details). A workout rule says "visits titled X count as workouts of N
+  where it's shown (the pencil beside it on Labs' charts and heatmap and the details); a lab Sanguity has a plainer name
+  for says so there, with **Use Sanguity's name** and **Use the original name**, and Names lists a lab kept as the
+  records name it with that same name (#1333). The name in the records is said beside a lab's name for your own rename
+  (on a chart, a tile, the heatmap, Settings' lists), and beside Sanguity's name only in the lab's panel, the rename
+  form, the drawer (each result named by its chart, the report's own name beside it), the command palette when a
+  search matched it, and the lab suggestions of Settings' "Find or add a lab" and of the visit summary (#1335). A workout rule says "visits titled X count as workouts of N
   minutes": X is plain text found anywhere in the title, or, as an advanced option, a regular expression, which is
   checked before it's saved and refused if it could make matching slow. Milestones are named dates, one of them
   primary (the one the Overview counts from); they are encrypted like the records. They live in the database (backed up and exported with the profile); a
@@ -794,7 +801,9 @@ too. With none set, every name works, as before.
 - **Lab name matches:** one test from two sources under two names ("Hemoglobin", "Hgb Lvl") is charted as two until
   they're matched: on Labs, a chart's **Same test as…**, or **Profile → Labs and ranges → Lab name matches**. To find
   them all at once, `python -m server.manage lab-names` lists each name with its unit and count and groups the likely
-  pairs (names only: send those for Sanguity's own list, `lab-aliases.json`, so every install matches them).
+  pairs (names only: send those for Sanguity's own list, `lab-aliases.json`, so every install matches them). Its
+  **Not in Sanguity's list** names the labs that list doesn't know yet and you haven't renamed, most results first,
+  each with the name Labs shows it by (tidied, or "-" for the name as charted).
 - **Each result against its own range:** every result is judged against the range on its own report (or one from
   settings), never one range across labs. When the results on a Labs chart have different ranges (two labs, or a lab
   that changed its range), the chart's shaded band steps with each result's range and a line under its name says so
@@ -1155,8 +1164,8 @@ docker/setup.py     First-run secrets and folders, data rebuilds
 docker/allinone.py  The published image's default command: every service in one container (the Unraid template)
 docker/dev-stack.sh A test copy from any branch beside a real install (see above)
 build.py            Builds a profile's data.json from the exports listed in sources.json (standard-library Python 3)
-lab-aliases.json    Canonical lab names, LOINC codes, other spellings that map onto them and the panel each is shown
-                    in (CONTRIBUTING.md says how to add one)
+lab-aliases.json    Canonical lab names, LOINC codes, other spellings that map onto them, the panel each is shown in
+                    and Sanguity's name shown for a lab (its "display", #1332; CONTRIBUTING.md says how to add one)
 lab-test-pages.json "What is this test?": a plain-language page about each lab, by LOINC code or name (CONTRIBUTING.md
                     says how to add one)
 condition-presets.json  Profile → Dashboard's presets by condition: labs by LOINC code, home readings, a guideline
