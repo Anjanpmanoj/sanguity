@@ -1074,6 +1074,8 @@ async function load(note, force, all = false) {
   // of sight, for Start from a condition to fill in (presets.js) and the group's bar to save
   const ticks = document.getElementById("sec-summary");
   if (ticks) ticks.hidden = true;
+  // (#1335) Lab name matches names its tests as Names does: drawn again once the names changed (setShow's draws it after)
+  if (!all && lm && typeof lmNamesChanged === "function") lmNamesChanged(pid);
 }
 
 /* the profile's labs: their names, suggested when adding a lab or a nickname, and their results, for the key-lab

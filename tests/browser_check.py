@@ -1892,6 +1892,25 @@ def lab_matches_check(browser, base, cookies, check):
         undo()
         pg.wait_for_function(f"[...document.querySelectorAll('#labmatchesBody h3')].some(h => h.textContent.startsWith({json.dumps(name)}))", timeout=10000)
         check("…Remove asks nothing, leaves the results where they're charted, says so, and Undo brings the match back", not asked and not gone and stays, [asked, gone, msg()])
+        # (#1335) the test a match goes to, renamed in Names (saved, then Settings' load(), as a save there runs it): the
+        # card names it so at once, the name in the records beside it, and by Sanguity's name again once put back (it
+        # kept the names it was drawn with till a reload)
+        had1335 = api("profiles/1/settings/sections")[1]
+        had1335 = next(x for sec in had1335["sections"] for x in sec["settings"] if x["key"] == "labNicknames")
+        HAS1335 = "([n, t]) => [...document.querySelectorAll('#labmatchesBody [data-labmatch] h3')].some(h => h.textContent.startsWith(n) && h.textContent.includes(t))"
+        ren1335 = api("profiles/1/settings/labNicknames/name", "PUT", {"name": to["name"], "to": "Thrombocytes (matches check)"})[0]
+        pg.evaluate("load()")
+        pg.wait_for_function(HAS1335, arg=[name, "Thrombocytes (matches check)"], timeout=10000)
+        lm1335 = [r[0] for r in rows() if r[0].startswith(name)]
+        back1335 = (api("profiles/1/settings/labNicknames", "PUT", {"value": had1335["value"]}) if had1335["from"] == "profile"
+                    else api("profiles/1/settings/labNicknames", "DELETE"))[0]
+        pg.evaluate("load()")
+        pg.wait_for_function(f"a => !({HAS1335})(a)", arg=[name, "Thrombocytes (matches check)"], timeout=10000)
+        lm1335.append(next((r[0] for r in rows() if r[0].startswith(name)), None))
+        check("…(#1335) the test a match goes to, renamed in Names, is named so on the card at once, the name in the records beside it, "
+              "and by its name before once put back, with no reload (it kept the names it was drawn with)",
+              [ren1335, back1335] == [200, 200] and len(lm1335) == 2 and lm1335[0].endswith(f"Thrombocytes (matches check) · {to['name']}")
+              and lm1335[1] and "Thrombocytes" not in lm1335[1] and lm1335[1].endswith(pg.evaluate("n => nick(n)", to["name"])), lm1335)
         # keyboard and screen reader: Add's picker opened by Enter, focus in it, Escape back to Add; each heading says where it goes
         pg.focus("#lmAdd")
         pg.keyboard.press("Enter")

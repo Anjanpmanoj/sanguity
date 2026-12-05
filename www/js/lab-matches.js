@@ -62,6 +62,14 @@ function lmSaid(name, target, moved, move, shown = n => n) {
 
 /* ---- Settings → This person → Labs and ranges (settings.html #labmatches) */
 let LM_P = null, LM_FIND = "", LM_AT = 0;   // the profile drawn; what's typed in Find; where the row acted on was
+/* (#1335) the names the card names each test by (settings.js nick: NICK, the user's, and LAB_SHOWN, the records'
+   Sanguity names), kept on the card as it's drawn (card.lmWith); settings.js load() draws it again with lmNamesChanged
+   once they've changed since (a save in Names, its Undo), as it does a section drawn with other names (drawnWith) */
+const lmNamesNow = () => JSON.stringify([NICK, LAB_SHOWN]);
+function lmNamesChanged(pid) {
+  const card = $("#labmatches");
+  if (card && !card.hidden && LM_P && LM_P.id === pid && PID === pid && card.lmWith != null && card.lmWith !== lmNamesNow()) return drawLabMatches(LM_P);
+}
 async function drawLabMatches(p, focus) {
   LM_P = p;
   const card = $("#labmatches"), body = $("#labmatchesBody"), msg = $("#labmatchesMsg");
@@ -75,11 +83,22 @@ async function drawLabMatches(p, focus) {
   // (another profile shown since, settings.js's PID: not drawn again, which would show this one in its place; what's
   // answered said in a toast with this one's name, #367)
   const here = () => PID === p.id, again = f => here() ? drawLabMatches(p, f) : null, theirs = () => here() ? "" : `${p.name}: `;
+  // (#1335) a change can move results from one test to another, and the records' Sanguity names with them (LAB_SHOWN:
+  // lab_names' guard drops one where two series would read alike): read again, and the sections drawn with them
+  // (Names' lists) drawn again, before the card is (by again, so not by load too)
+  const freshNames = async () => {
+    if (!here()) return;
+    await loadLabNames();
+    if (!here()) return;
+    card.lmWith = lmNamesNow();
+    await load();
+  };
   // an Undo for a change just made: put back as it was, drawn again (409: changed since, said); all: one for every profile's
   const undoable = (text, change, f, all) => toast(theirs() + text, {action: "Undo", onAction: async () => {
     let err = null;
     try { await lmCall(all ? `labmaps/undo/${change}?profile=${p.id}` : `profiles/${p.id}/labmaps/undo/${change}`, "POST"); }
     catch (e) { err = e.message; }
+    if (!err) await freshNames();
     await again(f);
     if (!here()) { toast(theirs() + (err || "Undone: back as it was.")); return; }
     sayIn(msg, err || "Undone: back as it was.", !!err);
@@ -89,6 +108,7 @@ async function drawLabMatches(p, focus) {
   const act = async (f, all, run) => {
     let got = null, err = null;
     try { got = await run(); } catch (e) { err = e.message; }
+    if (!err) await freshNames();
     await again(f);
     if (!here()) { if (err) toast(theirs() + err); else undoable(got[2] || got[0], got[1], f, all); return; }
     if (err) { sayIn(msg, err, true); return; }
@@ -181,6 +201,7 @@ async function drawLabMatches(p, focus) {
     list.length ? rows : emptyState("None yet. Matches are made when you review an import's lab names" + (add ? ", or here with Add a match." : "."),
       edit ? {href: `import.html?profile=${p.id}`, text: "Import results"} : null, {cls: ""}),
     none, all);
+  card.lmWith = lmNamesNow();   // (#1335) the names it's drawn with
   if (find && LM_FIND) filter();
   if (focus === "lmAdd" && $("#lmAdd")) $("#lmAdd").focus();
   else if (focus != null) {   // back where it was (#493's way): the row's first button, else the one now in its place, else Add or the heading
