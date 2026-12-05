@@ -237,8 +237,8 @@ class Pwa(unittest.TestCase):
         # (#1332) a page's scripts share one global scope: a name two of them declare at the top level, one with const,
         # let or class, is a SyntaxError that stops the second from loading at all, and nothing but the browser check
         # would see it (util.js's labNameShown was first named as lab-panel.js's labShown). Every name of a statement
-        # counts (settings.js's "let ME, PID = null, ..., LAB_SHOWN = {}", not ME alone); a var or function declared
-        # twice is no error
+        # counts (settings.js's "let ME, PID = null, ..., LAB_SHOWN = {}", not ME alone). A var or function declared
+        # twice loads, but the later one silently replaces the earlier, so it counts too
         with open(os.path.join(WWW, "js", "settings.js"), encoding="utf-8") as f:
             names = dict(top_level_names(f.read()))
         self.assertLessEqual({"ME", "PID", "LAB_NAMES", "LABS", "NICK", "LAB_SHOWN", "HAS_CLAIMS"}, set(names), "each of a statement's names")
@@ -253,7 +253,7 @@ class Pwa(unittest.TestCase):
             for s in scripts:
                 with open(os.path.join(WWW, s), encoding="utf-8") as f:
                     for name, kind in top_level_names(f.read()):
-                        if name in seen and "lexical" in (kind, seen[name][1]):
+                        if name in seen:
                             twice.append(f"{page}.html: {name} in {seen[name][0]} and {s}")
                         seen.setdefault(name, (s, kind))
         self.assertEqual(twice, [], "a top-level name two scripts of one page declare")
