@@ -1486,12 +1486,14 @@ def migrate_files(db, profile_dir):
 def from_build(db, pid, path):
     """The setup build was just loaded into linked profile pid (inside import_dataset's transaction). The first time,
     its settings.json (if any) fills the profile's unset settings; later, it changes nothing, but a settings.json that
-    differs from the profile's settings is reported, so a rebuild never overrides the app's settings silently."""
+    differs from the profile's settings is reported, so a rebuild never overrides the app's settings silently: of a
+    hand-written file's name map, only the names it gives (_same_names, #1332)."""
     seeded = db.execute("SELECT settings_seeded FROM profiles WHERE id=?", (pid,)).fetchone()["settings_seeded"]
-    values = None
+    obj = values = None
     if os.path.isfile(path):
         try:
-            values = from_file(read_file(path), where="the setup build's settings.json")
+            obj = read_file(path)
+            values = from_file(obj, where="the setup build's settings.json")
         except (ValueError, OSError) as e:
             print(f"The setup build's settings.json can't be read ({type(e).__name__}); settings unchanged.", flush=True)
     if not seeded:
@@ -1501,11 +1503,27 @@ def from_build(db, pid, path):
         return
     if values is not None:
         have = {k: v for k, (v, _) in effective(db, pid, None).items() if SETTINGS[k].scope == "profile"}
-        differ = sorted(k for k, v in values.items() if have.get(k) != v)
+        differ = sorted(k for k, v in values.items() if have.get(k) != v and not _same_names(obj, k, have.get(k), v))
         if differ:
             print(f"The setup build's settings.json differs from profile {pid}'s settings ({', '.join(differ)}) and "
                   "wasn't applied: settings are changed in the app now (Settings page). Remove settings.json from the "
                   "setup, or change them there.", flush=True)
+
+
+def _same_names(obj, k, have, values):
+    """(#1332) Whether a name map of a hand-written settings.json (one with no export's _format, whose map adds to the
+    default) says what the profile has for each name it gives itself: the default's other names are the default's, not
+    the file's, so a default changed since the profile was seeded from it ("Total Bilirubin": "Bilirubin, total" before
+    #1332), or one the user changed in the app, is no difference between the file and the profile."""
+    s = SETTINGS[k]
+    if not s.merge or not isinstance(obj, dict) or obj.get("_format") in WHOLE or not isinstance(have, dict):
+        return False
+    raw, there = _dig(obj, k)
+    try:
+        own = s.clean(raw) if there and isinstance(raw, dict) else None
+    except SettingError:
+        return False
+    return own is not None and all(have.get(n) == values.get(n) for n in own)
 
 
 # ---------------------------------------------------------------- one name at a time (#38)

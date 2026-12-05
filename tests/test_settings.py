@@ -1241,6 +1241,41 @@ class Settings(unittest.TestCase):
             dbm.meta_set(db, settings.NAMES_KEPT, "1")
             db.close()
 
+    def test_a_rebuild_reports_only_the_names_its_file_gives(self):   # #1332
+        """A linked setup build's hand-written settings.json adds its names to the default ones. A profile seeded from it
+        before #1332 has the default's "Bilirubin, total", now "Bilirubin (total)": a rebuild says nothing of that, nor
+        of a default name changed in the app, only of a name the file gives that the profile has otherwise. An export's
+        settings.json (a whole map) is compared whole, as before."""
+        pid = self.fresh_profile("Seeded before (fictional)")
+        old_default = {**settings.SETTINGS["labNicknames"].default, "Total Bilirubin": "Bilirubin, total"}
+        path = os.path.join(TMP, "build-1332-settings.json")
+        db = dbm.connect()
+        try:
+            db.execute("UPDATE profiles SET settings_seeded=1 WHERE id=?", (pid,))
+
+            def rebuild(file, stored):
+                write(path, file)
+                settings.put(db, "labNicknames", stored, pid=pid)
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    settings.from_build(db, pid, path)
+                return "differs from profile" in out.getvalue()
+
+            mine = {"Glucose, Blood": "Sugar (fictional)"}
+            self.assertFalse(rebuild({"labNicknames": mine}, {**old_default, **mine}), "seeded from the old default")
+            self.assertFalse(rebuild({"labNicknames": mine}, {**old_default, **mine, "Platelet Count": "Thrombocytes"}),
+                             "a default name changed in the app")
+            self.assertTrue(rebuild({"labNicknames": mine}, {**old_default, "Glucose, Blood": "Glucose (fictional)"}),
+                            "a name the file gives, changed in the app")
+            self.assertTrue(rebuild({"labNicknames": mine}, old_default), "a name the file gives, taken off in the app")
+            self.assertTrue(rebuild({"_format": settings.FORMAT, "labNicknames": mine}, {**old_default, **mine}),
+                            "an export's whole map")
+            self.assertFalse(rebuild({"_format": settings.FORMAT, "labNicknames": mine}, mine))
+        finally:
+            settings.clear(db, ["labNicknames"], "profile", pid)
+            db.close()
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(path)
+
     def test_an_older_export_keeps_the_lab_names_it_took_off(self):   # #1333
         """An export's settings.json from before Sanguity's names (sanguity-settings/2) holds the whole map, as one
         made now (sanguity-settings/3) does; loaded, a default name it took off stays off, as the start-up's pass does."""
