@@ -1598,5 +1598,5 @@ def keep_record_names(db):
 
 def kept_record_names_said(kept):
     """What the log says when keep_record_names changed kept maps."""
-    return (f"Kept the name in the records for the labs whose default name {kept} profile(s) had taken off, now that a "
-            "lab no one renamed shows by Sanguity's name for it.")
+    return (f"Kept the name in the records for the labs whose default name had been taken off, in {kept} list(s) of lab "
+            "names, now that a lab no one renamed shows by Sanguity's name for it.")

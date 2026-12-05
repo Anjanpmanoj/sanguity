@@ -1205,7 +1205,10 @@ class Settings(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 with client():   # a whole restart
                     pass
-            self.assertIn("Kept the name in the records for the labs whose default name", out.getvalue())
+            # (#1333) counted by list, not by profile: one filled here is the install's
+            self.assertRegex(out.getvalue(), r"Kept the name in the records for the labs whose default name had been taken "
+                                             r"off, in [1-9]\d* list\(s\) of lab names")
+            self.assertNotIn("profile(s)", out.getvalue())
             self.assertIn(f"Lab names at scope profile ({damaged}) left as they are: KeyError_", out.getvalue())
             self.assertEqual(row(damaged)["sealed"], bad)
             self.assertNotIn("White cells", out.getvalue())
