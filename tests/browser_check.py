@@ -12418,7 +12418,7 @@ def main():
             # the records as the user's ({name: name}), Use Sanguity's name takes the user's name away, round and back on Labs
             plt = "Platelet Count"
             had1333 = js("n => state.sel.has(n)", plt)
-            js("n => { switchTab('labs'); applyPreset('all'); state.sel.add(n); renderLabs(); }", plt)
+            js("n => { switchTab('labs', 'chart'); applyPreset('all'); state.sel.add(n); renderLabs(); }", plt)
             settle(300)
             pen1333 = f"#charts .chart .hd [data-rename=lab][data-key='{plt}']"
             form1333 = """() => { const b = document.querySelector('.rename-box'), i = b.querySelector('input'), d = i.getAttribute('aria-describedby');
