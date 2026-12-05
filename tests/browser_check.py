@@ -24239,11 +24239,11 @@ def main():
             check("…each previewed tile says which chosen conditions it's from",
                   froms.get("Creatinine") == "From Cancer, during treatment and Chronic kidney disease" and froms.get("WBC") == "From Cancer, during treatment"
                   and froms.get("Sodium, Blood") == "From Cancer, during treatment and Chronic kidney disease", froms)
-            check("…and so does each lab with no results here", "CKD-EPI eGFR (Chronic kidney disease)" in page.inner_text("#preMissing"), page.inner_text("#preMissing"))
+            check("…and so does each lab with no results here", "eGFR (CKD-EPI) (Chronic kidney disease)" in page.inner_text("#preMissing"), page.inner_text("#preMissing"))
             page.click("#preOut .pre-def[data-id=chronic-kidney-disease] summary")
             own = js("[...document.querySelectorAll('#preOut .pre-def[data-id=chronic-kidney-disease] li')].map(l => l.textContent)")
             check("…“Its list” shows the condition's own labs, most important first, those with no results said so",
-                  own[:2] == ["CKD-EPI eGFR · no results here", "Creatinine"] and len(own) == 12
+                  own[:2] == ["eGFR (CKD-EPI) · no results here", "Creatinine"] and len(own) == 12
                   and "At home: Blood pressure at home." in page.inner_text("#preOut .pre-def[data-id=chronic-kidney-disease]"), own[:4])
             page.click("#prePanel input[value='add']")
             check("…and stays open as the preview is drawn again", js("document.querySelector('#preOut .pre-def[data-id=chronic-kidney-disease]').open"))
@@ -24266,7 +24266,7 @@ def main():
             missing = page.inner_text("#preMissing")
             check("…one taken away: its tiles go, and the labs with no results here are named, suggesting no test",
                   js(pre_tiles) == ["Creatinine", "Potassium, Blood", "Sodium, Blood", "Hemoglobin"]
-                  and missing.startswith("No results in this profile's records, so no tile: CKD-EPI eGFR; Urine Albumin/Creatinine Ratio;")
+                  and missing.startswith("No results in this profile's records, so no tile: eGFR (CKD-EPI); Urine Albumin/Creatinine Ratio;")
                   and not re.search(r"should|need|recommend|get tested|ask your", page.inner_text("#presets"), re.I), missing)
             check("…its home reading, blood pressure, as an Overview tile", "Overview tiles: Blood pressure." in page.inner_text("#preHome"), page.inner_text("#preHome"))
             for width in (1400, 375):
@@ -29140,7 +29140,7 @@ def main():
             settle(600)
             for n in M752.CASES:
                 j = M752.share_judged(n)
-                hist = js(f"""(() => {{ const b = [...document.querySelectorAll('#share-results .share-open')].find(b => b.textContent === {json.dumps(n)}), h = document.getElementById(b.getAttribute('aria-controls'));
+                hist = js(f"""(() => {{ const b = [...document.querySelectorAll('#share-results .share-open')].find(b => b.textContent === {json.dumps(M752.SHOWN.get(n, n))}), h = document.getElementById(b.getAttribute('aria-controls'));
                   return [[...h.querySelector('table').tBodies[0].rows].map(r => [r.cells[1].querySelector('.share-flag')?.textContent || '', r.cells[2].textContent]).reverse(), h.querySelector('svg.ck-solo') && ({CHART752})(h.querySelector('svg.ck-solo'))]; }})()""")
                 if hist[0] != [[SAID752[f], words752(lo, hi, e)] for (f, lo, hi, _), e in zip(j, M752.edges(n))]:
                     bad752.append(f"the share page's {n}: {hist[0]}")
@@ -31603,7 +31603,7 @@ def main():
             page.check("label[data-id='chronic-kidney-disease'] input")
             check("presets on a child's profile (#186): the adult-only eGFR is left out, and said",
                   "a child's profile" in page.inner_text("#preKid") and page.inner_text("#preChild").startswith("Left out for a child's profile")
-                  and "CKD-EPI eGFR" in page.inner_text("#preChild") and "CKD-EPI eGFR" not in page.inner_text("#preMissing"), page.inner_text("#preOut")[:300])
+                  and "eGFR (CKD-EPI)" in page.inner_text("#preChild") and "eGFR (CKD-EPI)" not in page.inner_text("#preMissing"), page.inner_text("#preOut")[:300])
             db = dbm.connect()
             prof_r.delete_profile(db, cpid)
             db.close()
