@@ -215,6 +215,9 @@ What changed in each release of Sanguity, and what to do when upgrading to it. T
 - Imports: a lab series whose name, unit or reported name isn't text, or whose marks aren't of the shape Sanguity keeps, is refused in words naming the field; one kept before (an imported file's "unlisted" given as a list) no longer breaks the records page, Visit summary, lab-day PDF, share links with Lab results or later imports' review.
 
 ### Security
+- The emergency card's QR codes follow each section's place: the lock-screen image's holds only the sections on the
+  lock screen (it held the whole card, date of birth, medications and insurance member IDs too), the printed card's
+  only the printed ones, and the editor says what each leaves out.
 - Cycle tracking: with it off, Apple Health's other reproductive records (pregnancy and pregnancy tests,
   contraceptive, progesterone tests, lactation, and the irregular, infrequent or prolonged cycle notices) are no
   longer kept from phone uploads or an uploaded export.xml, and turning tracking off or deleting the data removes
