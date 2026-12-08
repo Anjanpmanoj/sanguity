@@ -102,7 +102,13 @@ def whole(lo, hi, what):
     def check(v):
         if isinstance(v, str) and re.fullmatch(r"\s*\d+\s*", v):
             v = int(v)
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v) or not lo <= v <= hi:
+        if (
+                isinstance(v, bool)
+                or not isinstance(v, (int, float))
+                or (isinstance(v, float) and not math.isfinite(v))
+                or v != int(v)
+                or not lo <= v <= hi
+            ):
             raise Refused(f"{what} must be a whole number from {lo:,} to {hi:,}.")
         return int(v)
     check.lo, check.hi = lo, hi

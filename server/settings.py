@@ -36,7 +36,7 @@ from . import config, crypto, db as dbm, security
 from .importers import common as _common   # (#1333: Sanguity's names for labs, rename)
 
 SCOPES = ("install", "profile", "user")   # broadest first: the order values are layered in
-
+import math
 
 class SettingError(ValueError):
     """A value the setting doesn't accept, said in plain language."""
@@ -336,7 +336,13 @@ def whole(lo, hi, what):
     """hi may be a function, read at each check (a limit of the server's that can change: ceiling_mb)."""
     def check(v):
         top = hi() if callable(hi) else hi
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v) or not lo <= v <= top:
+        if (
+            isinstance(v, bool)
+            or not isinstance(v, (int, float))
+            or (isinstance(v, float) and not math.isfinite(v))
+            or v != int(v)
+            or not lo <= v <= top
+        ):
             raise SettingError(f"{what} must be a whole number from {lo} to {top}.")
         return int(v)
     check.lo, check.hi = lo, hi   # (#1001) its bounds, for the page's field (Setting.public)

@@ -1967,7 +1967,15 @@ class Settings(unittest.TestCase):
             html = f.read()
         self.assertNotIn("<script>", html)          # strict CSP: scripts only from js/
         self.assertNotRegex(html, r"\son[a-z]+=")   # and no inline handlers
-
+    def test_nonfinite_whole_number(self):
+        for value in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(value=value):
+                response = self.c["lee"].put(
+                    "/api/profiles/1/settings/costs.taxStart",
+                    content='{"value": ' + value + '}',
+                    headers={**H, "Content-Type": "application/json"},
+                )
+                self.assertEqual(response.status_code, 400)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
