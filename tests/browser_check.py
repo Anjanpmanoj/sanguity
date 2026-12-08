@@ -25409,7 +25409,21 @@ def main():
                     st227.save()
                     time.sleep(0.01)
             _config.WATCH_STORE = rx227.DATA
-            page.click("#bkNow")
+            page.focus("#bkNow")
+            page.keyboard.press("Enter")
+            page.wait_for_selector("#bkProgress", state="visible", timeout=10000)
+
+            check(
+                "Backup retains keyboard focus while running (#1582)",
+                js("document.activeElement.id") == "bkNow"
+            )
+
+            page.wait_for_function("document.getElementById('bkNowMsg').textContent.startsWith('Backed up')", timeout=30000)
+
+            check(
+                "Backup retains keyboard focus after completion (#1582)",
+                js("document.activeElement.id") == "bkNow"
+            )
             page.wait_for_function("document.getElementById('bkNowMsg').textContent.startsWith('Backed up')", timeout=30000)
             made = sorted(n for n in os.listdir(bk_dir) if n.startswith("sanguity-backup-"))
             bk_text = page.inner_text("#bkStatus")

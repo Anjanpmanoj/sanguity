@@ -88,9 +88,15 @@ $("#bkNow").onclick = async () => {
   try { const r = await call("backups", "POST"); say("#bkNowMsg", "Backing up…"); BK.running = {id: r.id, kind: "backup", state: "queued"}; drawRunning(BK.running); poll(); }
   catch (e) { say("#bkNowMsg", e.message, true); }
 };
+$("#bkNow").onclick = async () => {
+    if (BK?.running ||
+        $("#bkNow").getAttribute("aria-disabled") === "true") return;
+
+    $("#bkNow").setAttribute("aria-disabled", "true");
+}
 function drawRunning(run) {
   const box = $("#bkProgress");
-  $("#bkNow").disabled = !!run;
+  $("#bkNow").setAttribute("aria-disabled", String(!!run));
   for (const b of document.querySelectorAll("#bkList button")) b.disabled = !!run;
   box.hidden = !run;
   if (!run) { box.replaceChildren(); return; }
